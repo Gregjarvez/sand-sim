@@ -6,6 +6,14 @@ A local browser studio for short sand films. The default frame is vertical. Only
 
 Use a recent desktop Chrome with hardware acceleration and Node 22.13+ (or Node 24+). For a fresh checkout, run `npm ci`. Start with `npm run dev` or the **Sand Studio** action in T3. Open [the editor](http://127.0.0.1:5180/). Keep the same host and port to access your local scenes.
 
+## Draw on a lightbox
+
+Open [Lightbox](http://127.0.0.1:5180/?lightbox) to try a separate portrait drawing prototype. **Paris at dusk** demonstrates a reveal. Choose **Blank tray** to draw with a mouse, finger or pressure-sensitive pen. **Sprinkle** adds a line of sand, **Shade** builds up a thin layer and **Sweep** moves sand away from the light.
+
+**Trace a photo** places a temporary guide on the glass. Only the marks you draw appear during replay and export. The guide stays in the tab. Replay follows the order of strokes, retimed to the selected duration. Turn off the illustrated hand for an unobstructed view. MP4 export uses 1080 × 1920 at 60 fps with optional scrape audio.
+
+Lightbox keeps one local drawing, separate from the studio draft. Choosing another drawing replaces it. Undo is available until reload. The surface uses a two-dimensional sand density field and grain texture.
+
 ## Make a series
 
 Open [Ideas](http://127.0.0.1:5180/?ideas) for four moving previews. Each set combines one of twelve colour pairs with a motion, timing, lighting, framing and grain size. All previews use local procedural renderers.

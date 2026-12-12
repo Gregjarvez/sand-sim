@@ -752,3 +752,29 @@ dd {
     font-size: 10px;
   }
 }
+
+.art-link {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 10px;
+  color: var(--hot);
+  font-size: 12px;
+  background: #fac3790a;
+  border: 1px solid #fac37933;
+  border-radius: 8px;
+  text-decoration: none;
+  margin-bottom: 18px;
+}
+.art-link:hover {
+  background: #fac37919;
+}
+.art-link span {
+  font-size: 10px;
+  color: var(--soft);
+}
+@media (min-width: 761px) and (max-width: 950px) {
+  .art-link span {
+    display: none;
+  }
+}

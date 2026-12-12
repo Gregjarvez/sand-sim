@@ -1,0 +1,147 @@
+.art header a {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: var(--text);
+  text-decoration: none;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.55px;
+}
+.art header h1 {
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--soft);
+}
+.art main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 310px;
+  min-height: 0;
+}
+.paper {
+  display: grid;
+  place-items: center;
+  background: radial-gradient(ellipse, #21383f, #0d1013 67%);
+  overflow: hidden;
+  padding: 16px;
+}
+.paper canvas {
+  display: block;
+  width: min(calc((100dvh - 94px) * 9 / 16), 100%);
+  max-height: calc(100dvh - 94px);
+  aspect-ratio: 9/16;
+  border-radius: 8px;
+  touch-action: none;
+  cursor: crosshair;
+  box-shadow: 0 8px 32px #0008;
+}
+.kit {
+  padding: 20px;
+  overflow: auto;
+  border-left: 1px solid var(--line);
+}
+.kit h2 {
+  font-size: 15px;
+}
+.kit hr {
+  height: 1px;
+  border: 0;
+  background: var(--line);
+  margin: 24px 0;
+}
+.kit label {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-top: 18px;
+  font-size: 12px;
+}
+.kit output {
+  margin-left: auto;
+}
+.kit p {
+  line-height: 1.6;
+  color: var(--muted);
+  font-size: 12px;
+  margin-top: 15px;
+}
+.kit select {
+  background: var(--back);
+  border: 1px solid var(--track);
+  padding: 5px;
+  border-radius: 6px;
+}
+.kit .brushes {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+.brushes button,
+.examples button {
+  border: 1px solid #ffffff1f;
+  flex: 1;
+  font-size: 12px;
+}
+.brushes button {
+  flex-direction: column;
+  padding: 14px 4px;
+}
+.brushes button[aria-pressed='true'] {
+  color: var(--hot);
+  border-color: #fac379aa;
+  background: #fac37911;
+}
+.kit .examples {
+  margin: 16px 0;
+}
+.kit input[type='range'] {
+  margin: 10px 0;
+  width: 100%;
+}
+.kit #position {
+  margin: 18px 0;
+}
+.kit #clock {
+  font: 12px Plex;
+  color: var(--soft);
+}
+.kit #status {
+  color: var(--hot);
+}
+@media (max-width: 760px) {
+  .art main {
+    grid-template-columns: 1fr;
+  }
+  .paper canvas {
+    width: min(100%, calc(60dvh * 9 / 16));
+  }
+  .art h1 {
+    display: none;
+  }
+  .art .kit {
+    padding: 14px;
+  }
+  .art .examples {
+    margin: 9px 0;
+  }
+  .art .brushes button {
+    padding: 7px;
+    flex-direction: row;
+  }
+  .art header #export {
+    padding: 0 14px;
+  }
+}
+
+.kit .guide {
+  margin-top: 15px;
+}
+.kit #replay {
+  min-width: 84px;
+}
+.kit #guide-controls label {
+  margin-top: 12px;
+}
+.kit #guide-controls p {
+  margin: 0;
+}
