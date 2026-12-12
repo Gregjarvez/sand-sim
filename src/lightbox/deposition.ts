@@ -1,4 +1,5 @@
 import { initialSand, unit } from './pour.ts'
+import { bowl } from './film.ts'
 import { pickupLoad, release, stream, streamDuration } from './prelude.ts'
 import { width, height } from './sand.ts'
 
@@ -9,7 +10,9 @@ const spacing = 14
 const bins = 1024
 const columns = Math.ceil(width / spacing)
 const rows = Math.ceil(height / spacing)
-const bounce = 0.098
+// Includes the short roll after the first rebound. The light and sound
+// of first contact start as soon as the free fall ends.
+const bounce = 0.148
 const flights = Array.from({ length: bins }, (_, i) => {
   const u = (i + 0.5) / bins
   const { x, y, z, flow, centre, fall } = stream(u)
@@ -100,10 +103,16 @@ export function deposition(packed: Uint32Array) {
   }
   function prelude(t: number) {
     const scoop = pickupLoad(t)
+    if (scoop > 0) return { scoop, flow: 0, impact: 0, position: bowl.x / 1080 }
     if (t < release || t > flights[bins - 1].land + step) return { scoop, flow: 0, impact: 0 }
     const flow = level(t, 'last')
     const impact = 0.82 * level(t + bounce, 'first') + 0.18 * level(t, 'first')
-    return { scoop, flow, impact }
+    // The stream and its landing can be on opposite sides of the wrist
+    // at a turn. Weight the stereo image towards the louder impacts.
+    const hand = flights[Math.min(bins - 1, at(t).last)].x
+    const glass = flights[Math.min(bins - 1, at(t + bounce).first)].centre.x
+    const x = (hand * flow + 2 * glass * impact) / (flow + 2 * impact || 1)
+    return { scoop, flow, impact, position: 0.5 + (x - width / 2) / 1080 }
   }
   return { at, order, counts, flights, bounce, prelude }
 }

@@ -2,6 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { lightboxAudio } from '../src/lightbox/foley.ts'
 import { gestures } from '../src/lightbox/gesture.ts'
+import { supplyForFilm } from '../src/lightbox/deposition.ts'
+import { timeline } from '../src/lightbox/prelude.ts'
 import { soundtrack } from '../src/sound.ts'
 import { features, rake, studies } from '../src/shots.ts'
 
@@ -10,13 +12,17 @@ const rate = 48_000
 globalThis.AudioBuffer = class {
   constructor({ sampleRate, numberOfChannels, length }) {
     assert.equal(sampleRate, rate)
-    assert.equal(numberOfChannels, 1)
+    assert.ok(numberOfChannels === 1 || numberOfChannels === 2)
     this.length = length
-    this.pcm = new Float32Array(length)
+    this.channels = Array.from({ length: numberOfChannels }, () => new Float32Array(length))
   }
   getChannelData(channel) {
-    assert.equal(channel, 0)
-    return this.pcm
+    assert.ok(this.channels[channel])
+    return this.channels[channel]
+  }
+  get pcm() {
+    const [left, right] = this.channels
+    return right ? left.map((n, i) => (n + right[i]) / 2) : left
   }
 }
 
@@ -117,6 +123,35 @@ test('material changes the grain spectrum, with headroom even under simultaneous
   })
   assert.ok(samples[0] > samples[1] * 1.08)
   assert.ok(samples[1] > samples[2] * 1.08)
+})
+
+test('a stereo take follows the bowl, the moving stream and the drawing without reusing another pickup', () => {
+  function take(x) {
+    const drawing = {
+      ...line,
+      points: [
+        [x, 60],
+        [x, 1220],
+      ],
+    }
+    const score = timeline(gestures([drawing]), true).score('river', supplyForFilm().prelude)
+    return { score, mix: lightboxAudio(score, score.duration) }
+  }
+  const { score, mix } = take(820)
+  const [left, right] = mix.channels
+  const ratio = (t, end) => rms(range(left, t, end)) / rms(range(right, t, end))
+  assert.ok(ratio(0.96, 1.24) > 1.25)
+  assert.ok(ratio(2.52, 2.72) < 0.85)
+  assert.ok(ratio(3.39, 3.68) > 1.25)
+  assert.ok(ratio(score.firstContact + 0.2, score.firstContact + 0.72) < 0.8)
+  clean(left)
+  clean(right)
+  const other = take(100).mix
+  assert.ok(Math.abs(correlation(range(left, 0.95, 1.25), range(other.getChannelData(0), 0.95, 1.25))) < 0.1)
+  const trimmed = lightboxAudio(score, score.duration, 2048)
+  for (const i of [0, 1]) {
+    assert.deepEqual(trimmed.getChannelData(i), mix.getChannelData(i).subarray(0, trimmed.length))
+  }
 })
 
 test('tool, pressure, radius, actual speed and spatial position affect friction', () => {

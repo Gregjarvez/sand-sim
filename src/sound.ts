@@ -1,6 +1,6 @@
 import { AudioPreview } from './audio/preview.ts'
 import type { Shot } from './contract.ts'
-import { master, mono, sampleRate } from './audio/track.ts'
+import { master, sampleBuffer, sampleRate } from './audio/track.ts'
 import { texture } from './audio/grains.ts'
 import { pose } from './motion.ts'
 import { pour } from './sandfall/sound.ts'
@@ -30,7 +30,7 @@ function rake(track: Float32Array, shot: Shot) {
 }
 
 export function soundtrack(shot: Shot, bounce = false, trim = 0) {
-  const buffer = mono(shot.duration * (bounce ? 2 : 1), trim)
+  const buffer = sampleBuffer(shot.duration * (bounce ? 2 : 1), trim)
   const track = buffer.getChannelData(0)
   if (!shot.scene) rake(track, shot)
   else {

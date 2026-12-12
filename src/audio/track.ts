@@ -1,8 +1,8 @@
 export const sampleRate = 48_000
 
-export function mono(seconds: number, trim: number) {
+export function sampleBuffer(seconds: number, trim: number, numberOfChannels: 1 | 2 = 1) {
   const length = Math.max(1, Math.round(seconds * sampleRate) - trim)
-  return new AudioBuffer({ numberOfChannels: 1, sampleRate, length })
+  return new AudioBuffer({ numberOfChannels, sampleRate, length })
 }
 
 // Leave headroom for AAC and taper the few milliseconds next to a cut.

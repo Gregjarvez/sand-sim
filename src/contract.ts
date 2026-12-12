@@ -33,7 +33,7 @@ export interface Movie {
   height: number
   fps: 30 | 60
   audio: boolean
-  // Render mono at 48 kHz for the full movie, reserving trim samples at the end for AAC padding.
+  // Render 48 kHz mono or stereo, reserving trim samples at the end for AAC padding.
   customAudio?: (seconds: number, trim: number) => AudioBuffer
   bounce?: boolean
 }

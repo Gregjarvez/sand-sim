@@ -1,6 +1,7 @@
 import { ring, texture } from '../audio/grains.ts'
-import { master, mono, sampleRate } from '../audio/track.ts'
+import { master, sampleBuffer, sampleRate } from '../audio/track.ts'
 import type { FilmScore, Material } from './film.ts'
+import { width } from './sand.ts'
 
 const coarse: Record<Material, number> = { quartz: 0.02, river: 0.46, basalt: 0.98 }
 type Contact = FilmScore['samples'][number]
@@ -13,18 +14,33 @@ const tools = {
 
 // The cupped hand digs into the bowl. Sand in free fall makes a fine
 // sifting sound, then distinct, much heavier hits when it meets the glass.
-function prelude(track: Float32Array, score: FilmScore, scale: number) {
+function prelude(track: Float32Array, score: FilmScore, scale: number, seed: number) {
   const grain = coarse[score.material]
-  const pickup = texture(track, sampleRate, 3721, grain)
-  const stream = texture(track, sampleRate, 1579, grain)
-  const landing = texture(track, sampleRate, 9311, grain)
+  const pickup = texture(track, sampleRate, 3721 ^ seed, grain)
+  const stream = texture(track, sampleRate, 1579 ^ seed, grain)
+  const landing = texture(track, sampleRate, 9311 ^ seed, grain)
   const step = Math.max(1, Math.round(Math.min(sampleRate / 300, scale / 150)))
+  const balance = new Float32Array(Math.ceil(track.length / step))
+  const { samples } = score
+  let current = 0
   for (let i = 0; i < track.length; i += step) {
-    const { scoop, flow, impact } = score.prelude(i / scale)
+    const t = i / scale
+    const { scoop, flow, impact, position } = score.prelude(t)
     pickup(i + step, 0.95 * scoop, 0.16, 0.75)
     stream(i + step, 0.51 * flow, 1, 0.21)
     landing(i + step, 0.89 * impact, 0.59, 1.6)
+    const drawTime = t - score.firstContact
+    let x = position ?? 0.5
+    if (drawTime >= 0 && samples.length) {
+      while (current + 1 < samples.length && samples[current + 1].t <= drawTime) current++
+      const a = samples[current],
+        b = samples[current + 1]
+      const travel = b ? ((b.x - a.x) * (drawTime - a.t)) / (b.t - a.t) : 0
+      x = 0.5 + (a.x + travel - width / 2) / 1080
+    }
+    balance[i / step] = Math.max(-0.26, Math.min(0.26, 0.56 * (x - 0.5)))
   }
+  return { balance, step }
 }
 
 // Effective contact width and load follow tapered marks. A mic near the
@@ -90,12 +106,31 @@ function stroke(track: Float32Array, score: FilmScore, first: number, scale: num
 }
 
 export function lightboxAudio(score: FilmScore, seconds: number, trim = 0): AudioBuffer {
-  const audio = mono(seconds, trim)
+  const audio = sampleBuffer(seconds, trim, 2)
   const track = audio.getChannelData(0)
   const scale = (sampleRate * seconds) / score.duration
-  prelude(track, score, scale)
+  // The opening for each drawing disturbs different grains, including
+  // when the artist makes a series using the same material and timing.
+  let seed = 0
+  for (const s of score.samples) {
+    seed = Math.imul(seed ^ Math.round(s.x * 16), 16777619) ^ Math.round(s.y * 16)
+  }
+  const { balance, step } = prelude(track, score, scale, seed)
   let first = 0
   while (first < score.samples.length) first = stroke(track, score, first, scale)
+  // Keep the close microphone in the middle. A small level difference
+  // follows the hands, with two early reflections from the wooden frame.
+  // Work backwards so both taps read the original, dry signal. Their side
+  // components cancel when the film is played through one speaker.
+  const right = audio.getChannelData(1)
+  for (let i = track.length - 1; i >= 0; i--) {
+    const j = Math.floor(i / step)
+    const pan = balance[j] + ((balance[j + 1] ?? balance[j]) - balance[j]) * (i / step - j)
+    const side = track[i] * pan + 0.096 * (track[i - 167] ?? 0) - 0.071 * (track[i - 604] ?? 0)
+    right[i] = track[i] + side
+    track[i] -= side
+  }
   master(track)
+  master(right)
   return audio
 }

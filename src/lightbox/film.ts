@@ -32,5 +32,6 @@ export interface FilmScore {
   duration: number
   firstContact: number
   samples: ReturnType<typeof gestures>['samples']
-  prelude(t: number): { scoop: number; flow: number; impact: number }
+  // Position is the horizontal centre of the audible stream in the frame.
+  prelude(t: number): { scoop: number; flow: number; impact: number; position?: number }
 }

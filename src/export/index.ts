@@ -14,7 +14,25 @@ import { sampleRate } from '../audio/track.ts'
 
 // Allow for two packets of AAC encoder padding in Chrome on macOS.
 const aacPadding = 2 * 1024
-const audioQuality = new Quality({ bitrate: 128_000 })
+const monoQuality = new Quality({ bitrate: 128_000 })
+const stereoQuality = new Quality({ bitrate: 192_000 })
+
+async function aacTrack(mix: AudioBuffer) {
+  const channels = mix.numberOfChannels
+  const quality = channels === 2 ? stereoQuality : monoQuality
+  if (await canEncodeAudio('aac', { sampleRate, numberOfChannels: channels, quality })) {
+    return { mix, quality }
+  }
+  if (channels === 2 && (await canEncodeAudio('aac', { sampleRate, numberOfChannels: 1, quality: monoQuality }))) {
+    const mono = new AudioBuffer({ sampleRate, numberOfChannels: 1, length: mix.length })
+    const channel = mono.getChannelData(0),
+      left = mix.getChannelData(0),
+      right = mix.getChannelData(1)
+    for (let i = 0; i < mix.length; i++) channel[i] = (left[i] + right[i]) / 2
+    return { mix: mono, quality: monoQuality }
+  }
+  throw new Error('AAC audio export is unavailable. Turn off audio or use Chrome on macOS.')
+}
 
 export const encode: Encode = async (shot, movie, create, progress, signal) => {
   signal.throwIfAborted()
@@ -37,14 +55,16 @@ export const encode: Encode = async (shot, movie, create, progress, signal) => {
   const videoError = `Can't encode H.264 at ${width}×${height}, ${fps} fps. Try a smaller size or 30 fps in Chrome.`
   if (!(await canEncodeVideo('avc', { width, height, frameRate: fps, quality }))) throw new Error(videoError)
   signal.throwIfAborted()
-  if (
-    audio &&
-    (typeof AudioEncoder === 'undefined' ||
-      typeof AudioBuffer === 'undefined' ||
-      !(await canEncodeAudio('aac', { sampleRate, numberOfChannels: 1, quality: audioQuality })))
-  ) {
+  if (audio && (typeof AudioEncoder === 'undefined' || typeof AudioBuffer === 'undefined')) {
     throw new Error('AAC audio export is unavailable. Turn off audio or use Chrome on macOS.')
   }
+  const track = audio
+    ? await aacTrack(
+        movie.customAudio
+          ? movie.customAudio(frames / fps, aacPadding)
+          : soundtrack(scene, movie.bounce, aacPadding),
+      )
+    : undefined
   signal.throwIfAborted()
 
   const canvas = document.createElement('canvas')
@@ -60,19 +80,16 @@ export const encode: Encode = async (shot, movie, create, progress, signal) => {
   const output = new Output({ format: new Mp4OutputFormat(), target })
   const video = new CanvasSource(composite, { codec: 'avc', quality })
   output.addVideoTrack(video, { frameRate: fps })
-  const sound = audio ? new AudioBufferSource({ codec: 'aac', quality: audioQuality }) : null
+  const sound = track ? new AudioBufferSource({ codec: 'aac', quality: track.quality }) : null
   if (sound) output.addAudioTrack(sound)
 
   let engine: Engine | undefined
   try {
     await output.start()
-    if (sound) {
+    if (sound && track) {
       try {
-        const mix = movie.customAudio
-          ? movie.customAudio(frames / fps, aacPadding)
-          : soundtrack(scene, movie.bounce, aacPadding)
         signal.throwIfAborted()
-        await sound.add(mix)
+        await sound.add(track.mix)
         sound.close()
       } catch (cause) {
         signal.throwIfAborted()
