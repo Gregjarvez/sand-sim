@@ -3,6 +3,12 @@ import { flatBed, physicalBed, type Bed, type Edit } from './bed.ts'
 import { table, left, top } from './stage.ts'
 import { hand } from './hand.ts'
 import { gestures } from './gesture.ts'
+import type { Material } from './film.ts'
+import { timeline } from './prelude.ts'
+import { supplyForFilm } from './deposition.ts'
+import { fallingSand } from './stream.ts'
+
+export type FilmSettings = { material: Material; pour: boolean }
 
 export async function replay(
   canvas: HTMLCanvasElement,
@@ -12,7 +18,11 @@ export async function replay(
 ) {
   const c = canvas.getContext('2d', { alpha: false })!
   const bg = table()
+  const supply = supplyForFilm()
+  let falling: ReturnType<typeof fallingSand> | undefined
+  let settings: FilmSettings = { material: 'river', pour: true }
   let motion = gestures([])
+  let film = timeline(motion, settings.pour)
   let bed: Bed
   // Preview can recover the current drawing from saved contacts after a
   // device loss. An export must finish with the solver the artist saw.
@@ -34,12 +44,19 @@ export async function replay(
   }
   function reset(strokes: Stroke[], edit: Edit = 'replace') {
     motion = gestures(strokes)
+    film = timeline(motion, settings.pour)
     bed.load(motion.samples, edit)
   }
+  function configure(next: FilmSettings) {
+    if (next.pour !== settings.pour) film = timeline(motion, next.pour)
+    settings = { ...next }
+  }
   function draw(progress: number, withHand: boolean, guide?: HTMLImageElement, opacity = 0, settling?: number) {
-    const { samples, duration, intro } = motion
-    const time = progress * duration - intro
-    bed.seek(settling === undefined ? time : (samples.at(-1)?.t ?? 0) + settling)
+    const { duration, firstContact, lead } = film
+    const time = progress * duration
+    const range = time < lead ? supply.at(time) : undefined
+    const contactTime = settling === undefined ? time - firstContact : (motion.samples.at(-1)?.t ?? 0) + settling
+    bed.seek(contactTime, range?.landed, settings.material)
     c.save()
     c.scale(canvas.width / 1080, canvas.height / 1920)
     c.drawImage(bg, 0, 0)
@@ -56,6 +73,10 @@ export async function replay(
     c.imageSmoothingQuality = 'high'
     c.drawImage(bed.halo, 0, 0, width, height)
     c.restore()
+    if (range && range.first < range.last) {
+      falling ??= fallingSand()
+      falling.draw(c, time, range, settings.material)
+    }
     if (guide) {
       const scale = Math.min(width / guide.naturalWidth, height / guide.naturalHeight)
       const w = guide.naturalWidth * scale,
@@ -65,7 +86,7 @@ export async function replay(
       c.drawImage(guide, (width - w) / 2, (height - h) / 2, w, h)
     }
     c.restore()
-    const pose = withHand && motion.pose(time)
+    const pose = withHand && film.pose(time)
     if (pose) {
       const shutter = []
       if (filmFrames) {
@@ -74,7 +95,7 @@ export async function replay(
         const steps = Math.min(6, Math.ceil(displacement / 2.5))
         if (steps > 1)
           for (let i = 0; i < steps; i++) {
-            shutter.push(motion.pose(time + span * ((i + 0.5) / steps - 0.5)) ?? pose)
+            shutter.push(film.pose(time + span * ((i + 0.5) / steps - 0.5)) ?? pose)
           }
       }
       hand(c, pose, shutter, bed.halo)
@@ -84,7 +105,11 @@ export async function replay(
   return {
     reset,
     draw,
-    dispose: () => bed.dispose(),
+    configure,
+    dispose() {
+      falling?.dispose()
+      bed.dispose()
+    },
     get backend() {
       return bed.backend
     },
@@ -92,8 +117,14 @@ export async function replay(
       return bed.grainCount
     },
     scrapeGain: (seconds: number) => motion.scrapeGain(seconds),
+    get score() {
+      return film.score(settings.material)
+    },
+    get lead() {
+      return film.lead
+    },
     get duration() {
-      return motion.duration
+      return film.duration
     },
   }
 }

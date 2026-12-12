@@ -183,6 +183,8 @@ test('the default 3D Lightbox replays a live stroke and reopens the same settled
       return hash
     })
   const before = await image()
+  // Test the old settled-bed entry point independently of the opening film.
+  await page.locator('#pour').uncheck()
   const box = (await canvas.boundingBox())!
   const drag = (x: number, y: number, steps = 1) =>
     page.mouse.move(box.x + x * box.width, box.y + y * box.height, { steps })
@@ -201,5 +203,6 @@ test('the default 3D Lightbox replays a live stroke and reopens the same settled
   expect(await image()).toBe(settled)
   await page.reload()
   await expect(solver).toContainText('3D')
+  await expect(page.locator('#pour')).not.toBeChecked()
   expect(await image()).toBe(settled)
 })

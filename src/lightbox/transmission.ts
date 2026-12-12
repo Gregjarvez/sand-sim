@@ -1,5 +1,7 @@
 import { hash } from '../engine/contacts.ts'
 import { width, height, surface } from './sand.ts'
+import type { Material } from './film.ts'
+import { mineral } from './mineral.ts'
 
 // Each cell accumulates two different quantities. Transmission depends
 // on all the grains in the light path, even those underneath a pile.
@@ -7,6 +9,15 @@ import { width, height, surface } from './sand.ts'
 const grid = /* wgsl */ `
 const W = ${width}u;
 const H = ${height}u;
+const COLS = W / 4u;
+const ROWS = H / 4u;
+struct Glass {
+  extinction: vec3f,
+  landed: f32,
+  bed: vec3f,
+  sparkle: f32,
+  facet: vec3f,
+}
 ${hash}
 `
 const project = /* wgsl */ `
@@ -17,11 +28,15 @@ struct Column {
 }
 @group(0) @binding(0) var<storage, read> pos: array<vec4f>;
 @group(0) @binding(1) var<storage, read_write> columns: array<Column>;
+@group(0) @binding(2) var<storage, read> order: array<u32>;
+@group(0) @binding(3) var<uniform> glass: Glass;
 
 @compute @workgroup_size(128)
 fn splat(@builtin(global_invocation_id) id: vec3u) {
-  let k = id.x;
-  if (k >= arrayLength(&pos)) { return; }
+  let landed = u32(glass.landed);
+  if (id.x >= landed) { return; }
+  var k = id.x;
+  if (landed < arrayLength(&pos)) { k = order[k]; }
   let p = pos[k];
   let q = clamp((p.xy - 0.5) * 16.0, vec2f(0), vec2f(f32(W-1u), f32(H-1u)) * 16.0 - 1.0);
   let i = u32(q.y / 16.0) * W + u32(q.x / 16.0);
@@ -38,12 +53,17 @@ fn splat(@builtin(global_invocation_id) id: vec3u) {
   let nearest = i + u / 8u + (v / 8u) * W;
   let facet = (u32((p.z + p.w) * 1024.0) << 16u) | (h & 65535u);
   atomicMax(&columns[nearest].top, facet);
+  // The volume of a tile gives a continuous surface even at sub-pixel
+  // grain sizes. A single tall crystal should not shadow its neighbours.
+  let tile = (nearest % W) / 4u + (nearest / W / 4u) * COLS;
+  atomicAdd(&columns[W * H + tile].mass, u32(256.0 * p.w * p.w * p.w + 0.5));
 }
 `
 
 const light = /* wgsl */ `
 ${grid}
 @group(0) @binding(0) var<storage, read> columns: array<vec2u>;
+@group(0) @binding(1) var<uniform> glass: Glass;
 
 @vertex fn vs(@builtin(vertex_index) id: u32) -> @builtin(position) vec4f {
   let p = array(vec2f(-1,-1), vec2f(3,-1), vec2f(-1,3));
@@ -64,6 +84,20 @@ fn slope(p: vec2i) -> f32 {
   return f32(c.y >> 16u) / 1024.0 + f32(c.x) / 6200.0;
 }
 
+fn volume(p: vec2i) -> f32 {
+  let q = vec2u(clamp(p, vec2i(0), vec2i(i32(COLS)-1, i32(ROWS)-1)));
+  // 4 pi r^3 / 3, divided by the tile area and a packing fraction of .59.
+  return f32(columns[W * H + q.x + q.y * COLS].x) * 0.001733;
+}
+
+fn bank(uv: vec2f, offset: vec2i) -> f32 {
+  let t = vec2i(floor(uv)) + offset;
+  let f = fract(uv);
+  let a = mix(volume(t), volume(t + vec2i(1,0)), f.x);
+  let b = mix(volume(t + vec2i(0,1)), volume(t + vec2i(1,1)), f.x);
+  return mix(a, b, f.y);
+}
+
 @fragment fn fs(@builtin(position) point: vec4f) -> @location(0) vec4f {
   let p = vec2i(point.xy);
   let ux = vec2i(1,0);
@@ -81,26 +115,42 @@ fn slope(p: vec2i) -> f32 {
   let fleck = (mass - near * 0.25) / (330.0 + mass);
   let sheen = max(0.0, tilt * 0.48 + fleck * 0.9);
   let facet = f32(columns[index(p)].y & 65535u) / 65535.0;
-  let glint = smoothstep(0.955, 1.0, facet) * (16.0 + 38.0 * max(0.0,tilt));
-  let reflected = min(1.0, d / 1.7) * (8.0 + 16.0 * tilt + 15.0 * fleck + 99.0 * sheen * sheen * sheen + glint);
+  let tile = point.xy * 0.25 - 0.5;
+  let here = bank(tile, vec2i(0));
+  let up = bank(tile, vec2i(-1,-1));
+  let down = bank(tile, vec2i(1,1));
+  let crest = bank(tile, vec2i(-2,-1));
+  let face = (down - up) / (3.0 + down + up);
+  let shade = max(0.0, max(up - here - 0.84, crest - here - 1.9));
+  let shadow = shade / (2.6 + shade);
+  let glint = smoothstep(0.948, 1.0, facet) * (21.0 + 47.0 * max(0.0,tilt + face));
+  let diffuse = min(1.0, d / 1.7);
+  let specular = glass.sparkle * (113.0 * sheen * sheen * sheen + glint);
+  let reflected = diffuse * (12.0 + 42.0 * face + 17.0 * tilt + 15.0 * fleck + specular) * (1.0 - 0.8 * shadow);
   let size = vec2f(f32(W), f32(H));
   let edge = min(point.xy - 0.5, size - point.xy - 0.5);
   let gap = min(edge.x, edge.y);
   let uv = point.xy / size - vec2f(0.46,0.48);
   let lamp = 1.016 - 0.27 * dot(uv,uv) - 0.61 * exp(-gap / 6.0) - 0.1 * exp(-gap / 44.0);
-  let glow = lamp * (1.0 - 0.13 * max(0.0, -tilt));
+  let glow = lamp * (1.0 - 0.13 * max(0.0, -tilt) - 0.18 * shadow);
   let noise = f32(hashU(index(p))) / 4294967296.0 - 0.5;
-  let sand = vec3f(24,12,7) + vec3f(1.0,0.69,0.39) * (reflected + noise * 6.0);
-  let transmission = exp(-d * vec3f(0.67,1.09,1.69));
+  let sand = mix(vec3f(24,12,7), glass.bed, diffuse) + glass.facet * (reflected + noise * 6.0);
+  let transmission = exp(-d * glass.extinction);
   return vec4f((sand + vec3f(244,229,198) * glow * transmission) / 255.0, 1.0);
 }
 `
 
-export async function transmission(device: GPUDevice, positions: GPUBuffer) {
+export async function transmission(device: GPUDevice, positions: GPUBuffer, order: Uint32Array<ArrayBuffer>) {
   const columns = device.createBuffer({
-    size: width * height * 8,
+    size: (width * height + (width * height) / 16) * 8,
     usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
   })
+  const sequence = device.createBuffer({
+    size: order.byteLength,
+    usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
+  })
+  device.queue.writeBuffer(sequence, 0, order)
+  const settings = device.createBuffer({ size: 48, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST })
   const format = navigator.gpu.getPreferredCanvasFormat()
   const module = device.createShaderModule({ code: light, label: 'Backlit glass' })
   const [splat, illuminate] = await Promise.all([
@@ -119,11 +169,16 @@ export async function transmission(device: GPUDevice, positions: GPUBuffer) {
     entries: [
       { binding: 0, resource: { buffer: positions } },
       { binding: 1, resource: { buffer: columns } },
+      { binding: 2, resource: { buffer: sequence } },
+      { binding: 3, resource: { buffer: settings } },
     ],
   })
   const field = device.createBindGroup({
     layout: illuminate.getBindGroupLayout(0),
-    entries: [{ binding: 0, resource: { buffer: columns } }],
+    entries: [
+      { binding: 0, resource: { buffer: columns } },
+      { binding: 1, resource: { buffer: settings } },
+    ],
   })
   const glass = document.createElement('canvas')
   glass.width = width
@@ -132,13 +187,15 @@ export async function transmission(device: GPUDevice, positions: GPUBuffer) {
   if (!context) throw Error('WebGPU canvas unavailable')
   context.configure({ device, format, alphaMode: 'opaque' })
   const ctx = surface(width, height)
-  function paint() {
+  function paint(landed: number, material: Material) {
+    const { extinction, bed, facet, sparkle } = mineral[material]
+    device.queue.writeBuffer(settings, 0, new Float32Array([...extinction, landed, ...bed, sparkle, ...facet, 0]))
     const encoder = device.createCommandEncoder()
     encoder.clearBuffer(columns)
     const pass = encoder.beginComputePass()
     pass.setPipeline(splat)
     pass.setBindGroup(0, grains)
-    pass.dispatchWorkgroups(Math.ceil(positions.size / 16 / 128))
+    if (landed) pass.dispatchWorkgroups(Math.ceil(landed / 128))
     pass.end()
     const render = encoder.beginRenderPass({
       colorAttachments: [{ view: context!.getCurrentTexture().createView(), loadOp: 'clear', storeOp: 'store' }],

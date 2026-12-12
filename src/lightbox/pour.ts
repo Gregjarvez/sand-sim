@@ -61,3 +61,11 @@ export function pour(width: number, height: number) {
     return state
   }
 }
+
+// Hold onto the original destinations. Seeking, in-flight grains and both
+// backends must all refer to the same supply, even after a stroke moves it.
+export function initialSand(width: number, height: number) {
+  const packed = new Uint32Array(supply(width, height))
+  const state = pour(width, height)((i, x, y) => (packed[i] = x | (y << 16)))
+  return { packed, state }
+}

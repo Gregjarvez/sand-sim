@@ -1,16 +1,16 @@
 import type { Sweep } from '../engine/tray.ts'
-import { cell, unit, supply, pour } from './pour.ts'
+import { cell, unit, initialSand } from './pour.ts'
 export type Contact = Sweep['tool']
 
 // One linked-list entry per physical grain. Coordinates are sixteenths of a
 // pixel. A cell only accelerates contact queries, it doesn't store the art.
 
-export function grains(width: number, height: number) {
+export function grains(width: number, height: number, seed = initialSand(width, height)) {
   const columns = Math.ceil(width / cell),
     rows = Math.ceil(height / cell)
   const heads = new Int32Array(columns * rows)
   const loads = new Uint32Array(heads.length)
-  const count = supply(width, height)
+  const count = seed.packed.length
   const x = new Uint16Array(count),
     y = new Uint16Array(count),
     next = new Int32Array(count)
@@ -45,12 +45,17 @@ export function grains(width: number, height: number) {
     y[id] = qy
     splat(qx, qy, 1)
   }
-  const drop = pour(width, height)
+  let landed = count
   function reset() {
     heads.fill(-1)
     loads.fill(0)
     coverage.fill(0)
-    state = drop(link)
+    for (let i = 0; i < count; i++) {
+      const q = seed.packed[i]
+      link(i, q & 65535, q >>> 16)
+    }
+    landed = count
+    state = seed.state
     left = top = 0
     right = width
     bottom = height
@@ -62,6 +67,18 @@ export function grains(width: number, height: number) {
     right = Math.max(right, px + 2)
     top = Math.min(top, py)
     bottom = Math.max(bottom, py + 2)
+  }
+  // No pad touches the tray until the last bounce. Leave the spatial
+  // index intact, adding and subtracting only the landed optical mass.
+  function deposit(order: Uint32Array, target: number) {
+    const sign = target < landed ? -1 : 1
+    for (let i = Math.min(landed, target); i < Math.max(landed, target); i++) {
+      const k = order[i]
+      splat(x[k], y[k], sign)
+      loads[bucket(x[k], y[k])] += sign
+      dirty(x[k], y[k])
+    }
+    landed = target
   }
   function bounds() {
     const area = { left, top, right, bottom }
@@ -165,5 +182,5 @@ export function grains(width: number, height: number) {
     }
   }
   reset()
-  return { push, reset, coverage, bounds, count, x, y }
+  return { push, reset, deposit, coverage, loads, bounds, count, x, y }
 }

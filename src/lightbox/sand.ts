@@ -1,4 +1,7 @@
 import { grains, type Contact } from './grains.ts'
+import { cell, type initialSand } from './pour.ts'
+import type { Material } from './film.ts'
+import { mineral } from './mineral.ts'
 export const width = 924,
   height = 1360
 export type Point = [number, number, number?]
@@ -35,11 +38,11 @@ export function bloom(canvas: HTMLCanvasElement) {
 
 // Optical depth comes from the live grains. The narrow kernel resolves
 // individual grains, the wider one scatters light into the sides of piles.
-export function sand() {
+export function sand(seed?: ReturnType<typeof initialSand>) {
   const ctx = surface(width, height)
   const image = ctx.createImageData(width, height)
   const rgb = image.data
-  const bed = grains(width, height)
+  const bed = grains(width, height, seed)
   const { halo, scatter } = bloom(ctx.canvas)
   const attenuation = Float32Array.from({ length: 8192 }, (_, i) => Math.exp(-i / 256))
   const noise = randomSource(20143)
@@ -54,14 +57,41 @@ export function sand() {
       grain[i] = (noise() + noise() - 1) * 5
     }
   }
-  function paint() {
-    const { left, top, right, bottom } = bed.bounds()
+  const cols = width / cell
+  const rows = height / cell
+  const relief = new Float32Array(cols * rows)
+  function banks(x0: number, y0: number, x1: number, y1: number) {
+    const load = bed.loads
+    const startX = Math.max(0, Math.floor(x0 / cell) - 1)
+    const endX = Math.min(cols, Math.ceil(x1 / cell) + 1)
+    const endY = Math.min(rows, Math.ceil(y1 / cell) + 1)
+    for (let y = Math.max(0, Math.floor(y0 / cell) - 1); y < endY; y++) {
+      for (let x = startX; x < endX; x++) {
+        const i = y * cols + x
+        const a = x > 0 && y > 0 ? load[i - cols - 1] : load[i]
+        const b = x + 1 < cols && y + 1 < rows ? load[i + cols + 1] : load[i]
+        const back = x >= 2 && y >= 1 ? load[i - cols - 2] : a
+        const slope = (b - a) / (56 + a + b)
+        const shadow = Math.max(0, a - load[i] - 15, back - load[i] - 36)
+        relief[i] = 43 * slope - (25 * shadow) / (shadow + 52)
+      }
+    }
+  }
+  let previous: Material | undefined
+  function paint(material: Material = 'river') {
+    const area = bed.bounds()
+    const { left, top, right, bottom } =
+      previous === material ? area : { left: 0, top: 0, right: width, bottom: height }
+    previous = material
     if (right <= left) return
+    const { extinction, facet, bed: base, sparkle } = mineral[material]
     const mass = bed.coverage
-    const x0 = Math.max(0, left - 3),
-      y0 = Math.max(0, top - 3)
-    const x1 = Math.min(width, right + 3),
-      y1 = Math.min(height, bottom + 3)
+    // Pad for the two-cell shadow lookup plus interpolation.
+    const x0 = Math.max(0, left - 4 * cell),
+      y0 = Math.max(0, top - 4 * cell)
+    const x1 = Math.min(width, right + 4 * cell),
+      y1 = Math.min(height, bottom + 4 * cell)
+    banks(x0, y0, x1, y1)
     for (let y = y0; y < y1; y++)
       for (let x = x0; x < x1; x++) {
         const i = y * width + x
@@ -82,17 +112,47 @@ export function sand() {
         const fleck = (mass[i] - near * 0.25) / (330 + mass[i])
         const diffuse = Math.min(1, d / 440)
         const highlight = Math.max(0, slope * 0.48 + fleck * 0.9)
-        const reflected = diffuse * (8 + 13 * slope + 12 * fleck + 99 * highlight ** 3)
-        const light = lamp[i] * (1 - 0.13 * Math.max(0, -slope))
+        const u = Math.min(cols - 1, Math.max(0, (x + 0.5) / cell - 0.5))
+        const v = Math.min(rows - 1, Math.max(0, (y + 0.5) / cell - 0.5))
+        const tile = Math.floor(u) + Math.floor(v) * cols
+        const row = v < rows - 1 ? cols : 0
+        const col = u < cols - 1 ? 1 : 0
+        const f = u % 1,
+          g = v % 1
+        const bank =
+          (1 - g) * ((1 - f) * relief[tile] + f * relief[tile + col]) +
+          g * ((1 - f) * relief[tile + row] + f * relief[tile + row + col])
+        const reflected = diffuse * (12 + bank + 17 * slope + 15 * fleck + sparkle * 113 * highlight ** 3)
+        const light = lamp[i] * (1 - 0.13 * Math.max(0, -slope) + Math.min(0, bank) * 0.004)
         const z = grain[i] + reflected
         const j = i * 4
-        rgb[j] = 24 + z + 244 * light * attenuation[Math.min(8191, (d * 0.67) | 0)]
-        rgb[j + 1] = 12 + z * 0.69 + 229 * light * attenuation[Math.min(8191, (d * 1.09) | 0)]
-        rgb[j + 2] = 7 + z * 0.39 + 198 * light * attenuation[Math.min(8191, (d * 1.69) | 0)]
+        rgb[j] =
+          24 +
+          (base[0] - 24) * diffuse +
+          z * facet[0] +
+          244 * light * attenuation[Math.min(8191, (d * extinction[0]) | 0)]
+        rgb[j + 1] =
+          12 +
+          (base[1] - 12) * diffuse +
+          z * facet[1] +
+          229 * light * attenuation[Math.min(8191, (d * extinction[1]) | 0)]
+        rgb[j + 2] =
+          7 +
+          (base[2] - 7) * diffuse +
+          z * facet[2] +
+          198 * light * attenuation[Math.min(8191, (d * extinction[2]) | 0)]
         rgb[j + 3] = 255
       }
     ctx.putImageData(image, 0, 0, x0, y0, x1 - x0, y1 - y0)
     scatter()
   }
-  return { canvas: ctx.canvas, halo, grainCount: bed.count, reset: bed.reset, push: bed.push, paint }
+  return {
+    canvas: ctx.canvas,
+    halo,
+    grainCount: bed.count,
+    reset: bed.reset,
+    push: bed.push,
+    deposit: bed.deposit,
+    paint,
+  }
 }

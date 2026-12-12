@@ -1,9 +1,10 @@
 import '../style.css'
 import './lightbox.css'
-import { createIcons, Undo2, Redo2, Download, Hand, Wind, Fingerprint } from 'lucide'
+import { createIcons, Undo2, Redo2, Download, Hand, Wind, Fingerprint, SkipBack } from 'lucide'
 import type { CreateEngine } from '../contract.ts'
 import { rake } from '../shots.ts'
-import { replay } from './replay.ts'
+import { replay, type FilmSettings } from './replay.ts'
+import { materials, type Material } from './film.ts'
 import { settlingTime } from './sweeps.ts'
 import { width, height, type Stroke, type Point } from './sand.ts'
 import { paris } from './paris.ts'
@@ -13,6 +14,10 @@ import { canShowHand } from './hand.ts'
 
 document.title = 'Lightbox · Sand Studio'
 document.body.className = 'art'
+const options = (choices: Record<string, string>) =>
+  Object.entries(choices)
+    .map(([value, name]) => `<option value="${value}">${name}</option>`)
+    .join('')
 document.body.innerHTML = `
 <header>
   <a href="./"><img src="/mark.svg" width="28" alt=""> Sand Studio</a>
@@ -21,7 +26,18 @@ document.body.innerHTML = `
   <button disabled id="export" class="primary"><i data-lucide="download"></i>Export MP4</button>
 </header>
 <main inert>
-  <section class="paper"><canvas width="1080" height="1920" aria-label="Draw on the illuminated glass"></canvas></section>
+  <section class="film" aria-label="Film preview">
+    <div class="paper"><canvas width="1080" height="1920" aria-label="Draw on the illuminated glass"></canvas></div>
+    <div class="film-strip">
+      <button id="rewind" title="Return to start"><i data-lucide="skip-back"></i></button>
+      <button class="bordered" id="replay">Replay</button>
+      <div class="track">
+        <input id="position" aria-label="Film position" type="range" min="0" max="1" step=".0001" value="0">
+        <button hidden id="cut" title="Jump to drawing" aria-label="Jump to drawing"></button>
+      </div>
+      <span id="clock"></span>
+    </div>
+  </section>
   <aside class="kit">
     <div class="row"><h2>Drawing</h2><div class="spacer"></div>
       <button id="undo" title="Undo"><i data-lucide="undo-2"></i></button>
@@ -40,7 +56,7 @@ document.body.innerHTML = `
       <label for="pressure">Pressure <output id="force"></output></label>
       <input id="pressure" type="range" min="5" max="100" step="5" value="100">
     </div>
-    <p>Use light pressure for shading. Press firmly to reveal the glass. Blend pulls grains back across a clearing.</p>
+    <p>Press lightly to shade or firmly to clear the glass. Blend pulls grains back into a clearing.</p>
     <div class="row guide">
       <button class="bordered" id="trace">Trace a photo</button>
       <input type="file" accept="image/*" id="photo" hidden>
@@ -52,19 +68,44 @@ document.body.innerHTML = `
       <p>Visible while drawing only. The photo stays in this tab.</p>
     </div>
     <hr>
-    <div class="row"><h2>Replay</h2><div class="spacer"></div><select id="duration" aria-label="Film duration"><option value="0">Natural</option><option value="10">10 s</option><option value="15">15 s</option><option value="24">24 s</option><option value="30">30 s</option></select></div>
-    <input id="position" aria-label="Drawing progress" type="range" min="0" max="1" step=".001" value="0">
-    <div class="row"><button class="bordered" id="replay">Replay</button><div class="spacer"></div><span id="clock"></span></div>
-    <label><input id="hand" type="checkbox" checked> Show hand</label>
-    <label><input id="sound" type="checkbox" checked> Include sand sound in MP4</label>
+    <section class="setup">
+      <h2>Scene</h2>
+      <label for="material">Material <select id="material">${options(materials)}</select></label>
+    </section>
+    <hr>
+    <section class="setup">
+      <h2>Film</h2>
+      <label for="duration">Duration <select id="duration"><option value="0">Natural</option><option value="10">10 s</option><option value="15">15 s</option><option value="24">24 s</option><option value="30">30 s</option></select></label>
+      <label><input id="pour" type="checkbox" checked> Pour sand first</label>
+      <label><input id="hand" type="checkbox" checked> Show hand</label>
+      <label><input id="sound" type="checkbox" checked> Include sound in MP4</label>
+    </section>
     <p id="status" role="status"></p>
   </aside>
 </main>`
-createIcons({ icons: { Undo2, Redo2, Download, Hand, Wind, Fingerprint } })
+createIcons({ icons: { Undo2, Redo2, Download, Hand, Wind, Fingerprint, SkipBack } })
 const get = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
 const button = (id: string) => get<HTMLButtonElement>(id)
 const input = (id: string) => get<HTMLInputElement>(id)
-const duration = () => Number(get<HTMLSelectElement>('duration').value) || Math.ceil(art.duration)
+const select = (id: string) => get<HTMLSelectElement>(id)
+const duration = () => Number(select('duration').value) || Math.ceil(art.duration)
+const filmKey = 'sand-lightbox.film.1'
+const settings = (): FilmSettings => ({
+  material: select('material').value as Material,
+  pour: input('pour').checked,
+})
+select('material').value = 'river'
+try {
+  const saved = JSON.parse(localStorage.getItem(filmKey) || '{}')
+  for (const key of ['material', 'duration']) {
+    if ([...select(key).options].some((option) => option.value === saved[key])) select(key).value = saved[key]
+  }
+  for (const key of ['pour', 'hand', 'sound']) {
+    if (typeof saved[key] === 'boolean') input(key).checked = saved[key]
+  }
+} catch {
+  // The drawing can still be restored independently of these preferences.
+}
 const canvas = document.querySelector('canvas')!
 if (!canShowHand) {
   input('hand').disabled = true
@@ -91,6 +132,7 @@ function showSolver() {
     art.backend === '3d' ? 'Kare grain physics on WebGPU' : label.dataset.reason || '2D grain simulation'
 }
 showSolver()
+art.configure(settings())
 const storage = 'sand-lightbox.2'
 let strokes = river()
 let restored = false
@@ -165,8 +207,11 @@ function play() {
 function refresh() {
   button('undo').disabled = !past.length
   button('redo').disabled = !future.length
-  button('replay').disabled = button('export').disabled = !strokes.length
-  input('position').disabled = !strokes.length
+  const empty = !strokes.length && !art.lead
+  for (const id of ['rewind', 'replay', 'export']) button(id).disabled = empty
+  input('position').disabled = empty
+  button('cut').hidden = !art.lead || !strokes.length
+  button('cut').style.left = (100 * art.lead) / art.duration + '%'
 }
 function save() {
   refresh()
@@ -206,15 +251,38 @@ button('river').onclick = () => {
   replace(river(), 'demo')
 }
 button('replay').onclick = play
-input('position').oninput = () => {
-  draw(input('position').valueAsNumber)
+function seek(at: number) {
+  draw(at)
   stop()
 }
-input('hand').onchange = () => draw(position)
-get('duration').onchange = () => {
+button('rewind').onclick = () => seek(0)
+button('cut').onclick = () => seek(art.lead / art.duration)
+input('position').oninput = () => seek(input('position').valueAsNumber)
+function applySettings() {
+  const elapsed = position * art.duration - art.lead
+  const previous = art.lead
+  art.configure(settings())
+  if (previous !== art.lead && position > 0 && position < 1) {
+    position = Math.max(0, (elapsed + art.lead) / art.duration)
+  }
+  draw(position, position === 1)
   stop()
-  draw(position)
+  refresh()
+  try {
+    localStorage.setItem(
+      filmKey,
+      JSON.stringify({
+        ...settings(),
+        duration: select('duration').value,
+        hand: input('hand').checked,
+        sound: input('sound').checked,
+      }),
+    )
+  } catch {
+    get('status').textContent = 'Film settings are available for this session only.'
+  }
 }
+for (const id of ['hand', 'pour', 'sound', 'duration', 'material']) get(id).onchange = applySettings
 const brushes = document.querySelectorAll<HTMLButtonElement>('[data-tool]')
 for (const b of brushes)
   b.onclick = () => {
@@ -333,7 +401,7 @@ button('export').onclick = async () => {
     controller.abort()
     return
   }
-  if (!strokes.length || pointer !== undefined) return
+  if ((!strokes.length && !art.lead) || pointer !== undefined) return
   stop()
   const film = strokes
   const seconds = duration()
@@ -341,8 +409,10 @@ button('export').onclick = async () => {
   const visible = input('hand').checked
   const audio = input('sound').checked
   const backend = art.backend
+  const setup = settings()
   const create: CreateEngine = async (target) => {
     const playback = await replay(target, seconds * fps, backend)
+    playback.configure(setup)
     playback.reset(film)
     return {
       name: 'Lightbox',

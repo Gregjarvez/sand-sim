@@ -20,11 +20,18 @@
 }
 .art main {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 310px;
+  grid-template-columns: minmax(0, 1fr) 322px;
   min-height: 0;
+}
+.film {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  min-height: 0;
+  min-width: 0;
 }
 .paper {
   display: grid;
+  container-type: size;
   place-items: center;
   background: radial-gradient(ellipse, #453124, #100f10 67%);
   overflow: hidden;
@@ -32,16 +39,62 @@
 }
 .paper canvas {
   display: block;
-  width: min(calc((100dvh - 94px) * 9 / 16), 100%);
-  max-height: calc(100dvh - 94px);
+  width: min(calc(100cqh * 9 / 16), 100cqw);
+  height: auto;
   aspect-ratio: 9/16;
   border-radius: 8px;
   touch-action: none;
   cursor: crosshair;
   box-shadow: 0 8px 32px #0008;
 }
+.film-strip {
+  background: #171719;
+  border-top: 1px solid var(--line);
+  padding: 12px 22px 12px 14px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.film-strip .track {
+  flex: 1;
+  position: relative;
+  display: flex;
+  align-items: center;
+  margin: 0 10px;
+}
+.film-strip #cut {
+  position: absolute;
+  top: -9px;
+  transform: translateX(-50%);
+  padding: 0;
+  min-height: 13px;
+  width: 18px;
+}
+.film-strip #cut::after {
+  content: '';
+  border: 4px solid transparent;
+  border-top: 6px solid var(--soft);
+}
+.film-strip #cut:hover::after {
+  border-top-color: var(--hot);
+}
+.film-strip #position {
+  margin: 0;
+  min-width: 36px;
+  height: 22px;
+}
+.film-strip #clock {
+  font: 12px Plex;
+  color: var(--soft);
+  text-align: right;
+  white-space: nowrap;
+  min-width: 94px;
+}
+.film-strip #replay {
+  min-width: 74px;
+}
 .kit {
-  padding: 20px;
+  padding: 16px 20px;
   overflow: auto;
   border-left: 1px solid var(--line);
 }
@@ -52,13 +105,13 @@
   height: 1px;
   border: 0;
   background: var(--line);
-  margin: 24px 0;
+  margin: 18px 0;
 }
 .kit label {
   display: flex;
   gap: 8px;
   align-items: center;
-  margin-top: 18px;
+  margin-top: 13px;
   font-size: 12px;
 }
 .kit output {
@@ -73,8 +126,16 @@
 .kit select {
   background: var(--back);
   border: 1px solid var(--track);
-  padding: 5px;
+  margin-left: auto;
+  width: 150px;
+  padding: 6px;
   border-radius: 6px;
+}
+.kit .setup label {
+  margin-top: 10px;
+}
+.kit .setup input {
+  margin: 0;
 }
 .kit .brushes {
   display: grid;
@@ -89,7 +150,7 @@
 }
 .brushes button {
   flex-direction: column;
-  padding: 14px 4px;
+  padding: 10px 4px;
 }
 .brushes button[aria-pressed='true'] {
   color: var(--hot);
@@ -100,15 +161,8 @@
   margin: 16px 0;
 }
 .kit input[type='range'] {
-  margin: 10px 0;
+  margin: 8px 0 0;
   width: 100%;
-}
-.kit #position {
-  margin: 18px 0;
-}
-.kit #clock {
-  font: 12px Plex;
-  color: var(--soft);
 }
 .kit #status {
   color: var(--hot);
@@ -117,8 +171,23 @@
   .art main {
     grid-template-columns: 1fr;
   }
-  .paper canvas {
-    width: min(100%, calc(60dvh * 9 / 16));
+  .film {
+    grid-template-rows: min(62dvh, 165vw) auto;
+  }
+  .paper {
+    padding: 10px;
+  }
+  .film-strip {
+    padding: 9px 11px 9px 4px;
+    gap: 3px;
+  }
+  .film-strip #clock {
+    min-width: 70px;
+    font-size: 10px;
+  }
+  .film-strip #replay {
+    padding: 0 8px;
+    min-width: 60px;
   }
   .art #solver,
   .art h1 {
@@ -141,9 +210,6 @@
 
 .kit .guide {
   margin-top: 15px;
-}
-.kit #replay {
-  min-width: 84px;
 }
 .kit #guide-controls label {
   margin-top: 12px;
