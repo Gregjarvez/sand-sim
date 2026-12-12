@@ -9,17 +9,18 @@ import {
   canEncodeVideo,
 } from 'mediabunny'
 import type { Encode, Engine } from '../contract.ts'
+import { soundtrack } from '../iris/sound.ts'
 
 const sampleRate = 48_000
+// Allow for two packets of AAC encoder padding in Chrome on macOS.
+const aacPadding = 2 * 1024
 const audioQuality = new Quality({ bitrate: 128_000 })
 
 async function mixScrape(movieDuration: number, signal: AbortSignal) {
   const response = await fetch(`${import.meta.env.BASE_URL}sand-scrape.wav`, { signal })
   if (!response.ok) throw new Error(`sand-scrape.wav returned HTTP ${response.status}`)
 
-  // Leave room for two AAC packets of encoder padding so the video sets
-  // the file duration in Chrome on macOS.
-  const samples = Math.max(1, Math.round(movieDuration * sampleRate) - 2 * 1024)
+  const samples = Math.max(1, Math.round(movieDuration * sampleRate) - aacPadding)
   const duration = samples / sampleRate
   const context = new OfflineAudioContext(1, samples, sampleRate)
   const clip = await context.decodeAudioData(await response.arrayBuffer())
@@ -101,13 +102,16 @@ export const encode: Encode = async (shot, movie, create, progress, signal) => {
     await output.start()
     if (sound) {
       try {
-        const mix = await mixScrape(frames / fps, signal)
+        const mix =
+          scene.scene === 'iris'
+            ? soundtrack(scene, movie.bounce, aacPadding)
+            : await mixScrape(frames / fps, signal)
         signal.throwIfAborted()
         await sound.add(mix)
         sound.close()
       } catch (cause) {
         signal.throwIfAborted()
-        throw new Error('Could not export the scrape sound. Check sand-scrape.wav or turn off audio.', { cause })
+        throw new Error('Could not export the soundtrack. Try turning off audio.', { cause })
       }
     }
 
@@ -127,7 +131,7 @@ export const encode: Encode = async (shot, movie, create, progress, signal) => {
     }
     for (let i = 0; i < forward; i++) {
       signal.throwIfAborted()
-      await engine.render(scene, i / fps)
+      await engine.render(scene, i / fps, 1 / fps)
       // Capture in this task, before WebGPU can present and clear the texture.
       ctx?.drawImage(canvas, 0, 0)
       await write()
@@ -140,7 +144,7 @@ export const encode: Encode = async (shot, movie, create, progress, signal) => {
       for (let end = forward; end > 0; end -= batch) {
         for (let i = Math.max(1, end - batch + 1); i <= end; i++) {
           signal.throwIfAborted()
-          await engine.render(scene, i / fps)
+          await engine.render(scene, i / fps, 1 / fps)
           stack.push(new VideoFrame(canvas, { timestamp: Math.round((1e6 * i) / fps) }))
         }
         while (stack.length) {

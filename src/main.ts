@@ -44,6 +44,13 @@ function updateTime() {
 function persist() {
   try {
     localStorage.setItem('sand-studio.1', JSON.stringify({ ...state, takes, ratio: player.ratio }))
+    // After the first edit, reload the saved draft instead of the linked preset.
+    if (query.has('scene')) {
+      query.delete('scene')
+      const url = new URL(location.href)
+      url.search = query.toString()
+      window.history.replaceState(null, '', url)
+    }
     el('#saved').textContent = 'Saved locally'
     return true
   } catch {
@@ -117,10 +124,21 @@ function list() {
 }
 
 restore()
+// Open a featured scene without replacing an existing draft in storage.
+const query = new URLSearchParams(location.search)
+const selected = query.get('scene') ?? (query.has('relief') && state.take.shot.scene ? 'golden-spiral' : null)
+if (selected) {
+  const entry = presets.find((p) => p.name.toLowerCase().replaceAll(' ', '-') === selected)
+  if (entry) {
+    remember()
+    state = { take: entry, source: entry }
+    player.ratio = select('ratio').value = '9:16'
+  }
+}
 gallery(load)
 list()
 inspector(edit, finish)
-refresh(0.24)
+refresh(state.take.shot.scene && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 0.24)
 player.play(!matchMedia('(prefers-reduced-motion: reduce)').matches)
 button('undo').onclick = () => navigate(history, redo)
 button('redo').onclick = () => navigate(redo, history)
@@ -223,7 +241,10 @@ button('export').onclick = () => {
   })
   select('resolution').replaceChildren(...options)
   select('resolution').value = '1080'
-  input('sound').checked = player.sound
+  select('fps').value = player.shot.scene ? '60' : '30'
+  if (player.shot.scene) input('bounce').checked = false
+  input('sound').checked = player.sound || !!player.shot.scene
+  el('#audio-label').textContent = player.shot.scene ? 'Include chimes' : 'Include sand sound'
   el('#loop-length').textContent = 2 * player.shot.duration + ' s'
   el('#progress').hidden = true
   el('#error').textContent = ''

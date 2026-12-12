@@ -95,9 +95,38 @@ export function download(blob: Blob, filename: string) {
   window.setTimeout(() => URL.revokeObjectURL(anchor.href), 60000)
 }
 
+// Render all kinetic thumbnails with one small context and release it
+// after each batch. The gallery never allocates a WebGL device per tile.
+const pending: { shot: Shot; canvas: HTMLCanvasElement }[] = []
+async function thumbnails() {
+  const surface = document.createElement('canvas')
+  surface.width = surface.height = 240
+  try {
+    const { createIris } = await import('./iris/index.ts')
+    const engine = await createIris(surface)
+    try {
+      for (const { shot, canvas } of pending) {
+        await engine.render({ ...shot, zoom: 0.93 }, (shot.duration * 0.38) / shot.turns)
+        canvas.getContext('2d')?.drawImage(surface, 0, 0, canvas.width, canvas.height)
+      }
+    } finally {
+      engine.dispose()
+    }
+  } catch {
+    for (const { canvas, shot } of pending) canvas.style.background = shot.sand
+  } finally {
+    pending.length = 0
+  }
+}
+
 function preview(shot: Shot, size: number, swatch = false) {
   const canvas = document.createElement('canvas')
   canvas.width = canvas.height = size
+  if (shot.scene === 'iris' && !swatch) {
+    pending.push({ shot, canvas })
+    if (pending.length === 1) void thumbnails()
+    return canvas
+  }
   const art = { ...shot, zoom: swatch ? 2.4 : 1.22 }
   void createSurface(canvas).then(async (engine) => {
     await engine.render(art, art.duration * 0.83)
@@ -176,7 +205,8 @@ export function inspector(edit: (p: Partial<Shot>, transient?: boolean) => void,
     b.title = name
     b.setAttribute('aria-label', name)
     b.dataset.color = sand
-    b.append(preview({ ...presets[0].shot, sand, motion: 'orbit', turns: 1, teeth: 5 }, 80, true))
+    b.style.setProperty('--glaze', sand)
+    b.append(preview({ ...presets[0].shot, sand, mix: 0, motion: 'orbit', turns: 1, teeth: 5 }, 80, true))
     b.onclick = () => edit({ sand })
     el('#materials').append(b)
   }
@@ -204,6 +234,19 @@ export function inspector(edit: (p: Partial<Shot>, transient?: boolean) => void,
 
 export function show(take: Take, source: Take) {
   const { shot } = take
+  const iris = shot.scene === 'iris'
+  el('#paths').hidden = iris
+  el('#materials').classList.toggle('glazed', iris)
+  el('#material-label').textContent = iris ? 'Ceramic glaze' : 'Sand'
+  const labels: Record<string, string> = {
+    turns: 'Drops',
+    teeth: 'Petals',
+    depth: 'Ripple height',
+    coarseness: 'Bead size',
+  }
+  for (const [, key, label] of sliders) {
+    el('label[for="' + key + '"]').textContent = iris ? (labels[key] ?? label) : label
+  }
   el('#title strong').textContent = take.name
   for (const node of document.querySelectorAll<HTMLElement>('#paths button'))
     pressed(node, node.dataset.motion === shot.motion)

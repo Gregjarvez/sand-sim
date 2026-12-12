@@ -34,7 +34,35 @@ const base: Shot = {
   zoom: 1.72,
   light: 315,
 }
+const iris: Shot = {
+  ...base,
+  scene: 'iris',
+  sand: '#047888',
+  accent: '#8fe3c9',
+  mix: 0.92,
+  coarseness: 0.46,
+  zoom: 1,
+  teeth: 5,
+  depth: 0.84,
+  turns: 6,
+  duration: 10,
+}
 export const presets: Take[] = [
+  { name: 'Iris Drop', shot: iris },
+  {
+    name: 'Coral Chime',
+    shot: {
+      ...iris,
+      sand: '#b22748',
+      accent: '#ffc686',
+      seed: 73,
+      turns: 5,
+      teeth: 3,
+      zoom: 1.14,
+      duration: 8,
+      light: 286,
+    },
+  },
   { name: 'Golden spiral', shot: base },
   {
     name: 'Porcelain bloom',
@@ -146,12 +174,14 @@ export function parseTake(data: unknown): Take {
     !name.trim() ||
     name.length > 64 ||
     !shot ||
+    (shot.scene !== undefined && shot.scene !== 'iris') ||
     typeof shot.motion !== 'string' ||
     !Object.hasOwn(motions, shot.motion) ||
     ![shot.sand, shot.accent].every((c) => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c))
   )
     throw Error('Invalid scene')
-  const clean = { ...base, motion: shot.motion, sand: shot.sand, accent: shot.accent }
+  const clean: Shot = { ...base, motion: shot.motion, sand: shot.sand, accent: shot.accent }
+  if (shot.scene === 'iris') clean.scene = 'iris'
   for (const key of Object.keys(ranges) as (keyof typeof ranges)[]) {
     const [min, max, step] = ranges[key]
     // Saved scenes made before individual crystal shading have no coarseness.

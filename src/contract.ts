@@ -1,5 +1,7 @@
 export type Motion = 'orbit' | 'spiral' | 'bloom' | 'wave'
 export interface Shot {
+  // The original sand shots omit this discriminator.
+  scene?: 'iris'
   motion: Motion
   seed: number
   duration: number // seconds, 4–30
@@ -19,7 +21,8 @@ export interface Engine {
   // Canvas dimensions set by caller BEFORE creation. Never resize in engine.
   // Absolute seconds. Reset automatically on time reversal or when any shot
   // field changes. Same shot + increasing time should advance incrementally.
-  render(shot: Shot, seconds: number): Promise<void>
+  // Offline renders can supply a frame interval for shutter integration.
+  render(shot: Shot, seconds: number, interval?: number): Promise<void>
   dispose(): void
 }
 export type CreateEngine = (canvas: HTMLCanvasElement) => Promise<Engine>

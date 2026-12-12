@@ -21,7 +21,7 @@ test('save, reload and restore a changed preset in relief mode', async ({ page }
 })
 
 test('GPU export survives cancellation and decodes to changing, nonblank frames', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/?scene=golden-spiral')
   await expect(page.locator('#device')).toContainText('WebGPU', { timeout: 15000 })
   await page.locator('#duration').fill('4')
   await page.locator('#export').click()
@@ -89,4 +89,19 @@ test('GPU export survives cancellation and decodes to changing, nonblank frames'
   expect(meta.mirror).toBeLessThan(meta.change / 8)
   expect(meta.change).toBeGreaterThan(3)
   expect(meta.low).toBeGreaterThan(20)
+})
+
+test('a linked 3D preset preserves the existing draft until the first edit', async ({ page }) => {
+  await page.goto('/?scene=golden-spiral')
+  await page.locator('#duration').fill('11')
+  await page.goto('/?scene=coral-chime')
+  await expect(page.locator('#device')).toContainText('Three.js')
+  await page.goto('/')
+  await expect(page.locator('#title')).toHaveText('Golden spiral')
+  await expect(page.locator('#duration')).toHaveValue('11')
+  await page.goto('/?scene=iris-drop')
+  await page.locator('#turns').fill('7')
+  await page.reload()
+  await expect(page.locator('#device')).toContainText('Three.js')
+  await expect(page.locator('#turns')).toHaveValue('7')
 })

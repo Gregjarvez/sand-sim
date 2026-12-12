@@ -58,9 +58,9 @@ try {
     const download = page.waitForEvent('download', { timeout: 600000 }).catch(() => null)
     await page.evaluate(
       async ({ shot, movie }) => {
-        const { createEngine } = await import('/src/engine/index.ts')
+        const { rendererFor } = await import('/src/renderer.ts')
         const { encode } = await import('/src/export/index.ts')
-        const blob = await encode(shot, movie, createEngine, () => {}, new AbortController().signal)
+        const blob = await encode(shot, movie, rendererFor(shot), () => {}, new AbortController().signal)
         const link = document.createElement('a')
         link.href = URL.createObjectURL(blob)
         link.download = 'studio.mp4'

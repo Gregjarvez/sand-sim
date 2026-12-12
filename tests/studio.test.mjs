@@ -1,15 +1,17 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { altitude, follow, pitch } from '../src/iris/score.ts'
 import { pose } from '../src/motion.ts'
 import { presets, parseTake, motions } from '../src/shots.ts'
 
 test('scene JSON preserves each preset and rejects unknown or unsafe controls', () => {
   for (const p of presets) assert.deepEqual(parseTake(JSON.parse(JSON.stringify(p))), p)
-  const p = presets[0]
+  const p = presets.find((p) => p.name === 'Golden spiral')
   const legacy = structuredClone(p)
   delete legacy.shot.coarseness
   assert.deepEqual(parseTake(legacy), p)
   for (const change of [
+    { scene: 'unknown' },
     { motion: 'constructor' },
     { seed: 0 },
     { duration: 31 },
@@ -39,5 +41,18 @@ test('every tooth stays inside the bed for the full shot, including preroll', ()
           }
         }
       }
+  }
+})
+
+test('ball and camera repeat one storey lower without a velocity jump at contact', () => {
+  for (const sample of [altitude, follow]) {
+    for (let i = -20; i <= 100; i++) {
+      const t = i / 100
+      assert.ok(Math.abs(sample(t + 1) - sample(t) + pitch) < 1e-9)
+    }
+    const dt = 1e-6
+    const before = (sample(0) - sample(-dt)) / dt
+    const after = (sample(dt) - sample(0)) / dt
+    assert.ok(before < 0 && Math.abs(before - after) < 0.001)
   }
 })

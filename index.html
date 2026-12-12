@@ -65,7 +65,7 @@
             <input aria-label="Playhead" type="range" min="0" max="12" step=".001" id="playhead" value="0" />
           </div>
           <div class="row">
-            <button id="audio" title="Toggle scrape sound (M)"><i data-lucide="volume-x"></i></button>
+            <button id="audio" title="Toggle sound (M)"><i data-lucide="volume-x"></i></button>
             <button id="loop" title="Repeat playback" aria-pressed="true"><i data-lucide="repeat"></i></button>
             <div class="spacer"></div>
             <button id="restart" title="Restart (Home)"><i data-lucide="skip-back"></i></button>
@@ -87,7 +87,7 @@
           <div id="motion-controls"></div>
         </section>
         <section>
-          <h3>Sand</h3>
+          <h3 id="material-label">Sand</h3>
           <div id="materials"></div>
           <div class="row colors">
             <label><input type="color" id="sand" />Base</label>
@@ -101,10 +101,10 @@
           <div id="camera-controls"></div>
         </section>
         <section class="row">
-          <label for="seed">Grain seed</label>
+          <label for="seed">Seed</label>
           <div class="spacer"></div>
-          <input type="number" id="seed" min="1" max="99999" step="1" aria-label="Grain seed" />
-          <button id="reroll" title="Change grain seed"><i data-lucide="shuffle"></i></button>
+          <input type="number" id="seed" min="1" max="99999" step="1" aria-label="Scene seed" />
+          <button id="reroll" title="Change scene seed"><i data-lucide="shuffle"></i></button>
         </section>
       </aside>
     </main>
@@ -131,7 +131,9 @@
             <option value="60">60 fps</option>
           </select></label
         >
-        <label class="row"><input type="checkbox" id="sound" />Include sand sound</label>
+        <label class="row"
+          ><input type="checkbox" id="sound" /><span id="audio-label">Include sand sound</span></label
+        >
         <label class="row"
           ><input type="checkbox" id="bounce" />Forward + reverse loop <span class="spacer"></span
           ><strong id="loop-length"></strong
