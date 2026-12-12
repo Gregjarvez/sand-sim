@@ -1,6 +1,7 @@
 import { type Stroke, width, height } from './sand.ts'
 import { flatBed, physicalBed, type Bed, type Edit } from './bed.ts'
-import { table, left, top } from './stage.ts'
+import { createStage, left, top, type Artifact } from './stage.ts'
+import type { TableModel } from './model.ts'
 import { hand } from './hand.ts'
 import { gestures } from './gesture.ts'
 import type { Material } from './film.ts'
@@ -8,7 +9,7 @@ import { scooped, timeline } from './prelude.ts'
 import { supplyForFilm } from './deposition.ts'
 import { fallingSand } from './stream.ts'
 
-export type FilmSettings = { material: Material; pour: boolean }
+export type FilmSettings = { material: Material; pour: boolean; artifact: Artifact | TableModel; seconds?: number }
 
 export async function replay(
   canvas: HTMLCanvasElement,
@@ -17,10 +18,9 @@ export async function replay(
   fallback?: (error: Error) => void,
 ) {
   const c = canvas.getContext('2d', { alpha: false })!
-  const bg = table()
   const supply = supplyForFilm()
   let falling: ReturnType<typeof fallingSand> | undefined
-  let settings: FilmSettings = { material: 'river', pour: true }
+  let settings: FilmSettings = { material: 'river', pour: true, artifact: 'candle' }
   let motion = gestures([])
   let film = timeline(motion, settings.pour)
   let bed: Bed
@@ -42,6 +42,7 @@ export async function replay(
       recover(error instanceof Error ? error : Error('Unable to start WebGPU'))
     }
   }
+  const stage = createStage()
   function reset(strokes: Stroke[], edit: Edit = 'replace') {
     motion = gestures(strokes)
     film = timeline(motion, settings.pour)
@@ -59,7 +60,14 @@ export async function replay(
     bed.seek(contactTime, range?.landed, settings.material)
     c.save()
     c.scale(canvas.width / 1080, canvas.height / 1920)
-    c.drawImage(bg, 0, 0)
+    // The hand and the pour can be retimed. Ambient motion (steam, flame)
+    // keeps real seconds even when a drawing is cut down to a short clip.
+    const screenTime = progress * (settings.seconds || Math.ceil(duration))
+    stage.draw(c, screenTime, settings.artifact, lead ? scooped(time) : 1, settings.material)
+    if (filmFrames && typeof settings.artifact !== 'string' && !stage.canImport) {
+      c.restore()
+      throw Error('WebGL could not render the imported object. Select a built-in object or retry.')
+    }
     c.save()
     c.translate(left, top)
     c.beginPath()
@@ -108,11 +116,15 @@ export async function replay(
     draw,
     configure,
     dispose() {
+      stage.dispose()
       falling?.dispose()
       bed.dispose()
     },
     get backend() {
       return bed.backend
+    },
+    get canImport() {
+      return stage.canImport
     },
     get grainCount() {
       return bed.grainCount

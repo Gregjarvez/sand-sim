@@ -4,6 +4,7 @@ import {
   CanvasTexture,
   DynamicDrawUsage,
   Mesh,
+  MeshBasicMaterial,
   OrthographicCamera,
   Scene,
   ShaderMaterial,
@@ -15,7 +16,8 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { surface } from './sand.ts'
 import { handSurface } from './handSurface.ts'
 import { handful } from './handful.ts'
-import type { Material } from './film.ts'
+import { bowl, type Material } from './film.ts'
+import { bowlSurface } from './bowl.ts'
 import { scale } from './handRig.ts'
 import type { Pose } from './gesture.ts'
 import { left, top } from './stage.ts'
@@ -45,6 +47,11 @@ mesh.add(held.points)
 mesh.frustumCulled = false
 const world = new Scene()
 world.add(mesh)
+// Write the moving mound into the depth buffer before the skin, so the
+// fingertips actually disappear into the sand they are gathering.
+const mound = new Mesh(bowlSurface(), new MeshBasicMaterial({ colorWrite: false }))
+mound.renderOrder = -1
+world.add(mound)
 const camera = new OrthographicCamera(0, 1080, 0, -1920, 1, 4000)
 camera.position.z = 2000
 const canvas = document.createElement('canvas')
@@ -60,6 +67,11 @@ function renderPose(pose: Pose, amount: number, sand: Material) {
   const solved = rig.update(pose)
   const { joints, wrist } = solved
   held.update(solved.mouth, joints, amount, sand)
+  mound.visible = !!pose.scoop?.gather
+  if (mound.visible) {
+    mound.position.set(bowl.x, -bowl.y, -wrist.z * scale)
+    mound.morphTargetInfluences![0] = amount
+  }
   uniforms.joints.value = joints
   uniforms.contactZ.value = -wrist.z
   uniforms.tension.value = pose.load

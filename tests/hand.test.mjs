@@ -6,7 +6,10 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { gestures } from '../src/lightbox/gesture.ts'
 import { forearm, scale, upperArm } from '../src/lightbox/handRig.ts'
 import { handSurface } from '../src/lightbox/handSurface.ts'
-import { release, stream, streamDuration, timeline } from '../src/lightbox/prelude.ts'
+import { mound } from '../src/lightbox/bowl.ts'
+import { bowl } from '../src/lightbox/film.ts'
+import { pickupLoad, release, scooped, stream, streamDuration, timeline } from '../src/lightbox/prelude.ts'
+import { height, width } from '../src/lightbox/sand.ts'
 
 // Exercise the shipped mesh without a DOM, WebGL, a clock or pose history.
 const data = await readFile(new URL('../public/lightbox/right.glb', import.meta.url))
@@ -192,6 +195,35 @@ test('the moving aperture follows the launch point in three dimensions through e
     near(wrist.distanceTo(elbow), forearm)
     near(elbow.distanceTo(shoulder), upperArm)
   }
+})
+
+test('a pickup enters the mound, clears the pottery and sounds only around the actual contact', () => {
+  const take = timeline(gestures([]), true)
+  let depth = 0,
+    contact = 0
+  for (let frame = 60; frame < 196; frame++) {
+    const t = frame / 120
+    const { wrist } = rig.update(take.pose(t))
+    const removed = scooped(t)
+    let deepest = 0
+    for (let i = 0; i < rig.posed.length; i += 3) {
+      const x = (1080 - width) / 2 - bowl.x + (wrist.x + rig.posed[i]) * scale
+      const y = bowl.y - (1920 - height) / 2 + (wrist.y + rig.posed[i + 1]) * scale
+      const z = (wrist.z + rig.posed[i + 2]) * scale
+      const radius = Math.hypot(x, y)
+      if (radius > 130 && radius < bowl.radius) assert.ok(z > 67, `intersection with the rim at ${t}s`)
+      if (radius <= 130) {
+        assert.ok(z > 10, `intersection with the bowl floor at ${t}s`)
+        deepest = Math.max(deepest, mound(x, y, removed) - z)
+      }
+    }
+    depth = Math.max(depth, deepest)
+    if (deepest > 0) contact++
+    if (deepest > 4) assert.ok(pickupLoad(t) > 0)
+    if (pickupLoad(t) > 0.75) assert.ok(deepest > 0)
+  }
+  assert.ok(contact > 28 && contact < 52)
+  assert.ok(depth > 20 && depth < 38)
 })
 
 test('either grip blends continuously into a cup and the wrist turns to pour', () => {

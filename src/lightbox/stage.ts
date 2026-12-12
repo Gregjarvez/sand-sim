@@ -13,11 +13,13 @@ import {
   WebGLRenderer,
 } from 'three'
 import { height, surface, width } from './sand.ts'
+import type { Material } from './film.ts'
+import type { TableModel } from './model.ts'
 import { candle } from './stage/candle.ts'
 import { fallback } from './stage/fallback.ts'
 import { foliage } from './stage/foliage.ts'
 import { bench, studio } from './stage/model.ts'
-import { spills, supplyBowl } from './stage/supply.ts'
+import { grainTone, spills, supplyBowl } from './stage/supply.ts'
 import { tea } from './stage/tea.ts'
 import { frameWidth, frameHeight, left, top } from './stage/wood.ts'
 
@@ -31,7 +33,11 @@ export const artifacts = {
 } as const
 export type Artifact = keyof typeof artifacts
 
-type Frame = { time: number; artifact: Artifact; scooped: number }
+type Frame = { time: number; artifact: Artifact | TableModel; scooped: number; material: Material }
+
+function animated(artifact: Frame['artifact']) {
+  return typeof artifact === 'string' && artifact !== 'none'
+}
 
 function sceneRenderer() {
   const canvas = document.createElement('canvas')
@@ -88,20 +94,27 @@ function sceneRenderer() {
   const props = { candle: candle(flameLight), foliage: foliage(), tea: tea() }
   const supply = supplyBowl()
   const scattered = spills()
+  let model: ReturnType<TableModel['mount']> | undefined
   scene.add(key, key.target, fill, flameLight, bench(), scattered, supply.group)
   for (const prop of Object.values(props)) scene.add(prop.group)
 
   function paint(c: CanvasRenderingContext2D, next: Frame, previous?: Frame) {
-    const { artifact, time, scooped } = next
-    const prop = artifact === 'none' ? undefined : props[artifact]
+    const { artifact, time, scooped, material } = next
+    const prop = typeof artifact === 'string' && artifact !== 'none' ? props[artifact] : undefined
     for (const p of Object.values(props)) p.group.visible = p === prop
     flameLight.intensity = 0
     prop?.move(time)
-    supply.scoop(scooped)
+    supply.scoop(scooped, material)
+    scattered.material.color.set(grainTone[material])
 
     const pickup = previous?.scooped !== scooped
     const swap = previous?.artifact !== artifact
-    const motion = swap || (previous?.time !== time && artifact !== 'none')
+    if (swap) {
+      model?.detach()
+      model = typeof artifact === 'string' ? undefined : artifact.mount()
+      if (model) scene.add(model.instance)
+    }
+    const motion = swap || (previous?.time !== time && animated(artifact))
     renderer.shadowMap.needsUpdate = pickup || swap || artifact === 'foliage'
     flameLight.shadow.needsUpdate = !previous || (swap && artifact === 'candle')
 
@@ -127,6 +140,7 @@ function sceneRenderer() {
   }
 
   function dispose() {
+    model?.detach()
     const resources = new Set<{ dispose(): void }>()
     scene.traverse((obj) => {
       if (obj instanceof Mesh) {
@@ -157,19 +171,31 @@ export function createStage() {
     console.warn('Lightbox stage is using Canvas 2D', error)
   }
 
-  function draw(c: CanvasRenderingContext2D, time: number, artifact: Artifact = 'candle', scooped = 0) {
+  function draw(
+    c: CanvasRenderingContext2D,
+    time: number,
+    artifact: Frame['artifact'] = 'candle',
+    scooped = 0,
+    material: Material = 'river',
+  ) {
     const amount = Math.max(0, Math.min(scooped, 1))
     if (gpu?.lost()) {
       gpu.dispose()
       gpu = undefined
       previous = undefined
     }
+    // A new mineral also recolours grains on the lower ledge, so the
+    // otherwise static frame needs a complete repaint.
+    if (previous?.material !== material) {
+      previous = undefined
+      flat = undefined
+    }
     if (
       artifact !== previous?.artifact ||
       amount !== previous.scooped ||
-      (time !== previous.time && artifact !== 'none')
+      (time !== previous.time && animated(artifact))
     ) {
-      const next = { time, artifact, scooped: amount }
+      const next = { time, artifact, scooped: amount, material }
       try {
         gpu?.paint(frame, next, previous)
       } catch (error) {
@@ -179,8 +205,8 @@ export function createStage() {
         previous = undefined
       }
       if (!gpu) {
-        flat ??= fallback(frame)
-        flat(time, artifact, amount)
+        flat ??= fallback(frame, material)
+        flat(time, typeof artifact === 'string' ? artifact : 'none', amount)
       }
       if (!previous) {
         const shade = frame.createLinearGradient(0, 1410, 0, frameHeight)
@@ -202,16 +228,11 @@ export function createStage() {
     flat = undefined
     frame.canvas.width = 0
   }
-  return { draw, dispose }
-}
-
-export function table() {
-  const c = surface(frameWidth, frameHeight)
-  const stage = createStage()
-  try {
-    stage.draw(c, 0)
-    return c.canvas
-  } finally {
-    stage.dispose()
+  return {
+    draw,
+    dispose,
+    get canImport() {
+      return !!gpu
+    },
   }
 }

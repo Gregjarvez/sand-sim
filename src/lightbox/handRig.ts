@@ -64,6 +64,7 @@ export function handRig(rest: Vector3[]) {
     const blend = clamp(scoop?.blend ?? 0)
     const curl = blend ? clamp(scoop?.curl ?? 0) : 0
     const tip = blend ? clamp(scoop?.tip ?? 0) : 0
+    const gather = clamp(scoop?.gather ?? 0)
     const grip = mix(palm, pose.grip, 0.52)
     const detail = 1 - grip
     const edge = grip * (1 - ease((pose.radius - 19) / 85))
@@ -94,9 +95,12 @@ export function handRig(rest: Vector3[]) {
       detail * (-0.285 + 0.041 * pull - 0.018 * side - 0.025 * precision + 0.07 * lift) +
         0.103 * grip +
         0.048 * edge,
-      -0.31 - 0.21 * tip + 0.16 * curl,
+      mix(-0.31 - 0.21 * tip + 0.16 * curl, -0.44, gather),
     )
-    const roll = toCup(-0.35 * detail + 0.32 * grip + 0.43 * edge + 0.061 * sweep, 0.62 + 0.76 * curl - 0.56 * tip)
+    const roll = toCup(
+      -0.35 * detail + 0.32 * grip + 0.43 * edge + 0.061 * sweep,
+      mix(0.62 + 0.76 * curl - 0.56 * tip, 0.035, gather),
+    )
     rotations[0].setFromEuler(euler.set(pitch, roll, yaw, 'ZXY'))
 
     // Opposition comes from the thumb saddle joint. Its last two joints

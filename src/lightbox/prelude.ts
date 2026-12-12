@@ -87,7 +87,7 @@ export function scooped(t: number) {
 }
 
 function lifting(t: number) {
-  return 1 - 0.98 * ease(t, 0.58, 0.96) * (1 - ease(t, 1.15, 1.57))
+  return 1 - 0.98 * ease(t, 0.705, 1.02) * (1 - ease(t, 1.15, 1.55))
 }
 
 function handPath(t: number, target: Pose) {
@@ -95,8 +95,8 @@ function handPath(t: number, target: Pose) {
     const u = ease(t, 0, 0.91)
     const arc = 4 * u * (1 - u)
     return {
-      x: mix(1200, dish.x - 29, u) - 128 * arc,
-      y: mix(1440, dish.y - 19, u) + 57 * arc,
+      x: mix(1200, dish.x - 46, u) - 128 * arc,
+      y: mix(1440, dish.y + 23, u) + 57 * arc,
     }
   }
   if (t < release) {
@@ -106,8 +106,8 @@ function handPath(t: number, target: Pose) {
     // leaving the sweep. A stop at either join reads as a dropped frame.
     const lead = (u ** 3 * (t - release)) / (0.001 * streamDuration)
     return {
-      x: mix(dish.x - 29 + close * 51, here.x, u) + lead * (startTangent.x - here.x),
-      y: mix(dish.y - 19 + close * 49, here.y, u) + lead * (startTangent.y - here.y) + 29 * Math.sin(Math.PI * u),
+      x: mix(dish.x - 46 + close * 51, here.x, u) + lead * (startTangent.x - here.x),
+      y: mix(dish.y + 23, here.y, u) + lead * (startTangent.y - here.y) + 29 * Math.sin(Math.PI * u),
     }
   }
   if (t <= finish) return stream((t - release) / streamDuration)
@@ -133,9 +133,14 @@ function pickup(t: number, target: Pose): Preparation {
     ease(t, release - 0.23, release + 0.18) *
     (1 - ease(t, finish - 0.05, finish + 0.4)) *
     (0.85 + 0.15 * throwAt.flow)
-  // Keep the pinch closed around the thinning stream until the last
-  // throw. Opening too early leaves the remaining sand unsupported.
-  const curl = 0.11 + close * (0.86 - 0.09 * u - 0.131 * tip) - 0.39 * ease(t, finish - 0.18, finish + 0.06)
+  // Tuck the fingertips inside the rim, close around the sand and only
+  // unseal the pinch once the last throw is underway.
+  const curl =
+    0.11 +
+    0.24 * (1 - close) * ease(t, 0.42, 0.86) +
+    close * (0.86 - 0.09 * u - 0.131 * tip) -
+    0.39 * ease(t, finish - 0.18, finish + 0.06)
+  const clearance = 48 * ease(t, 1.15, 1.55) * (1 - ease(t, 1.55, release))
   const open = ease(t, finish + 0.04, preparation - 0.04)
   const fade = (v: number, goal: number) => mix(v, goal, open)
   const rest = ease(t, preparation - 0.16, preparation)
@@ -161,13 +166,16 @@ function pickup(t: number, target: Pose): Preparation {
       blend: 1 - open,
       tip,
       curl,
-      height: mix(51, throwAt.z / scale, lift),
+      gather: ease(t, 0.31, 0.74) * (1 - ease(t, 1.15, 1.61)),
+      height: (mix(78, throwAt.z, lift) + clearance) / scale,
     },
   }
 }
 
 export function pickupLoad(t: number) {
-  return (1 - lifting(t)) * (0.37 + 0.61 * Math.sin(Math.PI * scooped(t)))
+  // The fingertips are inside the sand for only part of the wrist dip.
+  const pressure = ease(t, 0.9, 1.015) * (1 - ease(t, 1.19, 1.32))
+  return pressure * (0.37 + 0.61 * Math.sin(Math.PI * scooped(t)))
 }
 
 // A pour-only clip can be made from Fresh sand. Its hand lifts out of

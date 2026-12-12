@@ -1,9 +1,10 @@
-import { bowl } from '../film.ts'
+import { bowl, type Material } from '../film.ts'
+import { mound } from '../bowl.ts'
 import { surface } from '../sand.ts'
 import type { Artifact } from '../stage.ts'
 import { candleX, candleY, flameAt, waxMap } from './candle.ts'
 import { blades, greens, olives, sway, twigs } from './foliage.ts'
-import { grains, mound, sandMap } from './supply.ts'
+import { grains, grainTone, sandMaps } from './supply.ts'
 import { teaMap, teaX, teaY } from './tea.ts'
 import { corners, frameWidth, railWidth, timber, top } from './wood.ts'
 
@@ -34,7 +35,7 @@ function shadow(c: Context, radius: number) {
 
 // Sample the same relief at both ends of the scoop. A lost device
 // only pays for these two small light maps once.
-function sandLight(removed: number) {
+function sandLight(removed: number, material: Material) {
   const c = surface(88, 88)
   const image = c.createImageData(88, 88)
   for (let i = 0; i < 88 * 88; i++) {
@@ -49,11 +50,11 @@ function sandLight(removed: number) {
   }
   c.putImageData(image, 0, 0)
   const lit = surface(264, 264)
-  lit.fillStyle = '#2b1205'
+  lit.fillStyle = material === 'basalt' ? '#121117' : '#2b1205'
   lit.fillRect(0, 0, 264, 264)
   lit.drawImage(c.canvas, 0, 0, 264, 264)
   lit.globalCompositeOperation = 'overlay'
-  lit.drawImage(sandMap, 0, 0)
+  lit.drawImage(sandMaps[material], 0, 0)
   return lit.canvas
 }
 
@@ -172,9 +173,9 @@ function olive() {
 
 // Also used if the GPU goes away mid-film. The crop, timer and pickup
 // point are identical, so losing the context never interrupts a replay.
-export function fallback(c: Context) {
-  const full = sandLight(0),
-    hollow = sandLight(1)
+export function fallback(c: Context, material: Material) {
+  const full = sandLight(0, material),
+    hollow = sandLight(1, material)
   c.save()
   c.drawImage(timber.boards, 0, 0)
   const key = c.createRadialGradient(0, 122, 0, 0, 132, 365)
@@ -195,7 +196,7 @@ export function fallback(c: Context) {
     c.drawImage(timber.rails[i], -railWidth, -railWidth)
     c.restore()
   })
-  c.fillStyle = '#ffd895'
+  c.fillStyle = grainTone[material]
   for (const [x, y, , r, tone] of grains) {
     c.globalAlpha = 0.21 + tone * 0.79
     c.fillRect(x, y, r, r)

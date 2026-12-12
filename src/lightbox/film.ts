@@ -13,12 +13,14 @@ export const materials = {
 } as const
 export type Material = keyof typeof materials
 
-// The three grip controls are continuous in [0, 1]. In a fully cupped pose,
+// The grip controls are continuous in [0, 1]. In a fully cupped pose,
 // the hand's target is the opening between the thumb and fingers.
 export interface Scoop {
   blend: number
   curl: number
   tip: number
+  // Pronate the forearm to rake the fingers through the supply bowl.
+  gather?: number
   // During a throw the opening is placed at the release height in mm.
   height?: number
 }

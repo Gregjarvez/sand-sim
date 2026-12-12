@@ -1,6 +1,5 @@
 import {
   Color,
-  Float32BufferAttribute,
   DoubleSide,
   Group,
   IcosahedronGeometry,
@@ -8,10 +7,9 @@ import {
   Mesh,
   MeshStandardMaterial,
   Object3D,
-  RingGeometry,
-  Vector3,
 } from 'three'
-import { bowl } from '../film.ts'
+import { bowlSurface, mound } from '../bowl.ts'
+import { bowl, type Material } from '../film.ts'
 import { randomSource, surface } from '../sand.ts'
 import { contact, finish, texture, turn } from './model.ts'
 import { corners, frameHeight, frameWidth, top, walnut } from './wood.ts'
@@ -42,43 +40,35 @@ function minerals() {
   }
   const rand = randomSource(8761)
   const c = surface(264, 264)
-  const image = c.createImageData(264, 264)
-  const d = image.data
+  const details = new Float32Array(264 * 264)
   for (let y = 0; y < 264; y++) {
     for (let x = 0; x < 264; x++) {
-      const i = (y * 264 + x) * 4
       // Stagger the sample joins across the mound.
       const tile = Math.floor((y + 9 * Math.sin(x * 0.052) + 5 * Math.cos(x * 0.24)) / 34)
       const j = (7 + ((x + 193 + 73 * tile) % 198) + (24 + y - 34 * tile) * w) * 4
       const fleck = (grain[j] + grain[j + 1] + 17) / (mean[j / 4] + 17)
-      const v = 124 * fleck + 23 * (rand() - rand())
-      d[i] = v
-      d[i + 1] = v * (0.51 + 0.13 * fleck)
-      d[i + 2] = v * (0.18 + 0.12 * fleck)
-      d[i + 3] = 255
+      details[y * 264 + x] = fleck + 0.18 * (rand() - rand())
     }
   }
-  c.putImageData(image, 0, 0)
-  return c.canvas
+  function image(r: number, g: number, b: number) {
+    const layer = c.createImageData(264, 264)
+    const d = layer.data
+    for (let i = 0; i < d.length; i += 4) {
+      const fleck = details[i / 4]
+      const v = r * fleck
+      d[i] = v
+      d[i + 1] = g * fleck * (0.8 + 0.2 * fleck)
+      d[i + 2] = b * fleck * (0.6 + 0.4 * fleck)
+      d[i + 3] = 255
+    }
+    const result = surface(264, 264)
+    result.putImageData(layer, 0, 0)
+    return result.canvas
+  }
+  return { river: image(124, 79, 37), quartz: image(187, 161, 128), basalt: image(52, 51, 59) }
 }
-export const sandMap = minerals()
-
-// A short scooping stroke compresses a bank on the far side and draws
-// three shallow furrows towards the near rim. Coordinates are bowl-local.
-export function mound(x: number, y: number, removed: number) {
-  const r = Math.hypot(x, y) / 131
-  const along = 0.57 * x - 0.82 * y
-  const across = 0.82 * x + 0.57 * y
-  const d = Math.hypot(across / 69, (along - 7) / 91) + 0.018 * Math.sin(x * 0.2 + y * 0.04)
-  const bank = 6 * Math.exp(-((d - 0.98) ** 2) * 49)
-  const scoop = 36 * Math.max(0, 1 - d * d) ** 1.45
-  const fingers = 1.5 * Math.sin(0.23 * across + 0.032 * along - 0.001 * along ** 2) * Math.exp(-1.7 * d * d)
-  const ripple =
-    2.25 * Math.sin(0.061 * x - 0.038 * y + Math.sin(y / 31)) +
-    1.5 * Math.cos(0.11 * x + 0.04 * y + 1.7 * Math.sin(y / 19)) +
-    0.8 * Math.cos(y * 0.17 - x * 0.08 + Math.sin(x / 14))
-  return 53 + 22 * (1 - r * r) + ripple + removed * (bank - scoop + fingers)
-}
+export const sandMaps = minerals()
+export const grainTone = { river: '#ffcb7b', quartz: '#ffeacf', basalt: '#828494' }
 
 export function supplyBowl() {
   const group = new Group()
@@ -123,41 +113,8 @@ export function supplyBowl() {
     0.84,
   )
 
-  const geometry = new RingGeometry(0, 132, 160, 55)
-  const pos = geometry.attributes.position
-  // The two terrain states share UVs. Morph both position and slope so
-  // the side light tracks the changing hollow on every seek.
-  for (const removed of [0, 1]) {
-    const p = pos.clone()
-    const normal = geometry.attributes.normal.clone()
-    const n = new Vector3()
-    for (let i = 0; i < pos.count; i++) {
-      const x = pos.getX(i),
-        y = pos.getY(i)
-      p.setZ(i, mound(x, y, removed))
-      n.set(
-        mound(x - 1, y, removed) - mound(x + 1, y, removed),
-        mound(x, y - 1, removed) - mound(x, y + 1, removed),
-        2,
-      ).normalize()
-      normal.setXYZ(i, n.x, n.y, n.z)
-    }
-    if (removed) {
-      geometry.morphAttributes.position = [p]
-      geometry.morphAttributes.normal = [normal]
-    } else {
-      geometry.setAttribute('position', p)
-      geometry.setAttribute('normal', normal)
-    }
-  }
-  const color = []
-  for (let i = 0; i < pos.count; i++) {
-    const edge = Math.hypot(pos.getX(i), pos.getY(i)) / 132
-    const occlusion = 1 - 0.84 * edge ** 6
-    color.push(occlusion, occlusion, occlusion)
-  }
-  geometry.setAttribute('color', new Float32BufferAttribute(color, 3))
-  const map = texture(sandMap)
+  const geometry = bowlSurface()
+  const map = texture(sandMaps.river)
   const sand = new Mesh(
     geometry,
     new MeshStandardMaterial({
@@ -184,7 +141,12 @@ export function supplyBowl() {
   const matrices = loose.instanceMatrix
   // Element 14 is the Z translation in a column-major instance matrix.
   const heights = crystals.map(([x, y, z], i) => [matrices.getComponent(i, 14), mound(x, -y, 1) - z])
-  function scoop(amount: number) {
+  function scoop(amount: number, material: Material) {
+    if (map.image !== sandMaps[material]) {
+      map.image = sandMaps[material]
+      map.needsUpdate = true
+      loose.material.color.set(grainTone[material])
+    }
     if (sand.morphTargetInfluences![0] === amount) return
     sand.morphTargetInfluences![0] = amount
     heights.forEach(([z, delta], i) => {
@@ -235,7 +197,7 @@ function particles(points: number[][]) {
   const rand = randomSource(370)
   const mesh = new InstancedMesh(
     new IcosahedronGeometry(1),
-    new MeshStandardMaterial({ roughness: 0.74 }),
+    new MeshStandardMaterial({ color: grainTone.river, roughness: 0.74 }),
     points.length,
   )
   const pose = new Object3D()
@@ -246,7 +208,7 @@ function particles(points: number[][]) {
     pose.scale.set(r, r * 0.79, r * 1.28)
     pose.updateMatrix()
     mesh.setMatrixAt(i, pose.matrix)
-    mesh.setColorAt(i, color.set('#ffcb7b').multiplyScalar(0.08 + tone ** 2))
+    mesh.setColorAt(i, color.setScalar(0.08 + tone ** 2))
   })
   mesh.receiveShadow = true
   return mesh

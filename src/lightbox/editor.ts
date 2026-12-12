@@ -9,7 +9,8 @@ import { settlingTime } from './sweeps.ts'
 import { width, height, type Stroke, type Point } from './sand.ts'
 import { paris } from './paris.ts'
 import { river } from './river.ts'
-import { left, top } from './stage.ts'
+import { artifacts, type Artifact, left, top } from './stage.ts'
+import { readModel, type TableModel } from './model.ts'
 import { canShowHand } from './hand.ts'
 import { lightboxAudio } from './foley.ts'
 import { FilmMonitor } from './monitor.ts'
@@ -76,6 +77,15 @@ document.body.innerHTML = `
     <section class="setup">
       <h2>Scene</h2>
       <label for="material">Material <select id="material">${options(materials)}</select></label>
+      <label for="artifact">Table object
+        <select id="artifact">
+          ${options(artifacts)}
+          <option value="local" hidden></option>
+          <option value="import">Open GLB…</option>
+        </select>
+      </label>
+      <input id="model" type="file" accept=".glb,model/gltf-binary" hidden>
+      <p id="model-note" hidden>This object stays in this tab.</p>
     </section>
     <hr>
     <section class="setup">
@@ -95,13 +105,20 @@ const input = (id: string) => get<HTMLInputElement>(id)
 const select = (id: string) => get<HTMLSelectElement>(id)
 const duration = () => Number(select('duration').value) || Math.ceil(art.duration)
 const filmKey = 'sand-lightbox.film.1'
+let model: TableModel | undefined
+const prop = select('artifact')
+let builtIn: Artifact = 'candle'
+let useModel = false
 const settings = (): FilmSettings => ({
   material: select('material').value as Material,
+  artifact: useModel && model ? model : builtIn,
   pour: input('pour').checked,
+  seconds: Number(select('duration').value),
 })
 select('material').value = 'river'
 try {
   const saved = JSON.parse(localStorage.getItem(filmKey) || '{}')
+  if (Object.hasOwn(artifacts, saved.artifact)) builtIn = saved.artifact
   for (const key of ['material', 'duration']) {
     if ([...select(key).options].some((option) => option.value === saved[key])) select(key).value = saved[key]
   }
@@ -110,6 +127,14 @@ try {
   }
 } catch {
   // The drawing can still be restored independently of these preferences.
+}
+prop.value = builtIn
+const localOption = prop.querySelector<HTMLOptionElement>('[value="local"]')!
+const importOption = prop.querySelector<HTMLOptionElement>('[value="import"]')!
+function chooseObject(local: boolean) {
+  useModel = local
+  prop.value = local ? 'local' : builtIn
+  get('model-note').hidden = !local
 }
 const canvas = document.querySelector('canvas')!
 if (!canShowHand) {
@@ -186,6 +211,17 @@ function draw(at: number, editing = false, elapsed?: number) {
     input('opacity').valueAsNumber / 100,
     elapsed,
   )
+  if (!art.canImport && !importOption.disabled) {
+    importOption.disabled = localOption.disabled = true
+    importOption.textContent = 'GLB needs WebGL 2'
+    if (useModel) {
+      chooseObject(false)
+      art.configure(settings())
+      get('status').textContent = 'WebGL stopped. The previous table object has been restored.'
+      draw(position, editing, elapsed)
+      return
+    }
+  }
   input('position').value = String(position)
   updateRange(input('position'))
   get('clock').textContent = (position * duration()).toFixed(1) + ' / ' + duration() + 's'
@@ -300,9 +336,9 @@ function seek(at: number) {
 button('rewind').onclick = () => seek(0)
 button('cut').onclick = () => seek(art.lead / art.duration)
 input('position').oninput = () => seek(input('position').valueAsNumber)
-function applySettings(event: Event) {
+function applySettings(control: string) {
   const resume = !!frame
-  const restartSound = ['pour', 'material', 'duration'].includes((event.target as HTMLElement).id)
+  const restartSound = ['pour', 'material', 'duration'].includes(control)
   if (resume && restartSound) preview.stop()
   const elapsed = position * art.duration - art.lead
   const previous = art.lead
@@ -318,7 +354,9 @@ function applySettings(event: Event) {
     localStorage.setItem(
       filmKey,
       JSON.stringify({
-        ...settings(),
+        material: select('material').value,
+        artifact: builtIn,
+        pour: input('pour').checked,
         duration: select('duration').value,
         hand: input('hand').checked,
         sound: input('sound').checked,
@@ -328,7 +366,42 @@ function applySettings(event: Event) {
     get('status').textContent = 'Film settings are available for this session only.'
   }
 }
-for (const id of ['hand', 'pour', 'sound', 'duration', 'material']) get(id).onchange = applySettings
+for (const id of ['hand', 'pour', 'sound', 'duration', 'material']) get(id).onchange = () => applySettings(id)
+prop.onchange = () => {
+  if (prop.value === 'import') {
+    chooseObject(useModel)
+    input('model').click()
+    return
+  }
+  if (Object.hasOwn(artifacts, prop.value)) builtIn = prop.value as Artifact
+  chooseObject(prop.value === 'local')
+  applySettings('artifact')
+}
+input('model').onchange = async () => {
+  const file = input('model').files?.[0]
+  if (!file) return
+  stop()
+  main.inert = true
+  button('export').disabled = true
+  get('status').textContent = 'Loading table object…'
+  try {
+    const next = await readModel(await file.arrayBuffer())
+    const previous = model
+    model = next
+    localOption.textContent = file.name
+    localOption.hidden = false
+    get('status').textContent = ''
+    chooseObject(true)
+    applySettings('artifact')
+    previous?.dispose()
+  } catch (error) {
+    get('status').textContent = error instanceof Error ? error.message : 'Could not open this object.'
+  } finally {
+    input('model').value = ''
+    main.inert = false
+    refresh()
+  }
+}
 const brushes = document.querySelectorAll<HTMLButtonElement>('[data-tool]')
 for (const b of brushes)
   b.onclick = () => {
@@ -475,6 +548,7 @@ button('export').onclick = async () => {
   main.inert = true
   const old = button('export').innerHTML
   button('export').textContent = 'Cancel'
+  let percent = -1
   try {
     const { encode } = await import('../export/index.ts')
     const movie = await encode(
@@ -482,7 +556,11 @@ button('export').onclick = async () => {
       { width: 1080, height: 1920, fps, audio, customAudio: (length, trim) => lightboxAudio(score, length, trim) },
       create,
       (fraction) => {
-        get('status').textContent = 'Exporting · ' + Math.floor(100 * fraction) + '%'
+        const next = Math.floor(100 * fraction)
+        if (next === percent) return
+        percent = next
+        get('status').textContent = 'Exporting · ' + percent + '%'
+        button('export').textContent = 'Cancel · ' + percent + '%'
       },
       signal,
     )
