@@ -106,7 +106,7 @@ export class Player {
         this.busy.hidden = false
       }, 250)
       try {
-        const { width, height } = dimensions(this.ratio, 540)
+        const { width, height } = dimensions(this.ratio, this.factory === createRelief ? 540 : 1080)
         if (!this.engine || this.canvas?.width !== width || this.canvas.height !== height)
           await this.setup(width, height)
         if (revision === this.version) {

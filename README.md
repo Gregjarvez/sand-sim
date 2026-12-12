@@ -9,7 +9,8 @@ Use a recent desktop Chrome with hardware acceleration and Node 22.13+ (or Node 
 Choose **Ember rings** for a two-colour experiment. Try five teeth, 80% depth and a 1.5× zoom. Switch on the speaker to hear the sand scrape. **Export video** renders the entire shot from the beginning at 30 or 60 fps. Select **Forward + reverse loop** to return the grains to their starting positions. This doubles the duration. Each end frame occurs once.
 
 - Space pauses and plays. The left and right arrows step 1/30 second at a time. F hides the side panels. M toggles sound. The repeat button restarts preview playback only.
-- The camera button saves a preview PNG. The aspect menu sets the preview and export to 9:16, square or 16:9. Preview uses 540 pixels on the short side. The export dialog offers 540, 720 and 1080.
+- **Coarseness** changes the fraction of visible particles rendered as whole crystals. Lower it for finer sand with more small facets. Try **Zoom** between 2× and 4× for a close look at the grains. These controls preserve the rake path and simulation.
+- The camera button saves a preview PNG. The aspect menu sets the preview and export to 9:16, square or 16:9. WebGPU preview uses 1080 pixels on the short side. Relief preview uses 540. The export dialog offers 540, 720 and 1080.
 - The draft and **My scenes** live in this browser profile. **Save scene** keeps a named copy. Use **JSON** in the same dialog for a portable scene, then the folder beside **My scenes** to import it. A scene stores the shot settings and seed. Aspect ratio, export options and the current playback position are separate.
 - The renderer label should show **WebGPU**. **Relief preview** uses a simpler height field for both preview and export if WebGPU fails. Use `?relief=1` to try it deliberately. Preset thumbnails always use relief.
 - H.264 and optional AAC require browser codec support. If AAC is unavailable, uncheck sound. The MP4 stays in memory until download, so long 60 fps loops can use hundreds of megabytes. All rendering stays local.
@@ -38,7 +39,7 @@ The shared interface in [src/contract.ts](src/contract.ts) defines the shot, ren
 | Compatibility renderer | [relief.ts](src/relief.ts) | Canvas 2D height field and thumbnails. |
 | Recording | [src/export](src/export), [render.mjs](scripts/render.mjs) | Fixed frame timestamps, sound, cancellation, reverse replay and batch processing. |
 
-The WebGPU implementation adapts Kare’s position-based grain contacts, friction, sleep and height field to the browser. It runs three layers of grains at 60 simulation steps per second, including a 0.75 s lead-in. Grain colour follows its initial half of the bed. Changing the seed or physical path and seeking backwards replay the bed. Changing the light, colour or zoom reuses the existing grain positions. A loop replays small runs forwards and writes them in reverse order to limit memory. There is no dependency on a Kare checkout.
+The WebGPU implementation adapts Kare’s position-based grain contacts, friction, sleep and height field to the browser. It runs four layers of grains at 60 simulation steps per second, including a 0.75 s lead-in. Grain colour follows its initial half of the bed. Changing the seed or physical path and seeking backwards replay the bed. Changing the light, colour or zoom reuses the existing grain positions. A loop replays small runs forwards and writes them in reverse order to limit memory. There is no dependency on a Kare checkout.
 
 Run `npm run lint`, `npm run typecheck`, `npm test` and `npm run build`. The separate `npm run test:studio` exercises persistence, GPU recording and MP4 decoding in Chrome on port 5193. It needs WebGPU and H.264 support.
 

@@ -56,7 +56,9 @@ export const createSurface: CreateEngine = async (canvas) => {
       const mix = x + (rand() - 0.5) * 0.02 > 0 ? s.mix : 0
       const sparkle = rand()
       const value =
-        (0.99 + 0.48 * (rand() - rand()) + (sparkle > 0.988 ? 0.5 : sparkle < 0.045 ? -0.29 : 0)) *
+        (0.99 +
+          (0.23 + s.coarseness * 0.34) * (rand() - rand()) +
+          (sparkle > 0.988 ? 0.5 : sparkle < 0.045 ? -0.29 : 0)) *
         (1 + 0.085 * (x * lx + y * ly) - 0.125 * r * r - 0.45 * Math.exp((r - 1) * 58))
       for (let c = 0; c < 3; c++) color[j + c] = (a[c] + (b[c] - a[c]) * mix) * value
     }
@@ -170,7 +172,7 @@ export const createRelief: CreateEngine = async (canvas) => {
       await surface.render({ ...s, zoom: 1 }, seconds)
       const { x, y, radius, pitch } = pose(s, seconds)
       const span = s.zoom * side
-      const follow = (Math.max(0, span - side) * 0.47) / (1 - radius - ((s.teeth - 1) * pitch) / 2)
+      const follow = Math.min(span, Math.max(0, span - side) / (1 - radius - ((s.teeth - 1) * pitch) / 2)) * 0.47
       ctx.fillStyle = '#10100e'
       ctx.fillRect(0, 0, width, height)
       ctx.drawImage(bed, (width - span) / 2 - x * follow, (height - span) / 2 - y * follow, span, span)

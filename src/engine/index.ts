@@ -20,7 +20,7 @@ function frameData(data: Float32Array, shot: Shot, seconds: number, width: numbe
   const scale = (Math.min(width, height) * 0.47 * shot.zoom) / radius
   // At macro magnification, pan only enough to keep the comb in the shot.
   const extent = b.radius + ((shot.teeth - 1) * b.pitch) / 2
-  const follow = (Math.max(0, 1 - 1 / shot.zoom) * radius) / (1 - extent)
+  const follow = Math.min(1, Math.max(0, 1 - 1 / shot.zoom) / (1 - extent)) * radius
   data.set([
     width,
     height,
@@ -36,6 +36,7 @@ function frameData(data: Float32Array, shot: Shot, seconds: number, width: numbe
     shot.depth,
     0,
     b.radius * radius,
+    shot.coarseness,
   ])
   // Enclose all recent strokes, plus wake margin, drift during the remaining
   // awake ticks and a ring of sleeping neighbours for contact constraints.

@@ -140,6 +140,7 @@ const sliders = [
   ['motion', 'depth', 'Depth'],
   ['motion', 'duration', 'Duration'],
   ['mix', 'mix', 'Accent mix'],
+  ['mix', 'coarseness', 'Coarseness'],
   ['camera', 'zoom', 'Zoom'],
   ['camera', 'light', 'Light angle'],
 ] as const
@@ -215,7 +216,7 @@ export function show(take: Take, source: Take) {
     const n = shot[key]
     track(input(key), n)
     el('output[for="' + key + '"]').textContent =
-      key === 'mix' || key === 'depth'
+      key === 'mix' || key === 'coarseness' || key === 'depth'
         ? Math.round(n * 100) + '%'
         : key === 'zoom'
           ? n.toFixed(2) + '×'

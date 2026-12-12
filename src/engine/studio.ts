@@ -26,34 +26,64 @@ fn softShoulder(c: vec3f) -> vec3f {
   return min(c, vec3f(0.87)) + over / (1.0 + over / 0.13);
 }
 
+// Sample actual crystal tops at sub-grain distances. The bed height field
+// alone cannot tell whether an individual facet is in another grain's shade.
+fn topAt(uv: vec2f) -> f32 {
+  return textureSampleLevel(particles, linear, uv, 0.0).a * 16.0;
+}
+
 fn sandAt(p: vec2f, pixel: vec2i, grain: f32) -> vec3f {
-  let light = frame.light;
+  let uv = (vec2f(pixel)+0.5)/frame.viewport;
+  let crystal = textureSampleLevel(particles,linear,uv,0.0);
   let h = height(p);
-  let dx = vec2f(1.45,0.0);
+  // Account for the uncovered sub-pixels between crystals. Treating the
+  // cleared samples as black would leave moving pinholes on the ridges.
+  var coverage = step(0.001,crystal.a);
+  if (textureDimensions(particles).x == 2u*u32(frame.viewport.x)) {
+    let c = pixel * 2;
+    let taps = vec4f(textureLoad(particles,c,0).a,
+                     textureLoad(particles,c+vec2i(1,0),0).a,
+                     textureLoad(particles,c+vec2i(0,1),0).a,
+                     textureLoad(particles,c+vec2i(1,1),0).a);
+    coverage = dot(step(vec4f(0.001),taps),vec4f(0.25));
+  }
+  let top = max(crystal.a*16.0/max(coverage,0.25),h-1.32);
+  let light = frame.light;
+  let texel = frame.scale / frame.viewport;
+  let towards = light*texel;
+  let across = vec2f(-light.y,light.x)*texel;
+  let ahead = topAt(uv + towards*0.74);
+  let neighbours = vec4f(ahead,topAt(uv-towards*0.74),topAt(uv+across*0.74),topAt(uv-across*0.74));
+  let contact = dot(smoothstep(vec4f(0.03),vec4f(0.84),neighbours-top),vec4f(0.25));
+  let overhang = max(ahead-0.32,topAt(uv+towards*1.55)-0.68);
+  let exposed = 1.0 - 0.38*smoothstep(-0.11,0.74,overhang-top);
+
+  // A second, much wider lighting footprint resolves the walls of furrows
+  // and lets the shadow of a tall crest stretch across a trough.
+  let dx = vec2f(1.30,0.0);
   let dy = dx.yx;
   let near = vec4f(height(p+dx),height(p+dy),height(p-dx),height(p-dy));
-  let far = vec4f(height(p+2.5*dx),height(p+2.5*dy),height(p-2.5*dx),height(p-2.5*dy));
-  let slope = ((near.xy - near.zw) + 0.35 * (far.xy - far.zw)) / 3.4;
-  let normal = normalize(vec3f(-slope, 1.0));
-  let horizon = max(max(height(p + light * 2.0) - 0.90, height(p + light * 4.0) - 1.8),
-                    height(p + light * 7.0) - 3.15);
-  let visible = 1.0 - 0.83 * smoothstep(-0.2,1.1,horizon-h);
-  let mean = dot(far,vec4f(0.25));
-  let trough = smoothstep(0.05,1.15,mean-h);
-  let packed = 1.0 - smoothstep(1.1,2.55,h);
-  let occlusion = (1.0 - 0.48 * trough) * (1.0 - 0.44 * packed);
-  let sun = normalize(vec3f(light, 0.53));
-  let diffuse = max(0.0, dot(normal,sun)) / sun.z;
-  let lit = (0.165 + 0.85 * diffuse * visible) * occlusion;
+  let far = vec4f(height(p+3.0*dx),height(p+3.0*dy),height(p-3.0*dx),height(p-3.0*dy));
+  let slope = (near.xy-near.zw + 0.42*(far.xy-far.zw)) / 4.7;
+  let n = normalize(vec3f(-slope,1.0));
+  let horizon = max(max(height(p+light*2.4)-1.02,height(p+light*4.6)-1.98),
+                    max(height(p+light*7.5)-3.22,height(p+light*11.0)-4.73));
+  let sun = 1.0 - 0.87*smoothstep(-0.25,1.20,horizon-mix(h,top,0.52));
+  let trough = smoothstep(0.08,1.45,dot(far,vec4f(0.25))-h);
+  let packed = 1.0-smoothstep(0.45*BED,0.94*BED,h);
+  let cavity = (1.0-0.32*contact) * (1.0-0.44*trough) * (1.0-0.38*packed);
+  let diffuse = max(0.0,dot(n,vec3f(light,0.53))/0.53);
+  let energy = diffuse * sun * exposed;
   let at = p/R;
-  let falloff = 1.01 + 0.105 * dot(at,light) - 0.13 * dot(at,at);
-  let wall = 1.0 - 0.44 * exp(min(0.0, (length(p) - R) * 0.54));
-  let shade = 1.0 - 0.46 * smoothstep(R-3.0,R+3.5,length(p + 5.5 * light));
-  var base = mix(frame.sand,frame.accent,step(0.0,p.x)*frame.blend) * (0.79 + 0.20*grain);
-  let crystal = textureSampleLevel(particles,linear,(vec2f(pixel)+0.5)/frame.viewport,0.0);
-  base = base * (1.0 - crystal.a) + crystal.rgb;
-  let bounce = vec3f(1.11,1.01,0.88) * max(0.0,1.0-lit) * base * 0.085;
-  return softShoulder(base * (sqrt(lit) + bounce) * falloff * wall * shade);
+  let falloff = 1.02 + 0.095*dot(at,light) - 0.115*dot(at,at);
+  let wall = 1.0 - 0.55*exp(min(0.0,(length(p)-R)*0.42));
+  let shade = 1.0 - 0.53*smoothstep(R-4.0,R+4.0,length(p+8.0*light));
+  let floorTint = mix(frame.sand,frame.accent,step(0.0,p.x)*frame.blend);
+  let base = floorTint*(0.67+0.16*grain)*(1.0-coverage) + crystal.rgb/0.72;
+  let fill = vec3f(0.16,0.17,0.195) + 0.115 * base * (1.0-min(energy,1.0));
+  let direct = vec3f(0.97,0.94,0.90)*energy;
+  let illumination = (fill + direct) * cavity;
+  return softShoulder(base*sqrt(illumination)*falloff*wall*shade);
 }
 
 fn table(p: vec2f, grain: f32) -> vec3f {

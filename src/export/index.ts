@@ -65,7 +65,7 @@ export const encode: Encode = async (shot, movie, create, progress, signal) => {
   if (typeof VideoEncoder === 'undefined' || typeof VideoFrame === 'undefined') {
     throw new Error('MP4 export needs WebCodecs. Open the studio in Chrome over HTTPS or localhost.')
   }
-  const bitrate = Math.round(Math.min(80_000_000, Math.max(1_000_000, width * height * fps * 0.25)))
+  const bitrate = Math.round(Math.min(80_000_000, Math.max(1_000_000, width * height * fps * 0.4)))
   const quality = new Quality({ bitrate })
   const videoError = `Can't encode H.264 at ${width}×${height}, ${fps} fps. Try a smaller size or 30 fps in Chrome.`
   if (!(await canEncodeVideo('avc', { width, height, frameRate: fps, quality }))) throw new Error(videoError)

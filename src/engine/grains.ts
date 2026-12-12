@@ -1,10 +1,11 @@
 // Browser port of the Kare grain bed. Distances are in grain diameters, z points up.
-export const radius = 144
+export const radius = 208
 export const layer = Math.floor(Math.PI * (radius - 0.5) ** 2)
-export const count = layer * 3
+export const layers = 4
+export const count = layer * layers
 export const wakeTicks = 10
 export const fieldSize = radius * 2
-const cell = 1.2 // slightly wider than the largest grain
+const cell = 1.25 // slightly wider than the largest grain
 export const gridSize = 2 * Math.ceil(radius / cell) + 4
 
 export const common = /* wgsl */ `
@@ -12,6 +13,7 @@ const R = ${radius}.0;
 const SIDE = ${fieldSize};
 const COUNT = ${count}u;
 const LAYER = ${layer}u;
+const BED = ${(1+(layers-1)*.92).toFixed(2)};
 
 struct Frame {
   viewport: vec2f,
@@ -25,7 +27,8 @@ struct Frame {
   depth: f32,
   teeth: u32,
   ball: f32,
-  pad: vec2f,
+  coarseness: f32,
+  pad: f32,
   // One swept capsule per tooth. xy is its previous centre, zw the current one.
   paths: array<vec4f, 7>,
   bounds: vec4f,
@@ -63,9 +66,9 @@ const MAX_STEP = 0.35;
 fn lay(@builtin(global_invocation_id) id: vec3u) {
   let k = id.x;
   if (k >= COUNT) { return; }
-  let r = 0.5 * (0.85 + 0.3 * unit(k, 1u));
+  let r = 0.5 * (0.74 + 0.48 * unit(k, 1u));
   let level = k / LAYER;
-  // Rotate three equal-area disc layers independently to break up lattice lines.
+  // Rotate equal-area disc layers independently to break up lattice lines.
   // A Fibonacci stride nearly completes an integer number of golden-angle
   // turns. Store those neighbours side by side so sleeping GPU lanes agree.
   let i = k % LAYER;
@@ -74,10 +77,10 @@ fn lay(@builtin(global_invocation_id) id: vec3u) {
   let a = f32(spot) * 2.39996323 + unit(level, 5u) * 6.2831853;
   let rr = sqrt((f32(spot) + 0.5) / f32(LAYER)) * (R - 0.8);
   let jitter = vec3f(unit(k, 2u), unit(k, 3u), unit(k, 4u)) - 0.5;
-  let xy = vec2f(cos(a), sin(a)) * rr + jitter.xy * 0.66;
+  let xy = vec2f(cos(a), sin(a)) * rr + jitter.xy * 0.9;
   let x = vec3f(xy, r + f32(level) * 0.92 + jitter.z * 0.26);
   pos[k] = vec4f(x, select(r, -r, xy.x >= 0.0));
-  old[k] = vec4f(x, 4.0);
+  old[k] = vec4f(x, 7.0);
 }
 
 fn bucket(x: vec2f) -> u32 {
@@ -139,9 +142,9 @@ fn predict(@builtin(global_invocation_id) id: vec3u) {
     // Project out of the rounded underside. The swept section pushes sideways
     // even when a tooth travels several diameters in a single simulation tick.
     if (frame.depth > 0.0 && dist < reach) {
-      let bite = frame.depth * 2.65;
+      let bite = frame.depth * (BED - 0.25);
       let profile = dist / reach;
-      let low = 2.84 - bite + 2.7 * profile * profile;
+      let low = BED - bite + BED * profile * profile;
       let pen = x.z + r - low;
       if (pen > 0.0) {
         let side = away / max(dist, 1e-5);

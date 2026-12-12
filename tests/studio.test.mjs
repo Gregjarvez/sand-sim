@@ -6,6 +6,9 @@ import { presets, parseTake, motions } from '../src/shots.ts'
 test('scene JSON preserves each preset and rejects unknown or unsafe controls', () => {
   for (const p of presets) assert.deepEqual(parseTake(JSON.parse(JSON.stringify(p))), p)
   const p = presets[0]
+  const legacy = structuredClone(p)
+  delete legacy.shot.coarseness
+  assert.deepEqual(parseTake(legacy), p)
   for (const change of [
     { motion: 'constructor' },
     { seed: 0 },
@@ -15,6 +18,7 @@ test('scene JSON preserves each preset and rejects unknown or unsafe controls', 
     { light: NaN },
     { sand: '#abc' },
     { mix: -0.1 },
+    { coarseness: 1.1 },
     { zoom: null },
   ]) {
     assert.throws(() => parseTake({ ...p, shot: { ...p.shot, ...change } }))
