@@ -8,11 +8,17 @@ Use a recent desktop Chrome with hardware acceleration and Node 22.13+ (or Node 
 
 ## Draw on a lightbox
 
-Open [Lightbox](http://127.0.0.1:5180/?lightbox) to try a separate portrait drawing prototype. **Paris at dusk** demonstrates a reveal. Choose **Blank tray** to draw with a mouse, finger or pressure-sensitive pen. **Sprinkle** adds a line of sand, **Shade** builds up a thin layer and **Sweep** moves sand away from the light.
+Open [Lightbox](http://127.0.0.1:5180/?lightbox) to move the sand on a backlit tray. **Moon River** and **Paris** demonstrate the technique. Choose **Fresh sand** to start with a full bed. Use a mouse, finger or pressure-sensitive pen.
+
+- **Finger** clears a narrow track. The dislodged grains collect in darker banks on either side.
+- **Palm** makes broad sweeps with softer edges. Change the contact width for the heel or side of the hand.
+- **Blend** drags loose grains across a clearing. Start on a dark ridge and move into a light patch.
 
 **Trace a photo** places a temporary guide on the glass. Only the marks you draw appear during replay and export. The guide stays in the tab. Replay follows the order of strokes, retimed to the selected duration. Turn off the illustrated hand for an unobstructed view. MP4 export uses 1080 × 1920 at 60 fps with optional scrape audio.
 
-Lightbox keeps one local drawing, separate from the studio draft. Choosing another drawing replaces it. Undo is available until reload. The surface uses a two-dimensional sand density field and grain texture.
+Lightbox keeps one local drawing, separate from the studio draft. Choosing another drawing replaces it. Undo is available until reload. The previous prototype's saved strokes can be reopened with **Replay previous drawing with grains**. They now move the sand, so their appearance changes. The original data stays in a separate storage key.
+
+The tray tracks individual grains in two dimensions. Contacts move a fixed supply across the glass and favour less crowded landing spots. Light transmission is calculated from grain coverage. The model approximates piling through local crowding, with no vertical collision solver.
 
 ## Make a series
 

@@ -1,0 +1,210 @@
+import { randomSource, type Stroke, type Point } from './sand.ts'
+
+// One bed, no layers or image masks. Each gesture interacts with the piles
+// from earlier passes, including where the river crosses the horizon.
+export function river(): Stroke[] {
+  const strokes: Stroke[] = []
+  const rng = randomSource(79)
+  const draw = (radius: number, points: Point[], tool: Stroke['tool'] = 'finger', speed = 1) => {
+    strokes.push({ radius, points, tool, speed })
+  }
+  // Roll the edge of the hand down the valley in a single widening motion.
+  const water: Point[] = []
+  for (let i = 0; i <= 145; i++) {
+    const u = i / 145
+    const x = 474 + Math.sin(u * 10.5 - 1) * (0.28 + u) * 152
+    water.push([x, 732 + u * 720, 0.075 + 1.13 * u ** 1.62])
+  }
+  draw(110, water, 'palm', 0.73)
+  draw(7, [
+    [0, 746, 0.2],
+    [173, 736, 0.7],
+    [438, 733],
+    [628, 727],
+    [926, 720, 0.2],
+  ])
+  // Widen the contact in a small spiral and finish by sweeping the rim.
+  const moon: Point[] = []
+  for (let i = 0; i <= 180; i++) {
+    const a = i * 0.104,
+      r = Math.min(1, i / 111) * 31
+    moon.push([586 + r * Math.cos(a), 312 + r * Math.sin(a), 0.18 + 0.82 * Math.min(1, i / 108)])
+  }
+  draw(91, moon, 'finger', 0.56)
+  draw(
+    10,
+    [
+      [398, 369, 0.02],
+      [503, 361, 0.7],
+      [655, 360],
+      [771, 346, 0.04],
+    ],
+    'palm',
+  )
+  draw(6, [
+    [878, 315, 0.1],
+    [776, 323],
+    [681, 323, 0.04],
+  ])
+  // Taper the pressure over each summit so the displaced sand makes a shadow side.
+  draw(17, [
+    [0, 549, 0.1],
+    [99, 493, 0.4],
+    [142, 529, 0.19],
+    [287, 373, 1.04],
+    [359, 463, 0.45],
+    [387, 448, 0.22],
+    [506, 602, 0.04],
+  ])
+  draw(12, [
+    [162, 568, 0.02],
+    [239, 461, 0.8],
+    [267, 450, 1.1],
+    [284, 391, 0.21],
+    [295, 427, 0.33],
+    [331, 482, 0.01],
+  ])
+  draw(7, [
+    [116, 621, 0.07],
+    [192, 548],
+    [222, 551, 0.3],
+    [311, 471, 0.03],
+  ])
+  draw(18, [
+    [405, 651, 0.05],
+    [558, 527, 0.63],
+    [607, 570, 0.2],
+    [759, 416, 1.2],
+    [879, 519, 0.24],
+    [930, 488, 0.1],
+  ])
+  draw(13, [
+    [510, 674, 0.02],
+    [605, 615, 0.47],
+    [717, 491, 1.15],
+    [748, 451, 0.28],
+    [790, 531, 0.03],
+  ])
+  draw(6, [
+    [687, 574, 0.03],
+    [762, 504],
+    [831, 567, 0.04],
+  ])
+  // A cabin, a smoking chimney and the two lit windows.
+  draw(7, [
+    [612, 694, 0.35],
+    [675, 638],
+    [722, 686],
+    [813, 683],
+    [770, 635],
+    [672, 638],
+  ])
+  draw(5, [
+    [626, 682],
+    [628, 721],
+    [713, 721],
+    [711, 684],
+  ])
+  draw(4, [
+    [798, 686],
+    [798, 714],
+    [713, 719],
+  ])
+  draw(7, [
+    [657, 713],
+    [657, 687],
+    [673, 687],
+    [674, 715],
+  ])
+  for (const x of [740, 775])
+    draw(7, [
+      [x, 697],
+      [x, 705],
+    ])
+  draw(5, [
+    [763, 636],
+    [762, 615],
+    [774, 614],
+    [774, 641],
+  ])
+  draw(
+    6,
+    [
+      [769, 612, 0.4],
+      [761, 601],
+      [767, 587, 0.5],
+      [791, 578, 0.3],
+      [807, 555, 0.01],
+    ],
+    'palm',
+  )
+  function fir(x: number, y: number, H: number) {
+    const s = H / 350
+    draw(8 * s, [
+      [x, y - H, 0.15],
+      [x + 4, y - H * 0.41, 0.68],
+      [x, y, 1.12],
+    ])
+    for (let i = 0; i < 8; i++) {
+      const v = i / 8,
+        m = y - H + H * (0.07 + v * 0.75),
+        w = H * (0.042 + 0.215 * v)
+      const points: Point[] = []
+      for (const sign of [-1, 1]) {
+        const side: Point[] = []
+        for (let k = 0; k <= 9; k++) {
+          const f = k / 9
+          side.push([
+            x + sign * f * w * (1 + 0.16 * rng()),
+            m + w * (0.7 * f + 0.14 * rng() + 0.11 * Math.sin(k * 2.5)),
+            (0.46 + 0.78 * rng()) * (0.12 + Math.sin(f * 2.95)),
+          ])
+        }
+        points.push(...(sign < 0 ? side.reverse() : side))
+      }
+      draw((6 + 7 * v) * s, points, 'finger', 1.8)
+    }
+  }
+  fir(244, 774, 203)
+  fir(120, 838, 435)
+  fir(851, 1024, 332)
+  // Palm pressure drops near the waterline. A few bright horizontal gestures
+  // break into the banks already piled by the long first pass.
+  for (const [x, y, r] of [
+    [303, 787, 79],
+    [641, 819, 110],
+    [372, 900, 128],
+    [651, 964, 82],
+    [272, 1068, 90],
+    [412, 1200, 109],
+  ]) {
+    draw(
+      6,
+      [
+        [x - r, y, 0.04],
+        [x, y - 4],
+        [x + r, y + 1, 0.05],
+      ],
+      'finger',
+      1.6,
+    )
+  }
+  for (const [x, y, r] of [
+    [183, 168, 6],
+    [251, 242, 4],
+    [359, 143, 8],
+    [421, 289, 4],
+    [104, 284, 8],
+    [746, 130, 7],
+    [813, 242, 5],
+    [655, 103, 4],
+  ]) {
+    draw(r, [[x, y]])
+  }
+  draw(6, [
+    [212, 318, 0.05],
+    [365, 215, 0.62],
+    [428, 181, 1.3],
+  ])
+  return strokes
+}

@@ -1,10 +1,10 @@
 import { randomSource, type Point, type Stroke } from './sand.ts'
 
-// Coordinates are on the glass. The third value scales the pinch of sand.
+// Coordinates are on the glass. The third value scales the fingertip contact.
 export function paris() {
   const strokes: Stroke[] = []
   const rand = randomSource(25)
-  const line = (radius: number, points: Point[], tool: Stroke['tool'] = 'scatter', speed = 1) => {
+  const line = (radius: number, points: Point[], tool: Stroke['tool'] = 'finger', speed = 1) => {
     strokes.push({ radius, points, tool, speed })
   }
   const flank = (sign: number, inset: number): Point[] => {
@@ -57,7 +57,7 @@ export function paris() {
         0.55 + u * 0.8,
       ])
     }
-    line(4.6, truss, 'scatter', 1.65)
+    line(4.6, truss, 'finger', 1.65)
   }
   line(6, [
     [380, 709],
@@ -88,7 +88,7 @@ export function paris() {
       skyline.push([x, 838], [x, y], [x + 7, y - 15], [x + w - 8, y - 13], [x + w, y], [x + w, 840])
       x += w
     }
-    line(9, skyline, 'scatter', 2.36)
+    line(9, skyline, 'finger', 2.36)
     line(
       49,
       [
@@ -96,7 +96,7 @@ export function paris() {
         [to, 808],
         [from, 817],
       ],
-      'dust',
+      'blend',
     )
     for (let x = from + 12; x < to - 10; x += 19 + rand() * 31) {
       line(
@@ -105,7 +105,7 @@ export function paris() {
           [x, 824],
           [x + 1, 796],
         ],
-        'polish',
+        'finger',
         1.5,
       )
     }
@@ -130,7 +130,7 @@ export function paris() {
       const x = i * 1.48
       canopy.push([start + x, 758 - 56 * Math.sin(x / 27) + rand() * 27, 0.54 + rand()])
     }
-    line(24, canopy, 'scatter', 2.1)
+    line(24, canopy, 'finger', 2.1)
     line(6, [
       [start + 40, 730],
       [start + 45, 856],
@@ -146,7 +146,7 @@ export function paris() {
       [451, 1118, 0.52],
       [464, 1271, 0.19],
     ],
-    'dust',
+    'blend',
   )
   for (const d of [-1, 1])
     line(
@@ -157,7 +157,7 @@ export function paris() {
         [454 + d * 13, 1056],
         [450 + d * 4, 1190, 0.33],
       ],
-      'dust',
+      'blend',
     )
   const waves: Point[] = []
   for (let i = 0; i < 23; i++) {
@@ -166,7 +166,7 @@ export function paris() {
     const a = 453 + (i % 2 ? 1 : -1) * w + 42 * (rand() - 0.5)
     waves.push([a, y, 0.28], [456 + rand() * 16, y + rand() * 5, 1.25 * rand() + 0.45])
   }
-  line(8, waves, 'dust', 3.4)
+  line(8, waves, 'blend', 3.4)
   for (const sign of [-1, 1]) {
     line(
       71,
@@ -175,12 +175,12 @@ export function paris() {
         [455 + sign * 280, 908, 0.72],
         [455 + sign * 211, 917, 0.08],
       ],
-      'dust',
+      'blend',
     )
     const water: Point[] = []
     for (let i = 0; i < 16; i++)
       water.push([455 + sign * (i % 2 ? 454 : 180 + 165 * rand()), 868 + 8.3 * i, 0.63 + rand()])
-    line(5, water, 'dust', 4)
+    line(5, water, 'blend', 4)
   }
   for (const y of [898, 948, 1032, 1159])
     line(
@@ -190,7 +190,7 @@ export function paris() {
         [457, y - 3],
         [558 + 59 * rand(), y + 1, 0.13],
       ],
-      'sweep',
+      'palm',
       1.4,
     )
   // Wipe the moon out of the dusty sky in widening circles.
@@ -200,7 +200,7 @@ export function paris() {
       r = 61 * Math.min(1, j / 82)
     moon.push([688 + r * Math.cos(a), 314 + r * Math.sin(a)])
   }
-  line(25, moon, 'polish', 1.6)
+  line(25, moon, 'finger', 1.6)
   line(
     5,
     Array.from(
@@ -212,7 +212,7 @@ export function paris() {
           0.3 + 0.22 * Math.cos(i * 0.121),
         ] as Point,
     ),
-    'dust',
+    'blend',
     1.4,
   )
   line(
@@ -222,7 +222,7 @@ export function paris() {
       [668, 376, 0.66],
       [750, 377, 0.03],
     ],
-    'polish',
+    'finger',
     1.25,
   )
   line(
@@ -232,7 +232,7 @@ export function paris() {
       [789, 362, 0.6],
       [752, 365, 0.04],
     ],
-    'dust',
+    'blend',
     1.25,
   )
   for (const [x, y, w] of [
@@ -266,7 +266,7 @@ export function paris() {
         [x - 16, y, 0.06],
         [x + 16, y, 0.06],
       ],
-      'polish',
+      'finger',
       1.35,
     )
   }
@@ -304,7 +304,7 @@ export function paris() {
       [682, 1172, 0.4],
       [611, 1179, 0.08],
     ],
-    'dust',
+    'blend',
   )
   return strokes
 }

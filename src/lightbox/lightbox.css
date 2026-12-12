@@ -145,3 +145,12 @@
 .kit #guide-controls p {
   margin: 0;
 }
+
+.kit #previous {
+  margin-bottom: 14px;
+  width: 100%;
+}
+.kit .examples button {
+  white-space: nowrap;
+  padding-inline: 6px;
+}

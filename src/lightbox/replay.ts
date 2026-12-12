@@ -1,11 +1,11 @@
 import { sand, type Stroke, width, height } from './sand.ts'
 import { table, glass, hand } from './stage.ts'
 
-type Sample = { x: number; y: number; r: number; tool: Stroke['tool']; t: number; lift: number }
+type Sample = { x: number; y: number; r: number; tool: Stroke['tool']; t: number; lift: number; start?: boolean }
 const mix = (a: number, b: number, t: number) => a + (b - a) * t
 
 // Pre-sample by distance so pointer event frequency and playback frame rate
-// don't change how much sand a stroke deposits.
+// don't change which grains a stroke displaces.
 function path(strokes: Stroke[]) {
   const samples: Sample[] = []
   let t = 0
@@ -15,7 +15,7 @@ function path(strokes: Stroke[]) {
     const previous = samples.at(-1)
     const distance = previous ? Math.hypot(x - previous.x, y - previous.y) : 0
     t += previous ? Math.sqrt(distance) * 11 + 0.28 * distance + 50 : 0
-    samples.push({ x, y, r: radius * w, tool, t, lift: distance })
+    samples.push({ x, y, r: radius * w, tool, t, lift: distance, start: true })
     let pending = 0
     for (let i = 1; i < points.length; i++) {
       const [ax, ay, a = 1] = points[i - 1],
@@ -46,7 +46,7 @@ export function replay(canvas: HTMLCanvasElement) {
   function reset(strokes: Stroke[], extend = false) {
     samples = path(strokes)
     // Appending points never changes the prefix of a stroke.
-    if (!extend) {
+    if (!extend && count > 0) {
       count = 0
       bed.reset()
     }
@@ -60,7 +60,8 @@ export function replay(canvas: HTMLCanvasElement) {
     }
     while (count < samples.length && samples[count].t <= time) {
       const s = samples[count++]
-      bed.stamp(s.x, s.y, s.r, s.tool)
+      const prev = s.start ? s : samples[count - 2]
+      bed.push(s.x, s.y, s.r, s.x - prev.x, s.y - prev.y, s.tool)
     }
     bed.paint()
     c.save()
@@ -92,15 +93,19 @@ export function replay(canvas: HTMLCanvasElement) {
         y = mix(a.y, b.y, f)
       c.translate(x + 490 * exit, y + 1500 * exit - 18 * lift)
       c.rotate((x - width * 0.74) * 0.00074 + 0.055 * Math.sin(progress * 14))
-      const scale = 0.72 + 0.05 * lift
+      // Move the centre of pressure from fingertip to heel of the hand
+      // continuously, including while crossing between separate gestures.
+      const palm = (r: number) => Math.min(1, Math.max(0, (r - 16) / 74))
+      const contact = mix(palm(a.r), palm(b.r), f)
+      const scale = 0.72 + 0.05 * lift + 0.08 * contact
       c.scale(scale, scale)
       c.shadowColor = '#1d0e06a3'
       c.shadowOffsetX = canvas.width * (0.009 + 0.016 * lift)
       c.shadowOffsetY = canvas.width * (0.008 + 0.012 * lift)
       c.shadowBlur = canvas.width * (0.012 + 0.018 * lift)
-      c.drawImage(arm, -194, -40)
+      c.drawImage(arm, -194 - 125 * contact, -40 - 335 * contact)
     }
     c.restore()
   }
-  return { reset, draw }
+  return { reset, draw, grainCount: bed.grainCount }
 }

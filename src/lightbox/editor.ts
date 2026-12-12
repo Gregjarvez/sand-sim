@@ -1,11 +1,12 @@
 import '../style.css'
 import './lightbox.css'
-import { createIcons, Undo2, Redo2, Download, Hand, Wind, Paintbrush } from 'lucide'
+import { createIcons, Undo2, Redo2, Download, Hand, Wind, Fingerprint } from 'lucide'
 import type { CreateEngine } from '../contract.ts'
 import { rake } from '../shots.ts'
 import { replay } from './replay.ts'
 import { width, height, type Stroke, type Point } from './sand.ts'
 import { paris } from './paris.ts'
+import { river } from './river.ts'
 import { tilt } from './stage.ts'
 
 document.title = 'Lightbox · Sand Studio'
@@ -24,15 +25,16 @@ document.body.innerHTML = `
       <button id="undo" title="Undo"><i data-lucide="undo-2"></i></button>
       <button id="redo" title="Redo"><i data-lucide="redo-2"></i></button>
     </div>
-    <div class="row examples"><button id="paris">Paris at dusk</button><button id="new">Blank tray</button></div>
+    <div class="row examples"><button id="river">Moon River</button><button id="paris">Paris</button><button id="new">Fresh sand</button></div>
+    <button class="bordered" id="previous" hidden>Replay previous drawing with grains</button>
     <div class="brushes">
-      <button data-tool="scatter"><i data-lucide="paintbrush"></i>Sprinkle</button>
-      <button data-tool="dust"><i data-lucide="wind"></i>Shade</button>
-      <button data-tool="sweep"><i data-lucide="hand"></i>Sweep</button>
+      <button data-tool="finger"><i data-lucide="fingerprint"></i>Finger</button>
+      <button data-tool="blend"><i data-lucide="wind"></i>Blend</button>
+      <button data-tool="palm"><i data-lucide="hand"></i>Palm</button>
     </div>
-    <label for="size">Brush width <output id="width"></output></label>
-    <input id="size" type="range" min="4" max="136" step="2" value="26">
-    <p>Draw with a mouse, pen or finger. Sweep sand aside to let the light through.</p>
+    <label for="size">Contact width <output id="width"></output></label>
+    <input id="size" type="range" min="4" max="220" step="2" value="26">
+    <p>Sweep grains aside to uncover light. Use Blend to drag piles back across a clearing.</p>
     <div class="row guide">
       <button class="bordered" id="trace">Trace a photo</button>
       <input type="file" accept="image/*" id="photo" hidden>
@@ -52,17 +54,26 @@ document.body.innerHTML = `
     <p id="status" role="status"></p>
   </aside>
 </main>`
-createIcons({ icons: { Undo2, Redo2, Download, Hand, Wind, Paintbrush } })
+createIcons({ icons: { Undo2, Redo2, Download, Hand, Wind, Fingerprint } })
 const get = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
 const button = (id: string) => get<HTMLButtonElement>(id)
 const input = (id: string) => get<HTMLInputElement>(id)
 const duration = () => Number(get<HTMLSelectElement>('duration').value)
 const canvas = document.querySelector('canvas')!
 const art = replay(canvas)
-const storage = 'sand-lightbox.1'
-let strokes = paris()
+const storage = 'sand-lightbox.2'
+let strokes = river()
 let restored = false
 try {
+  const previous = localStorage.getItem('sand-lightbox.1')
+  if (previous) {
+    const old: Stroke[] = JSON.parse(previous).map((s: Stroke) => ({
+      ...s,
+      tool: String(s.tool) === 'dust' ? 'blend' : 'finger',
+    }))
+    button('previous').hidden = false
+    button('previous').onclick = () => replace(old)
+  }
   const saved = localStorage.getItem(storage)
   if (saved) {
     strokes = JSON.parse(saved)
@@ -71,7 +82,7 @@ try {
 } catch {
   get('status').textContent = 'Unable to restore the drawing.'
 }
-let tool: Stroke['tool'] = 'scatter'
+let tool: Stroke['tool'] = 'finger'
 let guide: HTMLImageElement | undefined
 let position = 1,
   frame = 0
@@ -125,29 +136,33 @@ function save() {
     get('status').textContent = 'Session only. Export before closing.'
   }
 }
-function replace(next: Stroke[], undo = false, redo = false) {
+function replace(next: Stroke[], action: 'edit' | 'undo' | 'redo' | 'demo' = 'edit') {
   if (pointer !== undefined) return
   stop()
-  if (!undo) past.push(strokes)
-  else future.push(strokes)
-  if (!undo && !redo) future.length = 0
+  if (action === 'undo') future.push(strokes)
+  else past.push(strokes)
+  if (action === 'edit' || action === 'demo') future.length = 0
   strokes = next
   art.reset(strokes)
-  draw(1, true)
+  draw(action === 'demo' ? 0 : 1, true)
   stop()
   save()
+  if (action === 'demo') play()
 }
 button('undo').onclick = () => {
-  if (past.length && pointer === undefined) replace(past.pop()!, true)
+  if (past.length && pointer === undefined) replace(past.pop()!, 'undo')
 }
 button('redo').onclick = () => {
-  if (future.length && pointer === undefined) replace(future.pop()!, false, true)
+  if (future.length && pointer === undefined) replace(future.pop()!, 'redo')
 }
 button('new').onclick = () => replace([])
 button('paris').onclick = () => {
   if (guide) showGuide()
-  replace(paris())
-  play()
+  replace(paris(), 'demo')
+}
+button('river').onclick = () => {
+  if (guide) showGuide()
+  replace(river(), 'demo')
 }
 button('replay').onclick = play
 input('position').oninput = () => {
@@ -163,6 +178,8 @@ const brushes = document.querySelectorAll<HTMLButtonElement>('[data-tool]')
 for (const b of brushes)
   b.onclick = () => {
     tool = b.dataset.tool as Stroke['tool']
+    input('size').value = tool === 'finger' ? '24' : tool === 'blend' ? '130' : '160'
+    size()
     for (const item of brushes) item.setAttribute('aria-pressed', String(item === b))
   }
 brushes[0].click()
@@ -263,7 +280,7 @@ button('export').onclick = async () => {
     playback.reset(film)
     return {
       name: 'Lightbox',
-      grains: 0,
+      grains: playback.grainCount,
       async render(shot, t) {
         playback.draw(t / shot.duration, visible)
       },
@@ -306,7 +323,8 @@ button('export').onclick = async () => {
     controller = undefined
   }
 }
+const autoplay = !restored && !matchMedia('(prefers-reduced-motion: reduce)').matches
 art.reset(strokes)
-draw(1)
+draw(autoplay ? 0 : 1)
 refresh()
-if (!restored && !matchMedia('(prefers-reduced-motion: reduce)').matches) play()
+if (autoplay) play()
