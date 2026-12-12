@@ -13,15 +13,21 @@ export class Player {
   shot: Shot
   time = 0
   playing = false
-  loop = true
+  private repeating = true
   ratio = '9:16'
   relief = new URLSearchParams(location.search).has('relief')
   private active?: CreateEngine
   private score = new ScorePlayer()
+  get loop() {
+    return this.repeating
+  }
+  set loop(on: boolean) {
+    this.repeating = on
+    this.score.setLoop(on)
+  }
   get factory() {
     return rendererFor(this.shot, this.relief)
   }
-  audio = new Audio('/sand-scrape.wav')
   sound = false
   private last = 0
   private version = 1
@@ -39,8 +45,6 @@ export class Player {
     readonly warn: (message: string) => void,
   ) {
     this.shot = shot
-    this.audio.loop = true
-    this.audio.volume = 0.65
     requestAnimationFrame(this.tick)
     document.addEventListener('visibilitychange', () => {
       this.last = 0
@@ -48,17 +52,8 @@ export class Player {
     })
   }
   private syncAudio() {
-    this.score.stop()
-    if (this.shot.scene) {
-      this.audio.pause()
-      if (this.sound && this.playing && !document.hidden) this.score.start(this.shot, this.time)
-      return
-    }
-    if (!this.sound || !this.playing || document.hidden) this.audio.pause()
-    else
-      this.audio.play().catch(() => {
-        if (this.audio.error) this.warn('Unable to play sand audio')
-      })
+    if (this.sound && this.playing && !document.hidden) this.score.start(this.shot, this.time, this.loop)
+    else this.score.stop()
   }
   mute() {
     this.sound = !this.sound
@@ -70,7 +65,10 @@ export class Player {
     this.playing = on
     this.last = 0
     this.syncAudio()
-    this.update()
+    // A scrub pauses and then reads the slider to seek. Let that handler
+    // finish before a pause refresh can overwrite its pending position.
+    if (on) this.update()
+    else queueMicrotask(this.update)
   }
   seek(t: number) {
     this.time = Math.min(this.shot.duration, Math.max(0, t))
@@ -111,8 +109,9 @@ export class Player {
       this.time = this.score.time ?? this.time + Math.min((now - this.last) / 1000, 0.1)
       if (this.time >= this.shot.duration) {
         if (this.loop) {
-          this.time %= this.shot.duration
-          if (this.score.time !== undefined) this.score.wrap(this.shot.duration)
+          const elapsed = Math.floor(this.time / this.shot.duration) * this.shot.duration
+          this.time -= elapsed
+          this.score.wrap(elapsed)
         } else {
           this.time = this.shot.duration
           this.play(false)
