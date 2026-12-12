@@ -1,4 +1,4 @@
-import type { Shot, Motion } from './contract.ts'
+import { films, type Film, type Shot, type Motion } from './contract.ts'
 
 export interface Take {
   name: string
@@ -79,8 +79,62 @@ export const studies: Take[] = [
     },
   },
 ]
+export const features: Record<Film, Take> = {
+  sandfall: { name: 'Sandfall', shot: fall },
+  vortex: {
+    name: 'Whirlpool',
+    shot: {
+      ...fall,
+      scene: 'vortex',
+      sand: '#331a52',
+      accent: '#f09868',
+      zoom: 1,
+      teeth: 4,
+      turns: 3,
+      depth: 0.78,
+      coarseness: 0.45,
+      light: 300,
+      seed: 42,
+      duration: 8,
+    },
+  },
+  loom: {
+    name: 'Sand Loom',
+    shot: {
+      ...fall,
+      scene: 'loom',
+      sand: '#009d91',
+      accent: '#ffa462',
+      zoom: 1,
+      teeth: 3,
+      turns: 3,
+      depth: 0.65,
+      coarseness: 0.5,
+      light: 300,
+      seed: 95,
+      duration: 8,
+    },
+  },
+  blossom: {
+    name: 'Resonance',
+    shot: {
+      ...fall,
+      scene: 'blossom',
+      sand: '#af2842',
+      accent: '#ffcb84',
+      zoom: 1,
+      teeth: 6,
+      turns: 4,
+      depth: 0.86,
+      coarseness: 0.42,
+      light: 310,
+      seed: 37,
+      duration: 10,
+    },
+  },
+}
 export const presets: Take[] = [
-  { name: 'Sandfall', shot: fall },
+  ...films.map((key) => features[key]),
   {
     name: 'Painted Desert',
     shot: {
@@ -208,7 +262,7 @@ export function parseTake(data: unknown): Take {
     !name.trim() ||
     name.length > 64 ||
     !shot ||
-    (shot.scene !== undefined && shot.scene !== 'iris' && shot.scene !== 'sandfall') ||
+    (shot.scene !== undefined && shot.scene !== 'iris' && !films.includes(shot.scene)) ||
     typeof shot.motion !== 'string' ||
     !Object.hasOwn(motions, shot.motion) ||
     ![shot.sand, shot.accent].every((c) => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c))

@@ -9,8 +9,8 @@ export function soundtrack(shot: Shot, bounce = false, trim = 0) {
   const length = rate * shot.duration
   const buffer = new AudioBuffer({ numberOfChannels: 1, sampleRate: rate, length: bounce ? length * 2 : length })
   const track = buffer.getChannelData(0)
-  if (shot.scene === 'sandfall') pour(track, rate, shot)
-  else chimes(track, rate, shot)
+  if (shot.scene === 'iris') chimes(track, rate, shot)
+  else pour(track, rate, shot)
   for (let i = 0; i < length; i++) {
     track[i] = 0.93 * Math.tanh(1.58 * track[i])
     if (bounce) track[2 * length - 1 - i] = track[i]

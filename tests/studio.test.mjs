@@ -1,3 +1,5 @@
+import { ideas } from '../src/ideas/generate.ts'
+import { films } from '../src/contract.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { altitude, follow, pitch } from '../src/iris/score.ts'
@@ -54,5 +56,21 @@ test('ball and camera repeat one storey lower without a velocity jump at contact
     const before = (sample(0) - sample(-dt)) / dt
     const after = (sample(dt) - sample(0)) / dt
     assert.ok(before < 0 && Math.abs(before - after) < 0.001)
+  }
+})
+
+test('idea sets replay by seed and remixes preserve locked settings through JSON', () => {
+  const originals = ideas(72)
+  assert.deepEqual(ideas(72), originals)
+  assert.deepEqual(new Set(originals.map((t) => t.shot.scene)), new Set(films))
+  for (const parent of originals) {
+    parent.shot.duration = 30
+    const group = ideas(734, { parent, scene: parent.shot.scene, colours: parent.shot })
+    assert.equal(new Set(group.map((t) => t.shot.seed)).size, 4)
+    for (const take of group) {
+      assert.deepEqual(parseTake(JSON.parse(JSON.stringify(take))), take)
+      for (const key of ['scene', 'sand', 'accent', 'mix', 'duration'])
+        assert.equal(take.shot[key], parent.shot[key])
+    }
   }
 })

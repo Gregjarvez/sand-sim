@@ -1,9 +1,11 @@
-import { mkdir, readFile, copyFile } from 'node:fs/promises'
+import { mkdir, readFile, copyFile, writeFile } from 'node:fs/promises'
 import { constants } from 'node:fs'
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
 import { chromium } from '@playwright/test'
 import { createServer } from 'vite'
+import { ideas } from '../src/ideas/generate.ts'
+import { randomInt } from 'node:crypto'
 import { parseTake, presets } from '../src/shots.ts'
 
 const { values, positionals } = parseArgs({
@@ -16,6 +18,8 @@ const { values, positionals } = parseArgs({
     out: { type: 'string', default: 'renders' },
     list: { type: 'boolean' },
     all: { type: 'boolean' },
+    ideas: { type: 'string' },
+    seed: { type: 'string' },
   },
 })
 const slug = (name) =>
@@ -23,10 +27,11 @@ const slug = (name) =>
     .toLowerCase()
     .replace(/[^\p{L}\p{N}]+/gu, '-')
     .replace(/^-|-$/g, '') || 'scene'
-if (values.list || (!values.all && !positionals.length)) {
+if (values.list || (!values.all && !positionals.length && values.ideas === undefined)) {
   console.log(
     'npm run render -- golden-spiral scene.json [--size 1080] [--fps 60] [--loop] [--silent] [--out renders]',
   )
+  console.log('npm run render -- --ideas 8 [--seed 73]')
   console.log('Available presets:', presets.map((p) => slug(p.name)).join(', '), 'or --all')
   process.exit(0)
 }
@@ -34,6 +39,21 @@ const scenes = values.all ? [...presets] : []
 for (const arg of positionals) {
   const take = presets.find((p) => slug(p.name) === slug(arg))
   scenes.push(take ?? parseTake(JSON.parse(await readFile(arg, 'utf8'))))
+}
+const generated = new Set()
+if (values.ideas !== undefined) {
+  const count = Number(values.ideas)
+  const seed = values.seed === undefined ? randomInt(2 ** 32) : Number(values.seed)
+  if (!Number.isSafeInteger(count) || count < 1 || !Number.isSafeInteger(seed) || seed < 0 || seed >= 2 ** 32)
+    throw Error('Use a positive idea count and a 32-bit unsigned seed.')
+  console.log('Idea seed', seed)
+  while (generated.size < count) {
+    const round = ideas((seed + Math.imul(generated.size, 0x9e3779b9)) >>> 0)
+    for (const take of round.slice(0, count - generated.size)) {
+      generated.add(take)
+      scenes.push(take)
+    }
+  }
 }
 const fps = Number(values.fps)
 const width = Number(values.size)
@@ -80,10 +100,24 @@ try {
       try {
         await copyFile(tmp, out, constants.COPYFILE_EXCL)
         console.log('Saved', out)
-        break
       } catch (err) {
         if (err.code !== 'EEXIST') throw err
+        continue
       }
+      if (generated.has(take)) {
+        const file = out.slice(0, -4)
+        for (let j = 0; ; j++) {
+          try {
+            await writeFile(file + (j ? '-scene-' + j : '') + '.json', JSON.stringify(take, null, 2), {
+              flag: 'wx',
+            })
+            break
+          } catch (e) {
+            if (e.code !== 'EEXIST') throw e
+          }
+        }
+      }
+      break
     }
     await result.delete()
   }

@@ -1,7 +1,9 @@
 export type Motion = 'orbit' | 'spiral' | 'bloom' | 'wave'
+export const films = ['sandfall', 'vortex', 'loom', 'blossom'] as const
+export type Film = (typeof films)[number]
 export interface Shot {
   // The original sand shots omit this discriminator.
-  scene?: 'iris' | 'sandfall'
+  scene?: 'iris' | Film
   motion: Motion
   seed: number
   duration: number // seconds, 4–30

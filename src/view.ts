@@ -1,6 +1,11 @@
 import {
   createIcons,
   createElement,
+  Sparkles,
+  Heart,
+  X,
+  ChevronLeft,
+  ChevronRight,
   Undo2,
   Redo2,
   BookmarkPlus,
@@ -41,6 +46,11 @@ export function pressed(node: HTMLElement, value: boolean) {
 }
 createIcons({
   icons: {
+    Sparkles,
+    Heart,
+    X,
+    ChevronLeft,
+    ChevronRight,
     Undo2,
     Redo2,
     BookmarkPlus,
@@ -57,6 +67,7 @@ createIcons({
     SkipBack,
     SkipForward,
     Play,
+    Pause,
     RotateCcw,
     ArrowLeftRight,
     Shuffle,
@@ -99,7 +110,7 @@ export function download(blob: Blob, filename: string) {
 // Render all kinetic thumbnails with one small context and release it
 // after each batch. The gallery never allocates a WebGL device per tile.
 type Thumbnail = { shot: Shot; canvas: HTMLCanvasElement }
-const queues = { iris: [] as Thumbnail[], sandfall: [] as Thumbnail[] }
+const queues: Partial<Record<NonNullable<Shot['scene']>, Thumbnail[]>> = {}
 async function thumbnails(pending: Thumbnail[]) {
   const surface = document.createElement('canvas')
   surface.width = surface.height = 240
@@ -124,7 +135,7 @@ function preview(shot: Shot, size: number, swatch = false) {
   const canvas = document.createElement('canvas')
   canvas.width = canvas.height = size
   if (shot.scene && !swatch) {
-    const pending = queues[shot.scene]
+    const pending = (queues[shot.scene] ??= [])
     pending.push({ shot, canvas })
     if (pending.length === 1) void thumbnails(pending)
     return canvas
@@ -241,14 +252,20 @@ export function show(take: Take, source: Take) {
   el('#materials').classList.toggle('glazed', iris)
   el('#material-label').textContent = iris ? 'Ceramic glaze' : 'Sand'
   const labels: Record<string, string> =
-    shot.scene === 'sandfall'
-      ? { turns: 'Colour cycles', teeth: 'Ridges', depth: 'Relief', coarseness: 'Grain size' }
-      : {
-          turns: 'Drops',
-          teeth: 'Petals',
-          depth: 'Ripple height',
-          coarseness: 'Bead size',
-        }
+    shot.scene === 'loom'
+      ? { turns: 'Cycles', teeth: 'Strands', depth: 'Twist', coarseness: 'Grain size' }
+      : shot.scene === 'vortex'
+        ? { turns: 'Cycles', teeth: 'Spiral arms', depth: 'Funnel depth', coarseness: 'Grain size' }
+        : shot.scene === 'blossom'
+          ? { turns: 'Pulses', teeth: 'Petals', depth: 'Lift', coarseness: 'Grain size' }
+          : shot.scene === 'sandfall'
+            ? { turns: 'Colour cycles', teeth: 'Ridges', depth: 'Relief', coarseness: 'Grain size' }
+            : {
+                turns: 'Drops',
+                teeth: 'Petals',
+                depth: 'Ripple height',
+                coarseness: 'Bead size',
+              }
   for (const [, key, label] of sliders) {
     el('label[for="' + key + '"]').textContent = shot.scene ? (labels[key] ?? label) : label
   }

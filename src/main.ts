@@ -1,4 +1,5 @@
 import './style.css'
+import { ideaBoard } from './ideas/board.ts'
 import type { Shot } from './contract.ts'
 import { presets, studies, parseTake, type Take } from './shots.ts'
 import { dimensions, Player } from './player.ts'
@@ -79,6 +80,7 @@ function refresh(fraction = player.time / player.shot.duration) {
   const { take, source } = state
   player.shot = take.shot
   show(take, source)
+  syncPicks()
   button('undo').disabled = history.length === 0
   button('redo').disabled = redo.length === 0
   player.seek(fraction * take.shot.duration)
@@ -135,11 +137,25 @@ if (selected) {
     player.ratio = select('ratio').value = '9:16'
   }
 }
+const syncPicks = ideaBoard(
+  () => state.take,
+  load,
+  (on) => player.play(on),
+  () => player.playing,
+  openExport,
+)
 gallery(load)
 list()
 inspector(edit, finish)
 refresh(state.take.shot.scene && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 0.24)
 player.play(!matchMedia('(prefers-reduced-motion: reduce)').matches)
+if (query.has('ideas')) {
+  query.delete('ideas')
+  const url = new URL(location.href)
+  url.search = query.toString()
+  window.history.replaceState(null, '', url)
+  button('ideas').click()
+}
 button('undo').onclick = () => navigate(history, redo)
 button('redo').onclick = () => navigate(redo, history)
 button('reset').onclick = () => load(state.source)
@@ -232,7 +248,13 @@ input('file').onchange = async () => {
 const exportDialog = dialog('export-dialog')
 let controller: AbortController | undefined
 let resume = false
-button('export').onclick = () => {
+let batchTakes: Take[] | undefined
+button('export').onclick = () => openExport()
+function openExport(group?: Take[]) {
+  batchTakes = group
+  el('#export-heading').textContent = group ? 'Export shortlist' : 'Export video'
+  el('#export-action').textContent = group ? 'Export ZIP' : 'Export MP4'
+  input('bounce').closest('label')!.hidden = !!group
   resume = player.playing
   player.play(false)
   const options = [540, 720, 1080].map((size) => {
@@ -241,22 +263,27 @@ button('export').onclick = () => {
   })
   select('resolution').replaceChildren(...options)
   select('resolution').value = '1080'
-  select('fps').value = player.shot.scene ? '60' : '30'
-  if (player.shot.scene) input('bounce').checked = false
-  input('sound').checked = player.sound || !!player.shot.scene
-  el('#audio-label').textContent = player.shot.scene === 'iris' ? 'Include chimes' : 'Include sand sound'
+  select('fps').value = group || player.shot.scene ? '60' : '30'
+  if (group || player.shot.scene) input('bounce').checked = false
+  input('sound').checked = !!group || player.sound || !!player.shot.scene
+  el('#audio-label').textContent = group
+    ? 'Include sound'
+    : player.shot.scene === 'iris'
+      ? 'Include chimes'
+      : 'Include sand sound'
   el('#loop-length').textContent = 2 * player.shot.duration + ' s'
   el('#progress').hidden = true
   el('#error').textContent = ''
-  el('#summary').textContent = [
-    state.take.name,
-    player.shot.duration + ' s',
-    'H.264',
-    el('#device').textContent,
-  ].join(' · ')
+  el('#summary').textContent = group
+    ? group.length +
+      ' videos · ' +
+      player.ratio +
+      ' · Each MP4 includes a separate editable JSON file. The ZIP stays in memory until download.'
+    : [state.take.name, player.shot.duration + ' s', 'H.264', el('#device').textContent].join(' · ')
   exportDialog.showModal()
 }
 exportDialog.onclose = () => {
+  batchTakes = undefined
   if (resume) player.play(true)
 }
 exportDialog.oncancel = (e) => {
@@ -281,21 +308,26 @@ el('#export-form').onsubmit = async (e) => {
     el('#progress').hidden = !on
     button('cancel').textContent = on ? 'Stop render' : 'Cancel'
   }
-  const progress = (fraction: number) => {
+  const progress = (fraction: number, label = 'Rendering frames') => {
     el<HTMLProgressElement>('progress').value = fraction
-    el('#progress p').textContent = 'Rendering frames · ' + Math.floor(fraction * 100) + '%'
+    el('#progress p').textContent = label + ' · ' + Math.floor(fraction * 100) + '%'
   }
   controller = new AbortController()
   lock(true)
   progress(0)
   el('#error').textContent = ''
   try {
-    const { encode } = await import('./export/index.ts')
-    const blob = await encode(player.shot, movie, player.factory, progress, controller.signal)
+    const blob = batchTakes
+      ? await (
+          await import('./export/batch.ts')
+        ).batch(batchTakes, movie, player.relief, progress, controller.signal)
+      : await (
+          await import('./export/index.ts')
+        ).encode(player.shot, movie, player.factory, progress, controller.signal)
     if (!controller.signal.aborted) {
-      download(blob, fileName() + (movie.bounce ? '-loop' : '') + '.mp4')
+      download(blob, batchTakes ? 'sand-studio.zip' : fileName() + (movie.bounce ? '-loop' : '') + '.mp4')
       exportDialog.close()
-      toast('MP4 ready · ' + (blob.size / 1e6).toFixed(1) + ' MB')
+      toast((batchTakes ? 'ZIP' : 'MP4') + ' ready · ' + (blob.size / 1e6).toFixed(1) + ' MB')
     }
   } catch (error) {
     if (controller.signal.aborted) return

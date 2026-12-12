@@ -6,6 +6,23 @@ A local browser studio for short sand films. The default frame is vertical. Only
 
 Use a recent desktop Chrome with hardware acceleration and Node 22.13+ (or Node 24+). For a fresh checkout, run `npm ci`. Start with `npm run dev` or the **Sand Studio** action in T3. Open [the editor](http://127.0.0.1:5180/). Keep the same host and port to access your local scenes.
 
+## Make a series
+
+Open [Ideas](http://127.0.0.1:5180/?ideas) for four moving previews. Each set combines one of twelve colour pairs with a motion, timing, lighting, framing and grain size. All previews use local procedural renderers.
+
+| Motion | What to watch | Controls to try |
+| --- | --- | --- |
+| [Sandfall](http://127.0.0.1:5180/?scene=sandfall) | Coloured layers spill down a mound | Change the ridges and colour cycles |
+| [Whirlpool](http://127.0.0.1:5180/?scene=whirlpool) | Spirals accelerate into a dark centre | Try two spiral arms and a deep funnel |
+| [Sand Loom](http://127.0.0.1:5180/?scene=sand-loom) | Ribbons of grains weave through one another | Increase twist on a pair of strands |
+| [Resonance](http://127.0.0.1:5180/?scene=resonance) | Petals rise out of a vibrating bed | Try seven petals and a slow pulse |
+
+1. **New set** changes the ideas. Use the motion menu to explore one family. **Keep colours** keeps the base, accent and mix. The back arrow returns to a previous set.
+2. Heart your favourites. **Remix** in the editor or on a card keeps the scene, palette and duration while varying the motion and lighting. **Edit** opens the full inspector. Heart the edited clip to save a second version.
+3. **Shortlist** stores snapshots in this browser across reloads. **Export shortlist** renders every pick in sequence at the editor's aspect ratio. Download one ZIP with a numbered MP4 and matching editable JSON for each pick. Use the folder beside **My scenes** to reopen a JSON file. Start with 540 for a proof, then 1080 at 60 fps for the final set. Large ZIPs need additional browser memory.
+
+The four motions use choreographed Three.js particles and procedural surfaces. They repeat without reversing playback. The rakes use a separate grain simulation. You can also heart a rake scene in the editor. It appears as a still in the shortlist.
+
 ## Pouring sand
 
 Open [Sandfall](http://127.0.0.1:5180/?scene=sandfall) and press **M** for the sound of pouring sand. Watch a change of colour travel down the stream, over the ridges and off the rim. [Painted Desert](http://127.0.0.1:5180/?scene=painted-desert) has a closer camera and broader terracotta and cream rings. A fresh profile starts on Sandfall. Returning profiles resume their draft.
@@ -33,12 +50,16 @@ The CLI starts its own temporary Vite instance and runs the same GPU renderer an
 
 ```sh
 npm run render -- --list
+npm run render -- --ideas 8 --seed 73 --size 540 --fps 30 --out drafts
+npm run render -- --ideas 8 --seed 73 --out finals
 npm run render -- sandfall painted-desert
 npm run render -- golden-spiral porcelain-bloom
 npm run render -- ember-rings --loop
 npm run render -- ./scene.json --size 720 --fps 30 --silent --out drafts
 npm run render -- --all
 ```
+
+Use the same idea count and seed to render the same series at another resolution. Generated clips get a matching scene JSON. Omit the seed for a new set. The command prints the seed for later reuse.
 
 Older [Iris Drop](http://127.0.0.1:5180/?scene=iris-drop) and [Coral Chime](http://127.0.0.1:5180/?scene=coral-chime) studies remain accessible through links and saved scenes. The gallery and shuffle button use sand presets only.
 
@@ -48,6 +69,8 @@ The shared interface in [src/contract.ts](src/contract.ts) defines the shot, ren
 
 | Area | Files | Boundary |
 | --- | --- | --- |
+| Ideas and shortlist | [src/ideas](src/ideas), [batch.ts](src/export/batch.ts) | Seeded variations, preview pool, local picks and ZIP downloads. |
+| Three.js motions | [src/loom](src/loom), [src/vortex](src/vortex), [src/blossom](src/blossom) | Each motion supplies an engine with an absolute clock for preview, seeking and export. |
 | Sandfall | [src/sandfall](src/sandfall) | Particle paths, packed surface, material, camera and pouring sound. |
 | Shared 3D rendering and playback | [lens.ts](src/lens.ts), [sound.ts](src/sound.ts), [renderer.ts](src/renderer.ts) | Depth of field, shutter samples, audio clock and renderer selection. |
 | Kinetic sculpture | [src/iris](src/iris) | WebGL 2 rendering, camera, materials, animation and score. The vertical axis points up. One beat spans one landing. |

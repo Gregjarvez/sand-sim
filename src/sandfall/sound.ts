@@ -12,8 +12,11 @@ export function pour(track: Float32Array, rate: number, shot: Shot) {
     level = 0,
     jitter = 0
   const period = rate * shot.duration
+  const tau = 2 * Math.PI
+  const offset = (shot.seed * 0.371) % tau
   for (let i = 0; i < period; i++) {
-    const phase = 2 * Math.PI * ((i * shot.turns) / period + 0.17)
+    const beat = (tau * i * shot.turns) / period
+    const phase = beat + tau * 0.17
     const width = 1 + 0.21 * Math.sin(phase) + 0.085 * Math.sin(phase * 2 + 1)
     const n = noise()
     dust += 0.54 * (n - dust)
@@ -23,7 +26,19 @@ export function pour(track: Float32Array, rate: number, shot: Shot) {
     level += 0.00047 * (noise() - level)
     jitter += 0.009 * (noise() - jitter)
     const bed = (dust - mid) * 0.16 + (mid - bass) * 0.31 + (bass - air) * 0.62
-    track[i] = bed * width * (0.92 + 5 * level + jitter)
+    const rustle = bed * (0.92 + 5 * level + jitter)
+    if (shot.scene === 'blossom') {
+      // A soft resonant hit follows the height texture's central pulse.
+      const cycle = (beat + 0.8) / tau
+      const elapsed = ((cycle - Math.floor(cycle)) * shot.duration) / shot.turns
+      const thump =
+        0.14 * Math.exp(-elapsed * 10) * Math.sin(tau * (62 * elapsed + 0.48 * (1 - Math.exp(-elapsed * 32))))
+      track[i] = thump + rustle * (0.48 + 0.68 * (0.5 + 0.5 * Math.cos(beat + 0.8)) ** 3)
+    } else if (shot.scene === 'loom') {
+      track[i] = (rustle * 0.69 + (dust - mid) * 0.047) * (0.89 + 0.22 * Math.cos(beat + offset))
+    } else if (shot.scene === 'vortex') {
+      track[i] = (rustle * 0.61 + (bass - air) * 0.72) * (0.92 + 0.21 * Math.sin(beat + offset))
+    } else track[i] = rustle * width
   }
   for (let k = 0; k < shot.duration * 870; k++) {
     const start = Math.floor((noise() * 0.5 + 0.5) * period)

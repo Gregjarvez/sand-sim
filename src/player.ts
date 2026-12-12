@@ -15,7 +15,7 @@ export class Player {
   playing = false
   loop = true
   ratio = '9:16'
-  private relief = new URLSearchParams(location.search).has('relief')
+  relief = new URLSearchParams(location.search).has('relief')
   private active?: CreateEngine
   private score = new ScorePlayer()
   get factory() {
