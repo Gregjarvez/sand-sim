@@ -80,6 +80,8 @@ export function stream(u: number) {
 const dish = { x: bowl.x - (1080 - width) / 2, y: bowl.y - (1920 - height) / 2 }
 const here = stream(0)
 const end = stream(1)
+const startTangent = stream(0.001)
+const endTangent = stream(0.999)
 
 export function scooped(t: number) {
   return ease(t, 0.91, 1.36)
@@ -101,18 +103,21 @@ function handPath(t: number, target: Pose) {
   if (t < release) {
     const close = scooped(t)
     const u = ease(t, 1.17, release)
-    // Lead into the broad first sweep without a stop above the glass.
+    // Match the velocity of the first and last throws when entering and
+    // leaving the sweep. A stop at either join reads as a dropped frame.
+    const lead = (u ** 3 * (t - release)) / (0.001 * streamDuration)
     return {
-      x: mix(dish.x - 29 + close * 51, here.x, u) + 490 * u * (t - release) * (1 - ease(t, 1.46, 1.82) * 0.4),
-      y: mix(dish.y - 19 + close * 49, here.y, u) + 29 * Math.sin(Math.PI * u),
+      x: mix(dish.x - 29 + close * 51, here.x, u) + lead * (startTangent.x - here.x),
+      y: mix(dish.y - 19 + close * 49, here.y, u) + lead * (startTangent.y - here.y) + 29 * Math.sin(Math.PI * u),
     }
   }
   if (t <= finish) return stream((t - release) / streamDuration)
   const u = ease(t, finish, preparation)
   const arc = 4 * u * (1 - u)
+  const carry = ((1 - u) ** 3 * (t - finish)) / (0.001 * streamDuration)
   return {
-    x: mix(end.x, target.x, u) + 50 * arc,
-    y: mix(end.y, target.y, u) - 34 * arc,
+    x: mix(end.x, target.x, u) + carry * (end.x - endTangent.x) + 50 * arc,
+    y: mix(end.y, target.y, u) + carry * (end.y - endTangent.y) - 34 * arc,
   }
 }
 
@@ -124,20 +129,24 @@ function pickup(t: number, target: Pose): Preparation {
   const u = clamp((t - release) / streamDuration)
   const lift = lifting(t)
   const close = scooped(t)
-  const tip = ease(t, release - 0.23, release + 0.18) * (1 - ease(t, finish - 0.05, finish + 0.4))
+  const tip =
+    ease(t, release - 0.23, release + 0.18) *
+    (1 - ease(t, finish - 0.05, finish + 0.4)) *
+    (0.85 + 0.15 * stream(u).flow)
   const curl = 0.11 + close * (0.86 - 0.35 * u - 0.17 * tip) - 0.29 * ease(t, finish - 0.03, finish + 0.26)
   const open = ease(t, finish + 0.04, preparation - 0.04)
   const fade = (v: number, goal: number) => mix(v, goal, open)
+  const rest = ease(t, preparation - 0.16, preparation)
   return {
     ...target,
     x: p.x,
     y: p.y,
-    vx: fade((next.x - previous.x) / 130, target.vx),
-    vy: fade((next.y - previous.y) / 130, target.vy),
+    vx: mix((next.x - previous.x) / 130, target.vx, rest),
+    vy: mix((next.y - previous.y) / 130, target.vy, rest),
     dx: fade(p.x - (previous.x + next.x) / 2, target.dx),
     dy: fade(p.y - (previous.y + next.y) / 2, target.dy),
-    elbowX: fade(elbow.x, target.elbowX),
-    elbowY: fade(elbow.y, target.elbowY),
+    elbowX: mix(elbow.x, target.elbowX, rest),
+    elbowY: mix(elbow.y, target.elbowY, rest),
     grip: fade(0.53, target.grip),
     palm: fade(0.45, target.palm),
     follow: target.follow.map((goal) => fade(0.6 - curl * 0.35, goal)),

@@ -48,6 +48,34 @@ test('the artist dips into the bowl, carries the sand, opens the hand and joins 
   assert.equal(scoopOnly.pose(scoopOnly.duration), undefined)
 })
 
+test('the elbow trails the wrist during a long return and shutter speed tracks the moving hand', () => {
+  const motion = timeline(
+    gestures([
+      {
+        ...line,
+        points: [
+          [0, 0],
+          [50, 170],
+        ],
+      },
+    ]),
+    true,
+  )
+  const dt = 1 / 240
+  let fast = 0
+  for (let t = release + streamDuration; t < preparation - 0.17; t += dt) {
+    const p = motion.pose(t)
+    const q = motion.pose(t + dt)
+    const vx = (q.x - p.x) / dt
+    const vy = (q.y - p.y) / dt
+    assert.ok(Math.hypot(vx - 1000 * p.vx, vy - 1000 * p.vy) < 200)
+    if (Math.hypot(vx, vy) < 850) continue
+    fast++
+    assert.ok((p.elbowX - p.x) * vx + (p.elbowY - p.y) * vy < 0)
+  }
+  assert.ok(fast > 100)
+})
+
 test('pickup, falling grains and impact have independent cues on the natural clock', () => {
   const motion = gestures([line])
   const { prelude, firstContact } = timeline(motion, true).score('river')
