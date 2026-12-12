@@ -93,6 +93,14 @@
 .film-strip #replay {
   min-width: 74px;
 }
+.film-strip #listen[aria-pressed='true'] {
+  color: var(--hot);
+  background: none;
+}
+.film-strip #listen[aria-pressed='true'] svg:first-child,
+.film-strip #listen[aria-pressed='false'] svg:last-child {
+  display: none;
+}
 .kit {
   padding: 16px 20px;
   overflow: auto;

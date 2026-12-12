@@ -1,5 +1,5 @@
 import { initialSand, unit } from './pour.ts'
-import { release, stream, streamDuration } from './prelude.ts'
+import { pickupLoad, release, stream, streamDuration } from './prelude.ts'
 import { width, height } from './sand.ts'
 
 // The fixed supply already has eddies and thicker edges. Choose a throw
@@ -90,7 +90,22 @@ export function deposition(packed: Uint32Array) {
     const airborne = Math.max(lo, Math.min(bins, Math.floor(((t - release) * bins) / streamDuration + 0.5)))
     return { first: lo, last: airborne, landed: counts[lo] }
   }
-  return { at, order, counts, flights, bounce }
+  // Drive the score from measured grain flux. The glass receives the
+  // first hit at the end of free fall and a softer one after the bounce.
+  const step = (streamDuration * 4) / bins
+  const reference = (packed.length * 8) / bins
+  function level(t: number, edge: 'first' | 'last') {
+    const n = counts[at(t + step)[edge]] - counts[at(t - step)[edge]]
+    return Math.min(1, Math.sqrt((0.62 * n) / reference))
+  }
+  function prelude(t: number) {
+    const scoop = pickupLoad(t)
+    if (t < release || t > flights[bins - 1].land + step) return { scoop, flow: 0, impact: 0 }
+    const flow = level(t, 'last')
+    const impact = 0.82 * level(t + bounce, 'first') + 0.18 * level(t, 'first')
+    return { scoop, flow, impact }
+  }
+  return { at, order, counts, flights, bounce, prelude }
 }
 
 // Preview and export share the immutable launch schedule. The solvers

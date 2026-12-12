@@ -78,7 +78,7 @@ test('the elbow trails the wrist during a long return and shutter speed tracks t
 
 test('pickup, falling grains and impact have independent cues on the natural clock', () => {
   const motion = gestures([line])
-  const { prelude, firstContact } = timeline(motion, true).score('river')
+  const { prelude, firstContact } = timeline(motion, true).score('river', supplyForFilm().prelude)
   const silent = { scoop: 0, flow: 0, impact: 0 }
   assert.deepEqual(prelude(0), silent)
   assert.ok(prelude(1.13).scoop > 0.8)
@@ -88,7 +88,7 @@ test('pickup, falling grains and impact have independent cues on the natural clo
   assert.ok(prelude(release + 0.3).impact > 0)
   assert.ok(prelude(release + streamDuration + 0.05).impact > 0)
   assert.deepEqual(prelude(firstContact), silent)
-  assert.deepEqual(timeline(motion, false).score('basalt').prelude(2.35), silent)
+  assert.deepEqual(timeline(motion, false).score('basalt', supplyForFilm().prelude).prelude(2.35), silent)
   for (let t = 0; t < firstContact; t += 1 / 120) {
     assert.ok(Object.values(prelude(t)).every((n) => n >= 0 && n <= 1))
   }

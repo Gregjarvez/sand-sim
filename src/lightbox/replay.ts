@@ -116,9 +116,8 @@ export async function replay(
     get grainCount() {
       return bed.grainCount
     },
-    scrapeGain: (seconds: number) => motion.scrapeGain(seconds),
     get score() {
-      return film.score(settings.material)
+      return film.score(settings.material, supply.prelude)
     },
     get lead() {
       return film.lead

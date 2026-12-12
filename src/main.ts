@@ -196,8 +196,10 @@ button('still').onclick = () =>
     else toast('Could not save preview')
   })
 playhead.oninput = () => {
+  // Pausing synchronously refreshes the slider with the previous frame.
+  const requested = playhead.valueAsNumber
   player.play(false)
-  player.seek(playhead.valueAsNumber)
+  player.seek(requested)
 }
 select('ratio').onchange = () => {
   player.ratio = select('ratio').value

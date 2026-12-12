@@ -1,6 +1,6 @@
 import '../style.css'
 import './lightbox.css'
-import { createIcons, Undo2, Redo2, Download, Hand, Wind, Fingerprint, SkipBack } from 'lucide'
+import { createIcons, Undo2, Redo2, Download, Hand, Wind, Fingerprint, SkipBack, Volume2, VolumeX } from 'lucide'
 import type { CreateEngine } from '../contract.ts'
 import { rake } from '../shots.ts'
 import { replay, type FilmSettings } from './replay.ts'
@@ -11,6 +11,8 @@ import { paris } from './paris.ts'
 import { river } from './river.ts'
 import { left, top } from './stage.ts'
 import { canShowHand } from './hand.ts'
+import { lightboxAudio } from './foley.ts'
+import { FilmMonitor } from './monitor.ts'
 
 document.title = 'Lightbox · Sand Studio'
 document.body.className = 'art'
@@ -31,6 +33,9 @@ document.body.innerHTML = `
     <div class="film-strip">
       <button id="rewind" title="Return to start"><i data-lucide="skip-back"></i></button>
       <button class="bordered" id="replay">Replay</button>
+      <button id="listen" title="Preview sound (M)" aria-label="Preview sound" aria-pressed="false">
+        <i data-lucide="volume-x"></i><i data-lucide="volume-2"></i>
+      </button>
       <div class="track">
         <input id="position" aria-label="Film position" type="range" min="0" max="1" step=".0001" value="0">
         <button hidden id="cut" title="Jump to drawing" aria-label="Jump to drawing"></button>
@@ -83,7 +88,7 @@ document.body.innerHTML = `
     <p id="status" role="status"></p>
   </aside>
 </main>`
-createIcons({ icons: { Undo2, Redo2, Download, Hand, Wind, Fingerprint, SkipBack } })
+createIcons({ icons: { Undo2, Redo2, Download, Hand, Wind, Fingerprint, SkipBack, Volume2, VolumeX } })
 const get = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
 const button = (id: string) => get<HTMLButtonElement>(id)
 const input = (id: string) => get<HTMLInputElement>(id)
@@ -185,7 +190,41 @@ function draw(at: number, editing = false, elapsed?: number) {
   updateRange(input('position'))
   get('clock').textContent = (position * duration()).toFixed(1) + ' / ' + duration() + 's'
 }
+const preview = new FilmMonitor()
+const speaker = button('listen')
+let origin = 0
+function audioUnavailable() {
+  preview.stop()
+  speaker.setAttribute('aria-pressed', 'false')
+  get('status').textContent = 'Could not play the sound preview.'
+}
+function syncPreview(offset: number) {
+  if (speaker.getAttribute('aria-pressed') === 'true') {
+    try {
+      preview.start(art.score, duration(), offset, audioUnavailable)
+    } catch {
+      audioUnavailable()
+    }
+  } else preview.stop()
+  origin = performance.now() - offset * 1000
+}
+speaker.onclick = () => {
+  speaker.setAttribute('aria-pressed', String(speaker.getAttribute('aria-pressed') !== 'true'))
+  if (frame) syncPreview(position * duration())
+}
+document.addEventListener('keydown', (event) => {
+  if (main.inert || event.ctrlKey || event.metaKey || event.altKey || event.repeat || pointer !== undefined) return
+  if (event.key.toLowerCase() === 'm') speaker.click()
+  else if (event.code === 'Space' && event.target === document.body) {
+    event.preventDefault()
+    button('replay').click()
+  }
+})
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && frame) stop()
+})
 function stop() {
+  preview.stop()
   cancelAnimationFrame(frame)
   frame = 0
   button('replay').textContent = position === 1 ? 'Replay' : 'Play'
@@ -195,9 +234,11 @@ function play() {
     stop()
     return
   }
-  const start = performance.now() - (position === 1 ? 0 : position) * duration() * 1000
+  if (position === 1) draw(0)
+  syncPreview(position * duration())
   function tick(now: number) {
-    draw(Math.max(0, (now - start) / (duration() * 1000)))
+    const clock = preview.time ?? (now - origin) / 1000
+    draw(Math.max(0, clock / duration()))
     if (position === 1) stop()
     else frame = requestAnimationFrame(tick)
   }
@@ -208,7 +249,7 @@ function refresh() {
   button('undo').disabled = !past.length
   button('redo').disabled = !future.length
   const empty = !strokes.length && !art.lead
-  for (const id of ['rewind', 'replay', 'export']) button(id).disabled = empty
+  for (const id of ['rewind', 'replay', 'listen', 'export']) button(id).disabled = empty
   input('position').disabled = empty
   button('cut').hidden = !art.lead || !strokes.length
   button('cut').style.left = (100 * art.lead) / art.duration + '%'
@@ -252,13 +293,17 @@ button('river').onclick = () => {
 }
 button('replay').onclick = play
 function seek(at: number) {
+  preview.stop()
   draw(at)
   stop()
 }
 button('rewind').onclick = () => seek(0)
 button('cut').onclick = () => seek(art.lead / art.duration)
 input('position').oninput = () => seek(input('position').valueAsNumber)
-function applySettings() {
+function applySettings(event: Event) {
+  const resume = !!frame
+  const restartSound = ['pour', 'material', 'duration'].includes((event.target as HTMLElement).id)
+  if (resume && restartSound) preview.stop()
   const elapsed = position * art.duration - art.lead
   const previous = art.lead
   art.configure(settings())
@@ -266,8 +311,9 @@ function applySettings() {
     position = Math.max(0, (elapsed + art.lead) / art.duration)
   }
   draw(position, position === 1)
-  stop()
   refresh()
+  if (!resume || button('replay').disabled) stop()
+  else if (restartSound) syncPreview(position * duration())
   try {
     localStorage.setItem(
       filmKey,
@@ -408,6 +454,7 @@ button('export').onclick = async () => {
   const fps = 60
   const visible = input('hand').checked
   const audio = input('sound').checked
+  const score = art.score
   const backend = art.backend
   const setup = settings()
   const create: CreateEngine = async (target) => {
@@ -432,7 +479,7 @@ button('export').onclick = async () => {
     const { encode } = await import('../export/index.ts')
     const movie = await encode(
       { ...rake, duration: seconds },
-      { width: 1080, height: 1920, fps, audio, scrapeGain: audio ? art.scrapeGain(seconds) : undefined },
+      { width: 1080, height: 1920, fps, audio, customAudio: (length, trim) => lightboxAudio(score, length, trim) },
       create,
       (fraction) => {
         get('status').textContent = 'Exporting · ' + Math.floor(100 * fraction) + '%'

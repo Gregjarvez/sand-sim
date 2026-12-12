@@ -159,14 +159,8 @@ function pickup(t: number, target: Pose): Preparation {
   }
 }
 
-const silent = { scoop: 0, flow: 0, impact: 0 }
-function activity(t: number) {
-  if (t < 0.75 || t > finish + 0.25) return silent
-  const scoop = (1 - lifting(t)) * (0.37 + 0.61 * Math.sin(Math.PI * scooped(t)))
-  const u = (t - release) / streamDuration
-  const flow = stream(u).flow
-  const impact = stream(u - stream(clamp(u)).fall / streamDuration).flow
-  return { scoop, flow, impact }
+export function pickupLoad(t: number) {
+  return (1 - lifting(t)) * (0.37 + 0.61 * Math.sin(Math.PI * scooped(t)))
 }
 
 // A pour-only clip can be made from Fresh sand. Its hand lifts out of
@@ -200,13 +194,13 @@ export function timeline(motion: Motion, withPour: boolean) {
     if (t < lead) return pickup(t, target)
     return motion.pose(t - lead - motion.intro)
   }
-  function score(material: Material): FilmScore {
+  function score(material: Material, prelude: FilmScore['prelude']): FilmScore {
     return {
       material,
       duration,
       firstContact,
       samples: motion.samples,
-      prelude: withPour ? activity : () => silent,
+      prelude: withPour ? prelude : () => ({ scoop: 0, flow: 0, impact: 0 }),
     }
   }
   return { duration, firstContact, lead, pose, score }

@@ -70,7 +70,7 @@ export const encode: Encode = async (shot, movie, create, progress, signal) => {
       try {
         const mix = movie.customAudio
           ? movie.customAudio(frames / fps, aacPadding)
-          : soundtrack(scene, movie.bounce, aacPadding, movie.scrapeGain)
+          : soundtrack(scene, movie.bounce, aacPadding)
         signal.throwIfAborted()
         await sound.add(mix)
         sound.close()

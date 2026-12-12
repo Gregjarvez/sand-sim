@@ -65,10 +65,7 @@ export class Player {
     this.playing = on
     this.last = 0
     this.syncAudio()
-    // A scrub pauses and then reads the slider to seek. Let that handler
-    // finish before a pause refresh can overwrite its pending position.
-    if (on) this.update()
-    else queueMicrotask(this.update)
+    this.update()
   }
   seek(t: number) {
     this.time = Math.min(this.shot.duration, Math.max(0, t))

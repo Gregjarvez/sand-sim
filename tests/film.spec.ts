@@ -109,3 +109,133 @@ test('a pour-only take can play without WebGL or WebGPU', async ({ page }) => {
   await page.locator('#replay').click()
   await expect(page.locator('#replay')).toHaveText('Play')
 })
+
+test('the preview speaker seeks and reuses each take independently of the MP4 audio switch', async ({ page }) => {
+  await loadDrawing(page)
+  await page.locator('#duration').selectOption('10')
+  await page.locator('#sound').uncheck()
+  await page.keyboard.press('m')
+  await expect(page.locator('#listen')).toHaveAttribute('aria-pressed', 'true')
+  const audio = await page.evaluate(() => {
+    const buffers: AudioBuffer[] = []
+    const offsets: number[] = []
+    const original = AudioBufferSourceNode.prototype.start
+    AudioBufferSourceNode.prototype.start = function (when, offset = 0) {
+      buffers.push(this.buffer!)
+      offsets.push(offset)
+      original.call(this, when, offset)
+    }
+    const click = (id: string) => document.getElementById(id)!.click()
+    const play = () => {
+      click('replay')
+      click('replay')
+    }
+    try {
+      play()
+      const position = document.querySelector<HTMLInputElement>('#position')!
+      position.value = '0.356'
+      position.dispatchEvent(new Event('input'))
+      play()
+      click('hand')
+      play()
+      const select = document.querySelector<HTMLSelectElement>('#material')!
+      select.value = 'basalt'
+      select.dispatchEvent(new Event('change'))
+      play()
+      click('pour')
+      play()
+      return {
+        offsets,
+        reused: buffers[0] === buffers[1] && buffers[1] === buffers[2],
+        changed: buffers[2] !== buffers[3] && buffers[3] !== buffers[4],
+        seconds: buffers[0].duration,
+      }
+    } finally {
+      AudioBufferSourceNode.prototype.start = original
+    }
+  })
+  expect(audio.seconds).toBe(10)
+  expect(audio.offsets.map((x) => Math.round(x * 1000))).toEqual([0, 3560, 3560, 3560, 0])
+  expect(audio.reused).toBe(true)
+  expect(audio.changed).toBe(true)
+  await expect(page.locator('#sound')).not.toBeChecked()
+})
+
+test('the editor encodes the measured pour, drawing contacts and final hold into one MP4', async ({ page }) => {
+  await loadDrawing(page)
+  const aac = await page.evaluate(async () => {
+    const config = { codec: 'mp4a.40.2', sampleRate: 48000, numberOfChannels: 1, bitrate: 128000 }
+    return typeof AudioEncoder !== 'undefined' && (await AudioEncoder.isConfigSupported(config)).supported
+  })
+  test.skip(!aac, 'This Chrome build has no AAC encoder')
+  await page.locator('#duration').selectOption('10')
+  await page.locator('#hand').uncheck()
+  await page.locator('#material').selectOption('basalt')
+  const download = page.waitForEvent('download', { timeout: 75000 })
+  await page.locator('#export').click()
+  const file = await download
+  await expect(page.locator('#status')).toContainText('MP4 ready')
+  await page.evaluate(() => {
+    const input = document.createElement('input')
+    input.type = 'file'
+    input.id = 'proof'
+    document.body.appendChild(input)
+  })
+  await page.locator('#proof').setInputFiles(await file.path())
+  const result = await page.evaluate(async () => {
+    const file = document.querySelector<HTMLInputElement>('#proof')!.files![0]
+    const video = document.createElement('video')
+    const url = URL.createObjectURL(file)
+    video.src = url
+    await new Promise((resolve, reject) => {
+      video.onloadeddata = resolve
+      video.onerror = reject
+    })
+    const c = document.createElement('canvas')
+    c.width = 1080
+    c.height = 1920
+    const ctx = c.getContext('2d')!
+    async function at(t: number) {
+      await new Promise((resolve) => {
+        video.onseeked = resolve
+        video.currentTime = t
+      })
+      ctx.drawImage(video, 0, 0)
+      const data = ctx.getImageData(435, 946, 210, 8).data
+      return (data.reduce((sum, value, i) => sum + (i % 4 === 0 ? value : 0), 0) * 4) / data.length
+    }
+    const bare = await at(0.15),
+      poured = await at(6.2),
+      drawn = await at(9.6)
+    URL.revokeObjectURL(url)
+    const decoder = new OfflineAudioContext(1, 1, 48000)
+    const track = (await decoder.decodeAudioData(await file.arrayBuffer())).getChannelData(0)
+    function rms(a: number, b: number) {
+      const band = track.subarray(a * 48000, b * 48000)
+      return Math.sqrt(band.reduce((n, v) => n + v * v, 0) / band.length)
+    }
+    return {
+      width: video.videoWidth,
+      height: video.videoHeight,
+      duration: video.duration,
+      bare,
+      poured,
+      drawn,
+      pickup: rms(0.85, 1.1),
+      pour: rms(2.2, 5.2),
+      pause: rms(6.15, 6.55),
+      stroke: rms(7.15, 7.52),
+      hold: rms(8.5, 9.95),
+    }
+  })
+  expect(result.width).toBe(1080)
+  expect(result.height).toBe(1920)
+  expect(result.duration).toBeCloseTo(10, 1)
+  expect(result.bare).toBeGreaterThan(result.poured + 75)
+  expect(result.drawn).toBeGreaterThan(result.poured + 75)
+  expect(result.pickup).toBeGreaterThan(0.01)
+  expect(result.pour).toBeGreaterThan(0.03)
+  expect(result.stroke).toBeGreaterThan(0.015)
+  expect(result.pause).toBeLessThan(0.001)
+  expect(result.hold).toBeLessThan(0.001)
+})
