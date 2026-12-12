@@ -16,17 +16,34 @@ Open [Lightbox](http://127.0.0.1:5180/?lightbox) to move the sand on a backlit t
 
 Try **Palm** at 25% **Pressure** for a soft band of light. Use **Finger** at 100% to cut through to the glass. Lift and watch the ridges settle, then drag **Blend** across them. Pressure sets how deeply the pad meets the sand. Contact width and pen pressure set its size.
 
-**Trace a photo** places a temporary guide on the glass. Only the marks you draw appear during replay and export. The guide stays in the tab. Replay follows your stroke order. **Natural** uses the distance, bends, taps and grip changes to set the duration. The fixed durations retime the same gestures, so a dense drawing can move very fast in a short clip. Turn off **Show hand** for an unobstructed view. The articulated 3D hand needs WebGL 2. Drawing and replay remain available without it. MP4 export uses 1080 × 1920 at 60 fps with optional scrape audio.
+**Trace a photo** places a temporary guide on the glass. Only the marks you draw appear during replay and export. The guide stays in the tab.
 
 Lightbox keeps one local drawing, separate from the studio draft. Choosing another drawing replaces it. Undo is available until reload. The previous prototype's saved strokes can be reopened with **Replay previous drawing with grains**. They now move the sand, so their appearance changes. The original data stays in a separate storage key.
 
+### Make a Lightbox film
+
+1. Choose **Moon River** or **Paris**, or draw your own scene. Leave **Pour sand first** on to open with the artist gathering sand from the bowl and scattering it over the glass. **Fresh sand** gives you a full bed for editing. Press **Replay** or **Export MP4** before adding any strokes for a film of just the pour.
+2. Under **Scene**, select **Fine quartz**, **River sand** or **Crushed basalt**. The material changes transmitted light, surface highlights, falling grains and sound. Switching materials preserves the strokes, pressure and grain positions.
+3. Set **Table object** to **Beeswax candle**, **Olive sprig**, **Steaming tea** or **Bare table**. The flame, leaves and steam move in real seconds even when you speed up the drawing.
+4. Use the triangle above the timeline to jump past the 7.6-second opening. The return button takes you to the first frame. **Natural** allows time for the reach, pour, grip changes, bends and taps. A fixed duration fits the whole sequence into that time. Dense drawings can move quickly in a short clip.
+5. Click the speaker or press **M** to hear the preview. The pickup, falling grains and impacts move across the stereo field with the hand. The material, tool, pressure and travel speed shape each gesture. **Include sound in MP4** is independent of the preview speaker.
+6. **Export MP4** renders the whole film at 1080 × 1920 and 60 fps, with optional 48 kHz stereo AAC. The encoder can mix down to mono on devices that only support mono AAC. The scene and film settings are saved separately from the drawing on this device.
+
+**Open GLB…** in the table object menu loads a local model. Use a self-contained, uncompressed binary glTF 2.0 file with embedded textures. Choose something that reads well from above. Lightbox fits the default pose on the upper-right corner of the table and lights it with the rest of the scene. The object appears in exported films and stays available in this tab until you replace it. Reloading restores the last built-in choice.
+
+Turn off **Show hand** for an unobstructed view. The hand and local GLB objects need WebGL 2. Without it, the built-in objects use simplified Canvas lighting and the pour, drawing controls, replay and export remain available.
+
+### How the lightbox works
+
 **3D · 1.48M grains** in the header means hardware WebGPU is running the Kare-derived solver. The shallow glass tray holds 1,482,835 grains. Each has a radius, three-dimensional position and momentum. A rounded contact patch follows the hand. The palm loads one edge as it rolls. Four contact passes resolve overlaps with friction. Gravity and the local slope let a bank settle after the hand moves on. The simulation uses spherical grains and an approximate contact patch, so the skin mesh itself never has to collide with every grain.
 
-Light passes through the full column of sand above each point on the glass. The top grains catch highlights. The [walnut tray and rigged hand](public/lightbox/credits.md) are bundled locally. The editor caches changes at settled stroke boundaries for faster seeks. MP4 export runs the same physical steps from the initial pour, independently of the preview cache.
+The opening is choreographed. The fingers dip below the surface of the bowl and leave a hollow as the wrist turns. Each grain has a fixed destination in the starting bed. Overlapping throws assign its departure time from the hand. A ballistic drop, bounce and short roll carry it there. The rate of release and impact drives the sound. The drawing uses the same settled starting positions as a film with the opening disabled.
+
+Light passes through the full column of sand above each point on the glass. The top grains catch highlights and ridges shade the side facing away from the key light. The [walnut tray and rigged hand](public/lightbox/credits.md) are bundled locally. The editor caches changes at settled stroke boundaries for faster seeks. MP4 export runs the same physical steps from the initial pour, independently of the preview cache.
 
 If hardware WebGPU is unavailable, Lightbox opens in **2D**. You can also [open the 2D version](http://127.0.0.1:5180/?lightbox&physics=2d) to compare. It uses the original planar grain motion and approximates banks with local crowding. Both modes use the same saved strokes and starting pour. The resulting marks can differ. Export keeps the active simulation.
 
-The replay planner keeps contacts separate from hand motion. The hand lifts between strokes. The fingers handle short movements, while the wrist and elbow follow the broader path. Taps use a steeper index finger and broad strokes roll toward the side of the palm as they narrow. The live sand controls the light reflected onto the skin. Poses are computed from the stroke data at the requested time. MP4 export samples multiple poses during fast reaches for motion blur without moving the sand again. The scrape track follows contact pressure and speed, fading as the hand lifts.
+The replay planner keeps contacts separate from hand motion. The hand lifts between strokes. The fingers handle short movements, the elbow follows the broader path and the shoulder leans in on long reaches. The upper arm and forearm keep their lengths. Taps use a steeper index finger and broad strokes roll toward the side of the palm as they narrow. The live sand and candlelight illuminate the skin. MP4 export samples multiple poses during fast reaches for motion blur without moving the sand again.
 
 ## Make a series
 
@@ -55,7 +72,7 @@ Open [Sandfall](http://127.0.0.1:5180/?scene=sandfall) and press **M** for the s
 
 ## Raked sand
 
-Choose **Ember rings** for a two-colour experiment. Try five teeth, 80% depth and a 1.5× zoom. Switch on the speaker to hear the sand scrape. **Export video** renders the entire shot from the beginning at 30 or 60 fps. Select **Forward + reverse loop** to return the grains to their starting positions. This doubles the duration. Each end frame occurs once.
+Choose **Ember rings** for a two-colour experiment. Try five teeth, 80% depth and a 1.5× zoom. Switch on the speaker to hear the sand scrape. Coarseness, depth, tooth travel and rotation shape the friction and individual impacts. **Export video** renders the entire shot from the beginning at 30 or 60 fps. Select **Forward + reverse loop** to return the grains to their starting positions. This doubles the duration. Each end frame occurs once. Return strokes have fresh grain sounds.
 
 ## Studio controls
 
@@ -95,9 +112,11 @@ The shared interface in [src/contract.ts](src/contract.ts) defines the shot, ren
 | Three.js motions | [src/loom](src/loom), [src/vortex](src/vortex), [src/blossom](src/blossom) | Each motion supplies an engine with an absolute clock for preview, seeking and export. |
 | Sandfall | [src/sandfall](src/sandfall) | Particle paths, packed surface, material, camera and pouring sound. |
 | Shared 3D rendering and playback | [lens.ts](src/lens.ts), [sound.ts](src/sound.ts), [renderer.ts](src/renderer.ts) | Depth of field, shutter samples, audio clock and renderer selection. |
+| Sound | [audio](src/audio), [foley.ts](src/lightbox/foley.ts) | Seeded grain collisions, friction, tool contacts and preview playback. |
 | Kinetic sculpture | [src/iris](src/iris) | WebGL 2 rendering, camera, materials, animation and score. The vertical axis points up. One beat spans one landing. |
 | Grain physics and image | [src/engine](src/engine) | Shared grain contacts, circular rake bed, rectangular tray and GPU checkpoints. No editor dependencies. |
 | Lightbox | [src/lightbox](src/lightbox) | Hand gestures, tool sweeps, backlighting, drawing controls, fallback and MP4 replay. |
+| Table and props | [stage.ts](src/lightbox/stage.ts), [stage](src/lightbox/stage), [model.ts](src/lightbox/model.ts) | Three.js lighting, glass registration, materials, animated objects and local GLB import. |
 | Choreography and presets | [motion.ts](src/motion.ts), [shots.ts](src/shots.ts) | Pure functions. Time is in seconds, coordinates are in tray radii, positive Y points down. |
 | Playback and editing | [player.ts](src/player.ts), [main.ts](src/main.ts), [view.ts](src/view.ts), [style.css](src/style.css), [index.html](index.html) | Preview clock, controls and local storage. |
 | Compatibility renderer | [relief.ts](src/relief.ts) | Canvas 2D height field and thumbnails. |
@@ -105,6 +124,6 @@ The shared interface in [src/contract.ts](src/contract.ts) defines the shot, ren
 
 The circular rake and Lightbox share [Kare’s position-based grain contacts and friction](src/engine/contacts.ts). The rake runs four layers of grains at 60 simulation steps per second, including a 0.75 s lead-in. Grain colour follows its initial half of the bed. Changing the seed or physical path and seeking backwards replay the bed. Changing the light, colour or zoom reuses the existing grain positions. A loop replays small runs forwards and writes them in reverse order to limit memory. There is no dependency on a Kare checkout.
 
-Run `npm run lint`, `npm run typecheck`, `npm test` and `npm run build`. The separate `npm run test:studio` exercises grain conservation and settling, seeking, fallback, persistence, GPU recording and MP4 decoding in Chrome on port 5193. It needs WebGPU and H.264 support.
+Run `npm run lint`, `npm run typecheck`, `npm test` and `npm run build`. The separate `npm run test:studio` exercises grain conservation, seeking, fallback, device loss, persistence, sound preview and decoded MP4 frames and audio in Chrome on port 5193. It needs WebGPU and H.264 support. The audio export checks also need an AAC encoder.
 
-The former Expo prototype and its local edits are preserved on the local branch `archive/pre-studio`. Studio work lives on `studio`. Use that local base for new worktrees until the branch is published.
+The former Expo prototype and its local edits are preserved on the local branch `archive/pre-studio`. The Lightbox refinements are integrated on local `main`, based on the unpublished studio history. Use the local integration branch for follow-up worktrees until it is published.

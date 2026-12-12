@@ -125,3 +125,76 @@ for (const webgl of [true, false]) {
     expect(await table(page)).toEqual(river)
   })
 }
+
+test('an independent movie renderer matches a scrubbed preview and can release the same local prop', async ({
+  page,
+}) => {
+  await page.route('**/film-test', (route) => route.fulfill({ contentType: 'text/html', body: '<main></main>' }))
+  await page.goto('/film-test')
+  const result = await page.evaluate(async () => {
+    const root = '/src/lightbox/'
+    const { replay }: typeof import('../src/lightbox/replay.ts') = await import(root + 'replay.ts')
+    const { readModel }: typeof import('../src/lightbox/model.ts') = await import(root + 'model.ts')
+    const model = await readModel(await (await fetch('/lightbox/right.glb')).arrayBuffer())
+    const settings = { artifact: model, pour: true, material: 'quartz' as const, seconds: 15 }
+    async function renderer(frames: number) {
+      const canvas = document.createElement('canvas')
+      canvas.width = 1080
+      canvas.height = 1920
+      const ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: true })!
+      const film = await replay(canvas, frames, '3d')
+      film.configure(settings)
+      film.reset([
+        {
+          tool: 'palm',
+          radius: 56,
+          points: [
+            [832, 78],
+            [65, 1050],
+          ],
+        },
+        {
+          tool: 'finger',
+          radius: 12,
+          points: [
+            [41, 360],
+            [710, 821],
+          ],
+        },
+      ])
+      function at(time: number, showHand = false) {
+        // Only the motion blur of a fast-moving hand is export-specific.
+        film.draw(time, showHand)
+        const pixels = ctx.getImageData(0, 0, 1080, 1920).data
+        const words = new Uint32Array(pixels.buffer)
+        let hash = 0
+        for (const word of words) hash = Math.imul(hash ^ word, 16777619)
+        return hash
+      }
+      return { at, dispose: film.dispose }
+    }
+    const preview = await renderer(0)
+    const movie = await renderer(15 * 60)
+    try {
+      const times = [0, 0.085, 0.18, 0.31, 0.45, 0.68, 0.87, 1]
+      const reference = times.map((t) => movie.at(t))
+      const reverse = times
+        .slice()
+        .reverse()
+        .map((t) => preview.at(t))
+        .reverse()
+      const cup = preview.at(0.12, true)
+      preview.at(0.81, true)
+      const again = preview.at(0.12, true)
+      movie.dispose()
+      const after = preview.at(1)
+      return { reference, reverse, after, cup, again }
+    } finally {
+      preview.dispose()
+      model.dispose()
+    }
+  })
+  expect(result.reverse).toEqual(result.reference)
+  expect(result.after).toEqual(result.reference.at(-1))
+  expect(result.again).toEqual(result.cup)
+})
