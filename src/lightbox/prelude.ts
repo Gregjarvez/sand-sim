@@ -15,7 +15,7 @@ function ease(t: number, begin: number, end: number) {
 // These are the centres of the fans on the glass, in actual glass pixels.
 // More knots at the turns keep the wrist moving while the forearm reverses.
 const path = [
-  [121, 140],
+  [73, 109],
   [404, 93],
   [729, 116],
   [804, 220],
@@ -34,8 +34,9 @@ const path = [
   [264, 1188],
   [565, 1211],
   [790, 1199],
-  [838, 1270],
+  [865, 1260],
 ]
+export const pickupEnd = 1.36
 export const release = 1.91
 export const streamDuration = 4.61
 const finish = release + streamDuration
@@ -63,16 +64,23 @@ function fan(u: number) {
 export function stream(u: number) {
   const wrist = fan(u)
   const phase = 9.8 * Math.PI * u
-  const z = 190 + 23 * Math.sin(phase - 0.4) + 13 * Math.sin(17 * u) - 24 * u
-  const x = wrist.x + 81 + 13 * Math.cos(phase + 0.8)
-  const y = wrist.y + 61 + 9 * Math.sin(phase)
+  const z = 216 + 41 * Math.sin(phase - 0.4) + 15 * Math.sin(17 * u) - 23 * u
+  // Throw across the palm. The gap between the stream and the hand
+  // remains visible from overhead even on a fast rightward sweep.
+  const reach = (gap: number, distance: number) => distance * Math.tanh(Math.max(0, gap - 18) / distance)
+  const x = wrist.x + reach(width - wrist.x, 100 + 32 * Math.cos(phase + 0.8))
+  const y = wrist.y + reach(height - wrist.y, 122 + 28 * Math.sin(phase))
   const fall = Math.sqrt((2 * z) / (9810 * scale))
   // Grains inherit some lateral wrist speed after leaving the fingers.
-  const centre = fan(u + (0.56 * fall) / streamDuration)
+  const centre = fan(u + (0.51 * fall) / streamDuration)
+  // A changing pinch breaks the release up into overlapping ribbons.
+  const pulse = Math.sin(92 * u + 1.4 * Math.sin(22 * u)) + 0.6 * Math.sin(179 * u + 7 * u * u)
+  centre.x += 8 * pulse + 5 * Math.sin(55 * u)
+  centre.y += 10 * Math.cos(60 * u - 0.7) + 5 * Math.sin(124 * u)
   const flow =
-    ease(u, 0, 0.045) *
-    (1 - ease(u, 0.928, 1)) *
-    (0.81 + 0.115 * Math.sin(phase + 1.9) + 0.041 * Math.sin(113 * u) + 0.031 * Math.sin(259 * u))
+    ease(u, 0, 0.021) *
+    (1 - ease(u, 0.968, 1)) *
+    (0.76 + 0.081 * Math.sin(phase + 1.9) + 0.113 * pulse + 0.036 * Math.sin(247 * u))
   return { x, y, z, centre, fall, flow }
 }
 
@@ -83,7 +91,13 @@ const startTangent = stream(0.001)
 const endTangent = stream(0.999)
 
 export function scooped(t: number) {
-  return ease(t, 0.91, 1.36)
+  return ease(t, 0.91, pickupEnd)
+}
+
+// The last third of the bowl motion happens after pickup as the loose
+// bank slips back into the hollow.
+export function bowlProgress(t: number) {
+  return (2 * scooped(t) + ease(t, pickupEnd, 1.98)) / 3
 }
 
 function lifting(t: number) {
@@ -129,17 +143,17 @@ function pickup(t: number, target: Pose): Preparation {
   const lift = lifting(t)
   const close = scooped(t)
   const throwAt = stream(u)
+  const speed = Math.hypot(next.x - previous.x, next.y - previous.y) / 130
+  const opening = clamp(throwAt.flow * (0.36 + 0.64 * speed))
   const tip =
-    ease(t, release - 0.23, release + 0.18) *
-    (1 - ease(t, finish - 0.05, finish + 0.4)) *
-    (0.85 + 0.15 * throwAt.flow)
+    ease(t, release - 0.23, release + 0.18) * (1 - ease(t, finish - 0.05, finish + 0.4)) * (0.58 + 0.42 * opening)
   // Tuck the fingertips inside the rim, close around the sand and only
   // unseal the pinch once the last throw is underway.
   const curl =
     0.11 +
     0.24 * (1 - close) * ease(t, 0.42, 0.86) +
-    close * (0.86 - 0.09 * u - 0.131 * tip) -
-    0.39 * ease(t, finish - 0.18, finish + 0.06)
+    close * (0.86 - 0.09 * u - 0.145 * tip * opening) -
+    0.45 * ease(t, finish - 0.18, finish + 0.06)
   const clearance = 48 * ease(t, 1.15, 1.55) * (1 - ease(t, 1.55, release))
   const open = ease(t, finish + 0.04, preparation - 0.04)
   const fade = (v: number, goal: number) => mix(v, goal, open)
@@ -167,6 +181,7 @@ function pickup(t: number, target: Pose): Preparation {
       tip,
       curl,
       gather: ease(t, 0.31, 0.74) * (1 - ease(t, 1.15, 1.61)),
+      bowl: bowlProgress(t),
       height: (mix(78, throwAt.z, lift) + clearance) / scale,
     },
   }

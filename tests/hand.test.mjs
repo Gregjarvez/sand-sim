@@ -8,7 +8,7 @@ import { forearm, scale, upperArm } from '../src/lightbox/handRig.ts'
 import { handSurface } from '../src/lightbox/handSurface.ts'
 import { mound } from '../src/lightbox/bowl.ts'
 import { bowl } from '../src/lightbox/film.ts'
-import { pickupLoad, release, scooped, stream, streamDuration, timeline } from '../src/lightbox/prelude.ts'
+import { bowlProgress, pickupLoad, release, stream, streamDuration, timeline } from '../src/lightbox/prelude.ts'
 import { height, width } from '../src/lightbox/sand.ts'
 
 // Exercise the shipped mesh without a DOM, WebGL, a clock or pose history.
@@ -204,7 +204,7 @@ test('a pickup enters the mound, clears the pottery and sounds only around the a
   for (let frame = 60; frame < 196; frame++) {
     const t = frame / 120
     const { wrist } = rig.update(take.pose(t))
-    const removed = scooped(t)
+    const removed = bowlProgress(t)
     let deepest = 0
     for (let i = 0; i < rig.posed.length; i += 3) {
       const x = (1080 - width) / 2 - bowl.x + (wrist.x + rig.posed[i]) * scale

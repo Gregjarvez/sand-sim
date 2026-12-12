@@ -2,6 +2,7 @@
 // The stream continues from the last accepted grain in the 2D fallback.
 export const cell = 4,
   unit = 16
+export const parcelSize = 24
 export const supply = (width: number, height: number) => Math.floor(width * height * 1.18)
 
 export function pour(width: number, height: number) {
@@ -62,8 +63,8 @@ export function pour(width: number, height: number) {
   }
 }
 
-// Hold onto the original destinations. Seeking, in-flight grains and both
-// backends must all refer to the same supply, even after a stroke moves it.
+// A stationary seed for standalone trays. The film instead initializes
+// its drawing surface from the final frame of the moving pour.
 export function initialSand(width: number, height: number) {
   const packed = new Uint32Array(supply(width, height))
   const state = pour(width, height)((i, x, y) => (packed[i] = x | (y << 16)))

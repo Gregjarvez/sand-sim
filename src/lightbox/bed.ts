@@ -1,6 +1,6 @@
 import { createTray } from '../engine/tray.ts'
 import type { gestures } from './gesture.ts'
-import { supplyForFilm } from './deposition.ts'
+import { supplyForFilm, transforms, type PourFrame } from './deposition.ts'
 import type { Material } from './film.ts'
 import { bloom, height, sand, width } from './sand.ts'
 import { sweeps } from './sweeps.ts'
@@ -15,13 +15,15 @@ export type Bed = {
   grainCount: number
   canvas: HTMLCanvasElement
   halo: HTMLCanvasElement
+  field: Float32Array
   load(samples: Samples, edit: Edit): void
-  seek(time: number, landed?: number, material?: Material): void
+  seek(time: number, frame?: PourFrame, material?: Material): void
   dispose(): void
 }
 
 export function flatBed(): Bed {
-  const { seed, order } = supplyForFilm()
+  const { seed, motion } = supplyForFilm()
+  const field = transforms()
   const bed = sand(seed)
   let samples: Samples = []
   let count = 0
@@ -30,6 +32,7 @@ export function flatBed(): Bed {
     grainCount: bed.grainCount,
     canvas: bed.canvas,
     halo: bed.halo,
+    field,
     load(next, edit) {
       samples = next
       if (edit === 'replace' && count) {
@@ -37,12 +40,13 @@ export function flatBed(): Bed {
         count = 0
       }
     },
-    seek(time, landed = bed.grainCount, material = 'river') {
+    seek(time, frame, material = 'river') {
       if (count && samples[count - 1].t > time) {
         bed.reset()
         count = 0
       }
-      bed.deposit(order, landed)
+      if (frame) motion(frame, field)
+      bed.deposit(frame?.landed, frame && field)
       while (count < samples.length && samples[count].t <= time) {
         const s = samples[count++]
         const prev = s.start ? s : samples[count - 2]
@@ -50,7 +54,7 @@ export function flatBed(): Bed {
       }
       bed.paint(material)
     },
-    dispose() {},
+    dispose: bed.dispose,
   }
 }
 
@@ -68,9 +72,10 @@ export async function physicalBed(onFailure: (error: Error) => void, cache: bool
   try {
     device.pushErrorScope('out-of-memory')
     device.pushErrorScope('validation')
-    const { seed, order } = supplyForFilm()
+    const { seed, motion } = supplyForFilm()
+    const field = transforms()
     const tray = await createTray(device, width, height, seed.packed, cache)
-    const glass = await transmission(device, tray.positions, order)
+    const glass = await transmission(device, tray.positions, field)
     const { halo, scatter } = bloom(glass.canvas)
     const validation = await device.popErrorScope()
     const allocation = await device.popErrorScope()
@@ -82,7 +87,7 @@ export async function physicalBed(onFailure: (error: Error) => void, cache: bool
     let plan = sweeps([])
     let count = 0
     let dirty = true
-    let visible = -1
+    let visible: number | undefined
     let surface: Material | undefined
     function reset() {
       tray.reset()
@@ -94,6 +99,7 @@ export async function physicalBed(onFailure: (error: Error) => void, cache: bool
       grainCount: tray.count,
       canvas: glass.canvas,
       halo,
+      field,
       load(samples, edit) {
         plan = sweeps(samples, edit === 'drag')
         if (edit === 'replace') {
@@ -101,12 +107,13 @@ export async function physicalBed(onFailure: (error: Error) => void, cache: bool
           if (count) reset()
         }
       },
-      seek(time, landed = tray.count, material = 'river') {
+      seek(time, frame, material = 'river') {
         if (failure) throw failure
         const { steps, times, rests } = plan
         let target = count && times[count - 1] > time ? 0 : count
         while (target < steps.length && times[target] <= time) target++
-        if (target === count && !dirty && landed === visible && material === surface) return
+        const pourTime = frame && (frame.landed ? frame.time : 0)
+        if (target === count && !dirty && pourTime === visible && material === surface) return
         const restart = tray.history?.restore(target, target < count ? 0 : count)
         if (restart) count = restart
         else if (target < count) reset()
@@ -120,9 +127,10 @@ export async function physicalBed(onFailure: (error: Error) => void, cache: bool
         }
         tray.advance(steps, count, target)
         count = target
-        visible = landed
+        visible = pourTime
         surface = material
-        glass.paint(landed, material)
+        if (frame) motion(frame, field)
+        glass.paint(frame?.landed, material)
         scatter()
         dirty = false
       },

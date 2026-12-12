@@ -2,6 +2,7 @@ import { grains, type Contact } from './grains.ts'
 import { cell, type initialSand } from './pour.ts'
 import type { Material } from './film.ts'
 import { mineral } from './mineral.ts'
+import { planarLight } from './planarLight.ts'
 export const width = 924,
   height = 1360
 export type Point = [number, number, number?]
@@ -60,6 +61,12 @@ export function sand(seed?: ReturnType<typeof initialSand>) {
   const cols = width / cell
   const rows = height / cell
   const relief = new Float32Array(cols * rows)
+  let lighting: ReturnType<typeof planarLight>
+  try {
+    lighting = planarLight(ctx, bed.coverage, relief, grain, lamp)
+  } catch {
+    // A Canvas-only browser can still render the entire bed.
+  }
   // A whole scanline shares two rows of the coarser height field.
   // Interpolate vertically once per tile and reuse the horizontal weights.
   const scan = new Float64Array(cols)
@@ -97,11 +104,26 @@ export function sand(seed?: ReturnType<typeof initialSand>) {
     const { extinction, facet, bed: base, sparkle } = mineral[material]
     const mass = bed.coverage
     // Pad for the two-cell shadow lookup plus interpolation.
-    const x0 = Math.max(0, left - 4 * cell),
+    let x0 = Math.max(0, left - 4 * cell),
       y0 = Math.max(0, top - 4 * cell)
-    const x1 = Math.min(width, right + 4 * cell),
+    let x1 = Math.min(width, right + 4 * cell),
       y1 = Math.min(height, bottom + 4 * cell)
     banks(x0, y0, x1, y1)
+    if (lighting) {
+      try {
+        if (lighting.draw(material)) {
+          scatter()
+          return
+        }
+      } catch {
+        // A shader or device failure must not discard the live drawing.
+      }
+      lighting.dispose()
+      lighting = undefined
+      x0 = y0 = 0
+      x1 = width
+      y1 = height
+    }
     const first = column[x0]
     const last = column[x1 - 1] + 1
     for (let y = y0; y < y1; y++) {
@@ -168,5 +190,6 @@ export function sand(seed?: ReturnType<typeof initialSand>) {
     push: bed.push,
     deposit: bed.deposit,
     paint,
+    dispose: () => lighting?.dispose(),
   }
 }

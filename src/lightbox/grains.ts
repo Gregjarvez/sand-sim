@@ -1,5 +1,5 @@
 import type { Sweep } from '../engine/tray.ts'
-import { cell, unit, initialSand } from './pour.ts'
+import { cell, unit, initialSand, parcelSize } from './pour.ts'
 export type Contact = Sweep['tool']
 
 // One linked-list entry per physical grain. Coordinates are sixteenths of a
@@ -45,6 +45,8 @@ export function grains(width: number, height: number, seed = initialSand(width, 
     y[id] = qy
     splat(qx, qy, 1)
   }
+  const previous = new Float32Array(Math.ceil(count / parcelSize) * 4)
+  let pouring = false
   let landed = count
   function reset() {
     heads.fill(-1)
@@ -55,6 +57,7 @@ export function grains(width: number, height: number, seed = initialSand(width, 
       link(i, q & 65535, q >>> 16)
     }
     landed = count
+    pouring = false
     state = seed.state
     left = top = 0
     right = width
@@ -68,17 +71,52 @@ export function grains(width: number, height: number, seed = initialSand(width, 
     top = Math.min(top, py)
     bottom = Math.max(bottom, py + 2)
   }
-  // No pad touches the tray until the last bounce. Leave the spatial
-  // index intact, adding and subtracting only the landed optical mass.
-  function deposit(order: Uint32Array, target: number) {
-    const sign = target < landed ? -1 : 1
-    for (let i = Math.min(landed, target); i < Math.max(landed, target); i++) {
-      const k = order[i]
-      splat(x[k], y[k], sign)
-      loads[bucket(x[k], y[k])] += sign
-      dirty(x[k], y[k])
+  // During preparation, update the splats of moving parcels only. The
+  // spatial index for drawing stays intact. Before the first contact the
+  // grains have returned to their indexed coordinates on the settled bed.
+  function deposit(target = count, field?: Float32Array) {
+    if (!field && !pouring && target === count && landed === count) return
+    for (let first = 0, j = 0; first < Math.max(landed, target); first += parcelSize, j += 4) {
+      const dx = field?.[j] ?? 0
+      const dy = field?.[j + 1] ?? 0
+      const scale = field?.[j + 2] ?? 1
+      const twist = field?.[j + 3] ?? 0
+      const last = Math.min(first + parcelSize, count)
+      if (last <= Math.min(landed, target)) {
+        if (
+          pouring
+            ? dx === previous[j] &&
+              dy === previous[j + 1] &&
+              scale === previous[j + 2] &&
+              twist === previous[j + 3]
+            : dx === 0 && dy === 0 && scale === 1 && twist === 0
+        )
+          continue
+      }
+      for (let i = first; i < last; i++) {
+        const p = seed.packed[i]
+        const a = (p & 65535) + 8,
+          b = (p >>> 16) + 8
+        const qx = xmax - Math.abs(xmax - Math.abs(Math.round(dx + a * scale - b * twist - 8)))
+        const qy = ymax - Math.abs(ymax - Math.abs(Math.round(dy + b * scale + a * twist - 8)))
+        if (i < landed && i < target && qx === x[i] && qy === y[i]) continue
+        if (i < landed) {
+          splat(x[i], y[i], -1)
+          loads[bucket(x[i], y[i])]--
+          dirty(x[i], y[i])
+        }
+        if (i < target) {
+          x[i] = qx
+          y[i] = qy
+          splat(qx, qy, 1)
+          loads[bucket(qx, qy)]++
+          dirty(qx, qy)
+        }
+      }
     }
+    if (field) previous.set(field.subarray(0, 4 * Math.ceil(target / parcelSize)))
     landed = target
+    pouring = !!field
   }
   function bounds() {
     const area = { left, top, right, bottom }

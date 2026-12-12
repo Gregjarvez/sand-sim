@@ -13,36 +13,39 @@ export function handful() {
   const position = new Float32Array(count * 3)
   const light = new Float32Array(count)
   for (let i = 0; i < count; i++) {
-    const radius = Math.sqrt(random())
-    const angle = random() * Math.PI * 2
-    const x = radius * Math.cos(angle)
-    const y = radius * Math.sin(angle)
-    position[3 * i] = 0.475 + 0.495 * x
-    position[3 * i + 1] = 0.394 * y * (1 + 0.35 * x)
-    position[3 * i + 2] = -0.24 + 0.32 * Math.sqrt(1 - radius * radius) + random() * 0.046
+    // Order by volume remaining when this grain leaves. The first
+    // grains to be gathered sit furthest back against the palm.
+    position[3 * i] = (i + random()) / count
+    position[3 * i + 1] = 2 * random() - 1
+    position[3 * i + 2] = random()
     light[i] = random()
   }
   geometry.setAttribute('position', new BufferAttribute(position, 3))
   geometry.setAttribute('salt', new BufferAttribute(light, 1))
   const base = { value: new Vector3() }
   const tint = { value: new Vector3() }
-  const empty = { value: 0 }
+  const load = { value: 0 }
   const shader = new ShaderMaterial({
-    uniforms: { base, tint, empty },
+    uniforms: { base, tint, load },
     vertexShader: /* glsl */ `
       attribute float salt;
-      uniform float empty;
+      uniform float load;
       varying float grain, shade;
       void main() {
         grain = salt;
-        shade = clamp(.69 + position.z * 2.3 + position.y * .77 - position.x * .29, .13, 1.);
         gl_PointSize = 1.32 + 1.31 * fract(salt * 25.);
-        // As the pocket empties, the last grains run along the underside
-        // of the index, curving down to the gap above the thumb.
-        vec3 local = position;
-        local.y *= 1. - empty;
-        local.y += empty * (.14 * sin(3.14159 * position.x) + .14 * (salt - .5));
-        local.y += .022 * sin(position.x * 19. + position.y * 6.);
+        // As the pocket opens, the loose surface runs towards the
+        // aperture faster than the sand lodged in the folds of the skin.
+        float amount = max(0., load - position.x);
+        float x = pow(amount, .69 + .27 * position.z + .16 * abs(position.y));
+        float side = position.y;
+        float bank = sqrt(max(0., 4. * x * (1. - x)));
+        float ripple = sin(19. * x + 4. * side + 7. * load);
+        float y = side * (.065 + bank * (.19 + .24 * x)) + .021 * bank * ripple;
+        float z = (.31 * bank * sqrt(max(0., 1. - side * side)) - .236) * sqrt(load);
+        z += .037 * position.z + .016 * ripple;
+        vec3 local = vec3(x, y, z);
+        shade = clamp(.72 + z * 2.2 + y * .79 - x * .22 + .07 * ripple, .17, 1.);
         gl_Position = projectionMatrix * modelViewMatrix * vec4(local, 1.);
       }`,
     fragmentShader: /* glsl */ `
@@ -69,10 +72,9 @@ export function handful() {
     points.position.copy(mouth)
     points.rotation.z = Math.atan2(axis.y, axis.x)
     const span = 24 + 0.57 * Math.hypot(axis.x, axis.y)
-    const thickness = Math.sqrt(amount)
-    empty.value = 1 - thickness
-    points.scale.set(span, span, span * thickness)
-    geometry.setDrawRange(0, Math.ceil(count * Math.min(thickness, 6 * amount ** 1.26)))
+    load.value = amount
+    points.scale.setScalar(span)
+    geometry.setDrawRange(0, Math.ceil(count * amount))
   }
   return { points, update }
 }

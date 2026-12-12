@@ -15,24 +15,31 @@ import {
   WebGLRenderer,
 } from 'three'
 import type { Material } from './film.ts'
+import { scale } from './film.ts'
 import { mineral } from './mineral.ts'
 import { width, height } from './sand.ts'
-import { supplyForFilm } from './deposition.ts'
+import { impactScale, lastRebound, supplyForFilm, type PourFrame } from './deposition.ts'
+import { parcelSize } from './pour.ts'
 
 const shadowDensity = 0.24
 const vertexShader = /* glsl */ `
-attribute vec3 grain;
+attribute vec4 grain;
 uniform bool shadow;
 varying vec2 trail;
-varying float size, radius, salt, altitude;
+varying float size, radius, salt, light, bounce, opacity;
 void main() {
   salt = grain.z;
-  altitude = position.z;
+  float altitude = position.z;
+  light = abs(grain.w);
+  bounce = grain.w < 0. ? smoothstep(0., 5., altitude) : 0.;
+  // The bed already contains the rebounding grains. Blend their extra
+  // highlights and shadows into the bed as they come back to rest.
+  opacity = grain.w < 0. ? smoothstep(0., 2.5, altitude) : 1.;
   vec2 p = position.xy;
-  radius = (.48 + .46 * fract(salt * 23.68)) * (1. + .0016 * altitude);
+  radius = (.38 + .45 * fract(salt * 23.68)) * (1. + .0012 * altitude);
   // A short exposure streak is aligned to the grain's instantaneous
   // trajectory. Cap it to keep individual crystals visible in the fan.
-  trail = grain.xy * min(.0012, 1.65 / max(1., length(grain.xy)));
+  trail = grain.xy * min(.0017, 2.4 / max(1., length(grain.xy)));
   if (shadow) {
     // An area key casts a softer shadow as the stream rises. Each grain
     // samples one point on that light and keeps it throughout its flight.
@@ -53,12 +60,12 @@ uniform bool shadow;
 uniform vec3 tint, base;
 uniform float sparkle;
 varying vec2 trail;
-varying float size, radius, salt, altitude;
+varying float size, radius, salt, light, bounce, opacity;
 void main() {
   vec2 d = gl_PointCoord - .5;
   if (shadow) {
     float q = max(0., 1. - 4. * dot(d,d));
-    gl_FragColor = vec4(vec3(.19, .09, .034) * ${shadowDensity}, q*q * 2.35 / (size * size));
+    gl_FragColor = vec4(vec3(.19, .09, .034) * ${shadowDensity}, opacity * q*q * 2.35 / (size * size));
     return;
   }
   vec2 p = d * size;
@@ -69,66 +76,88 @@ void main() {
   float alpha = (1. - smoothstep(radius - .44, radius + .51, r)) * radius / (radius + length(trail) * .63);
   float face = clamp(.53 - dot(local, vec2(.6,.44)) / radius, 0., 1.);
   float glint = smoothstep(.92, .997, salt) * pow(face, 4.) * sparkle;
-  vec3 body = base + tint * ((.19 + .49 * salt) * (.47 + .73 * face) + .62 * glint);
-  gl_FragColor = vec4(body, alpha);
+  vec3 body = base + tint * ((.18 + .53 * salt) * (.47 + .73 * face) * light + (.62 + bounce) * glint);
+  gl_FragColor = vec4(body, opacity * alpha);
 }
 `
 
-type Range = ReturnType<ReturnType<typeof supplyForFilm>['at']>
-
-// The opening is the same for the GPU and CPU beds. Render the actual
-// destination of each moving grain, with a ballistic drop followed by a
-// short, damped bounce. Its final frame becomes the solver's first frame.
+// The falling grains arrive at the same locations and times as the
+// impacts that feed the shallow-layer simulation on the glass.
 export function fallingSand() {
-  const { flights, counts, seed, order, bounce, at } = supplyForFilm()
+  const { flights, counts, seed, hit, final, at } = supplyForFilm()
   let capacity = 0
   for (let i = 0; i < flights.length; i++) {
-    const { first } = at(flights[i].start)
-    capacity = Math.max(capacity, counts[i + 1] - counts[first])
+    const { bouncing } = at(flights[i].start)
+    capacity = Math.max(capacity, counts[i + 1] - counts[bouncing])
   }
-  const particles = new Float32Array(capacity * 6)
-  function update(time: number, { first, last }: Range) {
+  const particles = new Float32Array(capacity * 7)
+  function update({ time, first, last, bouncing }: PourFrame, field: Float32Array) {
     let cursor = 0
+    // The backlight already sees the mass in these columns. The key light
+    // also catches the upper grains as they skip over the spreading bank.
+    for (let i = bouncing; i < first; i++) {
+      const age = time - flights[i].land
+      for (let j = counts[i]; j < counts[i + 1]; j += parcelSize) {
+        const parcel = j / parcelSize
+        const offset = parcel * 4
+        const dx = field[offset],
+          dy = field[offset + 1]
+        const size = field[offset + 2],
+          twist = field[offset + 3]
+        const end = Math.min(j + parcelSize, counts[i + 1])
+        for (let k = j; k < end; k += 4) {
+          const h = Math.imul(k ^ 0x4caf, 0x85ebca6b) >>> 0
+          const duration = lastRebound * (0.3 + 0.7 * (h / 4294967296) ** 2)
+          if (age >= duration) continue
+          const p = seed.packed[k]
+          const x = (p & 65535) + 8,
+            y = (p >>> 16) + 8
+          const light = (h & 255) / 255
+          particles[cursor++] = (x * size - y * twist + dx) / 16
+          particles[cursor++] = (x * twist + y * size + dy) / 16
+          particles[cursor++] = 0.5 * 9810 * scale * age * (duration - age)
+          particles[cursor++] = hit.vx[parcel] * (1 - age * 2)
+          particles[cursor++] = hit.vy[parcel] * (1 - age * 2)
+          particles[cursor++] = light
+          particles[cursor++] = -1.22
+        }
+      }
+    }
     for (let i = first; i < last; i++) {
       const { x, y, z, start, fall, centre } = flights[i]
       const flight = Math.min(1, (time - start) / fall)
-      const rebound = Math.max(0, (time - start - fall) / bounce)
-      const rest = 1 - rebound
-      const hop = Math.min(1, rebound / 0.46)
-      const altitude = z * (1 - flight * flight) + 52 * hop * (1 - hop)
-      for (let j = counts[i]; j < counts[i + 1]; j++) {
-        const id = order[j]
-        const dest = seed.packed[id]
-        const hash = Math.imul(id ^ 0xfba3, 0x9e3779b1) >>> 0
-        const px = x + ((hash & 255) + ((hash >>> 16) & 255) - 255) * 0.046
-        const py = y + (((hash >>> 8) & 255) + (hash >>> 24) - 255) * 0.033
-        // Most of the throw falls in a narrow stream. On impact the
-        // grains scatter out from its core and lose speed on the bed.
-        const loose = ((hash >>> 16) & 255) / 255
-        const scatter = 0.058 + loose * loose * 0.39
-        const dx = (dest & 65535) / 16 + 0.5 - centre.x
-        const dy = (dest >>> 16) / 16 + 0.5 - centre.y
-        const ax = centre.x - px + dx * scatter
-        const ay = centre.y - py + dy * scatter
-        // A collision redirects the grain slightly. Sideways motion and
-        // sliding both die away at its exact resting place on the glass.
-        const drag = (hash & 255) / 150 - 0.5
-        const deflect = (((hash >>> 8) & 255) / 255 - 0.5) * 0.71
-        const slip = rebound * rest * rest
-        const distance = (1 - rest * rest + drag * slip) * (1 - scatter)
-        const turn = deflect * slip
-        particles[cursor++] = px + flight * ax + distance * dx - turn * dy
-        particles[cursor++] = py + flight * ay + distance * dy + turn * dx
-        particles[cursor++] = altitude
-        const slipRate = rest * (1 - 3 * rebound)
-        const speed = ((2 * rest + drag * slipRate) * (1 - scatter)) / bounce
-        const drift = (deflect * slipRate) / bounce
-        particles[cursor++] = flight < 1 ? ax / fall : speed * dx - drift * dy
-        particles[cursor++] = flight < 1 ? ay / fall : speed * dy + drift * dx
-        particles[cursor++] = (hash >>> 24) / 255
+      const altitude = z * (1 - flight * flight)
+      const span = Math.hypot(x - centre.x, y - centre.y)
+      const nx = (y - centre.y) / span,
+        ny = (centre.x - x) / span
+      const pinch = 0.85 + 0.18 * Math.sin(start * 31) + 0.09 * Math.sin(start * 73)
+      for (let j = counts[i]; j < counts[i + 1]; j += parcelSize) {
+        const parcel = j / parcelSize
+        const q = final[parcel]
+        const tx = hit.x[parcel] - (q & 65535) * (impactScale / 16)
+        const ty = hit.y[parcel] - (q >>> 16) * (impactScale / 16)
+        const across = nx * (hit.x[parcel] - centre.x) + ny * (hit.y[parcel] - centre.y)
+        const shade = (0.94 - 0.44 * Math.tanh(across / 18)) * (0.65 + 0.5 * flight)
+        const end = Math.min(j + parcelSize, counts[i + 1])
+        for (let k = j; k < end; k++) {
+          const grain = seed.packed[k]
+          const h = Math.imul(k ^ 0xfba3, 0x9e3779b1)
+          const hash = Math.imul(h ^ (h >>> 16), 0x85ebca6b) >>> 0
+          const px = x + ((hash & 255) + ((hash >>> 16) & 255) - 255) * 0.048 * pinch
+          const py = y + (((hash >>> 8) & 255) + (hash >>> 24) - 255) * 0.039 * pinch
+          const dx = tx + ((grain & 65535) + 8) * (impactScale / 16) - px
+          const dy = ty + ((grain >>> 16) + 8) * (impactScale / 16) - py
+          particles[cursor++] = px + dx * flight
+          particles[cursor++] = py + dy * flight
+          particles[cursor++] = altitude
+          particles[cursor++] = dx / fall
+          particles[cursor++] = dy / fall
+          particles[cursor++] = (hash >>> 24) / 255
+          particles[cursor++] = shade
+        }
       }
     }
-    return cursor / 6
+    return cursor / 7
   }
 
   const canvas = document.createElement('canvas')
@@ -136,9 +165,9 @@ export function fallingSand() {
   const gl = context && new WebGLRenderer({ canvas, context, alpha: true })
   gl?.setSize(width, height, false)
   const geometry = new BufferGeometry()
-  const data = new InterleavedBuffer(particles, 6).setUsage(DynamicDrawUsage)
+  const data = new InterleavedBuffer(particles, 7).setUsage(DynamicDrawUsage)
   geometry.setAttribute('position', new InterleavedBufferAttribute(data, 3, 0))
-  geometry.setAttribute('grain', new InterleavedBufferAttribute(data, 3, 3))
+  geometry.setAttribute('grain', new InterleavedBufferAttribute(data, 4, 3))
   const scene = new Scene()
   const camera = new OrthographicCamera()
   const tint = { value: new Vector3() }
@@ -168,8 +197,12 @@ export function fallingSand() {
   shadows.blendDst = shadows.blendDstAlpha = OneMinusSrcAlphaFactor
   shadows.blendAlpha = shadowDensity
   const grains = layer(false)
-  function draw(c: CanvasRenderingContext2D, time: number, range: Range, material: Material) {
-    const count = update(time, range)
+  // Allocate the GPU buffers before the release instead of interrupting
+  // the first visible grains for context creation and shader compilation.
+  geometry.setDrawRange(0, 0)
+  gl?.render(scene, camera)
+  function draw(c: CanvasRenderingContext2D, range: PourFrame, field: Float32Array, material: Material) {
+    const count = update(range, field)
     if (!count) return
     const look = mineral[material]
     if (!gl || context.isContextLost()) {
@@ -177,7 +210,7 @@ export function fallingSand() {
       c.save()
       c.globalAlpha = 0.72
       c.fillStyle = material === 'basalt' ? '#26232a' : material === 'river' ? '#74411b' : '#ab7947'
-      for (let i = 0; i < count * 6; i += 18) c.fillRect(particles[i], particles[i + 1], 1.8, 1.8)
+      for (let i = 0; i < count * 7; i += 21) c.fillRect(particles[i], particles[i + 1], 1.8, 1.8)
       c.restore()
       return
     }
@@ -185,7 +218,7 @@ export function fallingSand() {
     base.value.fromArray(look.bed).multiplyScalar(1 / 255)
     sparkle.value = look.sparkle
     geometry.setDrawRange(0, count)
-    data.addUpdateRange(0, count * 6)
+    data.addUpdateRange(0, count * 7)
     data.needsUpdate = true
     gl.render(scene, camera)
     c.drawImage(canvas, 0, 0)
@@ -195,7 +228,7 @@ export function fallingSand() {
     shadows.dispose()
     grains.dispose()
     gl?.dispose()
-    gl?.forceContextLoss()
+    if (context && !context.isContextLost()) gl?.forceContextLoss()
   }
   return { draw, dispose }
 }

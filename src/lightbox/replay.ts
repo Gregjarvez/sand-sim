@@ -5,7 +5,7 @@ import type { TableModel } from './model.ts'
 import { hand } from './hand.ts'
 import { gestures } from './gesture.ts'
 import type { Material } from './film.ts'
-import { scooped, timeline } from './prelude.ts'
+import { bowlProgress, scooped, timeline } from './prelude.ts'
 import { supplyForFilm } from './deposition.ts'
 import { fallingSand } from './stream.ts'
 import { flameAt } from './stage/candle.ts'
@@ -58,13 +58,13 @@ export async function replay(
     const time = progress * duration
     const range = time < lead ? supply.at(time) : undefined
     const contactTime = settling === undefined ? time - firstContact : (motion.samples.at(-1)?.t ?? 0) + settling
-    bed.seek(contactTime, range?.landed, settings.material)
+    bed.seek(contactTime, range, settings.material)
     c.save()
     c.scale(canvas.width / 1080, canvas.height / 1920)
     // The hand and the pour can be retimed. Ambient motion (steam, flame)
     // keeps real seconds even when a drawing is cut down to a short clip.
     const screenTime = progress * (settings.seconds || Math.ceil(duration))
-    stage.draw(c, screenTime, settings.artifact, lead ? scooped(time) : 1, settings.material)
+    stage.draw(c, screenTime, settings.artifact, lead ? bowlProgress(time) : 1, settings.material)
     if (filmFrames && typeof settings.artifact !== 'string' && !stage.canImport) {
       c.restore()
       throw Error('WebGL could not render the imported object. Select a built-in object or retry.')
@@ -82,9 +82,9 @@ export async function replay(
     c.imageSmoothingQuality = 'high'
     c.drawImage(bed.halo, 0, 0, width, height)
     c.restore()
-    if (range && range.first < range.last) {
+    if (range) {
       falling ??= fallingSand()
-      falling.draw(c, time, range, settings.material)
+      if (range.bouncing < range.last) falling.draw(c, range, bed.field, settings.material)
     }
     if (guide) {
       const scale = Math.min(width / guide.naturalWidth, height / guide.naturalHeight)

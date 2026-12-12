@@ -2,6 +2,7 @@ import { hash } from '../engine/contacts.ts'
 import { width, height, surface } from './sand.ts'
 import type { Material } from './film.ts'
 import { mineral } from './mineral.ts'
+import { parcelSize, supply } from './pour.ts'
 
 // Each cell accumulates two different quantities. Transmission depends
 // on all the grains in the light path, even those underneath a pile.
@@ -17,6 +18,7 @@ struct Glass {
   bed: vec3f,
   sparkle: f32,
   facet: vec3f,
+  pouring: f32,
 }
 ${hash}
 `
@@ -28,17 +30,24 @@ struct Column {
 }
 @group(0) @binding(0) var<storage, read> pos: array<vec4f>;
 @group(0) @binding(1) var<storage, read_write> columns: array<Column>;
-@group(0) @binding(2) var<storage, read> order: array<u32>;
+@group(0) @binding(2) var<storage, read> motion: array<vec4f>;
 @group(0) @binding(3) var<uniform> glass: Glass;
 
 @compute @workgroup_size(128)
 fn splat(@builtin(global_invocation_id) id: vec3u) {
   let landed = u32(glass.landed);
   if (id.x >= landed) { return; }
-  var k = id.x;
-  if (landed < arrayLength(&pos)) { k = order[k]; }
+  let k = id.x;
   let p = pos[k];
-  let q = clamp((p.xy - 0.5) * 16.0, vec2f(0), vec2f(f32(W-1u), f32(H-1u)) * 16.0 - 1.0);
+  let span = vec2f(f32(W-1u), f32(H-1u)) * 16.0 - 1.0;
+  var q = clamp((p.xy - 0.5) * 16.0, vec2f(0), span);
+  if (glass.pouring > 0.5) {
+    let m = motion[k / ${parcelSize}u];
+    if (any(m != vec4f(0, 0, 1, 0))) {
+      let travel = (q + 8.0) * m.z + vec2f(-q.y - 8.0, q.x + 8.0) * m.w + m.xy - 8.0;
+      q = span - abs(span - abs(travel));
+    }
+  }
   let i = u32(q.y / 16.0) * W + u32(q.x / 16.0);
   let u = u32(q.x) & 15u;
   let v = u32(q.y) & 15u;
@@ -140,16 +149,15 @@ fn bank(uv: vec2f, offset: vec2i) -> f32 {
 }
 `
 
-export async function transmission(device: GPUDevice, positions: GPUBuffer, order: Uint32Array<ArrayBuffer>) {
+export async function transmission(device: GPUDevice, positions: GPUBuffer, fieldData: Float32Array<ArrayBuffer>) {
   const columns = device.createBuffer({
     size: (width * height + (width * height) / 16) * 8,
     usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
   })
-  const sequence = device.createBuffer({
-    size: order.byteLength,
+  const flow = device.createBuffer({
+    size: fieldData.byteLength,
     usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
   })
-  device.queue.writeBuffer(sequence, 0, order)
   const settings = device.createBuffer({ size: 48, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST })
   const format = navigator.gpu.getPreferredCanvasFormat()
   const module = device.createShaderModule({ code: light, label: 'Backlit glass' })
@@ -169,7 +177,7 @@ export async function transmission(device: GPUDevice, positions: GPUBuffer, orde
     entries: [
       { binding: 0, resource: { buffer: positions } },
       { binding: 1, resource: { buffer: columns } },
-      { binding: 2, resource: { buffer: sequence } },
+      { binding: 2, resource: { buffer: flow } },
       { binding: 3, resource: { buffer: settings } },
     ],
   })
@@ -187,9 +195,15 @@ export async function transmission(device: GPUDevice, positions: GPUBuffer, orde
   if (!context) throw Error('WebGPU canvas unavailable')
   context.configure({ device, format, alphaMode: 'opaque' })
   const ctx = surface(width, height)
-  function paint(landed: number, material: Material) {
+  function paint(visible: number | undefined, material: Material) {
+    const landed = visible ?? supply(width, height)
     const { extinction, bed, facet, sparkle } = mineral[material]
-    device.queue.writeBuffer(settings, 0, new Float32Array([...extinction, landed, ...bed, sparkle, ...facet, 0]))
+    if (visible) device.queue.writeBuffer(flow, 0, fieldData, 0, 4 * Math.ceil(landed / parcelSize))
+    device.queue.writeBuffer(
+      settings,
+      0,
+      new Float32Array([...extinction, landed, ...bed, sparkle, ...facet, Number(visible !== undefined)]),
+    )
     const encoder = device.createCommandEncoder()
     encoder.clearBuffer(columns)
     const pass = encoder.beginComputePass()

@@ -19,16 +19,18 @@ function prelude(track: Float32Array, score: FilmScore, scale: number, seed: num
   const pickup = texture(track, sampleRate, 3721 ^ seed, grain)
   const stream = texture(track, sampleRate, 1579 ^ seed, grain)
   const landing = texture(track, sampleRate, 9311 ^ seed, grain)
+  const sliding = texture(track, sampleRate, 6137 ^ seed, grain)
   const step = Math.max(1, Math.round(Math.min(sampleRate / 300, scale / 150)))
   const balance = new Float32Array(Math.ceil(track.length / step))
   const { samples } = score
   let current = 0
   for (let i = 0; i < track.length; i += step) {
     const t = i / scale
-    const { scoop, flow, impact, position } = score.prelude(t)
+    const { scoop, flow, impact, roll = 0, position } = score.prelude(t)
     pickup(i + step, 0.72 * scoop, 0.16, 0.57)
     stream(i + step, 0.4 * flow, 0.85, 0.46)
-    landing(i + step, 0.93 * impact, 0.83, 1.23)
+    landing(i + step, 0.79 * impact, 0.83, 1.23)
+    sliding(i + step, 0.39 * roll, 0.24, 0.64)
     const drawTime = t - score.firstContact
     let x = position ?? 0.5
     if (drawTime >= 0 && samples.length) {

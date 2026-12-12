@@ -1,5 +1,5 @@
 import { bowl, type Material } from '../film.ts'
-import { mound } from '../bowl.ts'
+import { mound, slide } from '../bowl.ts'
 import { surface } from '../sand.ts'
 import type { Artifact } from '../stage.ts'
 import { candleX, candleY, flameAt, waxMap } from './candle.ts'
@@ -33,8 +33,8 @@ function shadow(c: Context, radius: number) {
   c.restore()
 }
 
-// Sample the same relief at both ends of the scoop. A lost device
-// only pays for these two small light maps once.
+// Sample the relief at the current scoop position. The lighter Canvas
+// pass also transports the mineral texture as the bank slips inward.
 function sandLight(removed: number, material: Material) {
   const c = surface(88, 88)
   const image = c.createImageData(88, 88)
@@ -54,11 +54,18 @@ function sandLight(removed: number, material: Material) {
   lit.fillRect(0, 0, 264, 264)
   lit.drawImage(c.canvas, 0, 0, 264, 264)
   lit.globalCompositeOperation = 'overlay'
-  lit.drawImage(sandMaps[material], 0, 0)
+  const map = sandMaps[material]
+  const tile = 8
+  for (let y = 0; y < 264; y += tile) {
+    for (let x = 0; x < 264; x += tile) {
+      const d = slide(x + 4 - 132, 132 - y - 4, removed)
+      lit.drawImage(map, x - 0.63 * d.x, y + 0.63 * d.y, tile, tile, x, y, tile, tile)
+    }
+  }
   return lit.canvas
 }
 
-function supply(c: Context, amount: number, full: HTMLCanvasElement, hollow: HTMLCanvasElement) {
+function supply(c: Context, sand: HTMLCanvasElement) {
   c.save()
   c.translate(bowl.x, bowl.y)
   shadow(c, bowl.radius)
@@ -67,9 +74,7 @@ function supply(c: Context, amount: number, full: HTMLCanvasElement, hollow: HTM
   pottery(c, 141, ['#25120c', '#341b11', '#6e4430'])
   disk(c, 131, '#6b3a17')
   c.clip()
-  c.drawImage(full, -132, -132)
-  c.globalAlpha = amount
-  c.drawImage(hollow, -132, -132)
+  c.drawImage(sand, -132, -132)
   c.restore()
 }
 
@@ -174,8 +179,8 @@ function olive() {
 // Also used if the GPU goes away mid-film. The crop, timer and pickup
 // point are identical, so losing the context never interrupts a replay.
 export function fallback(c: Context, material: Material) {
-  const full = sandLight(0, material),
-    hollow = sandLight(1, material)
+  let sand: HTMLCanvasElement | undefined
+  let previous = -1
   c.save()
   c.drawImage(timber.boards, 0, 0)
   const key = c.createRadialGradient(0, 122, 0, 0, 132, 365)
@@ -210,7 +215,9 @@ export function fallback(c: Context, material: Material) {
     c.rect(0, 0, frameWidth, top)
     c.clip()
     c.drawImage(header.canvas, 0, 0)
-    supply(c, amount, full, hollow)
+    if (!sand || previous !== amount) sand = sandLight(amount, material)
+    previous = amount
+    supply(c, sand)
     if (artifact === 'candle') candle(c, t)
     if (artifact === 'tea') tea(c, t)
     if (artifact === 'foliage') {

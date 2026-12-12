@@ -302,7 +302,7 @@ function refresh() {
   const empty = !strokes.length && !art.lead
   for (const id of ['rewind', 'replay', 'listen', 'export']) button(id).disabled = empty
   input('position').disabled = empty
-  button('cut').hidden = !art.lead || !strokes.length
+  button('cut').hidden = !art.lead
   button('cut').style.left = (100 * art.lead) / art.duration + '%'
 }
 function save() {
@@ -333,7 +333,8 @@ button('undo').onclick = () => {
 button('redo').onclick = () => {
   if (future.length && pointer === undefined) replace(future.pop()!, 'redo')
 }
-button('new').onclick = () => replace([])
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
+button('new').onclick = () => replace([], art.lead && !guide && !reducedMotion.matches ? 'demo' : 'edit')
 button('paris').onclick = () => {
   if (guide) showGuide()
   replace(paris(), 'demo')
@@ -349,7 +350,7 @@ function seek(at: number) {
   stop()
 }
 button('rewind').onclick = () => seek(0)
-button('cut').onclick = () => seek(art.lead / art.duration)
+button('cut').onclick = () => seek(strokes.length ? art.lead / art.duration : 1)
 input('position').oninput = () => seek(input('position').valueAsNumber)
 function applySettings(control: string) {
   const resume = !!frame
@@ -609,7 +610,7 @@ button('export').onclick = async () => {
     controller = undefined
   }
 }
-const autoplay = !restored && !matchMedia('(prefers-reduced-motion: reduce)').matches
+const autoplay = !restored && !reducedMotion.matches
 art.reset(strokes)
 draw(autoplay ? 0 : 1)
 refresh()

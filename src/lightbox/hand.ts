@@ -18,7 +18,7 @@ import { surface } from './sand.ts'
 import { handSurface } from './handSurface.ts'
 import { handful } from './handful.ts'
 import { bowl, type Material } from './film.ts'
-import { bowlSurface } from './bowl.ts'
+import { bowlSurface, shapeBowl } from './bowl.ts'
 import { mineral } from './mineral.ts'
 import { candleX, candleY } from './stage/candle.ts'
 import { scale } from './handRig.ts'
@@ -68,6 +68,8 @@ function renderPose(pose: Pose, amount: number, sand: Material) {
   if (!renderer) {
     renderer = new WebGLRenderer({ canvas, context, alpha: true, antialias: true })
     renderer.setSize(1080, 1920, false)
+    // Prepare the mound and the held grains before they first enter the shot.
+    renderer.compile(world, camera)
   }
   const solved = rig.update(pose)
   const { joints, wrist } = solved
@@ -75,7 +77,7 @@ function renderPose(pose: Pose, amount: number, sand: Material) {
   mound.visible = !!pose.scoop?.gather
   if (mound.visible) {
     mound.position.set(bowl.x, -bowl.y, -wrist.z * scale)
-    mound.morphTargetInfluences![0] = amount
+    shapeBowl(mound, pose.scoop?.bowl ?? 0)
   }
   uniforms.joints.value = joints
   uniforms.contactZ.value = -wrist.z

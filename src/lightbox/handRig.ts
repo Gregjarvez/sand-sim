@@ -90,16 +90,20 @@ export function handRig(rest: Vector3[]) {
     const stretch = Math.tanh(vy * c + vx * s)
     const toCup = (drawing: number, cup: number) => mix(drawing, cup, blend)
     const yaw =
-      reach + toCup(-0.079 * side - 0.036 * sweep + 0.13 * grip + 0.041 * pull * detail, -0.14 + 0.2 * tip)
+      reach +
+      toCup(
+        -0.079 * side - 0.036 * sweep + 0.13 * grip + 0.041 * pull * detail,
+        -0.14 + (0.23 - 0.14 * sweep) * tip,
+      )
     const pitch = toCup(
       detail * (-0.285 + 0.041 * pull - 0.018 * side - 0.025 * precision + 0.07 * lift) +
         0.103 * grip +
         0.048 * edge,
-      mix(-0.31 - 0.21 * tip + 0.16 * curl, -0.44, gather),
+      mix(-0.31 - (0.21 + 0.094 * stretch) * tip + 0.16 * curl, -0.44, gather),
     )
     const roll = toCup(
       -0.35 * detail + 0.32 * grip + 0.43 * edge + 0.061 * sweep,
-      mix(0.62 + 0.76 * curl - 0.56 * tip, 0.035, gather),
+      mix(0.62 + 0.76 * curl - (0.56 - 0.16 * sweep) * tip, 0.035, gather),
     )
     rotations[0].setFromEuler(euler.set(pitch, roll, yaw, 'ZXY'))
 

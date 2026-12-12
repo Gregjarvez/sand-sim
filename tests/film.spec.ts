@@ -38,6 +38,45 @@ async function sample(page: Page) {
 }
 
 for (const flat of [false, true]) {
+  test(`opening in ${flat ? '2D' : '3D'} keeps sliding after the last impact and settles without a cut`, async ({
+    page,
+  }) => {
+    await loadDrawing(page, flat)
+    await page.locator('#hand').uncheck()
+    await page.locator('#artifact').selectOption('none')
+    await page.locator('#new').click()
+    // Reduced motion leaves Fresh sand at the end, ready to edit.
+    await expect(page.locator('#position')).toHaveValue('1')
+    const settled = await sample(page)
+    const changes = await page.locator('.paper canvas').evaluate((c: HTMLCanvasElement) => {
+      const position = document.querySelector<HTMLInputElement>('#position')!
+      const ctx = c.getContext('2d')!
+      function glass(progress: number) {
+        position.valueAsNumber = progress
+        position.dispatchEvent(new Event('input'))
+        return ctx.getImageData(100, 1110, 880, 495).data
+      }
+      // A pour-only take lasts 8.59 s. All airborne grains, including
+      // rebounds, have landed by 6.8 s. Only the bed can move here.
+      const a = glass(0.8)
+      const b = glass(0.82)
+      const again = glass(0.8)
+      let moving = 0,
+        changed = 0
+      for (let i = 0; i < a.length; i += 4) {
+        if (Math.abs(a[i] - b[i]) > 6) moving++
+        if (a[i] !== again[i]) changed++
+      }
+      return { moving, changed }
+    })
+    expect(changes.moving).toBeGreaterThan(20000)
+    expect(changes.changed).toBe(0)
+    await page.locator('#position').fill('0.87')
+    expect(await sample(page)).toEqual(settled)
+    await page.locator('#pour').uncheck()
+    expect(await sample(page)).toEqual(settled)
+  })
+
   test(`opening in ${flat ? '2D' : '3D'} builds a bed, scrubs exactly and leaves drawing contacts intact`, async ({
     page,
   }) => {
@@ -81,6 +120,74 @@ for (const flat of [false, true]) {
     expect(await sample(page)).toEqual(finished)
   })
 }
+
+test('Fresh sand plays the preparation and yields to the skip control or a new stroke', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await loadDrawing(page, true)
+  const position = page.locator('#position')
+  const replay = page.locator('#replay')
+  await page.locator('#new').click()
+  await expect(replay).toHaveText('Pause')
+  await expect.poll(() => position.evaluate((el: HTMLInputElement) => el.valueAsNumber)).toBeGreaterThan(0)
+  await page.locator('#cut').click()
+  await expect(position).toHaveValue('1')
+  await expect(replay).toHaveText('Replay')
+  const full = await sample(page)
+  await page.locator('#new').click()
+  await expect(replay).toHaveText('Pause')
+  await page.locator('.paper canvas').click()
+  await expect(position).toHaveValue('1')
+  await expect(replay).toHaveText('Replay')
+  expect((await sample(page)).hash).not.toEqual(full.hash)
+  await page.locator('#undo').click()
+  expect(await sample(page)).toEqual(full)
+  await page.locator('#pour').uncheck()
+  await page.locator('#new').click()
+  await expect(replay).toBeDisabled()
+  expect(await sample(page)).toEqual(full)
+})
+
+test('2D falls back to matching Canvas lighting mid-pour without losing moving grains', async ({ page }) => {
+  await page.route('**/bed-test', (route) => route.fulfill({ contentType: 'text/html', body: '<main></main>' }))
+  await page.goto('/bed-test')
+  const result = await page.evaluate(async () => {
+    const path = '/src/lightbox/'
+    const { flatBed }: typeof import('../src/lightbox/bed.ts') = await import(path + 'bed.ts')
+    const { supplyForFilm }: typeof import('../src/lightbox/deposition.ts') = await import(path + 'deposition.ts')
+    const { at } = supplyForFilm()
+    const contexts: WebGL2RenderingContext[] = []
+    const get = HTMLCanvasElement.prototype.getContext
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, kind: string, options?: object) {
+      const context = Reflect.apply(get, this, [kind, options])
+      if (context instanceof WebGL2RenderingContext) contexts.push(context)
+      return context
+    } as typeof get
+    const bed = flatBed()
+    HTMLCanvasElement.prototype.getContext = get
+    const ctx = bed.canvas.getContext('2d')!
+    function pixels(time: number) {
+      bed.seek(-1, at(time), 'quartz')
+      return ctx.getImageData(0, 0, bed.canvas.width, bed.canvas.height).data
+    }
+    const before = pixels(4.1)
+    const next = pixels(4.5)
+    const gl = contexts[0]
+    const live = gl && !gl.isContextLost()
+    gl?.getExtension('WEBGL_lose_context')?.loseContext()
+    const lost = gl?.isContextLost()
+    function compare(a: Uint8ClampedArray, b: Uint8ClampedArray) {
+      let error = 0
+      for (let i = 0; i < a.length; i++) error = Math.max(error, Math.abs(a[i] - b[i]))
+      return error
+    }
+    const error = Math.max(compare(before, pixels(4.1)), compare(next, pixels(4.5)))
+    bed.dispose()
+    return { live, lost, error }
+  })
+  expect(result.live).toBe(true)
+  expect(result.lost).toBe(true)
+  expect(result.error).toBeLessThanOrEqual(2)
+})
 
 test('a pour-only take can play without WebGL or WebGPU', async ({ page }) => {
   await page.addInitScript(() => {
@@ -210,6 +317,7 @@ test('the editor encodes the measured pour, drawing contacts and final hold into
   await page.locator('#duration').selectOption('10')
   await page.locator('#hand').uncheck()
   await page.locator('#material').selectOption('basalt')
+  await page.locator('#volume').fill('17')
   const download = page.waitForEvent('download', { timeout: 75000 })
   await page.locator('#export').click()
   const file = await download
@@ -273,9 +381,10 @@ test('the editor encodes the measured pour, drawing contacts and final hold into
   expect(result.bare).toBeGreaterThan(result.poured + 75)
   expect(result.drawn).toBeGreaterThan(result.poured + 75)
   expect(result.pickup).toBeGreaterThan(0.002)
-  expect(result.pour).toBeGreaterThan(0.004)
+  expect(result.pour).toBeGreaterThan(0.0035)
   expect(result.stroke).toBeGreaterThan(0.002)
-  expect(Math.max(result.pickup, result.pour, result.stroke)).toBeLessThan(0.022)
+  // The 17% export should be about half the default level after decoding.
+  expect(Math.max(result.pickup, result.pour, result.stroke)).toBeLessThan(0.007)
   expect(result.pause).toBeLessThan(0.001)
   expect(result.hold).toBeLessThan(0.001)
 })

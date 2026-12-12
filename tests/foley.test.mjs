@@ -156,6 +156,18 @@ test('export level matches preview gain on both channels, including mute', () =>
   }
 })
 
+test('settling sand fades as the last bank stops moving, including on retimed takes', () => {
+  const score = timeline(gestures([]), true).score('river', supplyForFilm().prelude)
+  for (const scale of [0.65, 1, 1.6]) {
+    const take = play(score, score.duration * scale)
+    const level = (start, end) => rms(range(take, start * scale, end * scale))
+    const sliding = level(6.82, 6.95)
+    assert.ok(sliding > 0.0007 && sliding < level(5, 6) * 0.4)
+    assert.ok(level(7.14, 7.25) < sliding * 0.5)
+    assert.equal(level(7.55, score.duration), 0)
+  }
+})
+
 test('a stereo take follows the bowl, the moving stream and the drawing without reusing another pickup', () => {
   function take(x) {
     const drawing = {

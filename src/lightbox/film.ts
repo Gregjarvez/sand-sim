@@ -21,6 +21,7 @@ export interface Scoop {
   tip: number
   // Pronate the forearm to rake the fingers through the supply bowl.
   gather?: number
+  bowl?: number
   // During a throw the opening is placed at the release height in mm.
   height?: number
 }
@@ -33,5 +34,5 @@ export interface FilmScore {
   firstContact: number
   samples: ReturnType<typeof gestures>['samples']
   // Position is the horizontal centre of the audible stream in the frame.
-  prelude(t: number): { scoop: number; flow: number; impact: number; position?: number }
+  prelude(t: number): { scoop: number; flow: number; impact: number; roll?: number; position?: number }
 }

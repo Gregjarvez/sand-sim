@@ -8,7 +8,7 @@ import {
   MeshStandardMaterial,
   Object3D,
 } from 'three'
-import { bowlSurface, mound } from '../bowl.ts'
+import { bowlSurface, mound, shapeBowl, slide } from '../bowl.ts'
 import { bowl, type Material } from '../film.ts'
 import { randomSource, surface } from '../sand.ts'
 import { contact, finish, texture, turn } from './model.ts'
@@ -127,10 +127,9 @@ export function supplyBowl() {
     }),
   )
   sand.receiveShadow = sand.castShadow = true
-  // Larger, angular flecks sit just above the fine surface. Precompute
-  // their two elevations to follow the same stroke as the terrain.
+  // Larger angular flecks roll over the much finer mineral texture.
   const rand = randomSource(225)
-  const crystals = Array.from({ length: 1400 }, () => {
+  const crystals = Array.from({ length: 2800 }, () => {
     const a = rand() * Math.PI * 2,
       r = 128 * Math.sqrt(rand())
     const x = r * Math.sin(a),
@@ -139,18 +138,31 @@ export function supplyBowl() {
   })
   const loose = particles(crystals)
   const matrices = loose.instanceMatrix
-  // Element 14 is the Z translation in a column-major instance matrix.
-  const heights = crystals.map(([x, y, z], i) => [matrices.getComponent(i, 14), mound(x, -y, 1) - z])
+  const { position, uv } = geometry.attributes
+  let previous = -1
   function scoop(amount: number, material: Material) {
     if (map.image !== sandMaps[material]) {
       map.image = sandMaps[material]
       map.needsUpdate = true
       loose.material.color.set(grainTone[material])
     }
-    if (sand.morphTargetInfluences![0] === amount) return
-    sand.morphTargetInfluences![0] = amount
-    heights.forEach(([z, delta], i) => {
-      matrices.setComponent(i, 14, z + amount * delta)
+    if (previous === amount) return
+    previous = amount
+    shapeBowl(sand, amount)
+    for (let i = 0; i < position.count; i++) {
+      const x = position.getX(i),
+        y = position.getY(i)
+      const shift = slide(x, y, amount)
+      uv.setXY(i, 0.5 + (x - 0.63 * shift.x) / 264, 0.5 + (y - 0.63 * shift.y) / 264)
+    }
+    uv.needsUpdate = true
+    crystals.forEach(([x, y, , size, salt], i) => {
+      const delta = slide(x, -y, amount, salt)
+      const px = x + delta.x,
+        py = -y + delta.y
+      matrices.setComponent(i, 12, px)
+      matrices.setComponent(i, 13, py)
+      matrices.setComponent(i, 14, mound(px, py, amount) + size * 0.7 + delta.hop)
     })
     matrices.needsUpdate = true
   }
