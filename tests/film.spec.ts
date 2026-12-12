@@ -239,3 +239,33 @@ test('the editor encodes the measured pour, drawing contacts and final hold into
   expect(result.pause).toBeLessThan(0.001)
   expect(result.hold).toBeLessThan(0.001)
 })
+
+test('loss of the tray device mid-pour preserves the take and resumes on the same 2D frame', async ({ page }) => {
+  const errors: string[] = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  await page.addInitScript(() => {
+    const request = GPUAdapter.prototype.requestDevice
+    GPUAdapter.prototype.requestDevice = async function (...args) {
+      const device = await request.apply(this, args)
+      window.addEventListener('lose-tray', () => device.destroy(), { once: true })
+      return device
+    }
+  })
+  await loadDrawing(page)
+  await page.locator('#hand').uncheck()
+  await page.locator('#material').selectOption('quartz')
+  await page.locator('#position').fill('0.39')
+  await page.evaluate(() => window.dispatchEvent(new Event('lose-tray')))
+  await expect(page.locator('#solver')).toContainText('2D')
+  await expect(page.locator('#position')).toHaveValue('0.39')
+  await expect(page.locator('#material')).toHaveValue('quartz')
+  const fallback = await sample(page)
+  await page.locator('#position').fill('1')
+  const final = await sample(page)
+  await page.goto('/?lightbox&physics=2d')
+  await expect(page.locator('#solver')).toContainText('2D')
+  expect(await sample(page)).toEqual(final)
+  await page.locator('#position').fill('0.39')
+  expect(await sample(page)).toEqual(fallback)
+  expect(errors).toEqual([])
+})

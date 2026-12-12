@@ -60,6 +60,16 @@ export function sand(seed?: ReturnType<typeof initialSand>) {
   const cols = width / cell
   const rows = height / cell
   const relief = new Float32Array(cols * rows)
+  // A whole scanline shares two rows of the coarser height field.
+  // Interpolate vertically once per tile and reuse the horizontal weights.
+  const scan = new Float64Array(cols)
+  const column = new Uint16Array(width)
+  const fraction = new Float32Array(width)
+  for (let x = 0; x < width; x++) {
+    const u = Math.min(cols - 1, Math.max(0, (x + 0.5) / cell - 0.5))
+    column[x] = Math.min(cols - 2, Math.floor(u))
+    fraction[x] = u - column[x]
+  }
   function banks(x0: number, y0: number, x1: number, y1: number) {
     const load = bed.loads
     const startX = Math.max(0, Math.floor(x0 / cell) - 1)
@@ -92,7 +102,16 @@ export function sand(seed?: ReturnType<typeof initialSand>) {
     const x1 = Math.min(width, right + 4 * cell),
       y1 = Math.min(height, bottom + 4 * cell)
     banks(x0, y0, x1, y1)
-    for (let y = y0; y < y1; y++)
+    const first = column[x0]
+    const last = column[x1 - 1] + 1
+    for (let y = y0; y < y1; y++) {
+      const v = Math.min(rows - 1, Math.max(0, (y + 0.5) / cell - 0.5))
+      const row = Math.min(rows - 2, Math.floor(v))
+      const g = v - row
+      for (let k = first; k <= last; k++) {
+        const j = row * cols + k
+        scan[k] = (1 - g) * relief[j] + g * relief[j + cols]
+      }
       for (let x = x0; x < x1; x++) {
         const i = y * width + x
         const a = x ? i - 1 : i,
@@ -112,17 +131,11 @@ export function sand(seed?: ReturnType<typeof initialSand>) {
         const fleck = (mass[i] - near * 0.25) / (330 + mass[i])
         const diffuse = Math.min(1, d / 440)
         const highlight = Math.max(0, slope * 0.48 + fleck * 0.9)
-        const u = Math.min(cols - 1, Math.max(0, (x + 0.5) / cell - 0.5))
-        const v = Math.min(rows - 1, Math.max(0, (y + 0.5) / cell - 0.5))
-        const tile = Math.floor(u) + Math.floor(v) * cols
-        const row = v < rows - 1 ? cols : 0
-        const col = u < cols - 1 ? 1 : 0
-        const f = u % 1,
-          g = v % 1
-        const bank =
-          (1 - g) * ((1 - f) * relief[tile] + f * relief[tile + col]) +
-          g * ((1 - f) * relief[tile + row] + f * relief[tile + row + col])
-        const reflected = diffuse * (12 + bank + 17 * slope + 15 * fleck + sparkle * 113 * highlight ** 3)
+        const k = column[x]
+        const f = fraction[x]
+        const bank = (1 - f) * scan[k] + f * scan[k + 1]
+        const glint = sparkle * 113 * highlight * highlight * highlight
+        const reflected = diffuse * (12 + bank + 17 * slope + 15 * fleck + glint)
         const light = lamp[i] * (1 - 0.13 * Math.max(0, -slope) + Math.min(0, bank) * 0.004)
         const z = grain[i] + reflected
         const j = i * 4
@@ -143,6 +156,7 @@ export function sand(seed?: ReturnType<typeof initialSand>) {
           198 * light * attenuation[Math.min(8191, (d * extinction[2]) | 0)]
         rgb[j + 3] = 255
       }
+    }
     ctx.putImageData(image, 0, 0, x0, y0, x1 - x0, y1 - y0)
     scatter()
   }
