@@ -51,7 +51,7 @@ document.body.innerHTML = `
       <p>Visible while drawing only. The photo stays in this tab.</p>
     </div>
     <hr>
-    <div class="row"><h2>Replay</h2><div class="spacer"></div><select id="duration" aria-label="Film duration"><option>10</option><option>15</option><option selected>24</option><option>30</option></select> s</div>
+    <div class="row"><h2>Replay</h2><div class="spacer"></div><select id="duration" aria-label="Film duration"><option value="0">Natural</option><option value="10">10 s</option><option value="15">15 s</option><option value="24">24 s</option><option value="30">30 s</option></select></div>
     <input id="position" aria-label="Drawing progress" type="range" min="0" max="1" step=".001" value="0">
     <div class="row"><button class="bordered" id="replay">Replay</button><div class="spacer"></div><span id="clock"></span></div>
     <label><input id="hand" type="checkbox" checked> Show hand</label>
@@ -63,7 +63,7 @@ createIcons({ icons: { Undo2, Redo2, Download, Hand, Wind, Fingerprint } })
 const get = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
 const button = (id: string) => get<HTMLButtonElement>(id)
 const input = (id: string) => get<HTMLInputElement>(id)
-const duration = () => Number(get<HTMLSelectElement>('duration').value)
+const duration = () => Number(get<HTMLSelectElement>('duration').value) || Math.ceil(art.duration)
 const canvas = document.querySelector('canvas')!
 if (!canShowHand) {
   input('hand').disabled = true
@@ -295,9 +295,12 @@ button('export').onclick = async () => {
   if (!strokes.length || pointer !== undefined) return
   stop()
   const film = strokes
+  const seconds = duration()
+  const fps = 60
   const visible = input('hand').checked
+  const audio = input('sound').checked
   const create: CreateEngine = async (target) => {
-    const playback = replay(target)
+    const playback = replay(target, seconds * fps)
     playback.reset(film)
     return {
       name: 'Lightbox',
@@ -317,8 +320,8 @@ button('export').onclick = async () => {
   try {
     const { encode } = await import('../export/index.ts')
     const movie = await encode(
-      { ...rake, duration: duration() },
-      { width: 1080, height: 1920, fps: 60, audio: input('sound').checked },
+      { ...rake, duration: seconds },
+      { width: 1080, height: 1920, fps, audio, scrapeGain: audio ? art.scrapeGain(seconds) : undefined },
       create,
       (fraction) => {
         get('status').textContent = 'Exporting · ' + Math.floor(100 * fraction) + '%'

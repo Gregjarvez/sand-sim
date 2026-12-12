@@ -16,11 +16,13 @@ Open [Lightbox](http://127.0.0.1:5180/?lightbox) to move the sand on a backlit t
 
 Try **Palm** at 25% **Pressure** for a soft band of light. Repeated passes move more grains. Use **Finger** at 100% for a bright edge. Pressure controls pickup, while contact width and pen pressure set the size of the contact. **Blend** always drags loose grains.
 
-**Trace a photo** places a temporary guide on the glass. Only the marks you draw appear during replay and export. The guide stays in the tab. Replay follows the order of strokes, retimed to the selected duration. Turn off **Show hand** for an unobstructed view. The articulated 3D hand needs WebGL 2. Drawing and replay remain available without it. MP4 export uses 1080 × 1920 at 60 fps with optional scrape audio.
+**Trace a photo** places a temporary guide on the glass. Only the marks you draw appear during replay and export. The guide stays in the tab. Replay follows your stroke order. **Natural** uses the distance, bends, taps and grip changes to set the duration. The fixed durations retime the same gestures, so a dense drawing can move very fast in a short clip. Turn off **Show hand** for an unobstructed view. The articulated 3D hand needs WebGL 2. Drawing and replay remain available without it. MP4 export uses 1080 × 1920 at 60 fps with optional scrape audio.
 
 Lightbox keeps one local drawing, separate from the studio draft. Choosing another drawing replaces it. Undo is available until reload. The previous prototype's saved strokes can be reopened with **Replay previous drawing with grains**. They now move the sand, so their appearance changes. The original data stays in a separate storage key.
 
 The tray tracks individual grains in two dimensions. Contacts move a fixed supply across the glass and favour less crowded landing spots. Light transmission, highlights on ridges and bloom are calculated from grain coverage. An [empty walnut tray and a rigged hand](public/lightbox/credits.md) are bundled locally. The model approximates piling through local crowding, with no vertical collision solver.
+
+The replay planner keeps contacts separate from hand motion. The hand lifts between strokes. The fingers handle short movements, while the wrist and elbow follow the broader path. Poses are computed from the stroke data at the requested time. MP4 export samples multiple poses during fast reaches for motion blur without moving the sand again. The scrape track follows contact pressure and speed, fading as the hand lifts.
 
 ## Make a series
 

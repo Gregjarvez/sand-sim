@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { gestures } from '../src/lightbox/gesture.ts'
 import { grains } from '../src/lightbox/grains.ts'
 
 test('contact clears a path, builds banks and lets a later pass move those grains back', () => {
@@ -56,5 +57,43 @@ test('grazing the bed shifts only part of the sand before a firm pass clears it'
   assert.ok(centre() > 0 && centre() < initial)
   bed.push(64, 48, 20, 0, 0, 'finger', 1)
   assert.equal(centre(), 0)
-  assert.equal(bed.coverage.reduce((a, b) => a + b, 0), bed.count * 256)
+  assert.equal(
+    bed.coverage.reduce((a, b) => a + b, 0),
+    bed.count * 256,
+  )
+})
+
+test('retiming preserves grain contacts and a lifted hand never draws between strokes', () => {
+  const strokes = [
+    {
+      points: [
+        [0, 10],
+        [100, 10],
+        [100, 85],
+      ],
+      radius: 10,
+      tool: 'finger',
+    },
+    { points: [[170, 130]], radius: 80, tool: 'palm' },
+    { points: [[170, 130]], radius: 6, tool: 'finger' },
+  ]
+  const film = gestures(strokes)
+  const slow = gestures(strokes.map((s) => ({ ...s, speed: 0.2 })))
+  assert.ok(slow.duration > film.duration)
+  const contacts = (motion) => motion.samples.map(({ x, y, r, start }) => [x, y, r, start])
+  assert.deepEqual(contacts(film), contacts(slow))
+  const { samples, pose } = film
+  for (const [i, sample] of samples.entries()) {
+    const pad = pose(sample.t)
+    assert.equal(pad.lift, 0)
+    assert.equal(pad.x, sample.x)
+    assert.equal(pad.y, sample.y)
+    if (i) assert.ok(sample.t > samples[i - 1].t)
+    if (i && sample.start) {
+      const middle = (samples[i - 1].t + sample.t) / 2
+      assert.ok(pose(middle).lift > 0)
+    }
+  }
+  assert.equal(pose(film.duration - film.intro), undefined)
+  assert.equal(gestures([]).pose(0), undefined)
 })

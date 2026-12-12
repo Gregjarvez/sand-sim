@@ -16,7 +16,7 @@ const sampleRate = 48_000
 const aacPadding = 2 * 1024
 const audioQuality = new Quality({ bitrate: 128_000 })
 
-async function mixScrape(movieDuration: number, signal: AbortSignal) {
+async function mixScrape(movieDuration: number, signal: AbortSignal, gain?: Float32Array<ArrayBuffer>) {
   const response = await fetch(`${import.meta.env.BASE_URL}sand-scrape.wav`, { signal })
   if (!response.ok) throw new Error(`sand-scrape.wav returned HTTP ${response.status}`)
 
@@ -27,7 +27,11 @@ async function mixScrape(movieDuration: number, signal: AbortSignal) {
   signal.throwIfAborted()
 
   const master = context.createGain()
-  master.connect(context.destination)
+  if (gain) {
+    const contact = context.createGain()
+    contact.gain.setValueCurveAtTime(gain, 0, movieDuration)
+    master.connect(contact).connect(context.destination)
+  } else master.connect(context.destination)
   const fade = Math.min(0.2, duration / 2)
   master.gain.setValueAtTime(0, 0)
   master.gain.linearRampToValueAtTime(0.8, fade)
@@ -104,7 +108,7 @@ export const encode: Encode = async (shot, movie, create, progress, signal) => {
       try {
         const mix = scene.scene
           ? soundtrack(scene, movie.bounce, aacPadding)
-          : await mixScrape(frames / fps, signal)
+          : await mixScrape(frames / fps, signal, movie.scrapeGain)
         signal.throwIfAborted()
         await sound.add(mix)
         sound.close()

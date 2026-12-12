@@ -69,6 +69,23 @@ export function river(): Stroke[] {
     [776, 323],
     [681, 323, 0.04],
   ])
+  for (const [x, y, r] of [
+    [813, 242, 5],
+    [746, 130, 7],
+    [655, 103, 4],
+    [359, 143, 8],
+    [183, 168, 6],
+    [104, 284, 8],
+    [251, 242, 4],
+    [421, 289, 4],
+  ]) {
+    draw(r, [[x, y]])
+  }
+  draw(6, [
+    [428, 181, 1.3],
+    [365, 215, 0.62],
+    [212, 318, 0.05],
+  ])
   // Taper the pressure over each summit so the displaced sand makes a shadow side.
   graze(
     67,
@@ -199,9 +216,9 @@ export function river(): Stroke[] {
   function fir(x: number, y: number, H: number) {
     const s = H / 350
     draw(8 * s, [
-      [x, y - H, 0.15],
-      [x + 4, y - H * 0.41, 0.68],
       [x, y, 1.12],
+      [x + 4, y - H * 0.41, 0.68],
+      [x, y - H, 0.15],
     ])
     for (let i = 0; i < 8; i++) {
       const v = i / 8,
@@ -213,19 +230,19 @@ export function river(): Stroke[] {
         for (let k = 0; k <= 9; k++) {
           const f = k / 9
           side.push([
-            x + sign * f * w * (1 + 0.16 * rng()),
-            m + w * (0.7 * f + 0.14 * rng() + 0.11 * Math.sin(k * 2.5)),
+            x + sign * f * w * (1 + 0.055 * rng()),
+            m + w * (0.7 * f + 0.055 * rng() + 0.05 * Math.sin(k * 1.65)),
             (0.46 + 0.78 * rng()) * (0.12 + Math.sin(f * 2.95)),
           ])
         }
         points.push(...(sign < 0 ? side.reverse() : side))
       }
-      draw((6 + 7 * v) * s, points, 'finger', 1.8)
+      draw((6 + 7 * v) * s, i % 2 ? points.reverse() : points, 'finger', 1.25)
     }
   }
+  fir(851, 1024, 332)
   fir(244, 774, 203)
   fir(120, 838, 435)
-  fir(851, 1024, 332)
   graze(66, [
     [45, 889, 0.25],
     [213, 850, 0.83],
@@ -239,11 +256,11 @@ export function river(): Stroke[] {
   // Palm pressure drops near the waterline. A few bright horizontal gestures
   // break into the banks already piled by the long first pass.
   for (const [x, y, r] of [
-    [303, 787, 79],
-    [641, 819, 110],
-    [372, 900, 128],
     [651, 964, 82],
-    [272, 1068, 90],
+    [641, 819, -110],
+    [303, 787, -79],
+    [372, 900, 128],
+    [272, 1068, -90],
     [412, 1200, 109],
   ]) {
     draw(
@@ -257,23 +274,6 @@ export function river(): Stroke[] {
       1.6,
     )
   }
-  for (const [x, y, r] of [
-    [183, 168, 6],
-    [251, 242, 4],
-    [359, 143, 8],
-    [421, 289, 4],
-    [104, 284, 8],
-    [746, 130, 7],
-    [813, 242, 5],
-    [655, 103, 4],
-  ]) {
-    draw(r, [[x, y]])
-  }
-  draw(6, [
-    [212, 318, 0.05],
-    [365, 215, 0.62],
-    [428, 181, 1.3],
-  ])
   // Break up long ruler-straight passes using small, coherent changes
   // in lateral motion and pressure. Keep taps and short detail intact.
   for (const stroke of strokes) {

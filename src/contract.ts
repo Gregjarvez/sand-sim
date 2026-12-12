@@ -33,6 +33,7 @@ export interface Movie {
   height: number
   fps: 30 | 60
   audio: boolean
+  scrapeGain?: Float32Array<ArrayBuffer>
   bounce?: boolean
 }
 export type Encode = (
