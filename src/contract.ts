@@ -1,0 +1,34 @@
+export type Motion = 'orbit' | 'spiral' | 'bloom' | 'wave'
+export interface Shot {
+  motion: Motion
+  seed: number
+  duration: number // seconds, 4–30
+  sand: string // #rrggbb
+  accent: string // #rrggbb
+  mix: number // 0–1 strength of second colour (two halves of bed)
+  teeth: number // 1–7
+  depth: number // 0–1
+  turns: number // integer 1–12
+  zoom: number // 0.8–2.4, at 1 the circular tray fills 94% of short side
+  light: number // degrees
+}
+export interface Engine {
+  readonly name: string
+  readonly grains: number
+  // Canvas dimensions set by caller BEFORE creation. Never resize in engine.
+  // Absolute seconds. Reset automatically on time reversal or when any shot
+  // field changes. Same shot + increasing time should advance incrementally.
+  render(shot: Shot, seconds: number): Promise<void>
+  dispose(): void
+}
+export type CreateEngine = (canvas: HTMLCanvasElement) => Promise<Engine>
+export interface Movie {
+  width: number
+  height: number
+  fps: 30 | 60
+  audio: boolean
+}
+export type Encode = (
+  shot: Shot, movie: Movie, create: CreateEngine,
+  progress: (fraction: number) => void, signal: AbortSignal
+) => Promise<Blob>
