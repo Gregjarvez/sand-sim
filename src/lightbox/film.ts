@@ -1,0 +1,30 @@
+import type { gestures } from './gesture.ts'
+
+// The camera frames a 1080 × 1920 table. Pen and hand positions are local
+// to the inset glass, while the bowl is fixed to the table.
+export const bowl = { x: 172, y: 68, radius: 150 } as const
+
+export const materials = {
+  quartz: 'Fine quartz',
+  river: 'River sand',
+  basalt: 'Crushed basalt',
+} as const
+export type Material = keyof typeof materials
+
+// All three controls are continuous in [0, 1]. In a fully cupped pose,
+// the hand's target is the opening between the thumb and fingers.
+export interface Scoop {
+  blend: number
+  curl: number
+  tip: number
+}
+
+// Times are in seconds on the natural timeline. A fixed length film maps
+// the complete timeline, including the pour and the final hold, to fit.
+export interface FilmScore {
+  material: Material
+  duration: number
+  firstContact: number
+  samples: ReturnType<typeof gestures>['samples']
+  prelude(t: number): { scoop: number; flow: number; impact: number }
+}
