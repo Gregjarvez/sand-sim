@@ -67,7 +67,7 @@ export function replay(canvas: HTMLCanvasElement, filmFrames = 0) {
             shutter.push(motion.pose(time + span * ((i + 0.5) / steps - 0.5)) ?? pose)
           }
       }
-      hand(c, pose, shutter)
+      hand(c, pose, shutter, bed.halo)
     }
     c.restore()
   }

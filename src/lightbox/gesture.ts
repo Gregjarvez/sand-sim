@@ -8,6 +8,9 @@ type Contact = Point & {
   pressure: number
   palm: number
   start: boolean
+  precision: number
+  touch: number
+  tangent?: Point
 }
 const mix = (a: number, b: number, t: number) => a + (b - a) * t
 const dist = (a: Point, b: Point) => Math.hypot(b.x - a.x, b.y - a.y)
@@ -68,7 +71,18 @@ export function gestures(strokes: Stroke[]) {
     const palm = smooth(Math.min(1, Math.max(0, (radius - 22) / 56)))
     const [x, y, w = 1] = points[0]
     const start = samples.length
-    const first = { x, y, r: radius * w, tool, pressure, palm, t: 0, start: true }
+    const first: Contact = {
+      x,
+      y,
+      r: radius * w,
+      tool,
+      pressure,
+      palm,
+      t: 0,
+      start: true,
+      precision: 0,
+      touch: pressure,
+    }
     const previous = samples.at(-1)
     if (previous) first.t = previous.t + travel(previous, first) + (previous.start ? 0.095 : 0.018)
     samples.push(first)
@@ -91,6 +105,8 @@ export function gestures(strokes: Stroke[]) {
             r,
             tool,
             pressure: pickup,
+            touch: pressure,
+            precision: 0,
             palm,
             t: 0,
             start: false,
@@ -100,6 +116,29 @@ export function gestures(strokes: Stroke[]) {
       pending -= len
     }
     timeStroke(samples, start, speed)
+    const end = samples.length - 1
+    const span = samples[end].t - first.t
+    // Continue the trailing direction briefly after lifting, and line
+    // up the pad with the next mark before landing. Taps have no tangent.
+    if (end > start) {
+      function tangent(index: number, step: number) {
+        const p = samples[index]
+        let i = index
+        while (i + step >= start && i + step <= end && dist(p, samples[i]) < 25) i += step
+        const factor = step / Math.max(24, dist(samples[i], p))
+        return { x: (samples[i].x - p.x) * factor, y: (samples[i].y - p.y) * factor }
+      }
+      first.tangent = tangent(start, 1)
+      samples[end].tangent = tangent(end, -1)
+    }
+    for (let i = start; i < samples.length; i++) {
+      const point = samples[i]
+      // Small taps and short hatching strokes need a steeper index.
+      point.precision = (1 - palm) / (1 + (span / 0.32) ** 2)
+      // Let the hand bear down in the middle of a line and release
+      // towards the narrow tail. Pickup probability stays independent.
+      point.touch = pressure * (0.4 + 0.6 * Math.min(1, point.r / radius))
+    }
   }
   const first = samples[0],
     last = samples[samples.length - 1]
@@ -119,8 +158,10 @@ export function gestures(strokes: Stroke[]) {
         x: mix(a.x, t < 0 ? a.x + 93 : 1300, f),
         y: mix(a.y, t < 0 ? a.y + 136 : Math.min(1980, a.y + 1070), f),
         palm: a.palm,
+        precision: a.precision,
+        radius: a.r,
         lift: smooth(Math.min(1, u * 3)),
-        load: a.pressure * (1 - smooth(Math.min(1, u * 3))),
+        load: a.touch * (1 - smooth(Math.min(1, u * 3))),
       }
     }
     let lo = 0,
@@ -138,21 +179,30 @@ export function gestures(strokes: Stroke[]) {
         x: mix(a.x, b.x, f),
         y: mix(a.y, b.y, f),
         palm: a.palm,
+        precision: a.precision,
+        radius: mix(a.r, b.r, f),
         lift: 0,
-        load: mix(a.pressure, b.pressure, f),
+        load: mix(a.touch, b.touch, f),
       }
     }
     const d = dist(a, b)
     const u = Math.max(0, 1 - (b.t - t) / travel(a, b))
     const f = smooth(u)
-    const arc = 16 * u * u * (1 - u) * (1 - u)
-    const lift = arc * Math.min(1, 0.22 + d / 440 + 0.34 * Math.abs(a.palm - b.palm))
+    // Lift early, travel, then lower the finger. A nearby second tap
+    // only clears the surface by a few millimetres.
+    const arc = smooth(Math.min(1, u / 0.43)) * smooth(Math.min(1, (1 - u) / 0.52))
+    const lift = arc * Math.min(1, 0.13 + d / 510 + 0.29 * Math.abs(a.palm - b.palm))
+    const bend = 16 * u * u * (1 - u) * (1 - u)
+    const lead = bend * Math.min(38, 3 + 0.135 * d)
+    const carry = (axis: 'x' | 'y') => lead * ((1 - u) * (a.tangent?.[axis] ?? 0) - u * (b.tangent?.[axis] ?? 0))
     return {
-      x: mix(a.x, b.x, f) + arc * (b.y - a.y) * 0.048,
-      y: mix(a.y, b.y, f) - arc * (b.x - a.x) * 0.05,
+      x: mix(a.x, b.x, f) + bend * (b.y - a.y) * 0.076 + carry('x'),
+      y: mix(a.y, b.y, f) - bend * (b.x - a.x) * 0.069 + carry('y'),
       palm: mix(a.palm, b.palm, f),
+      precision: mix(a.precision, b.precision, f),
+      radius: mix(a.r, b.r, f),
       lift,
-      load: mix(a.pressure, b.pressure, f) * (1 - arc),
+      load: mix(a.touch, b.touch, f) * (1 - arc),
     }
   }
 
@@ -167,29 +217,46 @@ export function gestures(strokes: Stroke[]) {
       elbowY = 0,
       load = 0,
       grip = 0,
+      precision = 0,
+      hover = 0,
+      radius = 0,
       weight = 0
-    for (let i = -6; i <= 6; i++) {
-      const w = (7 - Math.abs(i)) ** 2
-      const p = at(t + i * 0.032)
-      const q = at(t + i * 0.072 - 0.045)
+    for (let i = -12; i <= 12; i++) {
+      const w = Math.exp((-i * i) / 35)
+      const p = at(t + i * 0.036)
+      const q = at(t + i * 0.061 - 0.034)
       x += p.x * w
       y += p.y * w
       elbowX += q.x * w
       elbowY += q.y * w
       grip += p.palm * w
+      precision += p.precision * w
+      hover += p.lift * w
+      radius += p.radius * w
       load += p.load * w
       weight += w
     }
-    const before = at(t - 0.09),
-      after = at(t + 0.09)
+    const before = at(t - 0.135),
+      after = at(t + 0.135)
+    // The thumb opens before a change of grip. The ring and little
+    // fingers follow it with progressively longer delays.
+    const release = (offset: number) => {
+      const a = at(t + offset)
+      return 0.63 * a.palm + 0.37 * a.lift
+    }
+    const follow = [0.055, 0.01, -0.025, -0.055].map(release)
     return {
       ...pad,
+      follow,
+      radius: radius / weight,
+      precision: precision / weight,
+      hover: hover / weight,
       load: load / weight,
       grip: grip / weight,
       dx: pad.x - x / weight,
       dy: pad.y - y / weight,
-      vx: (after.x - before.x) / 180,
-      vy: (after.y - before.y) / 180,
+      vx: (after.x - before.x) / 270,
+      vy: (after.y - before.y) / 270,
       elbowX: elbowX / weight,
       elbowY: elbowY / weight,
     }

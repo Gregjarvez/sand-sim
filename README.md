@@ -22,7 +22,7 @@ Lightbox keeps one local drawing, separate from the studio draft. Choosing anoth
 
 The tray tracks individual grains in two dimensions. Contacts move a fixed supply across the glass and favour less crowded landing spots. Light transmission, highlights on ridges and bloom are calculated from grain coverage. An [empty walnut tray and a rigged hand](public/lightbox/credits.md) are bundled locally. The model approximates piling through local crowding, with no vertical collision solver.
 
-The replay planner keeps contacts separate from hand motion. The hand lifts between strokes. The fingers handle short movements, while the wrist and elbow follow the broader path. Poses are computed from the stroke data at the requested time. MP4 export samples multiple poses during fast reaches for motion blur without moving the sand again. The scrape track follows contact pressure and speed, fading as the hand lifts.
+The replay planner keeps contacts separate from hand motion. The hand lifts between strokes. The fingers handle short movements, while the wrist and elbow follow the broader path. Taps use a steeper index finger and broad strokes roll toward the side of the palm as they narrow. The live sand controls the light reflected onto the skin. Poses are computed from the stroke data at the requested time. MP4 export samples multiple poses during fast reaches for motion blur without moving the sand again. The scrape track follows contact pressure and speed, fading as the hand lifts.
 
 ## Make a series
 

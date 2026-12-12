@@ -1,5 +1,6 @@
 import {
   BufferGeometry,
+  CanvasTexture,
   Float32BufferAttribute,
   Matrix4,
   Mesh,
@@ -12,6 +13,7 @@ import {
 } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { surface } from './sand.ts'
+import { subdivide } from './surface.ts'
 import type { Pose } from './gesture.ts'
 import { left, top } from './stage.ts'
 import { vertexShader, fragmentShader } from './skin.ts'
@@ -83,18 +85,24 @@ for (const y of [27, 37, 50, 70, 95, 125, 165, 210, 270, 360, 500, 750, 1100]) {
   last = next
 }
 
+const smooth = subdivide(rest.length, indices)
 const geometry = new BufferGeometry()
-geometry.setIndex(indices)
-geometry.setAttribute(
-  'rest',
-  new Float32BufferAttribute(
-    rest.flatMap((v) => v.toArray()),
-    3,
-  ),
-)
-const posed = new Float32BufferAttribute(new Float32Array(rest.length * 3), 3)
+geometry.setIndex(smooth.indices)
+const attribute = () => new Float32BufferAttribute(new Float32Array(smooth.count * 3), 3)
+const skin = attribute()
+smooth.update(Float32Array.from(rest.flatMap((p) => p.toArray())), skin.array)
+geometry.setAttribute('rest', skin)
+const cage = new Float32Array(rest.length * 3)
+const posed = attribute()
 geometry.setAttribute('position', posed)
-const material = new ShaderMaterial({ vertexShader, fragmentShader })
+const light = new CanvasTexture(surface(1, 1).canvas)
+const uniforms = {
+  tray: { value: light },
+  contactZ: { value: 0 },
+  tension: { value: 0 },
+  joints: { value: pivots.map(() => new Vector3()) },
+}
+const material = new ShaderMaterial({ vertexShader, fragmentShader, uniforms })
 const mesh = new Mesh(geometry, material)
 mesh.frustumCulled = false
 const world = new Scene()
@@ -140,31 +148,76 @@ function renderPose(pose: Pose) {
   const pull = Math.tanh((dy * Math.cos(reach) + dx * Math.sin(reach)) / 69)
   const sweep = Math.tanh(vx * Math.cos(reach) - vy * Math.sin(reach))
   const stretch = Math.tanh(vy * Math.cos(reach) + vx * Math.sin(reach))
-  const yaw = reach - 0.111 * side - 0.071 * sweep + 0.113 * grip
-  const pitch = 0.025 - detail * (0.485 + 0.113 * pull + 0.035 * stretch) + 0.066 * lift
-  const roll = -0.07 - 0.33 * grip + 0.09 * sweep + 0.052 * side
+  // A broad wipe rolls onto the outside edge. Short detail strokes
+  // come down onto a bent index with the wrist raised above the glass.
+  const { precision, hover, follow } = pose
+  const edge = grip * (1 - Math.min(1, pose.radius / 93))
+  const yaw =
+    reach -
+    (0.102 * detail + 0.062 * grip) * side -
+    0.027 * sweep +
+    0.139 * grip +
+    0.048 * precision +
+    0.22 * edge -
+    0.09 * sweep * grip
+  const pitch =
+    0.012 - detail * (0.39 + 0.127 * pull + 0.014 * stretch + 0.036 * precision) + 0.055 * hover + 0.095 * edge
+  const roll =
+    0.06 - 0.45 * grip + 0.081 * sweep + 0.037 * side + 0.04 * precision - 0.36 * edge + 0.086 * load * grip
   bones[0].makeRotationZ(yaw).multiply(part.makeRotationX(pitch)).multiply(part.makeRotationY(-roll))
 
-  // Relax the thumb and close the free fingers in sequence. They respond
-  // to load and direction rather than a clock, so a planted hand is still.
-  hinge(1, 0, 0.17 + 0.095 * detail, -0.12 - 0.078 * detail - 0.084 * sweep, 0.22 * detail + 0.59 * grip)
-  hinge(2, 1, -0.065 * detail, -0.19 * detail - 0.13 * lift)
-  hinge(3, 2, -0.08, -0.13 * detail - 0.07 * stretch)
+  // Opposition at the base turns the thumb towards the index as the
+  // other fingers fold in. The thumb opens in anticipation of a wipe.
+  const open = follow[0]
+  hinge(
+    1,
+    0,
+    0.31 - 0.17 * grip,
+    -0.325 + 0.215 * open - 0.063 * sweep - 0.168 * edge,
+    0.39 + 0.29 * grip + 0.18 * edge,
+  )
+  hinge(2, 1, -0.14 * detail, -0.3 + 0.215 * open)
+  hinge(3, 2, -0.18, -0.15 * detail - 0.095 * stretch)
   bones[4].copy(bones[3])
   for (let digit = 0; digit < 4; digit++) {
     const start = 5 + digit * 5
     bones[start].copy(bones[0])
     if (digit === 0) {
-      const flex = detail * (0.19 * pull + 0.05 * stretch)
-      hinge(6, 5, 0.23 * grip - detail * 0.07 - flex * 0.58 + 0.085 * lift, 0.054 - detail * 0.196 * side)
-      hinge(7, 6, -0.24 * detail - flex - 0.115 * (1 - load))
-      hinge(8, 7, -0.102 * detail - 0.24 * flex + 0.096 * load - 0.058)
+      const flex = detail * (0.148 * pull + 0.01 * precision)
+      hinge(
+        6,
+        5,
+        0.19 * grip + 0.08 * edge - 0.042 * detail - 0.62 * flex + 0.124 * lift,
+        0.131 - 0.121 * detail * side - 0.081 * grip,
+      )
+      hinge(7, 6, -0.238 * detail - flex - 0.08 * hover - 0.205 * edge - 0.1 * grip)
+      hinge(8, 7, -0.164 * detail - 0.33 * flex + 0.123 * load - 0.04)
     } else {
-      const curl = Math.min(1, detail * (0.89 + 0.11 * load - 0.135 * lift) + 0.052 * digit + 0.055 * stretch)
-      const spread = [0.0, 0.08, 0.137, 0.156][digit] + 0.044 * grip - 0.026 * sweep
-      hinge(start + 1, start, 0.38 - 0.027 * digit + 0.09 * lift - 0.09 * grip - 0.11 * pull * detail, spread)
-      hinge(start + 2, start + 1, -(0.19 + 1.17 * curl + 0.037 * digit))
-      hinge(start + 3, start + 2, -0.44 * curl - 0.09)
+      const relax = follow[digit]
+      const bend =
+        detail * (0.88 + 0.11 * load - 0.06 * stretch) +
+        0.065 * precision -
+        0.28 * relax +
+        0.23 * edge +
+        0.17 * grip
+      const spread =
+        [0, 0.088, 0.192, 0.278][digit] +
+        0.012 * detail -
+        0.07 * relax -
+        0.027 * sweep -
+        grip * [0, 0, 0.053, 0.13][digit]
+      const base = 0.38 - 0.049 * digit + 0.045 * relax - 0.085 * pull * detail
+      // Each phalanx rotates in the plane of its own finger. The
+      // fingers converge towards the thumb when making a loose fist.
+      hinge(start + 1, start, base, spread, 0.018 * digit * detail)
+      hinge(
+        start + 2,
+        start + 1,
+        -(0.35 + 1.22 * bend + 0.042 * digit),
+        0.1 * detail,
+        (0.193 + 0.068 * digit + roll) * detail,
+      )
+      hinge(start + 3, start + 2, -(0.14 + 0.53 * bend), 0.065 * detail)
     }
     bones[start + 4].copy(bones[start + 3])
   }
@@ -173,13 +226,33 @@ function renderPose(pose: Pose) {
   // with the sand even when the proximal and distal joints flex together.
   const tip = new Vector3(-19, 177, -15).applyMatrix4(bones[9])
   const contact = pose.palm
-  tip.lerp(new Vector3(21, 46, -29).applyMatrix4(bones[0]), contact)
+  tip.lerp(new Vector3(21 + 13 * edge, 46 + 14 * edge, -29 + 9 * edge).applyMatrix4(bones[0]), contact)
+  // Aim the contact at the mark from a steadier wrist. In the wrist
+  // frame, yaw takes lateral error and pitch adjusts projected reach.
+  // Limit both corrections so long lines still pull the whole arm along.
+  const steady = detail * detail * (1 - 0.48 * lift)
+  const right = 65 + 13 * precision
+  const down = 326 - 12 * precision + 9 * hover
+  const tx = right * Math.cos(reach) + down * Math.sin(reach) - dx
+  const ty = down * Math.cos(reach) - right * Math.sin(reach) - dy
+  const targetYaw = Math.atan2(tx, ty)
+  const turn = steady * 0.158 * Math.tanh((targetYaw - Math.atan2(-tip.x, tip.y)) / 0.18)
+  const extension = Math.hypot(tx, ty) / scale - Math.hypot(tip.x, tip.y)
+  const incline = steady * 0.146 * Math.tanh(extension / (0.18 * Math.max(68, -tip.z)))
+  const correction = part
+    .makeRotationZ(yaw + turn)
+    .multiply(pivot.makeRotationX(incline))
+    .multiply(pivot.makeRotationZ(-yaw))
+  tip.applyMatrix4(correction)
+  for (const bone of bones) bone.premultiply(correction)
   const wristX = x - tip.x * scale
   const wristY = y + tip.y * scale
 
   // The elbow trails the wrist. Carry the cross-sections along a straight
   // forearm and let the upper arm turn towards the shoulder at the elbow.
-  const angle = reach + Math.atan2(pose.elbowX - pose.x, 600) * 0.78 + 0.075
+  const targetX =
+    left + pose.elbowX + detail * (right * Math.cos(reach) + down * Math.sin(reach)) + grip * 104 * Math.sin(reach)
+  const angle = reach + Math.atan2(targetX - wristX, 550) * 0.87 + 0.064
   const upper = Math.atan2(
     915 - wristX - 550 * Math.sin(angle),
     Math.max(540, 2350 - wristY - 550 * Math.cos(angle)),
@@ -200,8 +273,23 @@ function renderPose(pose: Pose) {
       sum.y += length * (-sy - axis.y) + elbow * (sy - Math.cos(upper))
       sum.z -= length * axis.z
     }
-    posed.setXYZ(i, sum.x, sum.y, sum.z)
+    // The distal pad compresses as weight settles onto it. Keep the
+    // dorsal side and nail rigid, and return to rest before liftoff.
+    if (p.y > 160 && p.x < -8 && detail > 0.5) {
+      const pad = Math.max(0, 1 - Math.hypot(p.x + 19, p.y - 175, p.z + 17) / 12)
+      const press = load * (1 - lift) * detail * pad
+      sum.x += (sum.x - tip.x) * press * 0.19
+      sum.y += (sum.y - tip.y) * press * 0.16
+      sum.z += press * 1.6
+    }
+    cage[3 * i] = sum.x
+    cage[3 * i + 1] = sum.y
+    cage[3 * i + 2] = sum.z
   }
+  for (let i = 0; i < bones.length; i++) uniforms.joints.value[i].copy(pivots[i]).applyMatrix4(bones[i])
+  uniforms.contactZ.value = tip.z - 48 * lift
+  uniforms.tension.value = load
+  smooth.update(cage, posed.array)
   posed.needsUpdate = true
   geometry.computeVertexNormals()
   mesh.scale.setScalar(scale)
@@ -209,9 +297,35 @@ function renderPose(pose: Pose) {
   renderer.render(world, camera)
 }
 
+// Occlusion from the pads follows the height of each digit above the
+// glass. A curled fingertip has a much wider penumbra than the drawing tip.
+function shadowPads(c: CanvasRenderingContext2D) {
+  const scale = mesh.scale.x
+  const joints = uniforms.joints.value
+  c.save()
+  for (let i = 2; i < joints.length; i++) {
+    if (i % 5 < 2) continue
+    const joint = joints[i]
+    const height = Math.max(0, joint.z - uniforms.contactZ.value - 7)
+    const radius = (i % 5 === 4 ? 16 : 21) + height * 0.62
+    const opacity = 0.34 * Math.exp(-height / 26)
+    if (opacity < 0.01) continue
+    const x = mesh.position.x + joint.x * scale + height * 0.29
+    const y = -mesh.position.y - joint.y * scale + height * 0.21
+    const shade = c.createRadialGradient(x, y, 0, x, y, radius * scale)
+    shade.addColorStop(0, 'rgba(32,12,5,' + opacity + ')')
+    shade.addColorStop(1, 'rgba(32,12,5,0)')
+    c.fillStyle = shade
+    c.fillRect(x - radius * scale, y - radius * scale, radius * scale * 2, radius * scale * 2)
+  }
+  c.restore()
+}
+
 const exposure = surface(1080, 1920)
-export function hand(c: CanvasRenderingContext2D, pose: Pose, shutter: Pose[]) {
+export function hand(c: CanvasRenderingContext2D, pose: Pose, shutter: Pose[], halo: HTMLCanvasElement) {
   if (!context) return
+  light.image = halo
+  light.needsUpdate = true
   const { lift, palm: contact } = pose
   const x = pose.x + left,
     y = pose.y + top
@@ -226,6 +340,7 @@ export function hand(c: CanvasRenderingContext2D, pose: Pose, shutter: Pose[]) {
       exposure.drawImage(canvas, 0, 0)
     }
   } else renderPose(pose)
+  shadowPads(c)
   // Near contact, the lifted wrist casts a much softer shadow than the pad.
   if (lift < 1) {
     const radius = 32 + contact * 90
