@@ -1,6 +1,6 @@
 import './style.css'
 import type { Shot } from './contract.ts'
-import { presets, parseTake, type Take } from './shots.ts'
+import { presets, studies, parseTake, type Take } from './shots.ts'
 import { dimensions, Player } from './player.ts'
 import {
   el,
@@ -128,7 +128,7 @@ restore()
 const query = new URLSearchParams(location.search)
 const selected = query.get('scene') ?? (query.has('relief') && state.take.shot.scene ? 'golden-spiral' : null)
 if (selected) {
-  const entry = presets.find((p) => p.name.toLowerCase().replaceAll(' ', '-') === selected)
+  const entry = [...presets, ...studies].find((p) => p.name.toLowerCase().replaceAll(' ', '-') === selected)
   if (entry) {
     remember()
     state = { take: entry, source: entry }
@@ -244,7 +244,7 @@ button('export').onclick = () => {
   select('fps').value = player.shot.scene ? '60' : '30'
   if (player.shot.scene) input('bounce').checked = false
   input('sound').checked = player.sound || !!player.shot.scene
-  el('#audio-label').textContent = player.shot.scene ? 'Include chimes' : 'Include sand sound'
+  el('#audio-label').textContent = player.shot.scene === 'iris' ? 'Include chimes' : 'Include sand sound'
   el('#loop-length').textContent = 2 * player.shot.duration + ' s'
   el('#progress').hidden = true
   el('#error').textContent = ''

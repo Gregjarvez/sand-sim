@@ -27,8 +27,9 @@ import {
   Trash2,
 } from 'lucide'
 import type { Shot, Motion } from './contract.ts'
-import { materials, motions, presets, ranges, type Take } from './shots.ts'
+import { materials, motions, presets, rake, ranges, type Take } from './shots.ts'
 import { createSurface } from './relief.ts'
+import { rendererFor } from './renderer.ts'
 import { pose } from './motion.ts'
 
 export const el = <T extends HTMLElement = HTMLElement>(selector: string) => document.querySelector<T>(selector)!
@@ -97,13 +98,13 @@ export function download(blob: Blob, filename: string) {
 
 // Render all kinetic thumbnails with one small context and release it
 // after each batch. The gallery never allocates a WebGL device per tile.
-const pending: { shot: Shot; canvas: HTMLCanvasElement }[] = []
-async function thumbnails() {
+type Thumbnail = { shot: Shot; canvas: HTMLCanvasElement }
+const queues = { iris: [] as Thumbnail[], sandfall: [] as Thumbnail[] }
+async function thumbnails(pending: Thumbnail[]) {
   const surface = document.createElement('canvas')
   surface.width = surface.height = 240
   try {
-    const { createIris } = await import('./iris/index.ts')
-    const engine = await createIris(surface)
+    const engine = await rendererFor(pending[0].shot)(surface)
     try {
       for (const { shot, canvas } of pending) {
         await engine.render({ ...shot, zoom: 0.93 }, (shot.duration * 0.38) / shot.turns)
@@ -122,9 +123,10 @@ async function thumbnails() {
 function preview(shot: Shot, size: number, swatch = false) {
   const canvas = document.createElement('canvas')
   canvas.width = canvas.height = size
-  if (shot.scene === 'iris' && !swatch) {
+  if (shot.scene && !swatch) {
+    const pending = queues[shot.scene]
     pending.push({ shot, canvas })
-    if (pending.length === 1) void thumbnails()
+    if (pending.length === 1) void thumbnails(pending)
     return canvas
   }
   const art = { ...shot, zoom: swatch ? 2.4 : 1.22 }
@@ -180,7 +182,7 @@ function pathIcon(motion: Motion) {
   const line = document.createElementNS(svg.namespaceURI, 'polyline')
   line.setAttribute('fill', 'none')
   line.setAttribute('stroke', 'currentColor')
-  const shot = { ...presets[0].shot, motion, teeth: 1, turns: { orbit: 1, spiral: 3, bloom: 6, wave: 2 }[motion] }
+  const shot = { ...rake, motion, teeth: 1, turns: { orbit: 1, spiral: 3, bloom: 6, wave: 2 }[motion] }
   line.setAttribute(
     'points',
     Array.from({ length: 181 }, (_, i) => {
@@ -206,7 +208,7 @@ export function inspector(edit: (p: Partial<Shot>, transient?: boolean) => void,
     b.setAttribute('aria-label', name)
     b.dataset.color = sand
     b.style.setProperty('--glaze', sand)
-    b.append(preview({ ...presets[0].shot, sand, mix: 0, motion: 'orbit', turns: 1, teeth: 5 }, 80, true))
+    b.append(preview({ ...rake, sand, mix: 0, motion: 'orbit', turns: 1, teeth: 5 }, 80, true))
     b.onclick = () => edit({ sand })
     el('#materials').append(b)
   }
@@ -235,17 +237,20 @@ export function inspector(edit: (p: Partial<Shot>, transient?: boolean) => void,
 export function show(take: Take, source: Take) {
   const { shot } = take
   const iris = shot.scene === 'iris'
-  el('#paths').hidden = iris
+  el('#paths').hidden = !!shot.scene
   el('#materials').classList.toggle('glazed', iris)
   el('#material-label').textContent = iris ? 'Ceramic glaze' : 'Sand'
-  const labels: Record<string, string> = {
-    turns: 'Drops',
-    teeth: 'Petals',
-    depth: 'Ripple height',
-    coarseness: 'Bead size',
-  }
+  const labels: Record<string, string> =
+    shot.scene === 'sandfall'
+      ? { turns: 'Colour cycles', teeth: 'Ridges', depth: 'Relief', coarseness: 'Grain size' }
+      : {
+          turns: 'Drops',
+          teeth: 'Petals',
+          depth: 'Ripple height',
+          coarseness: 'Bead size',
+        }
   for (const [, key, label] of sliders) {
-    el('label[for="' + key + '"]').textContent = iris ? (labels[key] ?? label) : label
+    el('label[for="' + key + '"]').textContent = shot.scene ? (labels[key] ?? label) : label
   }
   el('#title strong').textContent = take.name
   for (const node of document.querySelectorAll<HTMLElement>('#paths button'))

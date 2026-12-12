@@ -1,6 +1,6 @@
 import type { CreateEngine, Engine, Shot } from './contract.ts'
 import { rendererFor } from './renderer.ts'
-import { ScorePlayer } from './iris/sound.ts'
+import { ScorePlayer } from './sound.ts'
 import { createRelief } from './relief.ts'
 
 export function dimensions(ratio: string, size: number) {
@@ -49,7 +49,7 @@ export class Player {
   }
   private syncAudio() {
     this.score.stop()
-    if (this.shot.scene === 'iris') {
+    if (this.shot.scene) {
       this.audio.pause()
       if (this.sound && this.playing && !document.hidden) this.score.start(this.shot, this.time)
       return

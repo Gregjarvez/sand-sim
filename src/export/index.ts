@@ -9,7 +9,7 @@ import {
   canEncodeVideo,
 } from 'mediabunny'
 import type { Encode, Engine } from '../contract.ts'
-import { soundtrack } from '../iris/sound.ts'
+import { soundtrack } from '../sound.ts'
 
 const sampleRate = 48_000
 // Allow for two packets of AAC encoder padding in Chrome on macOS.
@@ -102,10 +102,9 @@ export const encode: Encode = async (shot, movie, create, progress, signal) => {
     await output.start()
     if (sound) {
       try {
-        const mix =
-          scene.scene === 'iris'
-            ? soundtrack(scene, movie.bounce, aacPadding)
-            : await mixScrape(frames / fps, signal)
+        const mix = scene.scene
+          ? soundtrack(scene, movie.bounce, aacPadding)
+          : await mixScrape(frames / fps, signal)
         signal.throwIfAborted()
         await sound.add(mix)
         sound.close()

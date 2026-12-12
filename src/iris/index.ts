@@ -4,7 +4,8 @@ import type { CreateEngine } from '../contract.ts'
 import { altitude, follow, lead, pitch, radius, tau } from './score.ts'
 import { iris } from './petals.ts'
 import { stage, spray } from './stage.ts'
-import { gilt, lens } from './optics.ts'
+import { gilt } from './optics.ts'
+import { lens } from '../lens.ts'
 
 export const createIris: CreateEngine = async (canvas) => {
   const { width, height } = canvas

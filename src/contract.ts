@@ -1,7 +1,7 @@
 export type Motion = 'orbit' | 'spiral' | 'bloom' | 'wave'
 export interface Shot {
   // The original sand shots omit this discriminator.
-  scene?: 'iris'
+  scene?: 'iris' | 'sandfall'
   motion: Motion
   seed: number
   duration: number // seconds, 4–30

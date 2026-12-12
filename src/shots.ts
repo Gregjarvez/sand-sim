@@ -20,7 +20,7 @@ export const materials = {
   Lilac: '#ad94d2',
 }
 const { Dune, Porcelain, Basalt, Clay, Lagoon, Lilac } = materials
-const base: Shot = {
+export const rake: Shot = {
   motion: 'spiral',
   seed: 137,
   duration: 12,
@@ -35,7 +35,7 @@ const base: Shot = {
   light: 315,
 }
 const iris: Shot = {
-  ...base,
+  ...rake,
   scene: 'iris',
   sand: '#047888',
   accent: '#8fe3c9',
@@ -47,7 +47,22 @@ const iris: Shot = {
   turns: 6,
   duration: 10,
 }
-export const presets: Take[] = [
+const fall: Shot = {
+  ...rake,
+  scene: 'sandfall',
+  sand: '#067c82',
+  accent: '#ffcd80',
+  mix: 1,
+  coarseness: 0.44,
+  depth: 0.74,
+  zoom: 1.07,
+  teeth: 6,
+  turns: 5,
+  duration: 10,
+  light: 296,
+}
+// Keep old links and saved takes working without mixing the ceramic studies into sand presets.
+export const studies: Take[] = [
   { name: 'Iris Drop', shot: iris },
   {
     name: 'Coral Chime',
@@ -63,11 +78,30 @@ export const presets: Take[] = [
       light: 286,
     },
   },
-  { name: 'Golden spiral', shot: base },
+]
+export const presets: Take[] = [
+  { name: 'Sandfall', shot: fall },
+  {
+    name: 'Painted Desert',
+    shot: {
+      ...fall,
+      sand: '#b14323',
+      accent: '#ffdfad',
+      coarseness: 0.56,
+      teeth: 3,
+      depth: 0.38,
+      turns: 5,
+      duration: 8,
+      seed: 917,
+      zoom: 1.24,
+      light: 310,
+    },
+  },
+  { name: 'Golden spiral', shot: rake },
   {
     name: 'Porcelain bloom',
     shot: {
-      ...base,
+      ...rake,
       motion: 'bloom',
       sand: Porcelain,
       coarseness: 0.12,
@@ -81,7 +115,7 @@ export const presets: Take[] = [
   {
     name: 'Tidal lines',
     shot: {
-      ...base,
+      ...rake,
       motion: 'wave',
       sand: Lagoon,
       accent: Porcelain,
@@ -95,7 +129,7 @@ export const presets: Take[] = [
   {
     name: 'Ember rings',
     shot: {
-      ...base,
+      ...rake,
       motion: 'orbit',
       sand: Basalt,
       coarseness: 0.54,
@@ -110,7 +144,7 @@ export const presets: Take[] = [
   {
     name: 'Amethyst',
     shot: {
-      ...base,
+      ...rake,
       motion: 'bloom',
       sand: Lilac,
       accent: Porcelain,
@@ -122,12 +156,12 @@ export const presets: Take[] = [
   },
   {
     name: 'Red dunes',
-    shot: { ...base, motion: 'wave', sand: Clay, accent: Dune, teeth: 7, turns: 2, zoom: 1.91, duration: 8 },
+    shot: { ...rake, motion: 'wave', sand: Clay, accent: Dune, teeth: 7, turns: 2, zoom: 1.91, duration: 8 },
   },
   {
     name: 'Quartz close-up',
     shot: {
-      ...base,
+      ...rake,
       sand: '#d8b485',
       coarseness: 0.26,
       zoom: 2.95,
@@ -141,7 +175,7 @@ export const presets: Take[] = [
   {
     name: 'Black glass',
     shot: {
-      ...base,
+      ...rake,
       motion: 'wave',
       sand: '#423f40',
       accent: Dune,
@@ -174,14 +208,14 @@ export function parseTake(data: unknown): Take {
     !name.trim() ||
     name.length > 64 ||
     !shot ||
-    (shot.scene !== undefined && shot.scene !== 'iris') ||
+    (shot.scene !== undefined && shot.scene !== 'iris' && shot.scene !== 'sandfall') ||
     typeof shot.motion !== 'string' ||
     !Object.hasOwn(motions, shot.motion) ||
     ![shot.sand, shot.accent].every((c) => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c))
   )
     throw Error('Invalid scene')
-  const clean: Shot = { ...base, motion: shot.motion, sand: shot.sand, accent: shot.accent }
-  if (shot.scene === 'iris') clean.scene = 'iris'
+  const clean: Shot = { ...rake, motion: shot.motion, sand: shot.sand, accent: shot.accent }
+  if (shot.scene) clean.scene = shot.scene
   for (const key of Object.keys(ranges) as (keyof typeof ranges)[]) {
     const [min, max, step] = ranges[key]
     // Saved scenes made before individual crystal shading have no coarseness.
