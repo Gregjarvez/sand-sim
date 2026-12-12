@@ -1,0 +1,19 @@
+import { defineConfig } from '@playwright/test'
+
+export default defineConfig({
+  testDir: 'tests',
+  testMatch: '*.spec.ts',
+  timeout: 90_000,
+  workers: 1,
+  outputDir: 'test-results/browser',
+  use: {
+    baseURL: 'http://127.0.0.1:5193',
+    channel: 'chrome',
+    reducedMotion: 'reduce',
+    viewport: { width: 1280, height: 820 },
+  },
+  webServer: {
+    command: 'npm run dev -- --port 5193 --strictPort',
+    url: 'http://127.0.0.1:5193',
+  },
+})

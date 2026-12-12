@@ -1,4 +1,4 @@
 import ts from 'typescript-eslint'
 export default ts.config(...ts.configs.recommended, {
-  rules: { '@typescript-eslint/no-unused-vars': ['error',{argsIgnorePattern: '^_'}] }
+  rules: { '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_' }] },
 })

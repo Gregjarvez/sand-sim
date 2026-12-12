@@ -27,8 +27,12 @@ export interface Movie {
   height: number
   fps: 30 | 60
   audio: boolean
+  bounce?: boolean
 }
 export type Encode = (
-  shot: Shot, movie: Movie, create: CreateEngine,
-  progress: (fraction: number) => void, signal: AbortSignal
+  shot: Shot,
+  movie: Movie,
+  create: CreateEngine,
+  progress: (fraction: number) => void,
+  signal: AbortSignal,
 ) => Promise<Blob>

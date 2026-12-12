@@ -9,7 +9,9 @@
     "build": "tsc --noEmit && vite build",
     "lint": "eslint src",
     "typecheck": "tsc --noEmit",
-    "test": "node --experimental-strip-types --test tests/*.test.mjs"
+    "test": "node --experimental-strip-types --test tests/*.test.mjs",
+    "render": "node --experimental-strip-types scripts/render.mjs",
+    "test:studio": "playwright test"
   },
   "devDependencies": {
     "@playwright/test": "^1.66.0",
@@ -24,5 +26,8 @@
     "@fontsource/ibm-plex-mono": "^5.3.2",
     "lucide": "^1.90.0",
     "mediabunny": "^1.66.7"
+  },
+  "engines": {
+    "node": ">=22.13.0"
   }
 }
