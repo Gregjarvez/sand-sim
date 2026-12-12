@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { lightboxAudio } from '../src/lightbox/foley.ts'
+import { sandLevel } from '../src/audio/track.ts'
 import { gestures } from '../src/lightbox/gesture.ts'
 import { supplyForFilm } from '../src/lightbox/deposition.ts'
 import { timeline } from '../src/lightbox/prelude.ts'
@@ -80,16 +81,17 @@ test('film time includes the pickup, flow, impacts, contact offset, lifts and fi
     const scoop = between(0.25, 0.75)
     const flow = between(1.15, 1.65)
     const landing = between(2.05, 2.55)
-    assert.ok(rms(flow) > 0.01 && rms(landing) > rms(flow) * 1.3)
+    assert.ok(rms(flow) > 0.002 && rms(landing) > rms(flow) * 1.3)
+    assert.ok(Math.max(rms(scoop), rms(flow), rms(landing)) < 0.022)
     assert.ok(brightness(flow) > brightness(scoop) * 1.1)
     assert.equal(rms(between(0, 0.19)), 0)
     assert.equal(rms(between(2.8, score.firstContact)), 0)
     const contact = score.firstContact
     const next = contact + score.samples[1].t
     const end = contact + score.samples.at(-1).t
-    assert.ok(rms(between(contact, contact + 0.025)) > 0.01)
+    assert.ok(rms(between(contact, contact + 0.025)) > 0.0015)
     assert.equal(rms(between(contact + 0.17, next)), 0)
-    assert.ok(rms(between(next + 0.1, end - 0.1)) > 0.04)
+    assert.ok(rms(between(next + 0.1, end - 0.1)) > 0.006)
     assert.equal(rms(between(end + 0.17, score.duration)), 0)
     clean(track)
   }
@@ -118,11 +120,40 @@ test('material changes the grain spectrum, with headroom even under simultaneous
     score.prelude = () => ({ scoop: 1, flow: 1, impact: 1 })
     const track = play(score)
     clean(track)
-    assert.ok(rms(track) > 0.08)
+    assert.ok(rms(track) > 0.007 && rms(track) < 0.034)
+    assert.ok(track.every((s) => Math.abs(s) < 0.24))
     return brightness(track)
   })
   assert.ok(samples[0] > samples[1] * 1.08)
   assert.ok(samples[1] > samples[2] * 1.08)
+})
+
+test('default sand mix is quiet, with a softer brush than pour and no hot contact spikes', () => {
+  for (const material of ['quartz', 'river', 'basalt']) {
+    const score = timeline(gestures([line, tap]), true).score(material, supplyForFilm().prelude)
+    const take = play(score)
+    const brush = range(take, score.firstContact + 0.1, score.firstContact + 1)
+    const stream = range(take, 2.35, 6.25)
+    for (const passage of [brush, stream]) {
+      assert.ok(rms(passage) > 0.004 && rms(passage) < 0.018, material)
+      assert.ok(brightness(passage) < 0.39, material)
+    }
+    assert.ok(brightness(brush) < brightness(stream) * 0.85)
+    assert.ok(take.every((s) => Math.abs(s) < 0.16))
+  }
+})
+
+test('export level matches preview gain on both channels, including mute', () => {
+  const score = film([line])
+  const full = lightboxAudio(score, 4, 0, 1)
+  for (const level of [0, 0.1, undefined, 0.8]) {
+    const audio = lightboxAudio(score, 4, 2048, level)
+    for (const channel of [0, 1]) {
+      const original = full.getChannelData(channel)
+      const scaled = audio.getChannelData(channel)
+      assert.ok(scaled.every((v, i) => Math.abs(v - original[i] * (level ?? sandLevel)) < 1e-7))
+    }
+  }
 })
 
 test('a stereo take follows the bowl, the moving stream and the drawing without reusing another pickup', () => {
@@ -214,7 +245,7 @@ test('rake follows tool travel, load and seed, including a fresh return pass', (
   assert.ok(rms(forward) > 1.5 * rms(soundtrack({ ...shot, depth: 0.2 }).pcm))
   assert.ok(Math.abs(correlation(forward, soundtrack({ ...shot, seed: 789 }).pcm)) < 0.05)
   const wave = soundtrack({ ...shot, motion: 'wave', teeth: 7 }).pcm
-  assert.ok(rms(wave) > 0.03)
+  assert.ok(rms(wave) > 0.003 && rms(wave) < 0.024)
   assert.ok(Math.abs(correlation(forward, wave)) < 0.1)
 })
 
@@ -235,7 +266,7 @@ test('dense repeated palm taps stay centred without clipping or dropping the imp
   const taps = Array.from({ length: 120 }, () => ({ ...tap, tool: 'palm', radius: 80 }))
   const track = play(film(taps, 'basalt'), 4)
   clean(track)
-  assert.ok(rms(track) > 0.03)
+  assert.ok(rms(track) > 0.003 && rms(track) < 0.014)
   assert.ok(Math.abs(track.reduce((sum, s) => sum + s, 0) / track.length) < 0.001)
 })
 
@@ -271,7 +302,7 @@ test('coarseness affects the rake and every pour, while iris retains its chimes'
     clean(fine)
     clean(large)
     assert.ok(brightness(fine) > 1.12 * brightness(large), shot.scene ?? 'rake')
-    assert.ok(rms(large) > 0.02)
+    assert.ok(rms(large) > 0.004 && rms(large) < 0.024)
   }
   const iris = (coarseness) => soundtrack({ ...studies[0].shot, duration: 4, coarseness }).pcm
   assert.deepEqual(iris(0), iris(1))

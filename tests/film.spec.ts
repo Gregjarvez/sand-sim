@@ -161,6 +161,45 @@ test('the preview speaker seeks and reuses each take independently of the MP4 au
   await expect(page.locator('#sound')).not.toBeChecked()
 })
 
+test('sound level ramps during playback without seeking and survives reload', async ({ page }) => {
+  await loadDrawing(page, true)
+  const volume = page.locator('#volume')
+  await expect(volume).toHaveValue('35')
+  await page.locator('#listen').click()
+  const ramps = await page.evaluate(() => {
+    const levels: number[] = []
+    let starts = 0
+    const { linearRampToValueAtTime } = AudioParam.prototype
+    const { start } = AudioBufferSourceNode.prototype
+    AudioParam.prototype.linearRampToValueAtTime = function (level, time) {
+      levels.push(level)
+      return linearRampToValueAtTime.call(this, level, time)
+    }
+    AudioBufferSourceNode.prototype.start = function (...args) {
+      starts++
+      start.apply(this, args)
+    }
+    try {
+      document.getElementById('replay')!.click()
+      const slider = document.querySelector<HTMLInputElement>('#volume')!
+      for (const value of [0, 12]) {
+        slider.valueAsNumber = value
+        slider.dispatchEvent(new Event('input'))
+      }
+      slider.dispatchEvent(new Event('change'))
+      return { starts, levels }
+    } finally {
+      AudioParam.prototype.linearRampToValueAtTime = linearRampToValueAtTime
+      AudioBufferSourceNode.prototype.start = start
+    }
+  })
+  expect(ramps).toEqual({ starts: 1, levels: [0.35, 0, 0.12] })
+  await expect(page.locator('#level')).toHaveText('12%')
+  await page.reload()
+  await expect(volume).toHaveValue('12')
+  await expect(page.locator('#level')).toHaveText('12%')
+})
+
 test('the editor encodes the measured pour, drawing contacts and final hold into one MP4', async ({ page }) => {
   await loadDrawing(page)
   const aac = await page.evaluate(async () => {
@@ -233,9 +272,10 @@ test('the editor encodes the measured pour, drawing contacts and final hold into
   expect(result.duration).toBeCloseTo(10, 1)
   expect(result.bare).toBeGreaterThan(result.poured + 75)
   expect(result.drawn).toBeGreaterThan(result.poured + 75)
-  expect(result.pickup).toBeGreaterThan(0.01)
-  expect(result.pour).toBeGreaterThan(0.03)
-  expect(result.stroke).toBeGreaterThan(0.015)
+  expect(result.pickup).toBeGreaterThan(0.002)
+  expect(result.pour).toBeGreaterThan(0.004)
+  expect(result.stroke).toBeGreaterThan(0.002)
+  expect(Math.max(result.pickup, result.pour, result.stroke)).toBeLessThan(0.022)
   expect(result.pause).toBeLessThan(0.001)
   expect(result.hold).toBeLessThan(0.001)
 })

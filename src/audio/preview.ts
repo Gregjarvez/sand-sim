@@ -4,6 +4,7 @@ export class AudioPreview {
   private context?: AudioContext
   private source?: { node: AudioBufferSourceNode; gain: AudioParam }
   private origin = 0
+  private level = 1
   get time() {
     if (this.context && this.source && this.context.state === 'running')
       return this.context.currentTime - this.origin
@@ -13,6 +14,16 @@ export class AudioPreview {
   }
   setLoop(on: boolean) {
     if (this.source) this.source.node.loop = on
+  }
+  setLevel(level: number) {
+    this.level = Math.max(0, Math.min(1, level))
+    if (!this.context || !this.source) return
+    const { gain } = this.source
+    const now = this.context.currentTime
+    const value = gain.value
+    gain.cancelScheduledValues(now)
+    gain.setValueAtTime(value, now)
+    gain.linearRampToValueAtTime(this.level, now + 0.02)
   }
   stop() {
     if (!this.context || !this.source) return
@@ -40,7 +51,7 @@ export class AudioPreview {
     }
     const now = context.currentTime
     volume.gain.setValueAtTime(0, now)
-    volume.gain.linearRampToValueAtTime(1, now + 0.005)
+    volume.gain.linearRampToValueAtTime(this.level, now + 0.005)
     this.origin = now - offset
     node.start(now, offset)
     this.source = { node, gain: volume.gain }

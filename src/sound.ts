@@ -1,6 +1,6 @@
 import { AudioPreview } from './audio/preview.ts'
 import type { Shot } from './contract.ts'
-import { master, sampleBuffer, sampleRate } from './audio/track.ts'
+import { master, sampleBuffer, sampleRate, sandLevel } from './audio/track.ts'
 import { texture } from './audio/grains.ts'
 import { pose } from './motion.ts'
 import { pour } from './sandfall/sound.ts'
@@ -8,7 +8,8 @@ import { chimes } from './iris/sound.ts'
 
 function rake(track: Float32Array, shot: Shot) {
   const { seed, depth, teeth, coarseness, duration } = shot
-  const sand = texture(track, sampleRate, seed, coarseness)
+  const path = { wave: 1, orbit: 2, bloom: 3, spiral: 4 }[shot.motion]
+  const sand = texture(track, sampleRate, seed ^ Math.imul(31 * path + teeth, 0x9e3779b1), coarseness)
   const period = Math.round(duration * sampleRate)
   if (!depth) return
   const load = Math.sqrt(depth) * (0.74 + 0.14 * Math.sqrt(teeth))
@@ -42,7 +43,8 @@ export function soundtrack(shot: Shot, bounce = false, trim = 0) {
     if (track.length < length) track.set(forward.subarray(0, track.length))
     for (let i = length; i < track.length; i++) track[i] = track[2 * length - 1 - i]
   }
-  master(track, shot.scene === 'iris' && !trim ? 0 : 320)
+  const iris = shot.scene === 'iris'
+  master(track, iris && !trim ? 0 : 320, iris ? 1 : sandLevel)
   return buffer
 }
 

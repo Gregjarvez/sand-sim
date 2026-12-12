@@ -1,4 +1,5 @@
 import { AudioPreview } from '../audio/preview.ts'
+import { sandLevel } from '../audio/track.ts'
 import type { FilmScore } from './film.ts'
 import { lightboxAudio } from './foley.ts'
 
@@ -6,6 +7,11 @@ import { lightboxAudio } from './foley.ts'
 // Visual edits and seeks can reuse the same PCM.
 export class FilmMonitor extends AudioPreview {
   private take?: { score: FilmScore; seconds: number; buffer: AudioBuffer }
+
+  constructor() {
+    super()
+    this.setLevel(sandLevel)
+  }
 
   start(score: FilmScore, seconds: number, offset: number, failed: () => void) {
     let { take } = this
@@ -16,7 +22,9 @@ export class FilmMonitor extends AudioPreview {
       take.score.material !== score.material ||
       take.score.firstContact !== score.firstContact
     ) {
-      take = { score, seconds, buffer: lightboxAudio(score, seconds) }
+      // Keep full-level PCM cached. Moving the level slider ramps the
+      // monitor gain without rebuilding the take or resetting the clock.
+      take = { score, seconds, buffer: lightboxAudio(score, seconds, 0, 1) }
       this.take = take
     }
     this.play(take.buffer, offset, false, failed)

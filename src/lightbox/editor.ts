@@ -14,6 +14,7 @@ import { readModel, type TableModel } from './model.ts'
 import { canShowHand } from './hand.ts'
 import { lightboxAudio } from './foley.ts'
 import { FilmMonitor } from './monitor.ts'
+import { sandLevel } from '../audio/track.ts'
 
 document.title = 'Lightbox · Sand Studio'
 document.body.className = 'art'
@@ -94,6 +95,8 @@ document.body.innerHTML = `
       <label><input id="pour" type="checkbox" checked> Pour sand first</label>
       <label><input id="hand" type="checkbox" checked> Show hand</label>
       <label><input id="sound" type="checkbox" checked> Include sound in MP4</label>
+      <label for="volume">Sound level <output id="level"></output></label>
+      <input type="range" min="0" max="100" value="${sandLevel * 100}" id="volume" title="Preview and MP4 volume">
     </section>
     <p id="status" role="status"></p>
   </aside>
@@ -125,6 +128,8 @@ try {
   for (const key of ['pour', 'hand', 'sound']) {
     if (typeof saved[key] === 'boolean') input(key).checked = saved[key]
   }
+  if (Number.isFinite(saved.volume) && saved.volume >= 0 && saved.volume <= 100)
+    input('volume').valueAsNumber = saved.volume
 } catch {
   // The drawing can still be restored independently of these preferences.
 }
@@ -227,6 +232,16 @@ function draw(at: number, editing = false, elapsed?: number) {
   get('clock').textContent = (position * duration()).toFixed(1) + ' / ' + duration() + 's'
 }
 const preview = new FilmMonitor()
+const volume = input('volume')
+function setLevel() {
+  get('level').textContent = volume.value + '%'
+  volume.setAttribute('aria-valuetext', volume.value + '%')
+  updateRange(volume)
+  preview.setLevel(volume.valueAsNumber / 100)
+}
+volume.oninput = setLevel
+volume.onchange = saveSettings
+setLevel()
 const speaker = button('listen')
 let origin = 0
 function audioUnavailable() {
@@ -350,6 +365,9 @@ function applySettings(control: string) {
   refresh()
   if (!resume || button('replay').disabled) stop()
   else if (restartSound) syncPreview(position * duration())
+  saveSettings()
+}
+function saveSettings() {
   try {
     localStorage.setItem(
       filmKey,
@@ -360,6 +378,7 @@ function applySettings(control: string) {
         duration: select('duration').value,
         hand: input('hand').checked,
         sound: input('sound').checked,
+        volume: volume.valueAsNumber,
       }),
     )
   } catch {
@@ -527,6 +546,7 @@ button('export').onclick = async () => {
   const fps = 60
   const visible = input('hand').checked
   const audio = input('sound').checked
+  const level = volume.valueAsNumber / 100
   const score = art.score
   const backend = art.backend
   const setup = settings()
@@ -553,7 +573,13 @@ button('export').onclick = async () => {
     const { encode } = await import('../export/index.ts')
     const movie = await encode(
       { ...rake, duration: seconds },
-      { width: 1080, height: 1920, fps, audio, customAudio: (length, trim) => lightboxAudio(score, length, trim) },
+      {
+        width: 1080,
+        height: 1920,
+        fps,
+        audio,
+        customAudio: (length, trim) => lightboxAudio(score, length, trim, level),
+      },
       create,
       (fraction) => {
         const next = Math.floor(100 * fraction)

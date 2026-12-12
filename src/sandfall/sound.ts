@@ -20,7 +20,7 @@ export function pour(track: Float32Array, rate: number, shot: Shot) {
       for (let j = i; j < end; j++) {
         const cycle = (j * turns) / period + 0.8 / tau
         const t = ((cycle - Math.floor(cycle)) * duration) / turns
-        track[j] += 0.14 * Math.exp(-t * 10) * Math.sin(tau * (62 * t + 0.48 * (1 - Math.exp(-t * 32))))
+        track[j] += 0.014 * Math.exp(-t * 10) * Math.sin(tau * (62 * t + 0.48 * (1 - Math.exp(-t * 32))))
       }
     } else if (scene === 'loom') {
       sand(end, 0.69 + 0.16 * Math.cos(beat + offset), 0.94, 0.6)
