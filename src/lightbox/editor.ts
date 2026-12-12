@@ -4,6 +4,7 @@ import { createIcons, Undo2, Redo2, Download, Hand, Wind, Fingerprint } from 'lu
 import type { CreateEngine } from '../contract.ts'
 import { rake } from '../shots.ts'
 import { replay } from './replay.ts'
+import { settlingTime } from './sweeps.ts'
 import { width, height, type Stroke, type Point } from './sand.ts'
 import { paris } from './paris.ts'
 import { river } from './river.ts'
@@ -16,10 +17,10 @@ document.body.innerHTML = `
 <header>
   <a href="./"><img src="/mark.svg" width="28" alt=""> Sand Studio</a>
   <span class="divider"></span><h1>Lightbox</h1>
-  <div class="spacer"></div>
-  <button id="export" class="primary"><i data-lucide="download"></i>Export MP4</button>
+  <span id="solver">Settling sand…</span><div class="spacer"></div>
+  <button disabled id="export" class="primary"><i data-lucide="download"></i>Export MP4</button>
 </header>
-<main>
+<main inert>
   <section class="paper"><canvas width="1080" height="1920" aria-label="Draw on the illuminated glass"></canvas></section>
   <aside class="kit">
     <div class="row"><h2>Drawing</h2><div class="spacer"></div>
@@ -70,7 +71,26 @@ if (!canShowHand) {
   input('hand').checked = false
   input('hand').parentElement!.append(' (requires WebGL 2)')
 }
-const art = replay(canvas)
+const flat = new URLSearchParams(location.search).get('physics') === '2d'
+const main = document.querySelector('main')!
+let ready = false
+const art = await replay(canvas, 0, flat ? '2d' : 'auto', (error) => {
+  get('status').textContent = ready
+    ? 'WebGPU stopped. Your drawing has been restored in 2D.'
+    : 'WebGPU is unavailable. Using the 2D simulation.'
+  get('solver').dataset.reason = error.message
+  if (ready) {
+    showSolver()
+    draw(position, !!guide && !frame)
+  }
+})
+function showSolver() {
+  const label = get('solver')
+  label.textContent = (art.backend === '3d' ? '3D' : '2D') + ' · ' + (art.grainCount / 1e6).toFixed(2) + 'M grains'
+  label.title =
+    art.backend === '3d' ? 'Kare grain physics on WebGPU' : label.dataset.reason || '2D grain simulation'
+}
+showSolver()
 const storage = 'sand-lightbox.2'
 let strokes = river()
 let restored = false
@@ -105,9 +125,20 @@ function updateRange(range: HTMLInputElement) {
     (100 * (range.valueAsNumber - Number(range.min))) / (Number(range.max) - Number(range.min)) + '%',
   )
 }
-function draw(at: number, editing = false) {
+let settling = 0
+function draw(at: number, editing = false, elapsed?: number) {
+  if (settling && elapsed === undefined) {
+    cancelAnimationFrame(settling)
+    settling = 0
+  }
   position = Math.min(1, at)
-  art.draw(position, input('hand').checked, editing ? guide : undefined, input('opacity').valueAsNumber / 100)
+  art.draw(
+    position,
+    input('hand').checked,
+    editing ? guide : undefined,
+    input('opacity').valueAsNumber / 100,
+    elapsed,
+  )
   input('position').value = String(position)
   updateRange(input('position'))
   get('clock').textContent = (position * duration()).toFixed(1) + ' / ' + duration() + 's'
@@ -261,7 +292,7 @@ canvas.onpointerdown = (e) => {
       radius: input('size').valueAsNumber / 2,
     },
   ]
-  art.reset(strokes, true)
+  art.reset(strokes, 'drag')
   draw(1, true)
   stop()
 }
@@ -276,13 +307,23 @@ canvas.onpointermove = (e) => {
     p[1] = Math.max(-80, Math.min(height + 80, p[1]))
     if (Math.hypot(prev[0] - p[0], prev[1] - p[1]) >= 2) list.push(p)
   }
-  art.reset(strokes, true)
+  art.reset(strokes, 'drag')
   draw(1, true)
 }
 canvas.onlostpointercapture = (e) => {
   if (pointer === e.pointerId) {
     pointer = undefined
     save()
+    if (art.backend === '3d') {
+      art.reset(strokes, 'lift')
+      const lift = performance.now()
+      function settle(now: number) {
+        const elapsed = Math.max(0, (now - lift) / 1000)
+        draw(1, true, elapsed)
+        settling = elapsed < settlingTime ? requestAnimationFrame(settle) : 0
+      }
+      settling = requestAnimationFrame(settle)
+    }
   }
 }
 
@@ -299,8 +340,9 @@ button('export').onclick = async () => {
   const fps = 60
   const visible = input('hand').checked
   const audio = input('sound').checked
+  const backend = art.backend
   const create: CreateEngine = async (target) => {
-    const playback = replay(target, seconds * fps)
+    const playback = await replay(target, seconds * fps, backend)
     playback.reset(film)
     return {
       name: 'Lightbox',
@@ -308,12 +350,11 @@ button('export').onclick = async () => {
       async render(shot, t) {
         playback.draw(t / shot.duration, visible)
       },
-      dispose() {},
+      dispose: playback.dispose,
     }
   }
   controller = new AbortController()
   const { signal } = controller
-  const main = document.querySelector('main')!
   main.inert = true
   const old = button('export').innerHTML
   button('export').textContent = 'Cancel'
@@ -351,4 +392,6 @@ const autoplay = !restored && !matchMedia('(prefers-reduced-motion: reduce)').ma
 art.reset(strokes)
 draw(autoplay ? 0 : 1)
 refresh()
+ready = true
+main.inert = false
 if (autoplay) play()

@@ -1,5 +1,11 @@
 import type { Stroke } from './sand.ts'
 
+// The forearm approaches from below the right edge, in glass coordinates.
+// Contact uses the current pad. The visible wrist follows a smoothed elbow.
+export function armAngle(x: number, y: number) {
+  return Math.atan2(881 - x, Math.max(820, 1930 - y))
+}
+
 type Point = { x: number; y: number }
 type Contact = Point & {
   r: number
@@ -62,7 +68,7 @@ function travel(a: Contact, b: Contact) {
   return 0.067 + 0.012 * Math.sqrt(dist(a, b)) + 0.00014 * dist(a, b) + 0.15 * Math.abs(b.palm - a.palm)
 }
 
-// Only the distance samples touch sand. Changing the timing or scrubbing
+// Only the contact path touches sand. Changing the timing or scrubbing
 // across a lift never causes a second push or a streak between marks.
 export function gestures(strokes: Stroke[]) {
   const samples: Contact[] = []

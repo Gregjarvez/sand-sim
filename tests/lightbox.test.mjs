@@ -2,6 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { gestures } from '../src/lightbox/gesture.ts'
 import { grains } from '../src/lightbox/grains.ts'
+import { sweeps } from '../src/lightbox/sweeps.ts'
+import { wakeSteps } from '../src/engine/tray.ts'
 
 test('contact clears a path, builds banks and lets a later pass move those grains back', () => {
   const bed = grains(144, 96)
@@ -96,4 +98,44 @@ test('retiming preserves grain contacts and a lifted hand never draws between st
   }
   assert.equal(pose(film.duration - film.intro), undefined)
   assert.equal(gestures([]).pose(0), undefined)
+})
+
+test('the live GPU path is a stable prefix and lifting settles before the next contact', () => {
+  const stroke = {
+    tool: 'palm',
+    radius: 68,
+    pressure: 0.25,
+    points: [
+      [50, 20, 0.2],
+      [51, 21, 0.3],
+      [84, 67],
+      [86, 68],
+      [86, 48],
+      [105, 116, 1.2],
+    ],
+  }
+  const plan = (strokes, live = false) => sweeps(gestures(strokes).samples, live)
+  // The hand can change the timing, but cannot change any physical push
+  // already committed while the pen was down.
+  const path = (steps) =>
+    steps.map((s) => s && [s.a.x, s.a.y, s.a.r, s.b.x, s.b.y, s.b.r, s.tool, s.pressure, s.angle])
+  const whole = plan([stroke])
+  for (let n = 1; n <= stroke.points.length; n++) {
+    const live = plan([{ ...stroke, points: stroke.points.slice(0, n) }], true)
+    assert.ok(live.steps.every(Boolean))
+    assert.deepEqual(path(live.steps), path(whole.steps.slice(0, live.steps.length)))
+  }
+  const next = plan([stroke, { points: [[320, 2]], tool: 'finger', radius: 5 }])
+  assert.deepEqual(path(next.steps.slice(0, whole.steps.length)), path(whole.steps))
+  assert.ok(whole.steps.slice(1 - wakeSteps).every((s) => s === null))
+  assert.ok(next.times.every((t, i) => i === 0 || t > next.times[i - 1]))
+  const tap = next.steps[whole.steps.length]
+  assert.equal(tap.a.x, 320)
+  assert.equal(tap.b.x, 320)
+  for (const step of whole.steps)
+    if (step) {
+      assert.ok(Math.hypot(step.a.x - step.b.x, step.a.y - step.b.y) <= 10.001)
+      assert.equal(step.pressure, 0.25)
+    }
+  assert.deepEqual(path(plan([{ ...stroke, speed: 0.25 }]).steps), path(whole.steps))
 })

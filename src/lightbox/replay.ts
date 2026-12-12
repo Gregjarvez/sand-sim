@@ -1,35 +1,45 @@
-import { sand, type Stroke, width, height } from './sand.ts'
+import { type Stroke, width, height } from './sand.ts'
+import { flatBed, physicalBed, type Bed, type Edit } from './bed.ts'
 import { table, left, top } from './stage.ts'
 import { hand } from './hand.ts'
 import { gestures } from './gesture.ts'
 
-export function replay(canvas: HTMLCanvasElement, filmFrames = 0) {
+export async function replay(
+  canvas: HTMLCanvasElement,
+  filmFrames = 0,
+  mode: Bed['backend'] | 'auto' = 'auto',
+  fallback?: (error: Error) => void,
+) {
   const c = canvas.getContext('2d', { alpha: false })!
-  const bg = table(),
-    bed = sand()
+  const bg = table()
   let motion = gestures([])
-  let count = 0
-  function reset(strokes: Stroke[], extend = false) {
-    motion = gestures(strokes)
-    // Appending points never changes the prefix of a stroke.
-    if (!extend && count > 0) {
-      count = 0
-      bed.reset()
+  let bed: Bed
+  // Preview can recover the current drawing from saved contacts after a
+  // device loss. An export must finish with the solver the artist saw.
+  function recover(error: Error) {
+    if (mode !== 'auto') return
+    bed?.dispose()
+    bed = flatBed()
+    bed.load(motion.samples, 'replace')
+    fallback?.(error)
+  }
+  if (mode === '2d') bed = flatBed()
+  else {
+    try {
+      bed = await physicalBed(recover, !filmFrames)
+    } catch (error) {
+      if (mode === '3d') throw error
+      recover(error instanceof Error ? error : Error('Unable to start WebGPU'))
     }
   }
-  function draw(progress: number, withHand: boolean, guide?: HTMLImageElement, opacity = 0) {
+  function reset(strokes: Stroke[], edit: Edit = 'replace') {
+    motion = gestures(strokes)
+    bed.load(motion.samples, edit)
+  }
+  function draw(progress: number, withHand: boolean, guide?: HTMLImageElement, opacity = 0, settling?: number) {
     const { samples, duration, intro } = motion
     const time = progress * duration - intro
-    if (count > 0 && samples[count - 1].t > time) {
-      bed.reset()
-      count = 0
-    }
-    while (count < samples.length && samples[count].t <= time) {
-      const s = samples[count++]
-      const prev = s.start ? s : samples[count - 2]
-      bed.push(s.x, s.y, s.r, s.x - prev.x, s.y - prev.y, s.tool, s.pressure)
-    }
-    bed.paint()
+    bed.seek(settling === undefined ? time : (samples.at(-1)?.t ?? 0) + settling)
     c.save()
     c.scale(canvas.width / 1080, canvas.height / 1920)
     c.drawImage(bg, 0, 0)
@@ -74,7 +84,13 @@ export function replay(canvas: HTMLCanvasElement, filmFrames = 0) {
   return {
     reset,
     draw,
-    grainCount: bed.grainCount,
+    dispose: () => bed.dispose(),
+    get backend() {
+      return bed.backend
+    },
+    get grainCount() {
+      return bed.grainCount
+    },
     scrapeGain: (seconds: number) => motion.scrapeGain(seconds),
     get duration() {
       return motion.duration

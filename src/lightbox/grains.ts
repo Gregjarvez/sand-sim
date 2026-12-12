@@ -1,15 +1,16 @@
+import type { Sweep } from '../engine/tray.ts'
+import { cell, unit, supply, pour } from './pour.ts'
+export type Contact = Sweep['tool']
+
 // One linked-list entry per physical grain. Coordinates are sixteenths of a
 // pixel. A cell only accelerates contact queries, it doesn't store the art.
-const cell = 4,
-  unit = 16
-export type Contact = 'finger' | 'palm' | 'blend'
 
 export function grains(width: number, height: number) {
   const columns = Math.ceil(width / cell),
     rows = Math.ceil(height / cell)
   const heads = new Int32Array(columns * rows)
   const loads = new Uint32Array(heads.length)
-  const count = Math.floor(width * height * 1.18)
+  const count = supply(width, height)
   const x = new Uint16Array(count),
     y = new Uint16Array(count),
     next = new Int32Array(count)
@@ -44,53 +45,12 @@ export function grains(width: number, height: number) {
     y[id] = qy
     splat(qx, qy, 1)
   }
-  // Deposit a fixed number of grains from an uneven pour. Sample a
-  // stratified set of overlapping eddies once, before any contact.
-  const probability = new Float32Array(heads.length)
-  function pour() {
-    for (let span = 64; span >= 2; span /= 2) {
-      const stride = Math.ceil(columns / span) + 1
-      const lattice = Float32Array.from({ length: stride * (1 + Math.ceil(rows / span)) }, () => random() - 0.5)
-      const weight = 0.24 * (span / 16) ** 0.42
-      for (let j = 0; j < rows; j++)
-        for (let i = 0; i < columns; i++) {
-          const k = Math.floor(i / span) + Math.floor(j / span) * stride
-          const u = (i % span) / span,
-            v = (j % span) / span
-          probability[j * columns + i] +=
-            weight *
-            ((1 - v) * ((1 - u) * lattice[k] + u * lattice[k + 1]) +
-              v * ((1 - u) * lattice[k + stride] + u * lattice[k + stride + 1]))
-        }
-    }
-    for (let j = 0; j < rows; j++)
-      for (let i = 0; i < columns; i++) {
-        const x = i / columns,
-          y = j / rows
-        const edge = Math.min(x, 1 - x, y, 1 - y)
-        const sweep = y + 0.21 * (x - 0.5) ** 2 + 0.035 * Math.sin(7 * x + 3 * y)
-        const k = j * columns + i
-        probability[k] = Math.max(
-          0.15,
-          0.57 +
-            probability[k] +
-            0.07 * Math.sin(sweep * 25) +
-            0.034 * Math.sin(sweep * 86) +
-            0.6 * Math.exp(-edge * 49),
-        )
-      }
-  }
-  pour()
+  const drop = pour(width, height)
   function reset() {
     heads.fill(-1)
     loads.fill(0)
     coverage.fill(0)
-    state = 915033
-    for (let i = 0; i < count;) {
-      const px = Math.floor(random() * xmax),
-        py = Math.floor(random() * ymax)
-      if (random() < probability[bucket(px, py)]) link(i++, px, py)
-    }
+    state = drop(link)
     left = top = 0
     right = width
     bottom = height

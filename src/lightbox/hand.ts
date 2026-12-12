@@ -14,7 +14,7 @@ import {
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { surface } from './sand.ts'
 import { subdivide } from './surface.ts'
-import type { Pose } from './gesture.ts'
+import { armAngle, type Pose } from './gesture.ts'
 import { left, top } from './stage.ts'
 import { vertexShader, fragmentShader } from './skin.ts'
 
@@ -143,7 +143,7 @@ function renderPose(pose: Pose) {
 
   // Resolve the pad's short-range motion in the hand's local axes. The
   // index can reach sideways and curl before it needs to move the wrist.
-  const reach = Math.atan2(959 - left - pose.elbowX, Math.max(820, 2210 - top - pose.elbowY))
+  const reach = armAngle(pose.elbowX, pose.elbowY)
   const side = Math.tanh((dx * Math.cos(reach) - dy * Math.sin(reach)) / 60)
   const pull = Math.tanh((dy * Math.cos(reach) + dx * Math.sin(reach)) / 69)
   const sweep = Math.tanh(vx * Math.cos(reach) - vy * Math.sin(reach))

@@ -1,3 +1,5 @@
+import { hash, contacts } from './contacts.ts'
+
 // Browser port of the Kare grain bed. Distances are in grain diameters, z points up.
 export const radius = 208
 export const layer = Math.floor(Math.PI * (radius - 0.5) ** 2)
@@ -35,12 +37,7 @@ struct Frame {
 }
 @group(0) @binding(0) var<uniform> frame: Frame;
 
-fn hashU(v: u32) -> u32 {
-  var h = v * 747796405u + 2891336453u;
-  h = ((h >> ((h >> 28u) + 4u)) ^ h) * 277803737u;
-  return (h >> 22u) ^ h;
-}
-
+${hash}
 fn unit(k: u32, salt: u32) -> f32 {
   return f32(hashU(k ^ frame.seed ^ hashU(salt + 1u))) / 4294967296.0;
 }
@@ -93,16 +90,7 @@ fn clear(@builtin(global_invocation_id) id: vec3u) {
   if (id.x < GRID * GRID) { atomicStore(&heads[id.x], COUNT); }
 }
 
-fn closestOn(p: vec2f, a: vec2f, b: vec2f) -> vec2f {
-  let ab = b - a;
-  let s = clamp(dot(p - a, ab) / max(dot(ab, ab), 1e-6), 0.0, 1.0);
-  return a + ab * s;
-}
-
-fn limit(v: vec3f, speed: f32) -> vec3f {
-  return v * min(1.0, speed / max(length(v), 1e-6));
-}
-
+${contacts}
 fn contain(x: vec3f, r: f32) -> vec3f {
   return vec3f(x.xy * min(1.0, (R - r) / max(length(x.xy), 1e-6)), max(x.z, r));
 }
@@ -164,30 +152,6 @@ fn predict(@builtin(global_invocation_id) id: vec3u) {
   links[k] = atomicExchange(&heads[bucket(x.xy)], k);
 }
 
-// Static and kinetic Coulomb friction from the original grain solver.
-fn stick(slip: vec3f, pen: f32) -> vec3f {
-  let s = length(slip);
-  if (s < 0.9 * pen) { return slip; }
-  return slip * min(0.55 * pen / max(s, 1e-9), 1.0);
-}
-
-fn meet(j: u32, x: vec3f, r: f32, moved: vec3f) -> vec4f {
-  let q = pos[j];
-  let d = x - q.xyz;
-  let reach = r + abs(q.w);
-  let d2 = dot(d, d);
-  if (d2 >= reach * reach || d2 < 1e-10) { return vec4f(0.0); }
-  let dist = sqrt(d2);
-  let nrm = d / dist;
-  let pen = reach - dist;
-  let other = old[j];
-  let rel = moved - (q.xyz - other.xyz);
-  let slip = rel - nrm * dot(rel, nrm);
-  // Let the higher grain move further, so lower grains support a bank.
-  let lighter = select(1.0, 1.0 / (1.0 + exp(5.0 * (q.z - x.z))), other.w > 0.0);
-  return vec4f(lighter * (nrm * pen - stick(slip, pen)), 1.0);
-}
-
 @compute @workgroup_size(128)
 fn solve(@builtin(global_invocation_id) id: vec3u) {
   let k = id.x;
@@ -196,22 +160,7 @@ fn solve(@builtin(global_invocation_id) id: vec3u) {
   let x = p.xyz;
   let r = abs(p.w);
   let moved = x - old[k].xyz;
-  let b = i32(bucket(x.xy));
-  var push = vec4f(0.0);
-  for (var dy = -1; dy <= 1; dy++) {
-    for (var dx = -1; dx <= 1; dx++) {
-      var j = atomicLoad(&heads[u32(b + dy * GRID + dx)]);
-      while (j < COUNT) {
-        // Quantize each contribution so atomic insertion order can't perturb a replay.
-        push += round(meet(j, x, r, moved) * 16384.0);
-        j = links[j];
-      }
-    }
-  }
-  push /= 16384.0;
-  if (x.z <= r + 0.001) {
-    push += vec4f(-stick(vec3f(moved.xy, 0.0), GRAVITY), 1.0);
-  }
+  let push = forces(x, r, moved);
   let stepBy = limit(1.55 * push.xyz / max(push.w, 1.0), MAX_STEP);
   next[k] = vec4f(contain(x + stepBy, r), p.w);
 }

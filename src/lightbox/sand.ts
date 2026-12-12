@@ -19,6 +19,20 @@ export function surface(w: number, h: number) {
   return canvas.getContext('2d')!
 }
 
+export function bloom(canvas: HTMLCanvasElement) {
+  const glow = surface(width / 4, height / 4)
+  const halo = surface(width / 4, height / 4)
+  glow.imageSmoothingQuality = 'high'
+  halo.filter = 'blur(3px)'
+  function scatter() {
+    // Downsample before blurring. Reuse this pass on lifted frames.
+    glow.drawImage(canvas, 0, 0, glow.canvas.width, glow.canvas.height)
+    halo.clearRect(0, 0, halo.canvas.width, halo.canvas.height)
+    halo.drawImage(glow.canvas, 0, 0)
+  }
+  return { halo: halo.canvas, scatter }
+}
+
 // Optical depth comes from the live grains. The narrow kernel resolves
 // individual grains, the wider one scatters light into the sides of piles.
 export function sand() {
@@ -26,10 +40,7 @@ export function sand() {
   const image = ctx.createImageData(width, height)
   const rgb = image.data
   const bed = grains(width, height)
-  const glow = surface(width / 4, height / 4)
-  const halo = surface(width / 4, height / 4)
-  glow.imageSmoothingQuality = 'high'
-  halo.filter = 'blur(3px)'
+  const { halo, scatter } = bloom(ctx.canvas)
   const attenuation = Float32Array.from({ length: 8192 }, (_, i) => Math.exp(-i / 256))
   const noise = randomSource(20143)
   const grain = new Float32Array(width * height)
@@ -81,10 +92,7 @@ export function sand() {
         rgb[j + 3] = 255
       }
     ctx.putImageData(image, 0, 0, x0, y0, x1 - x0, y1 - y0)
-    // Downsample before blurring. Reuse this pass on lifted frames.
-    glow.drawImage(ctx.canvas, 0, 0, glow.canvas.width, glow.canvas.height)
-    halo.clearRect(0, 0, halo.canvas.width, halo.canvas.height)
-    halo.drawImage(glow.canvas, 0, 0)
+    scatter()
   }
-  return { canvas: ctx.canvas, halo: halo.canvas, grainCount: bed.count, reset: bed.reset, push: bed.push, paint }
+  return { canvas: ctx.canvas, halo, grainCount: bed.count, reset: bed.reset, push: bed.push, paint }
 }

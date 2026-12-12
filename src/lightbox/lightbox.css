@@ -13,6 +13,11 @@
   font-weight: 500;
   color: var(--soft);
 }
+.art #solver {
+  margin-left: 9px;
+  font: 11px Plex;
+  color: var(--muted);
+}
 .art main {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 310px;
@@ -115,6 +120,7 @@
   .paper canvas {
     width: min(100%, calc(60dvh * 9 / 16));
   }
+  .art #solver,
   .art h1 {
     display: none;
   }
