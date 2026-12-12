@@ -18,9 +18,13 @@ export function drawQuad(gl: ExpoWebGLRenderingContext, buffer: WebGLBuffer) {
   gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 }
 
-// Every program reads quad corners from attribute location 0.
-export function createProgram<Name extends string>(
-  gl: ExpoWebGLRenderingContext, fragmentSource: string, uniformNames: readonly Name[]
+// Every program reads its attribute from location 0.
+export function createCustomProgram<Name extends string>(
+  gl: ExpoWebGLRenderingContext,
+  vertexSource: string,
+  fragmentSource: string,
+  attributeName: string,
+  uniformNames: readonly Name[],
 ) {
   function compile(type: number, source: string) {
     const shader = gl.createShader(type)!;
@@ -34,12 +38,12 @@ export function createProgram<Name extends string>(
     return shader;
   }
 
-  const vertex = compile(gl.VERTEX_SHADER, quadVertexShader);
+  const vertex = compile(gl.VERTEX_SHADER, vertexSource);
   const fragment = compile(gl.FRAGMENT_SHADER, fragmentSource);
   const program = gl.createProgram()!;
   gl.attachShader(program, vertex);
   gl.attachShader(program, fragment);
-  gl.bindAttribLocation(program, 0, 'position');
+  gl.bindAttribLocation(program, 0, attributeName);
   gl.linkProgram(program);
   gl.deleteShader(vertex);
   gl.deleteShader(fragment);
@@ -50,4 +54,11 @@ export function createProgram<Name extends string>(
     uniformNames.map((name) => [name, gl.getUniformLocation(program, name)])
   ) as Record<Name, WebGLUniformLocation | null>;
   return { program, uniforms };
+}
+
+// Quad programs read screen corners from attribute location 0.
+export function createProgram<Name extends string>(
+  gl: ExpoWebGLRenderingContext, fragmentSource: string, uniformNames: readonly Name[]
+) {
+  return createCustomProgram(gl, quadVertexShader, fragmentSource, 'position', uniformNames);
 }

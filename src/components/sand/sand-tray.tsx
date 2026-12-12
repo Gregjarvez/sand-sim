@@ -36,8 +36,8 @@ export function SandTray({ size, simulation, onGrab }: Props) {
       let signature = '';
       const tick = (time: number) => {
         frame.current = requestAnimationFrame(tick);
-        if (time - previous < 1000 / 30) return;
-        const dt = previous ? Math.min((time - previous) / 1000, 0.08) : 0;
+        if (time - previous < 1000 / 60) return;
+        const dt = previous ? Math.min((time - previous) / 1000, 0.06) : 0;
         previous = time;
         if (!active.current) return;
         const state = simulation.current;

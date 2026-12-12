@@ -2,7 +2,7 @@ import type { ExpoWebGLRenderingContext } from 'expo-gl';
 
 import { CELL, CELLS, planPasses, rakeOffset } from './geometry';
 import { SCREEN_QUAD, createProgram, drawQuad } from './program';
-import { simInitShader, simStepShader } from './sim-shaders';
+import { grainInitShader, grainStepShader, simInitShader, simStepShader } from './sim-shaders';
 
 // A blade's berm is far larger than a tooth's heap, and its face avalanches
 // much faster than the blade advances. Extra passes confined to a band around
@@ -12,15 +12,40 @@ import { simInitShader, simStepShader } from './sim-shaders';
 const BERM_PASSES = 6;
 const BERM_BAND = 0.08;
 
-// The sand surface lives on the GPU in two RGBA8 textures used in turn: each
-// pass reads one and writes the other. Byte textures are renderable on every
-// WebGL device, unlike float targets.
+function createRenderTarget(gl: ExpoWebGLRenderingContext, filter: number) {
+  const texture = gl.createTexture()!;
+  gl.bindTexture(gl.TEXTURE_2D, texture);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, CELLS, CELLS, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+  const framebuffer = gl.createFramebuffer()!;
+  gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
+  if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) {
+    throw new Error('The sand height field cannot be rendered on this device.');
+  }
+  return { texture, framebuffer };
+}
+
+// The sand surface lives on the GPU in RGBA8 textures: three height-field slots
+// (so the pre-frame height stays intact while substeps ping-pong) plus two
+// companion grain-transport & segregation slots updated once per frame.
 export function createHeightField(gl: ExpoWebGLRenderingContext) {
   const init = createProgram(gl, simInitShader, []);
   const step = createProgram(gl, simStepShader,
     ['state', 'barFrom', 'barTo', 'offsetFrom', 'offsetTo', 'direction', 'sweep', 'blade', 'band'] as const);
+  const grainInit = createProgram(gl, grainInitShader, []);
+  const grainStep = createProgram(gl, grainStepShader,
+    ['prevSand', 'currSand', 'prevGrain', 'barTo', 'offsetTo', 'direction', 'sweep', 'dt', 'blade'] as const);
   gl.useProgram(step.program);
   gl.uniform1i(step.uniforms.state, 0);
+  gl.useProgram(grainStep.program);
+  gl.uniform1i(grainStep.uniforms.prevSand, 0);
+  gl.uniform1i(grainStep.uniforms.currSand, 1);
+  gl.uniform1i(grainStep.uniforms.prevGrain, 2);
+
   const screen = gl.createBuffer()!;
   gl.bindBuffer(gl.ARRAY_BUFFER, screen);
   gl.bufferData(gl.ARRAY_BUFFER, SCREEN_QUAD, gl.STATIC_DRAW);
@@ -29,27 +54,14 @@ export function createHeightField(gl: ExpoWebGLRenderingContext) {
   gl.bindBuffer(gl.ARRAY_BUFFER, strip);
   gl.bufferData(gl.ARRAY_BUFFER, stripCorners, gl.DYNAMIC_DRAW);
 
-  const targets = [0, 1].map(() => {
-    const texture = gl.createTexture()!;
-    gl.bindTexture(gl.TEXTURE_2D, texture);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, CELLS, CELLS, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
-    const framebuffer = gl.createFramebuffer()!;
-    gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
-    if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) {
-      throw new Error('The sand height field cannot be rendered on this device.');
-    }
-    return { texture, framebuffer };
-  });
+  const targets = [0, 1, 2].map(() => createRenderTarget(gl, gl.NEAREST));
+  const grainTargets = [0, 1].map(() => createRenderTarget(gl, gl.LINEAR));
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   let current = 0;
+  let grainCurrent = 0;
 
-  function drawInto(target: number, buffer: WebGLBuffer) {
-    gl.bindFramebuffer(gl.FRAMEBUFFER, targets[target].framebuffer);
+  function drawInto(framebuffer: WebGLFramebuffer, buffer: WebGLBuffer) {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
     gl.viewport(0, 0, CELLS, CELLS);
     drawQuad(gl, buffer);
   }
@@ -64,10 +76,13 @@ export function createHeightField(gl: ExpoWebGLRenderingContext) {
   }
 
   // Moves the tool from one angle to the next and lets the sand respond.
-  function pass(fromAngle: number, toAngle: number, direction: number, blade: boolean, band: number) {
+  function pass(
+    srcSlot: number, dstSlot: number, fromAngle: number, toAngle: number,
+    direction: number, blade: boolean, band: number,
+  ) {
     gl.useProgram(step.program);
     gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, targets[current].texture);
+    gl.bindTexture(gl.TEXTURE_2D, targets[srcSlot].texture);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
     gl.uniform2f(step.uniforms.barFrom, Math.cos(fromAngle), Math.sin(fromAngle));
@@ -78,28 +93,70 @@ export function createHeightField(gl: ExpoWebGLRenderingContext) {
     gl.uniform1f(step.uniforms.sweep, Math.abs(toAngle - fromAngle));
     gl.uniform1f(step.uniforms.blade, blade ? 1 : 0);
     gl.uniform1f(step.uniforms.band, band);
-    drawInto(1 - current, band > 0 ? strip : screen);
-    current = 1 - current;
+    drawInto(targets[dstSlot].framebuffer, band > 0 ? strip : screen);
+  }
+
+  function updateGrain(
+    prevSlot: number, currSlot: number, toAngle: number,
+    direction: number, sweep: number, dt: number, blade: boolean,
+  ) {
+    gl.useProgram(grainStep.program);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, targets[prevSlot].texture);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, targets[currSlot].texture);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.activeTexture(gl.TEXTURE2);
+    gl.bindTexture(gl.TEXTURE_2D, grainTargets[grainCurrent].texture);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.uniform2f(grainStep.uniforms.barTo, Math.cos(toAngle), Math.sin(toAngle));
+    gl.uniform1f(grainStep.uniforms.offsetTo, rakeOffset(toAngle));
+    gl.uniform1f(grainStep.uniforms.direction, direction);
+    gl.uniform1f(grainStep.uniforms.sweep, sweep);
+    gl.uniform1f(grainStep.uniforms.dt, Math.max(dt, 1 / 120));
+    gl.uniform1f(grainStep.uniforms.blade, blade ? 1 : 0);
+    drawInto(grainTargets[1 - grainCurrent].framebuffer, screen);
+    grainCurrent = 1 - grainCurrent;
   }
 
   return {
     get texture() {
       return targets[current].texture;
     },
+    get grainTexture() {
+      return grainTargets[grainCurrent].texture;
+    },
     reset() {
       gl.useProgram(init.program);
-      drawInto(current, screen);
+      drawInto(targets[current].framebuffer, screen);
+      gl.useProgram(grainInit.program);
+      drawInto(grainTargets[grainCurrent].framebuffer, screen);
     },
     // Turns the tool from one angle to the next over dt seconds.
     move(fromAngle: number, toAngle: number, dt: number, direction: number, blade: boolean) {
+      const prevSlot = current;
+      const workA = (prevSlot + 1) % 3;
+      const workB = (prevSlot + 2) % 3;
       const passes = planPasses(fromAngle, toAngle, dt);
       for (let i = 1; i <= passes; i++) {
         const to = fromAngle + (toAngle - fromAngle) * i / passes;
-        pass(fromAngle + (toAngle - fromAngle) * (i - 1) / passes, to, direction, blade, 0);
+        const from = fromAngle + (toAngle - fromAngle) * (i - 1) / passes;
+        const dst = current === workA ? workB : workA;
+        pass(current, dst, from, to, direction, blade, 0);
+        current = dst;
         if (!blade) continue;
         setStrip(to);
-        for (let k = 0; k < BERM_PASSES; k++) pass(to, to, direction, true, BERM_BAND);
+        for (let k = 0; k < BERM_PASSES; k++) {
+          const stripDst = current === workA ? workB : workA;
+          pass(current, stripDst, to, to, direction, true, BERM_BAND);
+          current = stripDst;
+        }
       }
+      updateGrain(prevSlot, current, toAngle, direction, Math.abs(toAngle - fromAngle), dt, blade);
     },
     // Raw cell bytes, for diagnostics and tests.
     read() {
@@ -110,7 +167,7 @@ export function createHeightField(gl: ExpoWebGLRenderingContext) {
       return pixels;
     },
     dispose() {
-      for (const { texture, framebuffer } of targets) {
+      for (const { texture, framebuffer } of [...targets, ...grainTargets]) {
         gl.deleteFramebuffer(framebuffer);
         gl.deleteTexture(texture);
       }
@@ -118,6 +175,8 @@ export function createHeightField(gl: ExpoWebGLRenderingContext) {
       gl.deleteBuffer(strip);
       gl.deleteProgram(init.program);
       gl.deleteProgram(step.program);
+      gl.deleteProgram(grainInit.program);
+      gl.deleteProgram(grainStep.program);
     },
   };
 }

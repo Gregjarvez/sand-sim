@@ -88,3 +88,88 @@ float bladeEdge(float along, float arm) {
   float shape=u>BLADE_TIP ? u : (u*u+BLADE_TIP*BLADE_TIP)/(2.0*BLADE_TIP);
   return BLADE_EDGE+depth*(shape-0.5-BLADE_TIP*BLADE_TIP/6.0);
 }`;
+
+// Shared lighting, mineral palette, and scene SDF used by both the sand bed
+// renderer and the discrete 3D sand particle renderer so they match exactly.
+export const sceneCommonGlsl = `
+const vec3 LIGHT=vec3(-0.48,0.79,-0.38);
+const vec3 SUN=vec3(1.06,0.99,0.90);
+const vec3 SKY=vec3(0.90,0.95,1.04);
+
+vec2 rakeSpace(vec2 p, float a) {
+  float c=cos(a), s=sin(a);
+  return vec2(c*p.x+s*p.y, -s*p.x+c*p.y);
+}
+float cylinder(vec3 p, float radius, float halfHeight) {
+  vec2 d=abs(vec2(length(p.xz),p.y))-vec2(radius,halfHeight);
+  return min(max(d.x,d.y),0.0)+length(max(d,0.0));
+}
+vec2 sceneObjects(vec3 p, float a, float rOffset, float isBlade) {
+  vec2 rim=abs(vec2(length(p.xz)-1.015,p.y+0.047))-vec2(0.047,0.073);
+  float wood=min(max(rim.x,rim.y),0.0)+length(max(rim,0.0))-0.008;
+  vec2 q=rakeSpace(p.xz,a);
+  q.x-=rOffset;
+  float bar=length(vec3(q.x-clamp(q.x,-0.945,0.945),p.y-0.055,q.y))-0.012;
+  float cap=cylinder(p-vec3(0,0.075,0),0.071,0.019)-0.003;
+  float tool;
+  if(isBlade>0.5) {
+    float along=abs(q.x);
+    float edgeY=bladeEdge(clamp(along,BLADE_INNER,BLADE_OUTER),sign(q.x));
+    tool=max(max(abs(q.y)-BLADE_HALF_THICKNESS-CELL,max(BLADE_INNER-along,along-BLADE_OUTER)),
+      max((edgeY-p.y)*0.6,p.y-0.055));
+  } else {
+    float toothX=mod(abs(q.x)-INNER_TOOTH+TOOTH_SPACING*0.5,TOOTH_SPACING)-TOOTH_SPACING*0.5;
+    tool=length(vec3(toothX,p.y-clamp(p.y,TOOTH_TIP,0.055),q.y))-TOOTH_RADIUS;
+    tool=max(tool,max(INNER_TOOTH-0.015-abs(q.x),abs(q.x)-(INNER_TOOTH+(TEETH-1.0)*TOOTH_SPACING+0.017)));
+  }
+  float brass=min(min(bar,cap),tool);
+  return wood<brass ? vec2(wood,1.0) : vec2(brass,2.0);
+}
+// Natural dry silica & Shirakawa zen sand mineralogy with authentic grain-to-grain
+// contrast so every particle reads distinctly rather than blending into paste:
+//   0.00-0.055  dark biotite, hornblende & umber mineral specks
+//   0.055-0.18  smoky & warm taupe-gray quartz
+//   0.18-0.44   warm honey/buff/ochre feldspar
+//   0.44-0.88   dry milky-ivory quartz
+//   0.88-1.00   bright clear vitreous quartz (crisp specular facets)
+vec3 mineralAlbedo(float species, float tintVar, vec2 worldP) {
+  float batch=0.975+0.05*noise(worldP*2.8+vec2(4.0,1.0));
+  vec3 col;
+  if(species<0.055) {
+    float t=species/0.055;
+    col=mix(vec3(0.22,0.18,0.14),vec3(0.42,0.35,0.28),t);
+  } else if(species<0.18) {
+    float t=(species-0.055)/0.125;
+    col=mix(vec3(0.56,0.51,0.44),vec3(0.69,0.62,0.53),t);
+  } else if(species<0.44) {
+    float t=(species-0.18)/0.26;
+    col=mix(vec3(0.71,0.62,0.49),vec3(0.83,0.74,0.61),t);
+  } else if(species<0.88) {
+    float t=(species-0.44)/0.44;
+    col=mix(vec3(0.77,0.72,0.63),vec3(0.89,0.85,0.76),t);
+  } else {
+    float t=(species-0.88)/0.12;
+    col=mix(vec3(0.90,0.88,0.82),vec3(0.98,0.96,0.91),t);
+  }
+  return col*(0.90+0.20*tintVar)*batch;
+}
+float mineralTranslucency(float species) {
+  if(species<0.055) return 0.06;
+  if(species<0.44) return 0.32;
+  if(species<0.88) return 0.60;
+  return 0.90;
+}
+// Rough diffuse (Oren-Nayar, sigma = 0.42 rad) for micro-rough grain surfaces.
+float roughDiffuse(vec3 n, vec3 l, vec3 v) {
+  const float A=0.825, B=0.305;
+  float nl=max(dot(n,l),0.0), nv=max(dot(n,v),0.001);
+  vec3 lt=l-n*dot(n,l), vt=v-n*dot(n,v);
+  float cosPhi=max(dot(lt,vt),0.0)/max(length(lt)*length(vt),1e-4);
+  float thetaI=acos(clamp(nl,0.0,1.0)), thetaR=acos(clamp(nv,0.0,1.0));
+  float alpha=max(thetaI,thetaR), beta=min(min(thetaI,thetaR),1.5);
+  return nl*(A+B*cosPhi*sin(alpha)*tan(beta));
+}
+vec3 shoulder(vec3 c) {
+  vec3 over=max(c-0.82,0.0);
+  return min(c,0.82)+over/(1.0+over/0.18);
+}`;
