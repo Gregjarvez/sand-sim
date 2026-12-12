@@ -8,6 +8,7 @@ import type { Material } from './film.ts'
 import { scooped, timeline } from './prelude.ts'
 import { supplyForFilm } from './deposition.ts'
 import { fallingSand } from './stream.ts'
+import { flameAt } from './stage/candle.ts'
 
 export type FilmSettings = { material: Material; pour: boolean; artifact: Artifact | TableModel; seconds?: number }
 
@@ -107,7 +108,8 @@ export async function replay(
           }
       }
       const amount = range ? scooped(time) * (1 - supply.counts[range.last] / bed.grainCount) : 0
-      hand(c, pose, shutter, bed.halo, amount, settings.material)
+      const flame = settings.artifact === 'candle' ? flameAt(screenTime).strength : 0
+      hand(c, pose, shutter, bed.halo, amount, settings.material, flame)
     }
     c.restore()
   }

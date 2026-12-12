@@ -1,3 +1,5 @@
+import { scale } from './film.ts'
+
 // All skin markings follow the rest mesh. Lighting and glass reflections
 // use the articulated surface and the light transmitted by the sand.
 export const vertexShader = `
@@ -12,6 +14,8 @@ void main() {
 export const fragmentShader = `
 uniform sampler2D tray;
 uniform float contactZ, tension;
+uniform vec4 flame;
+uniform vec3 dust;
 uniform vec3 joints[25];
 varying vec3 p, n, pos;
 float hash(vec3 a) {
@@ -135,10 +139,16 @@ void main() {
   color+=vec3(.39,.173,.072)*bounce*(.13+.46*tips+1.04*edge);
   color+=vec3(.57,.293,.127)*edge*(.17+.26*falloff+.58*bounce);
   color+=vec3(.07,.026,.011)*tips*(1.-normal.z);
+  // The same unsteady light that catches the brass rim grazes the
+  // arm as it passes the candle. Distances are full-frame pixels.
+  vec3 source=flame.xyz-vec3(gl_FragCoord.xy,distance*${scale});
+  float lamp=flame.w/(1.+dot(source,source)/22400.);
+  float side=max(0.,dot(normal,normalize(source)));
+  color+=vec3(.235,.102,.028)*lamp*(.086+side+.23*edge);
   color*=.17+.83*ao;
   // A few grains cling in the folds and next to the nails.
   float sand=step(.979,hash(floor(p*1.34)))*smoothstep(.62,.91,noise(p*1.34));
-  color+=sand*vec3(.24,.136,.062)*(tips+crease);
+  color+=sand*dust*(tips+crease);
   color+=(hash(vec3(gl_FragCoord.xy,0.))-.5)*.015;
   gl_FragColor=vec4(color,1.);
 }`

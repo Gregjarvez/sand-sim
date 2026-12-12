@@ -10,6 +10,7 @@ import {
   ShaderMaterial,
   type SkinnedMesh,
   Vector3,
+  Vector4,
   WebGLRenderer,
 } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
@@ -18,6 +19,8 @@ import { handSurface } from './handSurface.ts'
 import { handful } from './handful.ts'
 import { bowl, type Material } from './film.ts'
 import { bowlSurface } from './bowl.ts'
+import { mineral } from './mineral.ts'
+import { candleX, candleY } from './stage/candle.ts'
 import { scale } from './handRig.ts'
 import type { Pose } from './gesture.ts'
 import { left, top } from './stage.ts'
@@ -38,6 +41,8 @@ const uniforms = {
   tray: { value: light },
   contactZ: { value: 0 },
   tension: { value: 0 },
+  flame: { value: new Vector4(candleX - 2, 1920 - candleY + 12, 112, 0) },
+  dust: { value: new Vector3() },
   joints: { value: source.skeleton.bones.map(() => new Vector3()) },
 }
 const material = new ShaderMaterial({ vertexShader, fragmentShader, uniforms })
@@ -129,8 +134,12 @@ export function hand(
   halo: HTMLCanvasElement,
   amount = 0,
   sand: Material = 'river',
+  flame = 0,
 ) {
   if (!context) return
+  const coating = pose.scoop?.gather ? Math.min(1, 3 * amount) : 1
+  uniforms.dust.value.fromArray(mineral[sand].facet).multiplyScalar(coating * (sand === 'basalt' ? 0.11 : 0.28))
+  uniforms.flame.value.w = flame
   light.image = halo
   light.needsUpdate = true
   // Integrate independent 3D poses over a half-frame shutter in the

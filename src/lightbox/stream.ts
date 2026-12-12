@@ -32,7 +32,7 @@ void main() {
   radius = (.48 + .46 * fract(salt * 23.68)) * (1. + .0016 * altitude);
   // A short exposure streak is aligned to the grain's instantaneous
   // trajectory. Cap it to keep individual crystals visible in the fan.
-  trail = grain.xy * min(.0019, 2.8 / max(1., length(grain.xy)));
+  trail = grain.xy * min(.0012, 1.65 / max(1., length(grain.xy)));
   if (shadow) {
     // An area key casts a softer shadow as the stream rises. Each grain
     // samples one point on that light and keeps it throughout its flight.
@@ -93,8 +93,9 @@ export function fallingSand() {
       const { x, y, z, start, fall, centre } = flights[i]
       const flight = Math.min(1, (time - start) / fall)
       const rebound = Math.max(0, (time - start - fall) / bounce)
-      const slide = 1 - (1 - rebound) ** 2
-      const altitude = z * (1 - flight * flight) + 44 * rebound * (1 - rebound)
+      const rest = 1 - rebound
+      const hop = Math.min(1, rebound / 0.46)
+      const altitude = z * (1 - flight * flight) + 52 * hop * (1 - hop)
       for (let j = counts[i]; j < counts[i + 1]; j++) {
         const id = order[j]
         const dest = seed.packed[id]
@@ -103,18 +104,27 @@ export function fallingSand() {
         const py = y + (((hash >>> 8) & 255) + (hash >>> 24) - 255) * 0.033
         // Most of the throw falls in a narrow stream. On impact the
         // grains scatter out from its core and lose speed on the bed.
-        const scatter = 0.23 + ((hash >>> 16) & 255) * 0.00174
+        const loose = ((hash >>> 16) & 255) / 255
+        const scatter = 0.058 + loose * loose * 0.39
         const dx = (dest & 65535) / 16 + 0.5 - centre.x
         const dy = (dest >>> 16) / 16 + 0.5 - centre.y
         const ax = centre.x - px + dx * scatter
         const ay = centre.y - py + dy * scatter
-        const distance = slide * (1 - scatter)
-        const speed = (2 * (1 - rebound) * (1 - scatter)) / bounce
-        particles[cursor++] = px + flight * ax + distance * dx
-        particles[cursor++] = py + flight * ay + distance * dy
+        // A collision redirects the grain slightly. Sideways motion and
+        // sliding both die away at its exact resting place on the glass.
+        const drag = (hash & 255) / 150 - 0.5
+        const deflect = (((hash >>> 8) & 255) / 255 - 0.5) * 0.71
+        const slip = rebound * rest * rest
+        const distance = (1 - rest * rest + drag * slip) * (1 - scatter)
+        const turn = deflect * slip
+        particles[cursor++] = px + flight * ax + distance * dx - turn * dy
+        particles[cursor++] = py + flight * ay + distance * dy + turn * dx
         particles[cursor++] = altitude
-        particles[cursor++] = flight < 1 ? ax / fall : speed * dx
-        particles[cursor++] = flight < 1 ? ay / fall : speed * dy
+        const slipRate = rest * (1 - 3 * rebound)
+        const speed = ((2 * rest + drag * slipRate) * (1 - scatter)) / bounce
+        const drift = (deflect * slipRate) / bounce
+        particles[cursor++] = flight < 1 ? ax / fall : speed * dx - drift * dy
+        particles[cursor++] = flight < 1 ? ay / fall : speed * dy + drift * dx
         particles[cursor++] = (hash >>> 24) / 255
       }
     }
