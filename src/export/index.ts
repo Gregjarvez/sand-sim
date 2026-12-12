@@ -10,49 +10,11 @@ import {
 } from 'mediabunny'
 import type { Encode, Engine } from '../contract.ts'
 import { soundtrack } from '../sound.ts'
+import { sampleRate } from '../audio/track.ts'
 
-const sampleRate = 48_000
 // Allow for two packets of AAC encoder padding in Chrome on macOS.
 const aacPadding = 2 * 1024
 const audioQuality = new Quality({ bitrate: 128_000 })
-
-async function mixScrape(movieDuration: number, signal: AbortSignal, gain?: Float32Array<ArrayBuffer>) {
-  const response = await fetch(`${import.meta.env.BASE_URL}sand-scrape.wav`, { signal })
-  if (!response.ok) throw new Error(`sand-scrape.wav returned HTTP ${response.status}`)
-
-  const samples = Math.max(1, Math.round(movieDuration * sampleRate) - aacPadding)
-  const duration = samples / sampleRate
-  const context = new OfflineAudioContext(1, samples, sampleRate)
-  const clip = await context.decodeAudioData(await response.arrayBuffer())
-  signal.throwIfAborted()
-
-  const master = context.createGain()
-  if (gain) {
-    const contact = context.createGain()
-    contact.gain.setValueCurveAtTime(gain, 0, movieDuration)
-    master.connect(contact).connect(context.destination)
-  } else master.connect(context.destination)
-  const fade = Math.min(0.2, duration / 2)
-  master.gain.setValueAtTime(0, 0)
-  master.gain.linearRampToValueAtTime(0.8, fade)
-  master.gain.setValueAtTime(0.8, duration - fade)
-  master.gain.linearRampToValueAtTime(0, duration)
-
-  // Equal-power overlaps keep the noise level steady across the loop seam.
-  const overlap = Math.min(0.5, clip.duration / 3)
-  const rise = Float32Array.from({ length: 65 }, (_, i) => Math.sin((i * Math.PI) / 128))
-  const fall = rise.slice().reverse()
-  for (let start = 0; start < duration; start += clip.duration - overlap) {
-    const source = context.createBufferSource()
-    source.buffer = clip
-    const gain = context.createGain()
-    source.connect(gain).connect(master)
-    if (start > 0) gain.gain.setValueCurveAtTime(rise, start, overlap)
-    gain.gain.setValueCurveAtTime(fall, start + clip.duration - overlap, overlap)
-    source.start(start)
-  }
-  return context.startRendering()
-}
 
 export const encode: Encode = async (shot, movie, create, progress, signal) => {
   signal.throwIfAborted()
@@ -78,7 +40,7 @@ export const encode: Encode = async (shot, movie, create, progress, signal) => {
   if (
     audio &&
     (typeof AudioEncoder === 'undefined' ||
-      typeof OfflineAudioContext === 'undefined' ||
+      typeof AudioBuffer === 'undefined' ||
       !(await canEncodeAudio('aac', { sampleRate, numberOfChannels: 1, quality: audioQuality })))
   ) {
     throw new Error('AAC audio export is unavailable. Turn off audio or use Chrome on macOS.')
@@ -106,9 +68,9 @@ export const encode: Encode = async (shot, movie, create, progress, signal) => {
     await output.start()
     if (sound) {
       try {
-        const mix = scene.scene
-          ? soundtrack(scene, movie.bounce, aacPadding)
-          : await mixScrape(frames / fps, signal, movie.scrapeGain)
+        const mix = movie.customAudio
+          ? movie.customAudio(frames / fps, aacPadding)
+          : soundtrack(scene, movie.bounce, aacPadding, movie.scrapeGain)
         signal.throwIfAborted()
         await sound.add(mix)
         sound.close()

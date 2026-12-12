@@ -1,0 +1,243 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { lightboxAudio } from '../src/lightbox/foley.ts'
+import { gestures } from '../src/lightbox/gesture.ts'
+import { soundtrack } from '../src/sound.ts'
+import { features, rake, studies } from '../src/shots.ts'
+
+// Exercise the same PCM renderers as the browser without a device, a clock or a codec.
+const rate = 48_000
+globalThis.AudioBuffer = class {
+  constructor({ sampleRate, numberOfChannels, length }) {
+    assert.equal(sampleRate, rate)
+    assert.equal(numberOfChannels, 1)
+    this.length = length
+    this.pcm = new Float32Array(length)
+  }
+  getChannelData(channel) {
+    assert.equal(channel, 0)
+    return this.pcm
+  }
+}
+
+function range(track, start, end) {
+  return track.subarray(Math.round(start * rate), Math.round(end * rate))
+}
+function rms(track) {
+  return Math.sqrt(track.reduce((sum, s) => sum + s * s, 0) / track.length)
+}
+// The RMS of the first difference, normalized by signal level, measures
+// brightness independently of how hard the hand was pressing.
+function brightness(track) {
+  return rms(track.map((s, i) => s - (track[i - 1] ?? s))) / rms(track)
+}
+function correlation(a, b) {
+  const cross = a.reduce((sum, s, i) => sum + s * b[i], 0)
+  return cross / (a.length * rms(a) * rms(b))
+}
+function clean(track) {
+  assert.ok(track.every((s) => Number.isFinite(s) && Math.abs(s) <= 0.94))
+  assert.equal(Math.abs(track[0]), 0)
+  assert.equal(Math.abs(track.at(-1)), 0)
+}
+
+const line = {
+  tool: 'finger',
+  points: [
+    [480, 20],
+    [480, 1320],
+  ],
+  radius: 24,
+}
+const tap = { ...line, points: [[100, 380]] }
+function film(strokes, material = 'river') {
+  const { samples, duration, intro } = gestures(strokes)
+  return { samples, duration, firstContact: intro, material, prelude: () => ({ scoop: 0, flow: 0, impact: 0 }) }
+}
+const play = (score, seconds = score.duration, trim = 0) => lightboxAudio(score, seconds, trim).pcm
+
+test('film time includes the pickup, flow, impacts, contact offset, lifts and final hold', () => {
+  const score = film([tap, { ...line, tool: 'palm' }])
+  score.duration += 3
+  score.firstContact += 3
+  score.prelude = (t) => {
+    assert.ok(t >= 0 && t <= score.duration)
+    return {
+      scoop: +(t >= 0.2 && t < 0.8),
+      flow: +(t >= 1.1 && t < 1.7),
+      impact: +(t >= 2 && t < 2.6),
+    }
+  }
+  for (const scale of [0.5, 1, 1.6]) {
+    const track = play(score, score.duration * scale)
+    const between = (a, b) => range(track, a * scale, b * scale)
+    const scoop = between(0.25, 0.75)
+    const flow = between(1.15, 1.65)
+    const landing = between(2.05, 2.55)
+    assert.ok(rms(flow) > 0.01 && rms(landing) > rms(flow) * 1.3)
+    assert.ok(brightness(flow) > brightness(scoop) * 1.1)
+    assert.equal(rms(between(0, 0.19)), 0)
+    assert.equal(rms(between(2.8, score.firstContact)), 0)
+    const contact = score.firstContact
+    const next = contact + score.samples[1].t
+    const end = contact + score.samples.at(-1).t
+    assert.ok(rms(between(contact, contact + 0.025)) > 0.01)
+    assert.equal(rms(between(contact + 0.17, next)), 0)
+    assert.ok(rms(between(next + 0.1, end - 0.1)) > 0.04)
+    assert.equal(rms(between(end + 0.17, score.duration)), 0)
+    clean(track)
+  }
+  assert.equal(rms(play(film([]))), 0)
+})
+
+test('preview, replay and AAC-trimmed export have identical samples before the end fade', () => {
+  const score = film([line, tap, line], 'basalt')
+  const seconds = 10 + 1 / 60
+  const track = play(score, seconds)
+  const trimmed = play(score, seconds, 2048)
+  assert.equal(track.length, Math.round(seconds * rate))
+  assert.equal(trimmed.length, track.length - 2048)
+  assert.deepEqual(track, play(score, seconds))
+  assert.deepEqual(trimmed, track.subarray(0, trimmed.length))
+  const starts = score.samples
+    .filter((s) => s.start)
+    .map((s) => ((s.t + score.firstContact) * seconds) / score.duration)
+  const passage = (i) => range(track, starts[i] + 0.2, starts[i] + 0.8)
+  assert.ok(Math.abs(correlation(passage(0), passage(2))) < 0.08)
+})
+
+test('material changes the grain spectrum, with headroom even under simultaneous full loads', () => {
+  const samples = ['quartz', 'river', 'basalt'].map((material) => {
+    const score = film([{ ...line, radius: 110, tool: 'palm' }], material)
+    score.prelude = () => ({ scoop: 1, flow: 1, impact: 1 })
+    const track = play(score)
+    clean(track)
+    assert.ok(rms(track) > 0.08)
+    return brightness(track)
+  })
+  assert.ok(samples[0] > samples[1] * 1.08)
+  assert.ok(samples[1] > samples[2] * 1.08)
+})
+
+test('tool, pressure, radius, actual speed and spatial position affect friction', () => {
+  const sliding = (change) => {
+    const score = film([{ ...line, ...change }])
+    return range(play(score), score.firstContact + 0.14, score.firstContact + score.samples.at(-1).t - 0.14)
+  }
+  const normal = sliding({})
+  assert.ok(brightness(normal) > brightness(sliding({ tool: 'palm' })))
+  assert.ok(rms(normal) > rms(sliding({ tool: 'blend' })) * 1.15)
+  assert.ok(rms(normal) > rms(sliding({ pressure: 0.12 })) * 1.8)
+  assert.ok(rms(normal) > rms(sliding({ radius: 4 })) * 1.2)
+  assert.ok(rms(normal) > rms(sliding({ speed: 0.08 })) * 1.1)
+  assert.ok(
+    rms(
+      sliding({
+        points: [
+          [100, 1250],
+          [840, 1250],
+        ],
+      }),
+    ) >
+      rms(
+        sliding({
+          points: [
+            [100, 60],
+            [840, 60],
+          ],
+        }),
+      ),
+  )
+  const tapered = film([
+    {
+      ...line,
+      points: [
+        [60, 920],
+        [860, 920, 0.05],
+      ],
+    },
+  ])
+  const track = play(tapered)
+  const start = tapered.firstContact
+  assert.ok(rms(range(track, start + 0.11, start + 0.32)) > rms(range(track, start + 0.57, start + 0.74)) * 1.25)
+})
+
+test('rake follows tool travel, load and seed, including a fresh return pass', () => {
+  const shot = { ...rake, duration: 4 }
+  const forward = soundtrack(shot).pcm
+  const loop = soundtrack(shot, true).pcm
+  clean(forward)
+  clean(loop)
+  assert.equal(loop.length, 2 * forward.length)
+  assert.deepEqual(forward, soundtrack(shot).pcm)
+  assert.deepEqual(loop.subarray(0, forward.length - 320), forward.subarray(0, -320))
+  assert.ok(rms(range(forward, 0.1, 1.1)) > 1.12 * rms(range(forward, 2.9, 3.9)))
+  const back = loop.subarray(forward.length).slice().reverse()
+  assert.ok(rms(range(back, 0.1, 1.1)) > 1.12 * rms(range(back, 2.9, 3.9)))
+  assert.ok(Math.abs(correlation(forward, back)) < 0.05)
+  assert.equal(rms(soundtrack({ ...shot, depth: 0 }).pcm), 0)
+  assert.ok(rms(forward) > 1.5 * rms(soundtrack({ ...shot, depth: 0.2 }).pcm))
+  assert.ok(Math.abs(correlation(forward, soundtrack({ ...shot, seed: 789 }).pcm)) < 0.05)
+  const wave = soundtrack({ ...shot, motion: 'wave', teeth: 7 }).pcm
+  assert.ok(rms(wave) > 0.03)
+  assert.ok(Math.abs(correlation(forward, wave)) < 0.1)
+})
+
+test('a slowly narrowing pad fades across a sparse segment and falls silent while stationary', () => {
+  const score = film([tap])
+  const first = score.samples[0]
+  const tip = { ...first, start: false, x: 830, t: 1, r: 1, touch: 0.2 }
+  score.samples.push(tip, { ...tip, t: 2 })
+  const track = play(score)
+  const at = score.firstContact
+  const beginning = rms(range(track, at + 0.1, at + 0.32))
+  const end = rms(range(track, at + 0.74, at + 0.96))
+  assert.ok(beginning > 2 * end && end > 0)
+  assert.equal(rms(range(track, at + 1.15, at + 2)), 0)
+})
+
+test('dense repeated palm taps stay centred without clipping or dropping the impacts', () => {
+  const taps = Array.from({ length: 120 }, () => ({ ...tap, tool: 'palm', radius: 80 }))
+  const track = play(film(taps, 'basalt'), 4)
+  clean(track)
+  assert.ok(rms(track) > 0.03)
+  assert.ok(Math.abs(track.reduce((sum, s) => sum + s, 0) / track.length) < 0.001)
+})
+
+test('long rake motion has no short audio loop even on a repeated orbit', () => {
+  const orbit = soundtrack({ ...rake, motion: 'orbit', duration: 24, turns: 6 }).pcm
+  const opening = range(orbit, 0.5, 3.5)
+  for (const delay of [4, 8, 11.5, 12, 16]) {
+    assert.ok(Math.abs(correlation(opening, range(orbit, 0.5 + delay, 3.5 + delay))) < 0.04)
+  }
+})
+
+test('ongoing motion renders the same way up to the AAC fade, including grains that cross the cut', () => {
+  const score = film([])
+  score.prelude = () => ({ scoop: 0.6, flow: 0.35, impact: 1 })
+  for (const get of [
+    (trim) => play(score, 4, trim),
+    (trim) => soundtrack({ ...rake, duration: 4, motion: 'orbit' }, false, trim).pcm,
+  ]) {
+    const full = get(0)
+    const cut = get(2048)
+    clean(cut)
+    assert.equal(cut.length, full.length - 2048)
+    const mismatch = cut.subarray(0, -320).findIndex((sample, i) => full[i] !== sample)
+    assert.equal(mismatch, -1, 'preview differs from export before fade')
+  }
+})
+
+test('coarseness affects the rake and every pour, while iris retains its chimes', () => {
+  for (const shot of [rake, ...Object.values(features).map((s) => s.shot)]) {
+    const render = (coarseness) => soundtrack({ ...shot, duration: 4, coarseness }).pcm
+    const fine = render(0)
+    const large = render(1)
+    clean(fine)
+    clean(large)
+    assert.ok(brightness(fine) > 1.12 * brightness(large), shot.scene ?? 'rake')
+    assert.ok(rms(large) > 0.02)
+  }
+  const iris = (coarseness) => soundtrack({ ...studies[0].shot, duration: 4, coarseness }).pcm
+  assert.deepEqual(iris(0), iris(1))
+})
