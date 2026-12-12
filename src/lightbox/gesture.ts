@@ -1,12 +1,33 @@
 import type { Stroke } from './sand.ts'
+import type { Scoop } from './film.ts'
 
-// The forearm approaches from below the right edge, in glass coordinates.
-// Contact uses the current pad. The visible wrist follows a smoothed elbow.
+// Keep the direction of the grain contact independent of how much of
+// the drawing is known. The arm rig uses this bearing as its initial aim.
 export function armAngle(x: number, y: number) {
   return Math.atan2(881 - x, Math.max(820, 1930 - y))
 }
 
 type Point = { x: number; y: number }
+
+export interface Pose extends Point {
+  radius: number
+  palm: number
+  precision: number
+  lift: number
+  load: number
+  grip: number
+  hover: number
+  follow: number[]
+  dx: number
+  dy: number
+  vx: number
+  vy: number
+  elbowX: number
+  elbowY: number
+  // At full blend (x, y) locates the mouth of the cup on the glass.
+  scoop?: Scoop
+}
+
 type Contact = Point & {
   r: number
   tool: Stroke['tool']
@@ -65,7 +86,7 @@ function timeStroke(path: Contact[], start: number, speed: number) {
 function travel(a: Contact, b: Contact) {
   // Opening the fingers and moving the pad into the palm also takes time,
   // even when the two marks are at the same place on the glass.
-  return 0.067 + 0.012 * Math.sqrt(dist(a, b)) + 0.00014 * dist(a, b) + 0.15 * Math.abs(b.palm - a.palm)
+  return 0.067 + 0.012 * Math.sqrt(dist(a, b)) + 0.00014 * dist(a, b) + 0.235 * Math.abs(b.palm - a.palm)
 }
 
 // Only the contact path touches sand. Changing the timing or scrubbing
@@ -74,7 +95,10 @@ export function gestures(strokes: Stroke[]) {
   const samples: Contact[] = []
   for (const { points, radius, tool, speed = 1, pressure = 1 } of strokes) {
     if (!points.length) continue
-    const palm = smooth(Math.min(1, Math.max(0, (radius - 22) / 56)))
+    // Select a real patch of skin for the whole stroke. Interpolating
+    // between the index and heel while down puts a mark in empty space.
+    // A narrow palm wipe rests on the side of the hand.
+    const palm = Number(radius >= (tool === 'palm' ? 28 : 40))
     const [x, y, w = 1] = points[0]
     const start = samples.length
     const first: Contact = {
@@ -212,7 +236,7 @@ export function gestures(strokes: Stroke[]) {
     }
   }
 
-  function pose(t: number) {
+  function pose(t: number): Pose | undefined {
     if (!last || t >= last.t + hold + outro || t < -intro) return
     const pad = at(t)
     // The hand carries the centre of a group of marks. Small deviations
@@ -230,16 +254,17 @@ export function gestures(strokes: Stroke[]) {
     for (let i = -12; i <= 12; i++) {
       const w = Math.exp((-i * i) / 35)
       const p = at(t + i * 0.036)
-      const q = at(t + i * 0.061 - 0.034)
+      const q = at(t + i * 0.073 - 0.046)
       x += p.x * w
       y += p.y * w
       elbowX += q.x * w
       elbowY += q.y * w
-      grip += p.palm * w
+      // Grip anticipates landing. Pressure comes on just after contact.
+      grip += at(t + i * 0.017 + 0.012).palm * w
       precision += p.precision * w
       hover += p.lift * w
       radius += p.radius * w
-      load += p.load * w
+      load += at(t + i * 0.014 - 0.012).load * w
       weight += w
     }
     const before = at(t - 0.135),
@@ -250,7 +275,7 @@ export function gestures(strokes: Stroke[]) {
       const a = at(t + offset)
       return 0.63 * a.palm + 0.37 * a.lift
     }
-    const follow = [0.055, 0.01, -0.025, -0.055].map(release)
+    const follow = [0.064, 0.016, -0.013, -0.037].map(release)
     return {
       ...pad,
       follow,
@@ -293,4 +318,3 @@ export function gestures(strokes: Stroke[]) {
   }
   return { samples, pose, duration, intro, scrapeGain }
 }
-export type Pose = NonNullable<ReturnType<ReturnType<typeof gestures>['pose']>>
