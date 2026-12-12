@@ -1,4 +1,4 @@
-import { bowl, type FilmScore, type Material, type Scoop } from './film.ts'
+import { bowl, scale, type FilmScore, type Material, type Scoop } from './film.ts'
 import type { gestures, Pose } from './gesture.ts'
 import { width, height } from './sand.ts'
 
@@ -66,8 +66,7 @@ export function stream(u: number) {
   const z = 190 + 23 * Math.sin(phase - 0.4) + 13 * Math.sin(17 * u) - 24 * u
   const x = wrist.x + 81 + 13 * Math.cos(phase + 0.8)
   const y = wrist.y + 61 + 9 * Math.sin(phase)
-  // At the scale of the rig one millimetre is 2.2 pixels.
-  const fall = Math.sqrt((2 * z) / (9810 * 2.2))
+  const fall = Math.sqrt((2 * z) / (9810 * scale))
   // Grains inherit some lateral wrist speed after leaving the fingers.
   const centre = fan(u + (0.56 * fall) / streamDuration)
   const flow =
@@ -129,11 +128,14 @@ function pickup(t: number, target: Pose): Preparation {
   const u = clamp((t - release) / streamDuration)
   const lift = lifting(t)
   const close = scooped(t)
+  const throwAt = stream(u)
   const tip =
     ease(t, release - 0.23, release + 0.18) *
     (1 - ease(t, finish - 0.05, finish + 0.4)) *
-    (0.85 + 0.15 * stream(u).flow)
-  const curl = 0.11 + close * (0.86 - 0.35 * u - 0.17 * tip) - 0.29 * ease(t, finish - 0.03, finish + 0.26)
+    (0.85 + 0.15 * throwAt.flow)
+  // Keep the pinch closed around the thinning stream until the last
+  // throw. Opening too early leaves the remaining sand unsupported.
+  const curl = 0.11 + close * (0.86 - 0.09 * u - 0.131 * tip) - 0.39 * ease(t, finish - 0.18, finish + 0.06)
   const open = ease(t, finish + 0.04, preparation - 0.04)
   const fade = (v: number, goal: number) => mix(v, goal, open)
   const rest = ease(t, preparation - 0.16, preparation)
@@ -155,7 +157,12 @@ function pickup(t: number, target: Pose): Preparation {
     lift: fade(lift, target.lift),
     hover: fade(lift, target.hover),
     load: fade((1 - lift) * 0.82, target.load),
-    scoop: { blend: 1 - open, tip, curl },
+    scoop: {
+      blend: 1 - open,
+      tip,
+      curl,
+      height: mix(51, throwAt.z / scale, lift),
+    },
   }
 }
 

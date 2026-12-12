@@ -4,7 +4,7 @@ import { table, left, top } from './stage.ts'
 import { hand } from './hand.ts'
 import { gestures } from './gesture.ts'
 import type { Material } from './film.ts'
-import { timeline } from './prelude.ts'
+import { scooped, timeline } from './prelude.ts'
 import { supplyForFilm } from './deposition.ts'
 import { fallingSand } from './stream.ts'
 
@@ -98,7 +98,8 @@ export async function replay(
             shutter.push(film.pose(time + span * ((i + 0.5) / steps - 0.5)) ?? pose)
           }
       }
-      hand(c, pose, shutter, bed.halo)
+      const amount = range ? scooped(time) * (1 - supply.counts[range.last] / bed.grainCount) : 0
+      hand(c, pose, shutter, bed.halo, amount, settings.material)
     }
     c.restore()
   }

@@ -14,6 +14,8 @@ import {
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { surface } from './sand.ts'
 import { handSurface } from './handSurface.ts'
+import { handful } from './handful.ts'
+import type { Material } from './film.ts'
 import { scale } from './handRig.ts'
 import type { Pose } from './gesture.ts'
 import { left, top } from './stage.ts'
@@ -38,6 +40,8 @@ const uniforms = {
 }
 const material = new ShaderMaterial({ vertexShader, fragmentShader, uniforms })
 const mesh = new Mesh(geometry, material)
+const held = handful()
+mesh.add(held.points)
 mesh.frustumCulled = false
 const world = new Scene()
 world.add(mesh)
@@ -47,7 +51,7 @@ const canvas = document.createElement('canvas')
 const context = canvas.getContext('webgl2', { alpha: true, antialias: true })
 export const canShowHand = !!context
 let renderer: WebGLRenderer | undefined
-function renderPose(pose: Pose) {
+function renderPose(pose: Pose, amount: number, sand: Material) {
   if (!context) return
   if (!renderer) {
     renderer = new WebGLRenderer({ canvas, context, alpha: true, antialias: true })
@@ -55,6 +59,7 @@ function renderPose(pose: Pose) {
   }
   const solved = rig.update(pose)
   const { joints, wrist } = solved
+  held.update(solved.mouth, joints, amount, sand)
   uniforms.joints.value = joints
   uniforms.contactZ.value = -wrist.z
   uniforms.tension.value = pose.load
@@ -105,7 +110,14 @@ function shadows(c: CanvasRenderingContext2D, pose: Pose, solved: ReturnType<typ
 }
 
 const exposure = surface(1080, 1920)
-export function hand(c: CanvasRenderingContext2D, pose: Pose, shutter: Pose[], halo: HTMLCanvasElement) {
+export function hand(
+  c: CanvasRenderingContext2D,
+  pose: Pose,
+  shutter: Pose[],
+  halo: HTMLCanvasElement,
+  amount = 0,
+  sand: Material = 'river',
+) {
   if (!context) return
   light.image = halo
   light.needsUpdate = true
@@ -117,11 +129,11 @@ export function hand(c: CanvasRenderingContext2D, pose: Pose, shutter: Pose[], h
     exposure.globalCompositeOperation = 'lighter'
     exposure.globalAlpha = 1 / shutter.length
     for (const sample of shutter) {
-      renderPose(sample)
+      renderPose(sample, amount, sand)
       exposure.drawImage(canvas, 0, 0)
     }
   } else {
-    const solved = renderPose(pose)
+    const solved = renderPose(pose, amount, sand)
     if (solved) shadows(c, pose, solved)
   }
   c.save()

@@ -6,6 +6,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { gestures } from '../src/lightbox/gesture.ts'
 import { forearm, scale, upperArm } from '../src/lightbox/handRig.ts'
 import { handSurface } from '../src/lightbox/handSurface.ts'
+import { release, stream, streamDuration, timeline } from '../src/lightbox/prelude.ts'
 
 // Exercise the shipped mesh without a DOM, WebGL, a clock or pose history.
 const data = await readFile(new URL('../public/lightbox/right.glb', import.meta.url))
@@ -175,6 +176,21 @@ test('the scoop closes around a visible opening at the exact requested glass coo
         assert.equal(skinHeight(cup, wrist, dx, dy), Infinity)
       }
     }
+  }
+})
+
+test('the moving aperture follows the launch point in three dimensions through every throw', () => {
+  const take = timeline(gestures([tap(60, 170)]), true)
+  for (let i = 0; i <= 240; i++) {
+    const u = i / 240
+    const pose = take.pose(release + u * streamDuration)
+    const { mouth, wrist, elbow, shoulder } = rig.solve(pose)
+    const grain = stream(u)
+    target(grain, wrist, mouth)
+    near((wrist.z + mouth.z) * scale, grain.z)
+    near(0.5 * 9810 * grain.fall ** 2, grain.z / scale)
+    near(wrist.distanceTo(elbow), forearm)
+    near(elbow.distanceTo(shoulder), upperArm)
   }
 })
 

@@ -1,9 +1,10 @@
 import { Euler, Quaternion, Vector3 } from 'three'
 import { armAngle, type Pose } from './gesture.ts'
+import { scale } from './film.ts'
 
 // All kinematics are in millimetres, +Y towards the top of the glass
 // and +Z towards the camera. Only the targets arrive in glass pixels.
-export const scale = 2.36
+export { scale }
 export const forearm = 264
 export const upperArm = 321
 const mix = (a: number, b: number, t: number) => a + (b - a) * t
@@ -165,7 +166,12 @@ export function handRig(rest: Vector3[]) {
     let low = softMin(softMin(index.z, heel.z, 2), thumb.z - 9, 2)
     for (let i = 1; i < joints.length; i++) low = softMin(low, joints[i].z - (i % 5 === 4 ? 13 : 10), 2)
     const floor = mix(mix(index.z, heel.z, palm), low, mix(ease(lift / 0.22), 1, blend))
-    const wrist = new Vector3(pose.x / scale - anchor.x, -pose.y / scale - anchor.y, 51 * lift - floor)
+    const altitude = 51 * lift - floor
+    const wrist = new Vector3(
+      pose.x / scale - anchor.x,
+      -pose.y / scale - anchor.y,
+      scoop?.height === undefined ? altitude : mix(altitude, scoop.height - mouth.z, blend),
+    )
     // Let the elbow lead the broader path through a group of marks.
     // Pivot around it for the residual wrist movement, passing only
     // the motion along each bone on to the next joint.

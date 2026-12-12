@@ -292,29 +292,5 @@ export function gestures(strokes: Stroke[]) {
       elbowY: elbowY / weight,
     }
   }
-  // Derive contact sounds from the same samples as the sand. Short
-  // attacks soften taps, and a brief decay lets the last grains settle.
-  function scrapeGain(seconds: number) {
-    const rate = 120
-    const curve = new Float32Array(Math.round(seconds * rate) + 1)
-    const index = (s: Contact) => Math.round(((s.t + intro) / duration) * (curve.length - 1))
-    for (let i = 0; i < samples.length; i++) {
-      const s = samples[i]
-      const end = index(s)
-      const width = Math.min(1, Math.sqrt(s.r / 52))
-      const level = (0.45 + 0.55 * width) * Math.sqrt(s.pressure)
-      if (s.start) {
-        curve[end] = level * 0.68
-      } else {
-        const prev = samples[i - 1]
-        const speed = dist(prev, s) / Math.max(0.0001, s.t - prev.t)
-        const gain = level * Math.min(1.15, 0.3 + Math.sqrt(speed / 1200))
-        for (let j = index(prev); j <= end; j++) curve[j] = Math.max(curve[j], gain)
-      }
-    }
-    for (let i = curve.length - 2; i >= 0; i--) curve[i] = Math.max(curve[i], curve[i + 1] * 0.49)
-    for (let i = 1; i < curve.length; i++) curve[i] = Math.max(curve[i], curve[i - 1] * 0.83)
-    return curve
-  }
-  return { samples, pose, duration, intro, scrapeGain }
+  return { samples, pose, duration, intro }
 }

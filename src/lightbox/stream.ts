@@ -1,12 +1,16 @@
 import {
   BufferGeometry,
+  ConstantAlphaFactor,
+  CustomBlending,
   DynamicDrawUsage,
   InterleavedBuffer,
   InterleavedBufferAttribute,
+  OneMinusSrcAlphaFactor,
   OrthographicCamera,
   Points,
   Scene,
   ShaderMaterial,
+  SrcAlphaFactor,
   Vector3,
   WebGLRenderer,
 } from 'three'
@@ -15,6 +19,7 @@ import { mineral } from './mineral.ts'
 import { width, height } from './sand.ts'
 import { supplyForFilm } from './deposition.ts'
 
+const shadowDensity = 0.24
 const vertexShader = /* glsl */ `
 attribute vec3 grain;
 uniform bool shadow;
@@ -29,7 +34,10 @@ void main() {
   // trajectory. Cap it to keep individual crystals visible in the fan.
   trail = grain.xy * min(.0019, 2.8 / max(1., length(grain.xy)));
   if (shadow) {
-    p += vec2(.43, .32) * altitude;
+    // An area key casts a softer shadow as the stream rises. Each grain
+    // samples one point on that light and keeps it throughout its flight.
+    vec2 penumbra = fract(salt * vec2(13.9, 57.44)) + fract(salt * vec2(87.13, 37.03)) - 1.;
+    p += (vec2(.37, .24) + .24 * penumbra) * altitude;
     trail = vec2(0.);
     size = 2.2 + .48 * sqrt(altitude);
   } else {
@@ -50,7 +58,7 @@ void main() {
   vec2 d = gl_PointCoord - .5;
   if (shadow) {
     float q = max(0., 1. - 4. * dot(d,d));
-    gl_FragColor = vec4(.19, .09, .034, q*q * 2.35 / (size * size));
+    gl_FragColor = vec4(vec3(.19, .09, .034) * ${shadowDensity}, q*q * 2.35 / (size * size));
     return;
   }
   vec2 p = d * size;
@@ -91,8 +99,8 @@ export function fallingSand() {
         const id = order[j]
         const dest = seed.packed[id]
         const hash = Math.imul(id ^ 0xfba3, 0x9e3779b1) >>> 0
-        const px = x + ((hash & 255) - 127.5) * 0.118
-        const py = y + (((hash >>> 8) & 255) - 127.5) * 0.075
+        const px = x + ((hash & 255) + ((hash >>> 16) & 255) - 255) * 0.046
+        const py = y + (((hash >>> 8) & 255) + (hash >>> 24) - 255) * 0.033
         // Most of the throw falls in a narrow stream. On impact the
         // grains scatter out from its core and lose speed on the bed.
         const scatter = 0.23 + ((hash >>> 16) & 255) * 0.00174
@@ -142,6 +150,13 @@ export function fallingSand() {
     return material
   }
   const shadows = layer(true)
+  // Even a dense stream can only block the key light. Limit the opacity
+  // of the combined shadow so the illuminated glass still shines through.
+  shadows.blending = CustomBlending
+  shadows.blendSrc = SrcAlphaFactor
+  shadows.blendSrcAlpha = ConstantAlphaFactor
+  shadows.blendDst = shadows.blendDstAlpha = OneMinusSrcAlphaFactor
+  shadows.blendAlpha = shadowDensity
   const grains = layer(false)
   function draw(c: CanvasRenderingContext2D, time: number, range: Range, material: Material) {
     const count = update(time, range)
