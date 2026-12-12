@@ -44,20 +44,52 @@ export function grains(width: number, height: number) {
     y[id] = qy
     splat(qx, qy, 1)
   }
+  // Deposit a fixed number of grains from an uneven pour. Sample a
+  // stratified set of overlapping eddies once, before any contact.
+  const probability = new Float32Array(heads.length)
+  function pour() {
+    for (let span = 64; span >= 2; span /= 2) {
+      const stride = Math.ceil(columns / span) + 1
+      const lattice = Float32Array.from({ length: stride * (1 + Math.ceil(rows / span)) }, () => random() - 0.5)
+      const weight = 0.24 * (span / 16) ** 0.42
+      for (let j = 0; j < rows; j++)
+        for (let i = 0; i < columns; i++) {
+          const k = Math.floor(i / span) + Math.floor(j / span) * stride
+          const u = (i % span) / span,
+            v = (j % span) / span
+          probability[j * columns + i] +=
+            weight *
+            ((1 - v) * ((1 - u) * lattice[k] + u * lattice[k + 1]) +
+              v * ((1 - u) * lattice[k + stride] + u * lattice[k + stride + 1]))
+        }
+    }
+    for (let j = 0; j < rows; j++)
+      for (let i = 0; i < columns; i++) {
+        const x = i / columns,
+          y = j / rows
+        const edge = Math.min(x, 1 - x, y, 1 - y)
+        const sweep = y + 0.21 * (x - 0.5) ** 2 + 0.035 * Math.sin(7 * x + 3 * y)
+        const k = j * columns + i
+        probability[k] = Math.max(
+          0.15,
+          0.57 +
+            probability[k] +
+            0.07 * Math.sin(sweep * 25) +
+            0.034 * Math.sin(sweep * 86) +
+            0.6 * Math.exp(-edge * 49),
+        )
+      }
+  }
+  pour()
   function reset() {
     heads.fill(-1)
     loads.fill(0)
     coverage.fill(0)
     state = 915033
-    for (let i = 0; i < count; i++) {
-      // The slight ripples in the initial pour are positions, not a texture.
-      const u = random(),
-        v = random()
-      const px =
-        u + Math.sin(u * Math.PI) * (0.012 * Math.sin(u * 19 + v * 6) + 0.0035 * Math.sin(42 * u - 17 * v))
-      const py =
-        v + Math.sin(v * Math.PI) * (0.017 * Math.sin(v * 14 + u * 2.8) + 0.002 * Math.cos(64 * v + 5 * u))
-      link(i, Math.floor(px * xmax), Math.floor(py * ymax))
+    for (let i = 0; i < count;) {
+      const px = Math.floor(random() * xmax),
+        py = Math.floor(random() * ymax)
+      if (random() < probability[bucket(px, py)]) link(i++, px, py)
     }
     left = top = 0
     right = width
@@ -80,7 +112,7 @@ export function grains(width: number, height: number) {
   }
   // Lift contacts out first, then let them roll. A grain pushed into another
   // bucket inside the search region must never be swept twice in one step.
-  function push(cx: number, cy: number, r: number, dx: number, dy: number, tool: Contact) {
+  function push(cx: number, cy: number, r: number, dx: number, dy: number, tool: Contact, pressure = 1) {
     const blend = tool === 'blend'
     const l = Math.max(0, Math.floor((cx - r) / cell)),
       h = Math.min(columns - 1, Math.floor((cx + r) / cell))
@@ -98,13 +130,16 @@ export function grains(width: number, height: number) {
           const d2 = u * u + v * v
           // A flat hand catches the upper layers and leaves some grains below.
           const fraction = d2 / (r * r)
-          const touch =
-            fraction < 1 &&
-            (blend
-              ? random() < 0.32
-              : tool === 'finger'
-                ? fraction < 0.73 || random() < (1 - fraction) * 4.6
-                : random() < 0.84 - 0.45 * fraction)
+          const firm = tool === 'finger' ? Math.min(1, (1 - fraction) * 4.6) : 0.84 - 0.45 * fraction
+          // A grazing contact catches only loose grains at the centre.
+          // Interpolate into the full contact profile near firm pressure.
+          const fade = Math.max(0, (pressure - 0.55) / 0.45)
+          const chance = blend
+            ? 0.32
+            : pressure === 1
+              ? firm
+              : pressure * (1 - fraction) ** 2 * (1 - fade) + fade * firm
+          const touch = fraction < 1 && (chance >= 1 || random() < chance)
           if (touch) {
             if (prev === -1) heads[cellId] = after
             else next[prev] = after

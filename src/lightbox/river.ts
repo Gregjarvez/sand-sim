@@ -8,6 +8,10 @@ export function river(): Stroke[] {
   const draw = (radius: number, points: Point[], tool: Stroke['tool'] = 'finger', speed = 1) => {
     strokes.push({ radius, points, tool, speed })
   }
+  // Low pressure moves the top layer only. The hand leaves streaks of
+  // scattered light across the sky, the slope of the peaks and the banks.
+  const graze = (radius: number, points: Point[], pressure = 0.23) =>
+    strokes.push({ radius, points, pressure, tool: 'palm', speed: 1.65 })
   // Roll the edge of the hand down the valley in a single widening motion.
   const water: Point[] = []
   for (let i = 0; i <= 145; i++) {
@@ -16,12 +20,31 @@ export function river(): Stroke[] {
     water.push([x, 732 + u * 720, 0.075 + 1.13 * u ** 1.62])
   }
   draw(110, water, 'palm', 0.73)
+  graze(56, [
+    [840, 730, 0.2],
+    [623, 733, 0.93],
+    [343, 740, 0.53],
+    [64, 755, 0.22],
+  ])
   draw(7, [
     [0, 746, 0.2],
     [173, 736, 0.7],
     [438, 733],
     [628, 727],
     [926, 720, 0.2],
+  ])
+  graze(81, [
+    [814, 218, 0.12],
+    [631, 250, 0.68],
+    [489, 276, 1],
+    [267, 336, 0.33],
+    [173, 340, 0.1],
+  ])
+  graze(40, [
+    [431, 380, 0.1],
+    [550, 360, 0.86],
+    [698, 359, 0.48],
+    [910, 326, 0.1],
   ])
   // Widen the contact in a small spiral and finish by sweeping the rim.
   const moon: Point[] = []
@@ -47,6 +70,26 @@ export function river(): Stroke[] {
     [681, 323, 0.04],
   ])
   // Taper the pressure over each summit so the displaced sand makes a shadow side.
+  graze(
+    67,
+    [
+      [276, 393, 0.21],
+      [217, 473, 0.75],
+      [168, 525, 1.15],
+      [35, 632, 0.3],
+    ],
+    0.32,
+  )
+  graze(
+    41,
+    [
+      [288, 405, 0.21],
+      [244, 498, 0.63],
+      [191, 550, 0.91],
+      [161, 639, 0.28],
+    ],
+    0.31,
+  )
   draw(17, [
     [0, 549, 0.1],
     [99, 493, 0.4],
@@ -69,6 +112,21 @@ export function river(): Stroke[] {
     [192, 548],
     [222, 551, 0.3],
     [311, 471, 0.03],
+  ])
+  graze(
+    78,
+    [
+      [762, 439, 0.18],
+      [677, 542, 0.81],
+      [602, 592, 0.99],
+      [467, 668, 0.12],
+    ],
+    0.34,
+  )
+  graze(33, [
+    [762, 452, 0.2],
+    [711, 543, 0.86],
+    [658, 591, 0.3],
   ])
   draw(18, [
     [405, 651, 0.05],
@@ -168,6 +226,16 @@ export function river(): Stroke[] {
   fir(244, 774, 203)
   fir(120, 838, 435)
   fir(851, 1024, 332)
+  graze(66, [
+    [45, 889, 0.25],
+    [213, 850, 0.83],
+    [422, 743, 0.03],
+  ])
+  graze(72, [
+    [825, 1100, 0.26],
+    [630, 982, 1],
+    [557, 928, 0.37],
+  ])
   // Palm pressure drops near the waterline. A few bright horizontal gestures
   // break into the banks already piled by the long first pass.
   for (const [x, y, r] of [
@@ -206,5 +274,30 @@ export function river(): Stroke[] {
     [365, 215, 0.62],
     [428, 181, 1.3],
   ])
+  // Break up long ruler-straight passes using small, coherent changes
+  // in lateral motion and pressure. Keep taps and short detail intact.
+  for (const stroke of strokes) {
+    if (stroke.points.length > 15) continue
+    const path: Point[] = [stroke.points[0]]
+    for (let i = 1; i < stroke.points.length; i++) {
+      const [x, y, w = 1] = stroke.points[i - 1]
+      const [bx, by, bw = 1] = stroke.points[i]
+      const d = Math.hypot(bx - x, by - y)
+      const steps = Math.ceil(d / 11)
+      let bump = 0
+      for (let j = 1; j < steps; j++) {
+        const u = j / steps
+        bump = 0.72 * bump + (rng() - 0.5) * Math.min(5, d * 0.034)
+        const offset = (bump * Math.sin(Math.PI * u)) / d
+        path.push([
+          x + u * (bx - x) - (by - y) * offset,
+          y + u * (by - y) + (bx - x) * offset,
+          (w + (bw - w) * u) * (0.89 + 0.22 * rng()),
+        ])
+      }
+      path.push(stroke.points[i])
+    }
+    stroke.points = path
+  }
   return strokes
 }

@@ -21,7 +21,7 @@
 .paper {
   display: grid;
   place-items: center;
-  background: radial-gradient(ellipse, #21383f, #0d1013 67%);
+  background: radial-gradient(ellipse, #453124, #100f10 67%);
   overflow: hidden;
   padding: 16px;
 }

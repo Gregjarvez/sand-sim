@@ -41,3 +41,20 @@ test('replaying strokes at walls and corners preserves grain mass and reproduces
   bed.reset()
   assert.deepEqual(perform(), a)
 })
+
+test('grazing the bed shifts only part of the sand before a firm pass clears it', () => {
+  const bed = grains(128, 96)
+  const centre = () => {
+    let n = 0
+    for (let i = 0; i < bed.count; i++) {
+      if (Math.hypot(bed.x[i] / 16 - 64, bed.y[i] / 16 - 48) < 12) n++
+    }
+    return n
+  }
+  const initial = centre()
+  bed.push(64, 48, 20, 0, 0, 'finger', 0.25)
+  assert.ok(centre() > 0 && centre() < initial)
+  bed.push(64, 48, 20, 0, 0, 'finger', 1)
+  assert.equal(centre(), 0)
+  assert.equal(bed.coverage.reduce((a, b) => a + b, 0), bed.count * 256)
+})

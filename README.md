@@ -14,11 +14,13 @@ Open [Lightbox](http://127.0.0.1:5180/?lightbox) to move the sand on a backlit t
 - **Palm** makes broad sweeps with softer edges. Change the contact width for the heel or side of the hand.
 - **Blend** drags loose grains across a clearing. Start on a dark ridge and move into a light patch.
 
-**Trace a photo** places a temporary guide on the glass. Only the marks you draw appear during replay and export. The guide stays in the tab. Replay follows the order of strokes, retimed to the selected duration. Turn off the illustrated hand for an unobstructed view. MP4 export uses 1080 × 1920 at 60 fps with optional scrape audio.
+Try **Palm** at 25% **Pressure** for a soft band of light. Repeated passes move more grains. Use **Finger** at 100% for a bright edge. Pressure controls pickup, while contact width and pen pressure set the size of the contact. **Blend** always drags loose grains.
+
+**Trace a photo** places a temporary guide on the glass. Only the marks you draw appear during replay and export. The guide stays in the tab. Replay follows the order of strokes, retimed to the selected duration. Turn off **Show hand** for an unobstructed view. The articulated 3D hand needs WebGL 2. Drawing and replay remain available without it. MP4 export uses 1080 × 1920 at 60 fps with optional scrape audio.
 
 Lightbox keeps one local drawing, separate from the studio draft. Choosing another drawing replaces it. Undo is available until reload. The previous prototype's saved strokes can be reopened with **Replay previous drawing with grains**. They now move the sand, so their appearance changes. The original data stays in a separate storage key.
 
-The tray tracks individual grains in two dimensions. Contacts move a fixed supply across the glass and favour less crowded landing spots. Light transmission is calculated from grain coverage. The model approximates piling through local crowding, with no vertical collision solver.
+The tray tracks individual grains in two dimensions. Contacts move a fixed supply across the glass and favour less crowded landing spots. Light transmission, highlights on ridges and bloom are calculated from grain coverage. An [empty walnut tray and a rigged hand](public/lightbox/credits.md) are bundled locally. The model approximates piling through local crowding, with no vertical collision solver.
 
 ## Make a series
 

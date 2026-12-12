@@ -7,7 +7,8 @@ import { replay } from './replay.ts'
 import { width, height, type Stroke, type Point } from './sand.ts'
 import { paris } from './paris.ts'
 import { river } from './river.ts'
-import { tilt } from './stage.ts'
+import { left, top } from './stage.ts'
+import { canShowHand } from './hand.ts'
 
 document.title = 'Lightbox · Sand Studio'
 document.body.className = 'art'
@@ -34,7 +35,11 @@ document.body.innerHTML = `
     </div>
     <label for="size">Contact width <output id="width"></output></label>
     <input id="size" type="range" min="4" max="220" step="2" value="26">
-    <p>Sweep grains aside to uncover light. Use Blend to drag piles back across a clearing.</p>
+    <div id="pressure-control">
+      <label for="pressure">Pressure <output id="force"></output></label>
+      <input id="pressure" type="range" min="5" max="100" step="5" value="100">
+    </div>
+    <p>Use light pressure for shading. Press firmly to reveal the glass. Blend pulls grains back across a clearing.</p>
     <div class="row guide">
       <button class="bordered" id="trace">Trace a photo</button>
       <input type="file" accept="image/*" id="photo" hidden>
@@ -60,6 +65,11 @@ const button = (id: string) => get<HTMLButtonElement>(id)
 const input = (id: string) => get<HTMLInputElement>(id)
 const duration = () => Number(get<HTMLSelectElement>('duration').value)
 const canvas = document.querySelector('canvas')!
+if (!canShowHand) {
+  input('hand').disabled = true
+  input('hand').checked = false
+  input('hand').parentElement!.append(' (requires WebGL 2)')
+}
 const art = replay(canvas)
 const storage = 'sand-lightbox.2'
 let strokes = river()
@@ -178,6 +188,7 @@ const brushes = document.querySelectorAll<HTMLButtonElement>('[data-tool]')
 for (const b of brushes)
   b.onclick = () => {
     tool = b.dataset.tool as Stroke['tool']
+    get('pressure-control').hidden = tool === 'blend'
     input('size').value = tool === 'finger' ? '24' : tool === 'blend' ? '130' : '160'
     size()
     for (const item of brushes) item.setAttribute('aria-pressed', String(item === b))
@@ -187,6 +198,12 @@ function size() {
   get('width').textContent = input('size').value
   updateRange(input('size'))
 }
+function pressure() {
+  get('force').textContent = input('pressure').value + '%'
+  updateRange(input('pressure'))
+}
+input('pressure').oninput = pressure
+pressure()
 input('size').oninput = size
 size()
 function showGuide(image?: HTMLImageElement) {
@@ -219,13 +236,9 @@ input('photo').onchange = async () => {
 }
 const point = (e: PointerEvent): Point => {
   const rect = canvas.getBoundingClientRect()
-  const x = ((e.clientX - rect.left) / rect.width) * 1080 - 540,
-    y = ((e.clientY - rect.top) / rect.height) * 1920 - 960
-  const c = Math.cos(tilt),
-    s = Math.sin(tilt)
   return [
-    Math.round(width / 2 + x * c + y * s),
-    Math.round(height / 2 + y * c - x * s),
+    Math.round(((e.clientX - rect.left) / rect.width) * 1080 - left),
+    Math.round(((e.clientY - rect.top) / rect.height) * 1920 - top),
     e.pointerType === 'pen' ? 0.35 + e.pressure : 1,
   ]
 }
@@ -239,7 +252,15 @@ canvas.onpointerdown = (e) => {
   past.push(strokes)
   if (past.length > 100) past.shift()
   future.length = 0
-  strokes = [...strokes, { points: [p], tool, radius: input('size').valueAsNumber / 2 }]
+  strokes = [
+    ...strokes,
+    {
+      points: [p],
+      tool,
+      pressure: tool === 'blend' ? 1 : input('pressure').valueAsNumber / 100,
+      radius: input('size').valueAsNumber / 2,
+    },
+  ]
   art.reset(strokes, true)
   draw(1, true)
   stop()
