@@ -1499,7 +1499,6 @@
   }
 }
 @media (max-width: 520px) {
-  .art .apps,
   .art .history {
     display: none;
   }

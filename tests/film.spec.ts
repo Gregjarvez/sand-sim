@@ -21,7 +21,7 @@ async function loadDrawing(page: Page, flat = false) {
         ]),
       )
   })
-  await page.goto('/?lightbox' + (flat ? '&physics=2d' : ''))
+  await page.goto('/' + (flat ? '?physics=2d' : ''))
   await expect(page.locator('#solver')).toContainText(flat ? '2D' : '3D')
 }
 
@@ -210,7 +210,7 @@ test('a pour-only take can play without WebGL or WebGPU', async ({ page }) => {
     } as typeof get
     localStorage.setItem('sand-lightbox.2', '[]')
   })
-  await page.goto('/?lightbox')
+  await page.goto('/')
   await expect(page.locator('#solver')).toContainText('2D')
   await expect(page.locator('#camera')).toBeDisabled()
   await expect(page.locator('#replay')).toBeEnabled()
@@ -443,7 +443,7 @@ test('loss of the tray device mid-pour preserves the take and resumes on the sam
   const fallback = await sample(page)
   await page.locator('#position').fill('1')
   const final = await sample(page)
-  await page.goto('/?lightbox&physics=2d')
+  await page.goto('/?physics=2d')
   await expect(page.locator('#solver')).toContainText('2D')
   expect(await sample(page)).toEqual(final)
   await page.locator('#position').fill('0.39')

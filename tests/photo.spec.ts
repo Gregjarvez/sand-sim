@@ -25,7 +25,7 @@ async function loadLines(page: Page, button = '#choose-image') {
 test('image conversion preserves a narrow highlight and dark edge, undoes and replays without the source', async ({
   page,
 }) => {
-  await page.goto('/?lightbox')
+  await page.goto('/')
   await tab(page, 'camera')
   await page.locator('#camera').selectOption('flat')
   const models: string[] = []
@@ -77,7 +77,7 @@ test('image conversion preserves a narrow highlight and dark edge, undoes and re
 })
 
 test('a manual guide survives unavailable AI and can still be drawn with Classic', async ({ page }) => {
-  await page.goto('/?lightbox&physics=2d')
+  await page.goto('/?physics=2d')
   await tab(page, 'camera')
   await page.locator('#camera').selectOption('flat')
   await loadLines(page, '#trace')

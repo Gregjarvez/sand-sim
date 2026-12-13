@@ -7,7 +7,7 @@ test('the Lightbox opens on a camera above the tray and draws where the pointer 
   await page.addInitScript(() => {
     if (!localStorage.getItem('sand-lightbox.2')) localStorage.setItem('sand-lightbox.2', '[]')
   })
-  await page.goto('/?lightbox&physics=2d')
+  await page.goto('/?physics=2d')
   await expect(page.locator('body.art main:not([inert])')).toBeVisible({ timeout: 15000 })
   const camera = page.locator('#camera')
   await expect(camera).toHaveValue('crane')
@@ -146,7 +146,7 @@ test('a movie through a moving camera matches the scrubbed preview', async ({ pa
 })
 
 test('cinematic shot buttons seek the current edit and the selected view survives reload', async ({ page }) => {
-  await page.goto('/?lightbox&physics=2d')
+  await page.goto('/?physics=2d')
   await expect(page.locator('body.art main:not([inert])')).toBeVisible()
   const camera = page.locator('#camera')
   const shots = page.locator('#camera-shots')

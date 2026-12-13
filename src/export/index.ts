@@ -8,9 +8,25 @@ import {
   canEncodeAudio,
   canEncodeVideo,
 } from 'mediabunny'
-import type { Encode, Engine } from '../contract.ts'
-import { soundtrack } from '../sound.ts'
 import { sampleRate } from '../audio/track.ts'
+
+// Draws one frame of the film into the canvas it was created for.
+export interface Engine {
+  // Absolute seconds, increasing frame by frame, with the frame interval for
+  // shutter integration.
+  render(seconds: number, interval: number): Promise<void>
+  dispose(): void
+}
+export type CreateEngine = (canvas: HTMLCanvasElement) => Promise<Engine>
+export interface Movie {
+  duration: number // seconds
+  width: number
+  height: number
+  fps: 30 | 60
+  // Render 48 kHz mono or stereo, reserving trim samples at the end for AAC
+  // padding. Leave out for a silent film.
+  audio?: (seconds: number, trim: number) => AudioBuffer
+}
 
 // Allow for two packets of AAC encoder padding in Chrome on macOS.
 const aacPadding = 2 * 1024
@@ -34,13 +50,16 @@ async function aacTrack(mix: AudioBuffer) {
   throw new Error('AAC audio export is unavailable. Turn off audio or use Chrome on macOS.')
 }
 
-export const encode: Encode = async (shot, movie, create, progress, signal) => {
+export async function encode(
+  movie: Movie,
+  create: CreateEngine,
+  progress: (fraction: number) => void,
+  signal: AbortSignal,
+): Promise<Blob> {
   signal.throwIfAborted()
-  const scene = { ...shot }
-  const { width, height, fps, audio } = movie
-  const forward = Math.round(scene.duration * fps)
-  const frames = movie.bounce ? 2 * forward : forward
-  if (!Number.isSafeInteger(frames) || frames < 1) throw new Error('Choose a longer shot duration.')
+  const { duration, width, height, fps, audio } = movie
+  const frames = Math.round(duration * fps)
+  if (!Number.isSafeInteger(frames) || frames < 1) throw new Error('Choose a longer film.')
   if (![width, height].every((n) => Number.isInteger(n) && n > 0 && n % 2 === 0)) {
     throw new Error('H.264 requires positive, even pixel dimensions.')
   }
@@ -48,7 +67,7 @@ export const encode: Encode = async (shot, movie, create, progress, signal) => {
   signal.throwIfAborted()
 
   if (typeof VideoEncoder === 'undefined' || typeof VideoFrame === 'undefined') {
-    throw new Error('MP4 export needs WebCodecs. Open the studio in Chrome over HTTPS or localhost.')
+    throw new Error('MP4 export needs WebCodecs. Open Sand Studio in Chrome over HTTPS or localhost.')
   }
   const bitrate = Math.round(Math.min(80_000_000, Math.max(1_000_000, width * height * fps * 0.4)))
   const quality = new Quality({ bitrate })
@@ -58,27 +77,15 @@ export const encode: Encode = async (shot, movie, create, progress, signal) => {
   if (audio && (typeof AudioEncoder === 'undefined' || typeof AudioBuffer === 'undefined')) {
     throw new Error('AAC audio export is unavailable. Turn off audio or use Chrome on macOS.')
   }
-  const track = audio
-    ? await aacTrack(
-        movie.customAudio
-          ? movie.customAudio(frames / fps, aacPadding)
-          : soundtrack(scene, movie.bounce, aacPadding),
-      )
-    : undefined
+  const track = audio ? await aacTrack(audio(frames / fps, aacPadding)) : undefined
   signal.throwIfAborted()
 
   const canvas = document.createElement('canvas')
   canvas.width = width
   canvas.height = height
-  const composite = movie.bounce ? document.createElement('canvas') : canvas
-  composite.width = width
-  composite.height = height
-  const ctx = movie.bounce ? composite.getContext('2d', { alpha: false }) : null
-  if (movie.bounce && !ctx) throw Error('Unable to create a loop canvas.')
-  const stack: VideoFrame[] = []
   const target = new BufferTarget()
   const output = new Output({ format: new Mp4OutputFormat(), target })
-  const video = new CanvasSource(composite, { codec: 'avc', quality })
+  const video = new CanvasSource(canvas, { codec: 'avc', quality })
   output.addVideoTrack(video, { frameRate: fps })
   const sound = track ? new AudioBufferSource({ codec: 'aac', quality: track.quality }) : null
   if (sound) output.addAudioTrack(sound)
@@ -99,46 +106,17 @@ export const encode: Encode = async (shot, movie, create, progress, signal) => {
 
     signal.throwIfAborted()
     engine = await create(canvas)
-    let written = 0
-    const write = async () => {
+    for (let i = 0; i < frames; i++) {
       signal.throwIfAborted()
+      await engine.render(i / fps, 1 / fps)
       try {
-        await video.add(written / fps, 1 / fps)
+        await video.add(i / fps, 1 / fps)
       } catch (cause) {
         signal.throwIfAborted()
         throw new Error(videoError, { cause })
       }
       signal.throwIfAborted()
-      progress(++written / (frames + 1))
-    }
-    for (let i = 0; i < forward; i++) {
-      signal.throwIfAborted()
-      await engine.render(scene, i / fps, 1 / fps)
-      // Capture in this task, before WebGPU can present and clear the texture.
-      ctx?.drawImage(canvas, 0, 0)
-      await write()
-    }
-    if (ctx) {
-      // Render short runs forwards, then consume them backwards. This trades
-      // replay time for a bounded frame cache (about 96 MiB at 1080p).
-      // 0..N-1, N..1 visits each turnaround once, even across the loop seam.
-      const batch = Math.max(1, Math.min(48, Math.floor((96 * 1024 ** 2) / (width * height * 4))))
-      for (let end = forward; end > 0; end -= batch) {
-        for (let i = Math.max(1, end - batch + 1); i <= end; i++) {
-          signal.throwIfAborted()
-          await engine.render(scene, i / fps, 1 / fps)
-          stack.push(new VideoFrame(canvas, { timestamp: Math.round((1e6 * i) / fps) }))
-        }
-        while (stack.length) {
-          const frame = stack.pop()!
-          try {
-            ctx.drawImage(frame, 0, 0)
-          } finally {
-            frame.close()
-          }
-          await write()
-        }
-      }
+      progress((i + 1) / (frames + 1))
     }
     signal.throwIfAborted()
     await output.finalize()
@@ -148,13 +126,11 @@ export const encode: Encode = async (shot, movie, create, progress, signal) => {
     progress(1)
     return blob
   } finally {
-    for (const frame of stack) frame.close()
     try {
       if (output.state !== 'finalized') await output.cancel()
     } finally {
       engine?.dispose()
       canvas.width = canvas.height = 0
-      composite.width = composite.height = 0
     }
   }
 }
