@@ -124,3 +124,49 @@ export function tableFinish(source: HTMLCanvasElement, setting: Setting, origin?
   }
   return c.canvas
 }
+
+// What the sun's beam carries through the window: the sash, a lighter
+// glazing bar and a branch outside, softened by their distance from the
+// table. White passes the light.
+export function sunCookie() {
+  const c = surface(1024, 1024)
+  const rand = randomSource(612)
+  c.fillStyle = '#fff'
+  c.fillRect(0, 0, 1024, 1024)
+  c.save()
+  c.translate(512, 512)
+  c.rotate(-0.38)
+  c.filter = 'blur(3px)'
+  c.fillStyle = '#0a0a0a'
+  for (let i = -3; i <= 3; i++) c.fillRect(i * 230 - 13, -900, 26, 1800)
+  for (const y of [-330, 300]) c.fillRect(-900, y - 15, 1800, 30)
+  c.fillRect(-900, -20, 1800, 12)
+  c.restore()
+  c.filter = 'blur(6px)'
+  c.fillStyle = '#121212d8'
+  for (const [x, y, angle] of [
+    [40, 60, 0.75],
+    [980, 880, 3.6],
+  ]) {
+    c.save()
+    c.translate(x, y)
+    c.rotate(angle)
+    for (let j = 0; j < 4; j++) {
+      c.rotate((rand() - 0.5) * 0.9)
+      const length = 160 + rand() * 260
+      c.beginPath()
+      c.moveTo(0, -4)
+      c.lineTo(length, 0)
+      c.lineTo(0, 4)
+      for (let i = 0; i < 9; i++) {
+        const a = (i % 2 ? 1 : -1) * (0.5 + rand())
+        const u = ((i + 1) * length) / 9
+        c.moveTo(u, 0)
+        c.ellipse(u + Math.cos(a) * 26, Math.sin(a) * 26, 26 + 16 * rand(), 9 + 9 * rand(), a, 0, 2 * Math.PI)
+      }
+      c.fill()
+    }
+    c.restore()
+  }
+  return c.canvas
+}

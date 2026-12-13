@@ -3,24 +3,38 @@ import { heads } from './dispenser.ts'
 import { channels, defaultMix, type Channel } from './foley.ts'
 import {
   createIcons,
-  Undo2,
-  Redo2,
-  Download,
-  PenTool,
-  Circle,
-  Rows3,
-  SkipBack,
-  Volume2,
-  VolumeX,
-  Repeat2,
-  ScanSearch,
-  ChevronDown,
-  PencilLine,
+  AudioLines,
+  Camera,
   Check,
+  ChevronDown,
+  Circle,
+  Copy,
+  Download,
+  Image,
+  ImageUp,
+  Keyboard,
   Maximize,
   Minimize,
-  Sun,
   Moon,
+  Palette,
+  Pause,
+  PencilLine,
+  PenTool,
+  Play,
+  Redo2,
+  Repeat2,
+  RotateCcw,
+  Rows3,
+  Scan,
+  ScanSearch,
+  Settings2,
+  SkipBack,
+  Sun,
+  Undo2,
+  Video,
+  Volume2,
+  VolumeX,
+  X,
 } from 'lucide'
 import { sandLevel } from '../audio/track.ts'
 
@@ -30,6 +44,8 @@ import { cinematicViews } from './cinematic.ts'
 import { trackingViews } from './framing.ts'
 import { defaults } from './pivot.ts'
 import { artifacts } from './stage.ts'
+import { formats, qualities, timelapse } from './delivery.ts'
+import { cues } from './dial.ts'
 
 const labels: Record<Channel, string> = { sand: 'Sand pour', joints: 'Robot joints', drawing: 'Drawing' }
 
@@ -45,6 +61,34 @@ export const boom: Record<keyof View, [string, string]> = {
   roll: ['Roll', '°'],
   stop: ['Aperture', ''],
 }
+
+// The Inspector's tabs, in the order a film is usually made.
+export const tabs = {
+  draw: ['Draw', 'pencil-line'],
+  photo: ['Photo', 'image'],
+  look: ['Look', 'palette'],
+  camera: ['Camera', 'video'],
+  machine: ['Machine', 'settings-2'],
+  sound: ['Sound', 'audio-lines'],
+} as const
+export type Tab = keyof typeof tabs
+
+// Shortcuts listed in the help sheet, grouped as they are used.
+const shortcuts: [string, string[]][] = [
+  ['Play or pause', ['Space']],
+  ['Step a frame / a second', ['←', '→', '⇧']],
+  ['Start / end', ['Home', 'End']],
+  ['Preview sound', ['M']],
+  ['Inspect the arm', ['I']],
+  ['Safe-zone guides', ['G']],
+  ['Save a still', ['S']],
+  ['Export', ['E']],
+  ['Film only', ['F']],
+  ['Undo / redo', ['⌘', 'Z', '⇧']],
+  ['Orbit the camera', ['⌥', 'drag']],
+  ['Back / close', ['Esc']],
+]
+
 export function mountPanel() {
   document.title = 'Lightbox · Sand Studio'
   document.body.className = 'art'
@@ -52,269 +96,433 @@ export function mountPanel() {
     Object.entries(choices)
       .map(([value, name]) => `<option value="${value}">${name}</option>`)
       .join('')
+  const card = (id: string, name: string, note: string) =>
+    `<button class="card" id="${id}" aria-pressed="false"><canvas class="thumb" data-thumb="${id}" width="208" height="141"></canvas><span>${name}</span><small>${note}</small></button>`
   document.body.innerHTML = `
-<header>
-  <a href="./"><img src="/mark.svg" width="28" alt=""> Sand Studio</a>
-  <span class="divider"></span><h1>Lightbox</h1>
-  <span id="solver">Settling sand…</span><div class="spacer"></div>
+<header class="appbar">
+  <a class="brand" href="?lightbox" title="Sand Studio"><img src="/mark.svg" width="26" height="26" alt=""><span>Sand Studio</span></a>
+  <nav class="apps" aria-label="Workspaces">
+    <a href="?lightbox" aria-current="page">Lightbox</a>
+    <a href="./">Studio</a>
+  </nav>
+  <div class="doc">
+    <h1 id="drawing-name">Lightbox</h1>
+    <span id="saved" title="Your drawing and film settings are kept in this browser"></span>
+  </div>
+  <div class="spacer"></div>
+  <span id="solver" class="chip">Settling sand…</span>
+  <div class="history">
+    <button id="undo" title="Undo (⌘Z)" aria-label="Undo"><i data-lucide="undo-2"></i></button>
+    <button id="redo" title="Redo (⇧⌘Z)" aria-label="Redo"><i data-lucide="redo-2"></i></button>
+  </div>
+  <button id="help" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts"><i data-lucide="keyboard"></i></button>
   <button id="theme" title="Light theme" aria-label="Light theme" aria-pressed="false">
     <i data-lucide="sun"></i><i data-lucide="moon"></i>
   </button>
-  <button disabled id="export" class="primary"><i data-lucide="download"></i>Export MP4</button>
+  <button disabled id="export" class="primary" title="Export video or still (E)"><i data-lucide="download"></i><span>Export</span></button>
 </header>
 <main inert>
   <section class="film" aria-label="Film preview">
-    <div class="paper"><canvas width="1080" height="1920" tabindex="0" aria-label="Draw on the illuminated glass"></canvas></div>
-    <div class="film-strip">
-      <button id="rewind" title="Return to start (Home)" aria-label="Return to start"><i data-lucide="skip-back"></i></button>
-      <button class="bordered" id="replay" title="Play or pause (Space)">Replay</button>
-      <button id="listen" title="Preview sound (M)" aria-label="Preview sound" aria-pressed="false">
-        <i data-lucide="volume-x"></i><i data-lucide="volume-2"></i>
-      </button>
-      <div class="track">
-        <input id="position" aria-label="Film position" type="range" min="0" max="1" step=".000001" value="0">
-        <button hidden id="cut" title="Jump to drawing" aria-label="Jump to drawing"></button>
-      </div>
-      <span id="clock"></span>
-      <button id="loop" aria-pressed="false" title="Repeat" aria-label="Repeat"><i data-lucide="repeat-2"></i></button>
+    <div class="stagebar">
+      <span class="format" id="format-chip" title="Preview frame">9:16 · 1080 × 1920</span>
+      <span id="mode" class="mode" hidden></span>
+      <div class="spacer"></div>
+      <button id="guides" aria-pressed="false" title="Safe zones and crops (G)"><i data-lucide="scan"></i><span>Guides</span></button>
+      <button id="still" title="Save this frame as PNG (S)"><i data-lucide="camera"></i><span>Still</span></button>
       <button id="focus" aria-pressed="false" title="Film only (F)" aria-label="Film only">
         <i data-lucide="maximize"></i><i data-lucide="minimize"></i>
       </button>
     </div>
+    <div class="paper">
+      <div class="frame">
+        <canvas width="1080" height="1920" tabindex="0" aria-label="Draw on the illuminated glass"></canvas>
+        <svg id="overlay" viewBox="0 0 1080 1920" preserveAspectRatio="none" aria-hidden="true" hidden>
+          <g class="zone"><rect x="0" y="0" width="1080" height="190"/><text x="540" y="118">Status and tabs</text></g>
+          <g class="zone"><rect x="0" y="1520" width="1080" height="400"/><text x="540" y="1735">Caption, sound and handle</text></g>
+          <g class="zone"><rect x="924" y="830" width="156" height="690"/><text x="1002" y="1175" transform="rotate(-90 1002 1175)">Like · share</text></g>
+          <g class="crop"><rect x="1" y="285" width="1078" height="1350"/><text x="22" y="330">4:5 feed</text></g>
+          <g class="crop square"><rect x="1" y="420" width="1078" height="1080"/><text x="22" y="465">1:1</text></g>
+          <g class="thirds"><path d="M360 0V1920M720 0V1920M0 640H1080M0 1280H1080"/></g>
+        </svg>
+        <div id="drop" hidden><i data-lucide="image-up"></i><strong>Drop to turn this photo into sand</strong><span>It stays on this device</span></div>
+      </div>
+      <div id="ink-bar" hidden>
+        <span class="dot"></span><span id="ink-text">Drawing on the glass</span>
+        <button id="ink-done" class="primary">Done drawing</button>
+      </div>
+    </div>
+    <div class="film-strip">
+      <button id="rewind" title="Return to start (Home)" aria-label="Return to start"><i data-lucide="skip-back"></i></button>
+      <button id="replay" class="play" title="Play or pause (Space)" data-state="play">
+        <i data-lucide="play"></i><i data-lucide="pause"></i><i data-lucide="rotate-ccw"></i><span>Play</span>
+      </button>
+      <span id="clock"></span>
+      <div class="track">
+        <input id="position" aria-label="Film position" type="range" min="0" max="1" step=".000001" value="0">
+        <div id="shot-marks" aria-hidden="true"></div>
+        <button hidden id="cut" title="Skip the opening pour" aria-label="Jump to drawing"></button>
+      </div>
+      <label class="speed" title="Preview speed. Export uses natural time unless you choose a time-lapse.">
+        <select id="speed" aria-label="Preview speed"><option value="0.25">¼×</option><option value="0.5">½×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option><option value="8">8×</option></select>
+      </label>
+      <button id="listen" title="Preview sound (M)" aria-label="Preview sound" aria-pressed="false">
+        <i data-lucide="volume-x"></i><i data-lucide="volume-2"></i>
+      </button>
+      <button id="loop" aria-pressed="false" title="Repeat" aria-label="Repeat"><i data-lucide="repeat-2"></i></button>
+    </div>
   </section>
   <aside class="kit" aria-label="Lightbox settings">
-    <div class="row"><h2>Drawing</h2><div class="spacer"></div>
-      <button id="undo" title="Undo" aria-label="Undo"><i data-lucide="undo-2"></i></button>
-      <button id="redo" title="Redo" aria-label="Redo"><i data-lucide="redo-2"></i></button>
+    <div class="tabs" role="tablist" aria-label="Inspector">
+      ${Object.entries(tabs)
+        .map(
+          ([key, [name, icon]], i) =>
+            `<button role="tab" id="tab-${key}" data-tab="${key}" aria-controls="panel-${key}" aria-selected="${i === 0}" tabindex="${i ? -1 : 0}"><i data-lucide="${icon}"></i><span>${name}</span></button>`,
+        )
+        .join('')}
     </div>
-    <div class="row examples" role="group" aria-label="Example drawings">
-      <button id="bloom">Bloom</button><button id="river">Moon River</button><button id="paris">Paris</button><button id="valley">Valley</button>
-    </div>
-    <div class="row paths">
-      <button class="bordered" id="ink" aria-pressed="false">
-        <i data-lucide="pencil-line"></i><i data-lucide="check"></i><span>Draw a path</span>
-      </button>
-      <button id="new">Fresh sand</button>
-      <button id="bare" title="Start with illuminated glass and pour along your path">Bare glass</button>
-    </div>
-    <button class="bordered" id="previous" hidden>Replay previous drawing with grains</button>
-    <hr>
-    <div class="row">
-      <h2 id="machine-title">Pivot arm</h2><div class="spacer"></div>
-      <button id="inspect" aria-pressed="false" aria-expanded="false" aria-controls="settings" title="Inspect the pivot arm (I)">
-        <i data-lucide="scan-search"></i>Inspect<i data-lucide="chevron-down"></i>
-      </button>
-    </div>
-    <div id="head-controls">
-      <label for="head">Head <select id="head">${options(heads)}</select></label>
-      <div id="feed-control" hidden>
-        <label for="feed">Feed rate <output id="feed-value"></output></label>
-        <input type="range" id="feed" min="50" max="150" step="5" value="100">
-      </div>
-    </div>
-    <div id="rack-controls">
-      <button class="bordered" id="crescent" title="Draw a crescent and stars with three tools">Tool demo · Crescent</button>
-      <div class="row guide" id="exchange-row" hidden><button class="bordered" id="exchange">Next tool change</button><output id="attachment"></output></div>
-      <label for="speed">Preview speed
-        <select id="speed"><option value="0.25">¼×</option><option value="0.5">½×</option><option value="1" selected>1× Natural</option><option value="2">2×</option><option value="4">4×</option><option value="8">8×</option></select>
-      </label>
-    </div>
-    <div id="settings" hidden>
-      <button class="bordered" id="inspect-pour" hidden>Inspect pour</button>
-      <button class="bordered" id="lift" aria-pressed="false">Lift tip</button>
-      <div class="row">
-        <span id="elbow-label">Elbow</span><div class="spacer"></div>
-        <div class="row" role="group" aria-labelledby="elbow-label">
-          <button data-side="right">Right</button>
-          <button data-side="left">Left</button>
+    <div class="panels">
+    <section class="panel" role="tabpanel" id="panel-draw" aria-labelledby="tab-draw">
+      <div class="group">
+        <div class="group-head"><h2>Start from an example</h2></div>
+        <div class="cards examples" role="group" aria-label="Example drawings">
+          ${card('bloom', 'Bloom', 'Stylus · one line')}
+          ${card('river', 'Moon River', 'Stylus')}
+          ${card('paris', 'Paris', 'Stylus')}
+          ${card('valley', 'Valley', 'Layered pours')}
+          ${card('crescent', 'Crescent', 'Three tools')}
+          <button class="card" id="previous" hidden><canvas class="thumb" data-thumb="previous" width="208" height="141"></canvas><span>Earlier drawing</span><small>Replay with grains</small></button>
         </div>
       </div>
-      <label for="clearance">Lift height <output id="zvalue"></output></label>
-      <input id="clearance" type="range" min="4" max="24" step="1" value="${defaults.clearance}">
-      <label for="vibration">Vibration <output id="vibration-value"></output></label>
-      <input type="range" id="vibration" min="0" max="100" step="5" value="40">
-      <div id="readings"><span id="read1"></span><span id="read2"></span><span id="read3"></span></div>
-      <p id="compression"></p>
-    </div>
-    <div id="brushes" class="brushes" role="group" aria-label="Drawing tool">
-      <button data-tool="stylus" title="One continuous groove"><i data-lucide="pen-tool"></i>Stylus</button>
-      <button data-tool="ball" title="A broad, round track"><i data-lucide="circle"></i>Ball</button>
-      <button data-tool="rake" title="Three parallel grooves"><i data-lucide="rows-3"></i>Rake</button>
-    </div>
-    <label for="contact" id="contact-label">Stroke
-      <select id="contact"><option value="pour" disabled>Pour sand</option><option value="lift" disabled>Lift sand</option><option value="finger" selected>Clear</option><option value="palm">Soft sweep</option><option value="blend">Blend</option></select>
-    </label>
-    <label id="nozzle-control" for="nozzle" hidden>Pour tool
-      <select id="nozzle"><option value="diffuser">Wide diffuser</option><option value="precision">Fine nozzle</option><option value="micro">Micro nozzle</option></select>
-    </label>
-    <label id="clump-option" hidden><input type="checkbox" id="clump">Clump sand</label>
-    <label for="size">Contact width <output id="width"></output></label>
-    <input id="size" type="range" min="4" max="220" step="2" value="14">
-    <div id="pressure-control">
-      <label for="pressure"><span id="force-label">Pressure</span> <output id="force"></output></label>
-      <input id="pressure" type="range" min="5" max="100" step="5" value="100">
-    </div>
-    <p id="hint" hidden>Drag on the glass. Lift between strokes, then select Done drawing to watch the machine.</p>
-    <hr>
-    <h2>Image to sand</h2>
-    <p>Load a photo for an AI drawing or trace it by hand.</p>
-    <div class="row guide">
-      <button class="bordered" id="choose-image">Load image</button>
-      <button class="bordered" id="trace">Trace manually</button>
-      <input type="file" accept="image/*" id="photo" hidden>
-      <button id="remove" hidden>Remove</button>
-    </div>
-    <section id="image-tools" hidden>
-      <label for="image-mode">Interpretation
-        <select id="image-mode">
-          <option value="ai">AI guided</option>
-          <option value="classic">Classic</option>
-        </select>
-      </label>
-      <p id="image-method"></p>
-      <div class="image-pair">
-        <div>Fitted image<canvas id="source-image"></canvas></div>
-        <div>Sand<canvas width="340" height="231" id="sand-image"></canvas></div>
-      </div>
-      <details id="image-analysis" hidden>
-        <summary>AI focus and contours</summary>
-        <canvas id="image-map" aria-label="Detected subject in amber and contours in white"></canvas>
-        <p>Amber marks the main subject. White lines show edges the robot prioritises.</p>
-      </details>
-      <p id="image-report" role="status"></p>
-      <label for="image-crop">Trim border <output></output></label>
-      <input id="image-crop" type="range" min="0" max="15" value="0">
-      <label for="image-detail">Detail <output></output></label>
-      <input id="image-detail" type="range" min="0" max="100" value="85">
-      <label for="image-contrast">Contrast <output></output></label>
-      <input id="image-contrast" type="range" min="50" max="160" value="110">
-      <label for="image-texture">Texture <output></output></label>
-      <input id="image-texture" type="range" min="0" max="100" value="60">
-      <label for="image-relief">Foreground relief <output></output></label>
-      <input id="image-relief" type="range" min="0" max="100" value="35">
-      <label for="image-passes">Refinements
-        <select id="image-passes"><option value="0">Broad only</option><option value="1">1 pass</option><option value="2">2 passes</option><option value="3" selected>3 passes</option></select>
-      </label>
-      <div class="row guide">
-        <button class="bordered" id="convert-image">Create drawing</button>
-        <button id="close-image">Close</button>
-      </div>
-      <p>Replaces the drawing in one undoable step. Only sand strokes are saved.</p>
-    </section>
-    <div id="guide-controls" hidden>
-      <label for="opacity">Guide opacity</label>
-      <input type="range" min="0" max="80" value="35" id="opacity">
-      <p>Manual tracing shows a guide. Only your strokes appear in the film.</p>
-      <button class="bordered" id="guide-to-image">Use photo for AI drawing</button>
-    </div>
-    <hr>
-    <section class="setup">
-      <h2>Camera</h2>
-      <label for="camera">View
-        <select id="camera" aria-describedby="camera-note">
-          <optgroup label="Cinematic">${options(cinematicViews)}</optgroup>
-          <optgroup label="Tracking">${options(trackingViews)}</optgroup>
-          <optgroup label="Fixed">
-            ${options(viewNames)}
-            <option value="custom" hidden>Custom</option>
-            <option value="flat">Flat plate</option>
-          </optgroup>
-        </select>
-      </label>
-      <p id="camera-note" hidden></p>
-      <div id="camera-shots" class="row" role="group" aria-label="Preview a shot" hidden></div>
-      <div id="boom">
-        <label for="move">Movement <select id="move">${options(moves)}</select></label>
-        <div id="manual-camera">
-        ${Object.entries(boom)
-          .map(
-            ([key, [name]]) => `<label for="view-${key}">${name} <output id="view-${key}-value"></output></label>
-        <input id="view-${key}" type="range" min="${limits[key as keyof View][0]}" max="${limits[key as keyof View][1]}" step="${key === 'lens' ? 1 : key === 'stop' ? 0.1 : 0.5}">`,
-          )
-          .join('')}
-        <p>Hold Option and drag the picture to orbit. Add Shift to slide the camera, or scroll to move in.</p>
+      <div class="group">
+        <div class="group-head"><h2>Or start blank</h2></div>
+        <div class="blank" role="group" aria-label="Blank tray">
+          <button id="new" class="option"><span class="swatch sand"></span><span><strong>Fresh sand</strong><small>Clear marks into a full bed</small></span></button>
+          <button id="bare" class="option" title="Start with illuminated glass and pour along your path"><span class="swatch glass"></span><span><strong>Bare glass</strong><small>Pour and lift on light</small></span></button>
         </div>
+        <button class="wide" id="ink" aria-pressed="false">
+          <i data-lucide="pencil-line"></i><i data-lucide="check"></i><span>Draw a path</span>
+        </button>
+        <p id="hint" class="note" hidden>Drag on the glass. Lift between strokes, then select Done drawing to watch the machine.</p>
+      </div>
+      <div class="group">
+        <div class="group-head"><h2>Tool</h2></div>
+        <div class="field" id="contact-label"><label for="contact">Stroke</label>
+          <select id="contact"><option value="pour" disabled>Pour sand</option><option value="lift" disabled>Lift sand</option><option value="finger" selected>Clear</option><option value="palm">Soft sweep</option><option value="blend">Blend</option></select>
+        </div>
+        <div id="brushes" class="segmented tips" role="group" aria-label="Drawing tip">
+          <button data-tool="stylus" title="One continuous groove"><i data-lucide="pen-tool"></i>Stylus</button>
+          <button data-tool="ball" title="A broad, round track"><i data-lucide="circle"></i>Ball</button>
+          <button data-tool="rake" title="Three parallel grooves"><i data-lucide="rows-3"></i>Rake</button>
+        </div>
+        <div class="field" id="nozzle-control" hidden><label for="nozzle">Pour tool</label>
+          <select id="nozzle"><option value="diffuser">Wide diffuser</option><option value="precision">Fine nozzle</option><option value="micro">Micro nozzle</option></select>
+        </div>
+        <label class="check" id="clump-option" hidden><input type="checkbox" id="clump"><span>Clump sand</span></label>
+        <div class="field slider"><label for="size">Contact width</label><output id="width"></output>
+          <input id="size" type="range" min="4" max="220" step="2" value="14"></div>
+        <div class="field slider" id="pressure-control"><label for="pressure" id="force-label">Pressure</label><output id="force"></output>
+          <input id="pressure" type="range" min="5" max="100" step="5" value="100"></div>
       </div>
     </section>
-    <hr>
-    <section class="setup">
-      <h2>Scene</h2>
-      <label for="setting">Setting <select id="setting">${options(settings)}</select></label>
-      <div class="light-control" role="group" aria-labelledby="light-title">
-        <div class="row"><span id="light-title">Table light</span>
-          <button id="reset-light" aria-label="Reset table light" title="Restore warm white">Reset</button>
+
+    <section class="panel" role="tabpanel" id="panel-photo" aria-labelledby="tab-photo" hidden>
+      <div class="group">
+        <div class="group-head"><h2>Image to sand</h2></div>
+        <div class="dropzone" id="photo-drop">
+          <i data-lucide="image-up"></i>
+          <strong>Drop a photo here</strong>
+          <span>The robot plans pours and lifts that rebuild it in sand. Your photo stays on this device.</span>
+          <div class="row guide">
+            <button class="primary" id="choose-image">Load image</button>
+            <button class="bordered" id="trace">Trace manually</button>
+          </div>
+          <input type="file" accept="image/*" id="photo" hidden>
+        </div>
+        <button id="remove" class="wide quiet" hidden><i data-lucide="x"></i>Remove guide</button>
+      </div>
+      <section id="image-tools" class="group" hidden>
+        <div class="group-head"><h2>Interpretation</h2></div>
+        <div class="field"><label for="image-mode">Method</label>
+          <select id="image-mode">
+            <option value="ai">AI guided</option>
+            <option value="classic">Classic</option>
+          </select>
+        </div>
+        <p id="image-method" class="note"></p>
+        <div class="image-pair">
+          <figure><canvas id="source-image"></canvas><figcaption>Fitted image</figcaption></figure>
+          <figure><canvas width="340" height="231" id="sand-image"></canvas><figcaption>Sand</figcaption></figure>
+        </div>
+        <details id="image-analysis" hidden>
+          <summary>AI focus and contours</summary>
+          <canvas id="image-map" aria-label="Detected subject in amber and contours in white"></canvas>
+          <p class="note">Amber marks the main subject. White lines show edges the robot prioritises.</p>
+        </details>
+        <div class="field slider"><label for="image-crop">Trim border</label><output></output><input id="image-crop" type="range" min="0" max="15" value="0"></div>
+        <div class="field slider"><label for="image-detail">Detail</label><output></output><input id="image-detail" type="range" min="0" max="100" value="85"></div>
+        <div class="field slider"><label for="image-contrast">Contrast</label><output></output><input id="image-contrast" type="range" min="50" max="160" value="110"></div>
+        <div class="field slider"><label for="image-texture">Texture</label><output></output><input id="image-texture" type="range" min="0" max="100" value="60"></div>
+        <div class="field slider"><label for="image-relief">Foreground relief</label><output></output><input id="image-relief" type="range" min="0" max="100" value="35"></div>
+        <div class="field"><label for="image-passes">Refinements</label>
+          <select id="image-passes"><option value="0">Broad only</option><option value="1">1 pass</option><option value="2">2 passes</option><option value="3" selected>3 passes</option></select>
+        </div>
+        <p id="image-report" class="report" role="status"></p>
+        <div class="row actions">
+          <button id="close-image" class="bordered">Close</button>
+          <button class="primary" id="convert-image">Create drawing</button>
+        </div>
+        <p class="note">Replaces the drawing in one undoable step. Only sand strokes are saved.</p>
+      </section>
+      <section id="guide-controls" class="group" hidden>
+        <div class="group-head"><h2>Tracing guide</h2></div>
+        <div class="field slider"><label for="opacity">Guide opacity</label><output id="opacity-value"></output>
+          <input type="range" min="0" max="80" value="35" id="opacity"></div>
+        <p class="note">Draw over the guide on the glass. Only your strokes appear in the film. The Draw tab holds the tools.</p>
+        <button class="wide" id="guide-to-image">Use photo for AI drawing</button>
+      </section>
+    </section>
+
+    <section class="panel" role="tabpanel" id="panel-look" aria-labelledby="tab-look" hidden>
+      <div class="group">
+        <div class="group-head"><h2>Room</h2></div>
+        <div class="field"><label for="setting">Setting</label><select id="setting">${options(settings)}</select></div>
+        <div class="field"><label for="artifact">Table object</label>
+          <select id="artifact">
+            ${options(artifacts)}
+            <option value="local" hidden></option>
+            <option value="import">Open GLB…</option>
+          </select>
+        </div>
+        <input id="model" type="file" accept=".glb,model/gltf-binary" hidden>
+        <p id="model-note" class="note" hidden>This object stays in this tab.</p>
+      </div>
+      <div class="group light-control" role="group" aria-labelledby="light-title">
+        <div class="group-head"><h2 id="light-title">Table light</h2>
+          <button id="reset-light" class="link" aria-label="Reset table light" title="Restore warm white">Reset</button>
         </div>
         <div class="light-controls">
           <div class="light-dial">
             <input type="range" id="light-hue" min="0" max="359" value="${defaultHue}" title="Drag around the dial or use arrow keys">
           </div>
           <div>
-            <label for="light-hue">Hue <output id="hue-value"></output></label>
-            <label for="light-tint">Tint strength <output id="tint-value"></output></label>
-            <input type="range" id="light-tint" min="0" max="100" value="${defaultTint}">
+            <div class="field"><label for="light-hue">Hue</label><output id="hue-value"></output></div>
+            <div class="field slider"><label for="light-tint">Tint strength</label><output id="tint-value"></output>
+              <input type="range" id="light-tint" min="0" max="100" value="${defaultTint}"></div>
           </div>
         </div>
+        <div class="field"><label for="light-cue">In the film</label><select id="light-cue">${options(cues)}</select></div>
+        <p class="note" id="cue-note">The knobs on the lightbox hold this colour for the whole film.</p>
       </div>
-      <label for="tray">Tray material <select id="tray">${options(trays)}</select></label>
-      <label for="material">Sand <select id="material">${options(materials)}</select></label>
-      <label for="artifact">Table object
-        <select id="artifact">
-          ${options(artifacts)}
-          <option value="local" hidden></option>
-          <option value="import">Open GLB…</option>
-        </select>
-      </label>
-      <input id="model" type="file" accept=".glb,model/gltf-binary" hidden>
-      <p id="model-note" hidden>This object stays in this tab.</p>
+      <div class="group">
+        <div class="group-head"><h2>Materials</h2></div>
+        <div class="field"><label for="tray">Tray</label><select id="tray">${options(trays)}</select></div>
+        <div class="field"><label for="material">Sand</label><select id="material">${options(materials)}</select></div>
+      </div>
     </section>
-    <hr>
-    <section class="setup">
-      <h2>Film</h2>
-      <p id="runtime">MP4 uses natural speed.</p>
-      <label id="opening"><input id="pour" type="checkbox" checked> Pour sand first</label>
-      <label for="mechanism">Machine <select id="mechanism"><option value="pivot">Pivot arm</option><option value="bridge">Rail bridge</option></select></label>
-      <label><input id="machine" type="checkbox" checked> Show the drawing machine</label>
+
+    <section class="panel setup" role="tabpanel" id="panel-camera" aria-labelledby="tab-camera" hidden>
+      <div class="group">
+        <div class="group-head"><h2>Camera</h2></div>
+        <div class="field"><label for="camera">View</label>
+          <select id="camera" aria-describedby="camera-note">
+            <optgroup label="Cinematic">${options(cinematicViews)}</optgroup>
+            <optgroup label="Tracking">${options(trackingViews)}</optgroup>
+            <optgroup label="Fixed">
+              ${options(viewNames)}
+              <option value="custom" hidden>Custom</option>
+              <option value="flat">Flat plate</option>
+            </optgroup>
+          </select>
+        </div>
+        <p id="camera-note" class="note" hidden></p>
+        <div id="camera-shots" class="chips" role="group" aria-label="Preview a shot" hidden></div>
+      </div>
+      <div id="boom" class="group">
+        <div class="field"><label for="move">Movement</label><select id="move">${options(moves)}</select></div>
+        <div id="manual-camera">
+          <div class="group-head"><h2>Manual</h2></div>
+        ${Object.entries(boom)
+          .map(
+            ([key, [name]]) => `<div class="field slider"><label for="view-${key}">${name}</label><output id="view-${key}-value"></output>
+        <input id="view-${key}" type="range" min="${limits[key as keyof View][0]}" max="${limits[key as keyof View][1]}" step="${key === 'lens' ? 1 : key === 'stop' ? 0.1 : 0.5}"></div>`,
+          )
+          .join('')}
+          <p class="note">Hold <kbd>⌥</kbd> and drag the picture to orbit. Add <kbd>⇧</kbd> to slide, or scroll to move in.</p>
+        </div>
+      </div>
     </section>
-    <hr>
-    <section class="setup">
-      <h2>Sound</h2>
-      <p>Use the speaker button or press M to listen during playback.</p>
-      <label for="volume">Master <output id="level"></output></label>
-      <input type="range" min="0" max="100" value="${sandLevel * 100}" id="volume" title="Preview and MP4 volume">
-      ${channels.map(key => `<label for="${key}-volume">${labels[key]} <output id="${key}-level"></output></label>
-      <input type="range" min="0" max="100" value="${Math.round(defaultMix[key] * 100)}" id="${key}-volume">`).join('')}
-      <details id="recordings">
+
+    <section class="panel setup" role="tabpanel" id="panel-machine" aria-labelledby="tab-machine" hidden>
+      <div class="group">
+        <div class="group-head"><h2>Drawing machine</h2></div>
+        <div class="field"><label for="mechanism">Machine</label><select id="mechanism"><option value="pivot">Pivot arm</option><option value="bridge">Rail bridge</option></select></div>
+        <label class="check switch"><input id="machine" type="checkbox" checked><span>Show the machine on film</span></label>
+        <div id="head-controls">
+          <div class="field"><label for="head">Head</label><select id="head">${options(heads)}</select></div>
+        </div>
+      </div>
+      <div class="group">
+        <div class="group-head"><h2>Opening</h2></div>
+        <label class="check switch" id="opening"><input id="pour" type="checkbox" checked><span>Pour sand first</span></label>
+        <div id="feed-control" hidden>
+          <div class="field slider"><label for="feed">Feed rate</label><output id="feed-value"></output>
+            <input type="range" id="feed" min="50" max="150" step="5" value="100"></div>
+        </div>
+      </div>
+      <div class="group" id="rack-controls">
+        <div class="group-head"><h2 id="machine-title">Pivot arm</h2>
+          <button id="inspect" class="bordered" aria-pressed="false" aria-expanded="false" aria-controls="settings" title="Inspect the pivot arm (I)">
+            <i data-lucide="scan-search"></i>Inspect<i data-lucide="chevron-down"></i>
+          </button>
+        </div>
+        <div class="row guide" id="exchange-row" hidden><button class="bordered" id="exchange">Next tool change</button><output id="attachment"></output></div>
+        <div id="settings" hidden>
+          <button class="bordered" id="inspect-pour" hidden>Inspect pour</button>
+          <button class="bordered" id="lift" aria-pressed="false">Lift tip</button>
+          <div class="field">
+            <span id="elbow-label">Elbow</span>
+            <div class="segmented" role="group" aria-labelledby="elbow-label">
+              <button data-side="right">Right</button>
+              <button data-side="left">Left</button>
+            </div>
+          </div>
+          <div class="field slider"><label for="clearance">Lift height</label><output id="zvalue"></output>
+            <input id="clearance" type="range" min="4" max="24" step="1" value="${defaults.clearance}"></div>
+          <div class="field slider"><label for="vibration">Vibration</label><output id="vibration-value"></output>
+            <input type="range" id="vibration" min="0" max="100" step="5" value="40"></div>
+          <div id="readings"><span id="read1"></span><span id="read2"></span><span id="read3"></span></div>
+          <p id="compression"></p>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel setup" role="tabpanel" id="panel-sound" aria-labelledby="tab-sound" hidden>
+      <div class="group">
+        <div class="group-head"><h2>Mix</h2></div>
+        <p class="note">Press <kbd>M</kbd> or the speaker to listen while it plays. The same mix goes into the MP4.</p>
+        <div class="field slider"><label for="volume">Master</label><output id="level"></output>
+          <input type="range" min="0" max="100" value="${sandLevel * 100}" id="volume" title="Preview and MP4 volume"></div>
+        ${channels
+          .map(
+            (key) => `<div class="field slider"><label for="${key}-volume">${labels[key]}</label><output id="${key}-level"></output>
+          <input type="range" min="0" max="100" value="${Math.round(defaultMix[key] * 100)}" id="${key}-volume"></div>`,
+          )
+          .join('')}
+      </div>
+      <details id="recordings" class="group">
         <summary>Local recordings</summary>
-        <p>Use a short, steady sound for each action. Files stay in this tab and are mixed into MP4 exports.</p>
-        ${channels.map(key => `<label for="${key}-clip">${labels[key]}</label>
-        <input type="file" id="${key}-clip" accept="audio/*">
-        <button id="${key}-reset" hidden>Restore synthesized sound</button>`).join('')}
+        <p class="note">Use a short, steady sound for each action. Files stay in this tab and are mixed into MP4 exports.</p>
+        ${channels
+          .map(
+            (key) => `<div class="recording"><label for="${key}-clip">${labels[key]}</label>
+          <input type="file" id="${key}-clip" accept="audio/*">
+          <button id="${key}-reset" class="link" hidden>Restore synthesized sound</button></div>`,
+          )
+          .join('')}
       </details>
-      <label><input id="sound" type="checkbox" checked> Include sound in MP4</label>
     </section>
-    <p id="status" role="status"></p>
+    </div>
   </aside>
-</main>`
+</main>
+<dialog id="export-dialog" aria-labelledby="export-title">
+  <form method="dialog" id="export-form">
+    <div class="dialog-head">
+      <h2 id="export-title">Export</h2>
+      <div class="segmented" role="tablist" aria-label="Export type">
+        <button type="button" role="tab" id="kind-video" aria-selected="true"><i data-lucide="video"></i>Video</button>
+        <button type="button" role="tab" id="kind-still" aria-selected="false"><i data-lucide="image"></i>Still</button>
+      </div>
+      <div class="spacer"></div>
+      <button type="button" id="export-close" aria-label="Close" title="Close (Esc)"><i data-lucide="x"></i></button>
+    </div>
+    <fieldset class="formats">
+      <legend>Format</legend>
+      ${Object.entries(formats)
+        .map(
+          ([key, f], i) => `<label class="format-option"><input type="radio" name="format" value="${key}"${i ? '' : ' checked'}>
+        <span class="ratio-shape" style="--w:${f.width};--h:${f.height}"></span>
+        <span><strong>${f.name}</strong><small>${f.width} × ${f.height}</small><em>${f.platforms}</em></span></label>`,
+        )
+        .join('')}
+    </fieldset>
+    <section id="export-video">
+      <div class="field"><label for="quality">Quality</label>
+        <select id="quality">${Object.entries(qualities)
+          .map(([key, q]) => `<option value="${key}">${q.name}</option>`)
+          .join('')}</select></div>
+      <div class="field"><label for="export-speed">Speed</label>
+        <select id="export-speed">${Object.entries(timelapse)
+          .map(([key, name]) => `<option value="${key}">${name}</option>`)
+          .join('')}</select></div>
+      <label class="check switch" id="sound-option"><input id="sound" type="checkbox" checked><span>Include sound</span></label>
+      <p id="runtime" class="visually-hidden"></p>
+      <p id="export-summary" class="summary"></p>
+    </section>
+    <section id="export-still" hidden>
+      <div class="field"><span id="frame-label">Frame</span>
+        <div class="segmented" role="radiogroup" aria-labelledby="frame-label">
+          <button type="button" role="radio" id="still-now" aria-checked="true">This frame</button>
+          <button type="button" role="radio" id="still-end" aria-checked="false">Finished</button>
+        </div>
+      </div>
+      <div class="field"><label for="still-type">File</label>
+        <select id="still-type"><option value="png">PNG · lossless</option><option value="jpeg">JPEG · smaller</option></select></div>
+      <p id="still-summary" class="summary"></p>
+    </section>
+    <div id="export-progress" hidden>
+      <progress max="1" value="0"></progress>
+      <p><span id="export-step">Preparing…</span><span id="export-eta"></span></p>
+    </div>
+    <p id="export-error" role="alert"></p>
+    <div class="dialog-foot">
+      <span id="export-file" class="file"></span>
+      <div class="spacer"></div>
+      <button type="button" class="bordered" id="copy-still" hidden><i data-lucide="copy"></i>Copy</button>
+      <button type="button" class="bordered" id="export-cancel">Cancel</button>
+      <button type="button" class="primary" id="render"><i data-lucide="download"></i><span id="render-label">Export MP4</span></button>
+    </div>
+  </form>
+</dialog>
+<dialog id="keys" aria-labelledby="keys-title">
+  <div class="dialog-head"><h2 id="keys-title">Keyboard shortcuts</h2><div class="spacer"></div>
+    <button type="button" data-close aria-label="Close"><i data-lucide="x"></i></button></div>
+  <dl>${shortcuts.map(([name, keys]) => `<dt>${name}</dt><dd>${keys.map((k) => `<kbd>${k}</kbd>`).join('')}</dd>`).join('')}</dl>
+</dialog>
+<div id="status" role="status" aria-live="polite"></div>`
   createIcons({
     icons: {
-      Undo2,
-      Redo2,
-      Download,
-      PenTool,
-      Circle,
-      Rows3,
-      SkipBack,
-      Volume2,
-      VolumeX,
-      Repeat2,
-      ScanSearch,
-      ChevronDown,
-      PencilLine,
+      AudioLines,
+      Camera,
       Check,
+      ChevronDown,
+      Circle,
+      Copy,
+      Download,
+      Image,
+      ImageUp,
+      Keyboard,
       Maximize,
       Minimize,
-      Sun,
       Moon,
+      Palette,
+      Pause,
+      PencilLine,
+      PenTool,
+      Play,
+      Redo2,
+      Repeat2,
+      RotateCcw,
+      Rows3,
+      Scan,
+      ScanSearch,
+      Settings2,
+      SkipBack,
+      Sun,
+      Undo2,
+      Video,
+      Volume2,
+      VolumeX,
+      X,
     },
   })
 }

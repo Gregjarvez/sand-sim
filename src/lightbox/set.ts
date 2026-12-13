@@ -46,6 +46,10 @@ import { machine } from './stage/machine.ts'
 import { studio } from './stage/model.ts'
 import { room } from './stage/room.ts'
 import { grainTone, spills, supplyBowl } from './stage/supply.ts'
+import { sunCookie } from './stage/finishes.ts'
+import { rooms } from './stage/scenery.ts'
+import type { Light } from './dial.ts'
+import { lightboxConsole, twist } from './stage/console.ts'
 import { tea } from './stage/tea.ts'
 import { frameHeight, frameWidth, left, top } from './stage/wood.ts'
 
@@ -54,6 +58,8 @@ export type Shot = {
   setting?: Setting
   tray?: Tray
   backlight?: Backlight
+  // The values on the lightbox's knobs.
+  dial?: Light
   // Ambient seconds for the flame, steam and leaves.
   time: number
   artifact: Artifact | TableModel
@@ -92,6 +98,8 @@ export function createSet() {
   if (context.getExtension('EXT_color_buffer_float') || context.getExtension('EXT_color_buffer_half_float')) {
     scene.environment = studio()
   }
+  const painted = scene.environment
+  const photographs = rooms(renderer)
   const camera = new PerspectiveCamera()
   const optics = lens(renderer, 1080, 1920)
   const focusPoint = new Vector3()
@@ -111,6 +119,22 @@ export function createSet() {
   const windowLight = new SpotLight('#ffd39a', 3.1e7, 0, 0.86, 1)
   windowLight.position.set(-880, 480 - shiftDown, 1280)
   windowLight.target.position.set(260, -260 - shiftDown, 0)
+  // Morning sun through a window, carrying the sash and leaves across the
+  // desk, the tray and the machine. Without decay it acts as a distant sun.
+  const sun = new SpotLight('#ffdcaa', 0, 0, 0.34, 0.45, 0)
+  const cookie = new CanvasTexture(sunCookie())
+  cookie.colorSpace = SRGBColorSpace
+  sun.map = cookie
+  sun.castShadow = true
+  sun.shadow.mapSize.set(2048, 2048)
+  sun.shadow.bias = -0.00012
+  sun.shadow.normalBias = 1.4
+  sun.shadow.camera.near = 3000
+  sun.shadow.camera.far = 12000
+  sun.visible = false
+  windowLight.shadow.mapSize.set(1024, 1024)
+  windowLight.shadow.bias = -0.0002
+  windowLight.shadow.radius = 6
   const strip = new DirectionalLight(0xffffff, 1.85)
   strip.position.set(160, -1280, 400)
   strip.target.position.set(left + width / 2, -top, 0)
@@ -201,10 +225,12 @@ export function createSet() {
   const corner = new Group()
   corner.add(props.candle.group, props.tea.group, flameLight)
   const interior = room()
+  const device = lightboxConsole()
   let layout: boolean | undefined
   let location: Setting | undefined
   function lightTable(pivot: boolean, setting: Setting = 'morning', tray: Tray = 'walnut') {
-    interior.update(setting, tray)
+    const room = photographs.get(setting)
+    interior.update(setting, tray, room)
     if (layout === pivot && location === setting) return
     location = setting
     layout = pivot
@@ -212,24 +238,35 @@ export function createSet() {
     // and the two objects. Move the flame and its light together.
     corner.position.set(pivot ? -104 : 0, pivot ? 192 : 0, 0)
     supply.group.position.set(bowl.x + (pivot ? supplyOffset.x : 0), -bowl.y - (pivot ? supplyOffset.y : 0), 0)
-    illuminate(setting, renderer, scene, key, fill, pivot)
-    scene.background = new Color(setting === 'morning' ? '#dfc59f' : setting === 'rain' ? '#243b54' : '#23140e')
+    illuminate(setting, renderer, scene, { key, fill, sun, lamp: windowLight }, pivot, room?.look)
+    if (room) {
+      scene.environment = room.environment
+      scene.background = room.background
+      scene.backgroundIntensity = room.look.background
+      // The probes stand upright on Y. The table's up is Z.
+      scene.backgroundRotation.set(Math.PI / 2, 0, (room.look.yaw * Math.PI) / 180)
+      scene.environmentRotation.copy(scene.backgroundRotation)
+    } else {
+      scene.environment = painted
+      scene.background = new Color(setting === 'morning' ? '#dfc59f' : setting === 'rain' ? '#243b54' : '#23140e')
+    }
+    sun.target.position.set(left + width / 2, -top - height / 2, 0)
+    sun.position.copy(sun.target.position).add(new Vector3(-0.6, 0.42, 0.68).setLength(7400))
     if (pivot) key.target.position.set(left + width / 2, -top - height / 2, 0)
     else key.target.position.set(frameWidth / 2, -120 - shiftDown, 0)
     key.position.copy(key.target.position).add(pivot ? new Vector3(-690, 870, 1490) : new Vector3(-960, 620, 800))
     key.shadow.bias = pivot ? -0.00015 : -0.0024
     key.shadow.normalBias = pivot ? 1.25 : 2.6
-    windowLight.visible = setting !== 'morning'
-    windowLight.intensity = setting === 'rain' ? 2.6e7 : 1.4e7
     strip.color.set(setting === 'rain' ? '#97caff' : '#fff8ef')
     strip.visible = pivot
   }
 
   let model: ReturnType<TableModel['mount']> | undefined
   let airborne: Points | undefined
-  scene.add(key, key.target, windowLight, windowLight.target, fill, strip, strip.target, uplight)
+  scene.add(key, key.target, windowLight, windowLight.target, fill, strip, strip.target, uplight, sun, sun.target)
   scene.add(
     interior.group,
+    device.group,
     pane,
     cast,
     receiver,
@@ -255,7 +292,8 @@ export function createSet() {
     if (lit.image !== shot.glass) lit.image = shot.glass
     lit.needsUpdate = true
     const lamp = shot.backlight ?? warmLight
-    grains.update(material, lamp)
+    const look = photographs.get(shot.setting ?? 'morning')?.look
+    grains.update(material, lamp, look?.sandLight, look?.pane)
     // The bounce on the underside of the arm follows the glass. Keep
     // its deeper colour relative to the bright, exposed diffuser.
     const [r, g, b] = diffuser(lamp).map(value => Math.max(0, 1 - (268 - value) / 159))
@@ -288,7 +326,8 @@ export function createSet() {
 
     const { rig, pivot } = shot
     arm.group.visible = receiver.visible = !!pivot
-    if (pivot) arm.move(pivot, shot.held, material)
+    device.update(shot.dial)
+    if (pivot) arm.move(pivot, shot.held, material, twist(pivot.knob, shot.dial))
     arm.spray(time, material, shot.trail, pivot?.head === 'wheel')
     cast.visible = !!rig || !!pivot
     if (pivot) {
@@ -376,7 +415,7 @@ export function createSet() {
         : distance
     // The pulled-back overhead reveal keeps the whole drawing sharp.
     const aperture = shot.trackFocus ? blur * (1 - ease(shot.view.tilt, 65, 78)) : blur
-    optics.develop(scene, camera, focal, aperture, time)
+    optics.develop(scene, camera, focal, aperture, time, photographs.get(shot.setting ?? 'morning')?.look)
     c.drawImage(canvas, 0, 0, frameWidth, frameHeight)
     c.drawImage(corners.canvas, 0, 0, frameWidth, frameHeight)
   }
@@ -397,8 +436,12 @@ export function createSet() {
     })
     for (const resource of resources) resource.dispose()
     lit.dispose()
-    scene.environment?.dispose()
     key.shadow.dispose()
+    sun.shadow.dispose()
+    windowLight.shadow.dispose()
+    cookie.dispose()
+    photographs.dispose()
+    if (painted) painted.dispose()
     flameLight.shadow.dispose()
     optics.dispose()
     renderer.dispose()

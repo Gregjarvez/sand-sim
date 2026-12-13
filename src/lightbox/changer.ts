@@ -33,7 +33,7 @@ export type ChangePose = Point & {
   mounted?: Tool
   lock: number
   nozzle: number
-  phase: 'Approach' | 'Seat' | 'Release' | 'Lock' | 'Lift' | 'Traverse' | 'Lower' | 'Park'
+  phase: 'Approach' | 'Seat' | 'Release' | 'Lock' | 'Turn' | 'Lift' | 'Traverse' | 'Lower' | 'Park'
 }
 type Stop = ChangePose & { t: number }
 export type Exchange = { start: number; end: number; stops: Stop[]; from?: Contact; to?: Contact }

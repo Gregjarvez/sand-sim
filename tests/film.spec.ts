@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { exportFilm, exportSound, tab } from './lightbox-ui.ts'
 
 async function loadDrawing(page: Page, flat = false) {
   await page.addInitScript(() => {
@@ -45,7 +46,9 @@ for (const flat of [false, true]) {
     page,
   }) => {
     await loadDrawing(page, flat)
+    await tab(page, 'look')
     await page.locator('#artifact').selectOption('none')
+    await tab(page, 'draw')
     await page.locator('#new').click()
     // Reduced motion leaves Fresh sand at the end, ready to edit.
     await expect(page.locator('#position')).toHaveValue('1')
@@ -75,6 +78,7 @@ for (const flat of [false, true]) {
     expect(changes.changed).toBe(0)
     await page.locator('#position').fill('0.87')
     expect(await sample(page)).toEqual(settled)
+    await tab(page, 'machine')
     await page.locator('#pour').uncheck()
     expect(await sample(page)).toEqual(settled)
   })
@@ -101,12 +105,15 @@ for (const flat of [false, true]) {
     expect(await sample(page)).toEqual(finished)
     await position.fill('0.34')
     expect(await sample(page)).toEqual(partial)
+    await tab(page, 'machine')
     await page.locator('#pour').uncheck()
     expect(await sample(page)).toEqual(poured)
     await position.fill('1')
     expect(await sample(page)).toEqual(finished)
+    await tab(page, 'look')
     await page.locator('#material').selectOption('quartz')
     const quartz = await sample(page)
+    await tab(page, 'look')
     await page.locator('#material').selectOption('basalt')
     const basalt = await sample(page)
     expect(basalt.top).toBeLessThan(finished.top - 25)
@@ -116,6 +123,7 @@ for (const flat of [false, true]) {
     await expect(page.locator('#material')).toHaveValue('basalt')
     await expect(page.locator('#cut')).toBeHidden()
     expect(await sample(page)).toEqual(basalt)
+    await tab(page, 'look')
     await page.locator('#material').selectOption('river')
     expect(await sample(page)).toEqual(finished)
   })
@@ -126,6 +134,7 @@ test('Fresh sand plays the preparation and yields to the skip control or a new s
   await loadDrawing(page, true)
   const position = page.locator('#position')
   const replay = page.locator('#replay')
+  await tab(page, 'draw')
   await page.locator('#new').click()
   await expect(replay).toHaveText('Pause')
   await expect.poll(() => position.evaluate((el: HTMLInputElement) => el.valueAsNumber)).toBeGreaterThan(0)
@@ -133,6 +142,7 @@ test('Fresh sand plays the preparation and yields to the skip control or a new s
   await expect(position).toHaveValue('1')
   await expect(replay).toHaveText('Replay')
   const full = await sample(page)
+  await tab(page, 'draw')
   await page.locator('#new').click()
   await expect(replay).toHaveText('Pause')
   await page.locator('.paper canvas').click()
@@ -141,7 +151,9 @@ test('Fresh sand plays the preparation and yields to the skip control or a new s
   expect((await sample(page)).hash).not.toEqual(full.hash)
   await page.locator('#undo').click()
   expect(await sample(page)).toEqual(full)
+  await tab(page, 'machine')
   await page.locator('#pour').uncheck()
+  await tab(page, 'draw')
   await page.locator('#new').click()
   await expect(replay).toBeDisabled()
   expect(await sample(page)).toEqual(full)
@@ -206,9 +218,11 @@ test('a pour-only take can play without WebGL or WebGPU', async ({ page }) => {
   await page.locator('#position').fill('0.45')
   const mid = await sample(page)
   expect(mid.bottom).toBeGreaterThan(mid.top + 70)
+  await tab(page, 'machine')
   await page.locator('#pour').uncheck()
   await expect(page.locator('#replay')).toBeDisabled()
   await expect(page.locator('#export')).toBeDisabled()
+  await tab(page, 'machine')
   await page.locator('#pour').check()
   await page.locator('#rewind').click()
   await page.locator('#replay').click()
@@ -220,7 +234,7 @@ test('a pour-only take can play without WebGL or WebGPU', async ({ page }) => {
 test('the preview speaker seeks and reuses each take independently of the MP4 audio switch', async ({ page }) => {
   await loadDrawing(page)
   await page.locator('#speed').selectOption('2')
-  await page.locator('#sound').uncheck()
+  await exportSound(page, false)
   await page.keyboard.press('m')
   await expect(page.locator('#listen')).toHaveAttribute('aria-pressed', 'true')
   const audio = await page.evaluate(() => {
@@ -274,6 +288,7 @@ test('the preview speaker seeks and reuses each take independently of the MP4 au
 
 test('sound level ramps during playback without seeking and survives reload', async ({ page }) => {
   await loadDrawing(page, true)
+  await tab(page, 'camera')
   await page.locator('#camera').selectOption('crane')
   await expect(page.locator('#machine')).toBeChecked()
   const volume = page.locator('#volume')
@@ -329,10 +344,12 @@ test('the editor encodes the measured pour, drawing contacts and final hold into
   })
   test.skip(!aac, 'This Chrome build has no AAC encoder')
   await page.locator('#speed').selectOption('2')
+  await tab(page, 'look')
   await page.locator('#material').selectOption('basalt')
+  await tab(page, 'sound')
   await page.locator('#volume').fill('17')
   const download = page.waitForEvent('download', { timeout: 75000 })
-  await page.locator('#export').click()
+  await exportFilm(page)
   const file = await download
   await expect(page.locator('#status')).toContainText('MP4 ready')
   await page.evaluate(() => {
@@ -416,6 +433,7 @@ test('loss of the tray device mid-pour preserves the take and resumes on the sam
     }
   })
   await loadDrawing(page)
+  await tab(page, 'look')
   await page.locator('#material').selectOption('quartz')
   await page.locator('#position').fill('0.39')
   await page.evaluate(() => window.dispatchEvent(new Event('lose-tray')))
@@ -435,6 +453,7 @@ test('loss of the tray device mid-pour preserves the take and resumes on the sam
 
 test('a local drawing recording can be loaded and reset', async ({ page }) => {
   await loadDrawing(page, true)
+  await tab(page, 'sound')
   await page.locator('#recordings summary').click()
   const wave = Buffer.alloc(44 + 9600)
   wave.write('RIFF')

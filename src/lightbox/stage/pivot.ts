@@ -502,7 +502,7 @@ export function pivotArm() {
   drum(collar, 0, 0, 39, 21, 9, brass)
   ring(collar, 0, 0, 43, 20, 1.4, steel)
   teeth(collar, 21, 39, 2, 1.2, 7, 28, edge)
-  function mount(p: Pivot) {
+  function mount(p: Pivot, twist = 0) {
     const state = p.changer
     const tool = state?.mounted
     rack.visible = toolGroup.visible = !!state
@@ -510,10 +510,13 @@ export function pivotArm() {
     const x = p.x + (p.head === 'wheel' ? wheelOffset * p.nozzle : 0)
     const lock = state?.lock ?? 0
     collar.position.set(x, -p.y, p.z + 4 * (1 - lock))
-    collar.rotation.z = lock * 1.2
+    // Holding a lightbox knob, the whole chuck turns with it.
+    collar.rotation.z = lock * 1.2 - twist
     jaws.forEach((jaw, i) => {
       jaw.visible = !!state
-      jaw.position.set(x + (2 * i - 1) * (26 - 6 * lock), -p.y, p.z)
+      const reach = (2 * i - 1) * (26 - 6 * lock)
+      jaw.position.set(x + reach * Math.cos(twist), -p.y - reach * Math.sin(twist), p.z)
+      jaw.rotation.z = -twist
     })
     for (const [name, part] of cartridges) {
       const seat = dock(name)
@@ -536,7 +539,7 @@ export function pivotArm() {
   }
   let previous: Material | undefined
 
-  function move(p: Pivot, held: number, kind: Material) {
+  function move(p: Pivot, held: number, kind: Material, twist = 0) {
     upper.rotation.z = p.base
     fore.position.set(p.ex, -p.ey, 0)
     fore.rotation.z = p.base + p.joint
@@ -564,7 +567,7 @@ export function pivotArm() {
     gate.position.x = 12 * p.gate
     funnel.position.set(metered ? wheelOffset : -78, metered ? 0 : -17, 192)
     dot.visible = p.z < 1
-    mount(p)
+    mount(p, twist)
     nozzle.visible = !metered
     // Leave room below the shutter for the removable cartridge.
     nozzle.position.z = p.changer?.phase || p.changer?.mounted ? 34 : 32 * (1 - p.nozzle)

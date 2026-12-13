@@ -1,4 +1,5 @@
 import type { ToolPlan } from './changer.ts'
+import type { DialPlan } from './dial.ts'
 import { bowl, home, left, scale, top, type FilmScore, type Material, type Scoop } from './film.ts'
 import type { gestures, Pose } from './gesture.ts'
 import { width, height } from './sand.ts'
@@ -222,7 +223,17 @@ const leave = {
   elbowY: height + 220,
 }
 
-export function timeline(motion: Motion, withPour: boolean, pivot = false, feed = 1, toolPlan?: ToolPlan) {
+export function timeline(
+  motion: Motion,
+  withPour: boolean,
+  pivot = false,
+  feed = 1,
+  toolPlan?: ToolPlan,
+  // A visit to the lightbox's knobs after the drawing, in seconds from
+  // the first contact, and the time it adds to the film.
+  dial?: DialPlan,
+  extra = 0,
+) {
   // Change the length of the sweep while preserving pickup, settling,
   // and the complete drawing. All pour consumers share the same clock.
   const rate = pivot && withPour ? Math.max(0.5, Math.min(1.5, feed)) : 1
@@ -237,7 +248,7 @@ export function timeline(motion: Motion, withPour: boolean, pivot = false, feed 
   // The rack sequence includes the final return. Leave a short still hold.
   const span = motion.samples.at(-1)?.t ?? 0
   const drawing = toolPlan ? toolPlan.end + 1.6 : pivot ? Math.max(span + 1.6, span / 0.864) : motion.duration
-  const duration = lead + (motion.samples.length ? drawing : 1)
+  const duration = lead + (motion.samples.length ? drawing + extra : 1)
   function pose(t: number): Pose | undefined {
     if (t < 0) return
     if (t < lead) return pickup(t, target)
@@ -246,12 +257,12 @@ export function timeline(motion: Motion, withPour: boolean, pivot = false, feed 
   function score(material: Material, prelude: FilmScore['prelude']): FilmScore {
     return {
       material,
-      clicks: toolPlan?.clicks,
+      clicks: dial?.clicks.length ? [...(toolPlan?.clicks ?? []), ...dial.clicks] : toolPlan?.clicks,
       duration,
       firstContact,
       samples: motion.samples,
       prelude: withPour ? (t) => prelude(pourTime(t)) : () => ({ scoop: 0, flow: 0, impact: 0 }),
     }
   }
-  return { duration, firstContact, lead, pourTime, pose, score, toolPlan }
+  return { duration, firstContact, lead, pourTime, pose, score, toolPlan, dial }
 }

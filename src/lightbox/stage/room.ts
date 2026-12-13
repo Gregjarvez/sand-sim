@@ -16,6 +16,8 @@ import {
 } from 'three'
 import { height, randomSource, surface, width } from '../sand.ts'
 import { rails, texture } from './model.ts'
+import type { Room } from './scenery.ts'
+import { scale } from '../film.ts'
 import { frameHeight, frameWidth, left, planks, railWidth, timber, top } from './wood.ts'
 
 // The worktable around the overhead frame, in frame pixels with y down.
@@ -79,6 +81,21 @@ function plaster() {
     c.fillStyle = rand() < 0.5 ? '#ffffff04' : '#00000014'
     c.fillRect(2048 * rand(), 512 * rand(), 1 + 3 * rand(), 1 + 2 * rand())
   }
+  return c.canvas
+}
+
+// A soft, dark border that the tray leaves on the wood beneath it.
+function touch() {
+  const c = surface(256, 192)
+  c.fillStyle = '#000'
+  c.fillRect(0, 0, 256, 192)
+  c.filter = 'blur(9px)'
+  c.fillStyle = '#9a9a9a'
+  c.fillRect(22, 22, 212, 148)
+  c.filter = 'blur(3px)'
+  c.fillStyle = '#ffffff'
+  c.fillRect(30, 30, 196, 132)
+  c.filter = 'none'
   return c.canvas
 }
 
@@ -185,17 +202,47 @@ export function room() {
   walls.material.color.setRGB(1.8, 1.8, 1.8)
   const view = windowView()
   const props = deskProps()
-  group.add(floor, walls, view.group, props.morning, props.rain)
+  // Scanned wood for a photographed room, with the same falloff of light
+  // towards the edges of the table.
+  const scanned = new MeshStandardMaterial({ vertexColors: true })
+  // The tray stands on the desk. Darken the wood around its foot.
+  const contact = new Mesh(
+    new PlaneGeometry(width + 2 * railWidth + 260, height + 2 * railWidth + 260),
+    new MeshBasicMaterial({ color: '#0b0604', alphaMap: texture(touch()), transparent: true, opacity: 0.62, depthWrite: false }),
+  )
+  // Between the desk and the pane, so only the part beyond the rails shows.
+  contact.position.set(left + width / 2 + 10, -top - height / 2 - 14, -0.2)
+  contact.renderOrder = -5
+  group.add(floor, walls, view.group, props.morning, props.rain, contact)
   let last: Setting | undefined
+  let lastRoom: Room | undefined
   let finish: Tray | undefined
-  function update(setting: Setting, tray: Tray) {
+  function update(setting: Setting, tray: Tray, photographed?: Room) {
     if (tray !== finish) {
       finishRails(frame, tray)
       finish = tray
     }
-    if (setting === last) return
+    if (setting === last && photographed === lastRoom) return
     last = setting
+    lastRoom = photographed
     view.update(setting)
+    const real = !!photographed
+    desk.material = real ? scanned : wood
+    walls.visible = floor.visible = view.group.visible = plate.visible = !real
+    contact.visible = real
+    if (photographed) {
+      const { desk: maps, look } = photographed
+      const tile = look.deskSize * scale
+      for (const t of Object.values(maps)) t.repeat.set(w / tile, h / tile)
+      Object.assign(scanned, maps)
+      scanned.color.setRGB(...look.deskTint)
+      scanned.roughness = look.deskRoughness
+      scanned.normalScale.setScalar(0.55)
+      scanned.needsUpdate = true
+      props.morning.visible = setting === 'morning'
+      props.rain.visible = setting === 'rain'
+      return
+    }
     props.morning.visible = setting === 'morning'
     props.rain.visible = setting === 'rain'
     map.image = tableFinish(stock, setting, origin)

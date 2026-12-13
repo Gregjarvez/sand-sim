@@ -7,7 +7,19 @@ import type { PhotoReply } from './photo.worker.ts'
 import { valley } from './valley.ts'
 import '../style.css'
 import './lightbox.css'
-import { boom, mountPanel } from './panel.ts'
+import { boom, mountPanel, tabs, type Tab } from './panel.ts'
+import {
+  crop,
+  estimateBytes,
+  fileName,
+  formatBytes,
+  formats,
+  formatTime,
+  frameSize,
+  qualities,
+  type Format,
+  type Quality,
+} from './delivery.ts'
 import type { CreateEngine } from '../contract.ts'
 import { rake } from '../shots.ts'
 import { replay, type FilmSettings } from './replay.ts'
@@ -15,6 +27,7 @@ import { frameHeight, frameWidth, scale, type Material, type Setting, type Tray 
 import { settlingTime } from './sweeps.ts'
 import { width, height, type Stroke, type Point } from './sand.ts'
 import { pattern, parseRecipe, firstDrawing, type Recipe, type Pattern } from './patterns.ts'
+import { paintThumb } from './thumbs.ts'
 import { defaults, ease, type Elbow } from './pivot.ts'
 import { automaticViews, type AutomaticView } from './framing.ts'
 import { tipWidth, type Tip } from './tips.ts'
@@ -27,6 +40,7 @@ import { clampView, onGlass, parseView, presetOf, views, type Move, type View } 
 
 mountPanel()
 const get = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
+const exportDialog = get<HTMLDialogElement>('export-dialog')
 const button = (id: string) => get<HTMLButtonElement>(id)
 const input = (id: string) => get<HTMLInputElement>(id)
 const select = (id: string) => get<HTMLSelectElement>(id)
@@ -37,6 +51,53 @@ const storage = 'sand-lightbox.2'
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
 const toggle = (id: string, on: boolean) => button(id).setAttribute('aria-pressed', String(on))
 const pressed = (id: string) => button(id).getAttribute('aria-pressed') === 'true'
+const panels = document.querySelector<HTMLElement>('.panels')!
+let tab: Tab = 'draw'
+// Show one Inspector tab. Context such as inspecting the arm or loading a
+// photo brings its tab forward so the matching controls are in view.
+function showTab(next: Tab, focus = false) {
+  if (next !== tab) panels.scrollTop = 0
+  tab = next
+  for (const key of Object.keys(tabs) as Tab[]) {
+    const on = key === next
+    const item = button('tab-' + key)
+    item.setAttribute('aria-selected', String(on))
+    item.tabIndex = on ? 0 : -1
+    get('panel-' + key).hidden = !on
+    if (on && focus) item.focus()
+  }
+}
+for (const key of Object.keys(tabs) as Tab[])
+  button('tab-' + key).onclick = () => {
+    showTab(key)
+    saveSettings()
+  }
+// The status line is a toast. Saving is shown quietly in the header.
+const status = get('status')
+let toastTimer = 0
+new MutationObserver(() => {
+  const text = status.textContent ?? ''
+  clearTimeout(toastTimer)
+  if (/^Drawing saved/.test(text) || !text) {
+    status.classList.remove('show')
+    if (text) {
+      get('saved').textContent = 'Saved'
+      get('saved').dataset.state = 'saved'
+    }
+    return
+  }
+  if (/Session only/.test(text)) {
+    get('saved').textContent = 'Not saved'
+    get('saved').dataset.state = 'unsaved'
+  }
+  status.classList.add('show')
+  toastTimer = window.setTimeout(() => status.classList.remove('show'), 4200)
+}).observe(status, { childList: true, characterData: true, subtree: true })
+function playLabel(state: 'Play' | 'Pause' | 'Replay') {
+  const control = button('replay')
+  control.dataset.state = state.toLowerCase()
+  control.querySelector('span')!.textContent = state
+}
 function theme(light: boolean) {
   document.body.dataset.look = light ? 'light' : 'dark'
   toggle('theme', light)
@@ -73,6 +134,8 @@ const settings = (): FilmSettings => ({
   tray: select('tray').value as Tray,
   artifact: useModel && model ? model : builtIn,
   pour: input('pour').checked,
+  light: { hue: hue.valueAsNumber, tint: tint.valueAsNumber },
+  cue: select('light-cue').value as FilmSettings['cue'],
 })
 select('material').value = 'river'
 theme(false)
@@ -94,8 +157,12 @@ try {
   for (const id of ['clearance', 'feed', 'vibration', 'light-hue', 'light-tint'])
     if (Number.isFinite(saved[id])) input(id).valueAsNumber = saved[id]
   if (typeof saved.loop === 'boolean') toggle('loop', saved.loop)
+  if (typeof saved.guides === 'boolean') toggle('guides', saved.guides)
+  if (Object.hasOwn(tabs, saved.tab)) showTab(saved.tab)
+  if (Object.hasOwn(formats, saved.format))
+    document.querySelector<HTMLInputElement>(`input[name=format][value=${saved.format}]`)!.checked = true
   theme(saved.light === true)
-  for (const key of ['setting', 'tray', 'material', 'move', 'mechanism', 'head']) {
+  for (const key of ['setting', 'tray', 'material', 'move', 'mechanism', 'head', 'quality', 'export-speed', 'still-type', 'light-cue']) {
     if ([...select(key).options].some((option) => option.value === saved[key])) select(key).value = saved[key]
   }
   for (const key of ['pour', 'sound', 'machine']) {
@@ -165,6 +232,7 @@ let study: Drawing['study']
 let recipe: Recipe | undefined = firstDrawing
 let strokes = pattern(firstDrawing)
 let restored = false
+let photoDrawing: Stroke[] | undefined
 try {
   const previous = localStorage.getItem('sand-lightbox.1')
   if (previous) {
@@ -174,6 +242,7 @@ try {
     }))
     button('previous').hidden = false
     button('previous').onclick = () => replace({ strokes: old })
+    paintThumb(document.querySelector('[data-thumb=previous]')!, old, false)
   }
   if (stored) {
     const data = JSON.parse(stored)
@@ -221,24 +290,33 @@ function updateRange(range: HTMLInputElement) {
   )
 }
 const shotBar = get('camera-shots')
+const shotMarks = get('shot-marks')
 let shownShots: typeof art.shots
 function showShots() {
   const shots = inking || inspecting || !view ? undefined : art.shots
   if (shownShots !== shots) {
     shownShots = shots
-    shotBar.hidden = !shots
+    shotBar.hidden = shotMarks.hidden = !shots
     shotBar.replaceChildren()
+    shotMarks.replaceChildren()
     for (const { name, start, end } of shots ?? []) {
       const item = document.createElement('button')
       item.textContent = name
       item.title = 'Preview ' + name.toLowerCase() + ' shot'
       item.onclick = () => seek(end === 1 ? 1 : (start + end) / 2)
       shotBar.append(item)
+      // The same cuts on the timeline, labelled where there is room.
+      const mark = document.createElement('span')
+      mark.style.left = 100 * start + '%'
+      mark.style.width = 100 * (end - start) + '%'
+      mark.textContent = name
+      shotMarks.append(mark)
     }
   }
   shots?.forEach(({ start, end }, i) => {
     const current = position >= start && (position < end || end === 1)
     shotBar.children[i].setAttribute('aria-current', String(current))
+    shotMarks.children[i].classList.toggle('current', current)
   })
 }
 let settling = 0
@@ -287,16 +365,15 @@ function draw(at: number, editing = false, elapsed?: number) {
   showShots()
   input('position').value = String(position)
   updateRange(input('position'))
-  const format = (seconds: number) =>
-    seconds < 60
-      ? seconds.toFixed(1) + 's'
-      : Math.floor(seconds / 60) + ':' + String(Math.floor(seconds % 60)).padStart(2, '0')
-  get('clock').textContent = format(position * duration()) + ' / ' + format(duration())
-  get('runtime').textContent = 'MP4 · ' + format(duration()) + ' at natural speed'
+  get('clock').textContent = formatTime(position * duration()) + ' / ' + formatTime(duration())
+  get('runtime').textContent = 'MP4 · ' + formatTime(duration()) + ' at natural speed'
+  if (exportDialog.open) summarize()
   const state = art.pivot?.changer
   const tool = state?.mounted
   const label = get('attachment')
-  label.textContent = state ? (state.phase ? state.phase + ' · ' : '') + (tool ? tools[tool] : 'Empty') : ''
+  const knob = art.pivot?.knob
+  const held = knob ? (knob === 'hue' ? 'Colour knob' : 'Tint knob') : tool ? tools[tool] : 'Empty'
+  label.textContent = state ? (state.phase ? state.phase + ' · ' : '') + held : ''
   get('exchange-row').hidden = !art.exchanges.length || !art.pivot || inking
   button('exchange').textContent = position === 1 || position === 0 ? 'Watch pickup' : 'Next change'
 }
@@ -398,7 +475,7 @@ button('focus').onclick = () => {
   button('focus').title = focus ? 'Show settings (Esc)' : 'Film only (F)'
 }
 document.addEventListener('keydown', (event) => {
-  if (main.inert || event.altKey || pointer !== undefined) return
+  if (main.inert || event.altKey || pointer !== undefined || document.querySelector('dialog[open]')) return
   const key = event.key.toLowerCase()
   const field = event.target instanceof HTMLSelectElement || event.target instanceof HTMLInputElement
   if (event.ctrlKey || event.metaKey) {
@@ -417,12 +494,33 @@ document.addEventListener('keydown', (event) => {
     }
     return
   }
-  if (!event.repeat) {
+  if (!event.repeat && !(field && event.target !== input('position'))) {
     if (key === 'm') speaker.click()
-    if (key === 'i') button('inspect').click()
+    if (key === 'i') {
+      showTab('machine')
+      button('inspect').click()
+    }
     if (key === 'f') button('focus').click()
+    if (key === 'g') button('guides').click()
+    if (key === 's') button('still').click()
+    if (key === 'e' && !button('export').disabled) button('export').click()
+    if (key === '?') get<HTMLDialogElement>('keys').showModal()
+    const index = Number(key) - 1
+    const names = Object.keys(tabs) as Tab[]
+    if (Number.isInteger(index) && names[index]) {
+      showTab(names[index])
+      saveSettings()
+    }
   }
   if (field && event.target !== input('position')) return
+  if ((key === 'arrowleft' || key === 'arrowright') && event.target instanceof HTMLElement && event.target.role === 'tab') {
+    event.preventDefault()
+    const names = Object.keys(tabs) as Tab[]
+    const i = names.indexOf(tab) + (key === 'arrowright' ? 1 : -1)
+    showTab(names[(i + names.length) % names.length], true)
+    saveSettings()
+    return
+  }
   if (event.code === 'Space' && !(event.target instanceof HTMLButtonElement)) {
     event.preventDefault()
     if (!event.repeat) button('replay').click()
@@ -453,7 +551,7 @@ function stop() {
   preview.stop()
   cancelAnimationFrame(frame)
   frame = 0
-  button('replay').textContent = position === 1 ? 'Replay' : 'Play'
+  playLabel(position === 1 ? 'Replay' : 'Play')
 }
 function play() {
   if (frame) {
@@ -473,7 +571,7 @@ function play() {
     if (position === 1) stop()
     else frame = requestAnimationFrame(tick)
   }
-  button('replay').textContent = 'Pause'
+  playLabel('Pause')
   frame = requestAnimationFrame(tick)
 }
 function refresh() {
@@ -515,6 +613,31 @@ function refresh() {
   )
   button('cut').hidden = !art.lead
   button('cut').style.left = (100 * art.lead) / art.duration + '%'
+  toggle('new', !bare && !recipe && !study && !strokes.length && !inking)
+  get('ink-bar').hidden = !inking
+  get('ink-text').textContent = guide
+    ? 'Tracing the guide · lift between strokes'
+    : bare
+      ? 'Pouring on glass · lift between strokes'
+      : 'Drawing in sand · lift between strokes'
+  const mode = inking ? 'Drawing' : inspecting ? 'Inspecting · not in the film' : guide ? 'Guide visible' : ''
+  get('mode').hidden = !mode
+  get('mode').textContent = mode
+  const name = drawingTitle()
+  get('drawing-name').textContent = name
+  document.title = (exporting ? exporting + ' · ' : '') + name + ' · Lightbox'
+}
+const exampleNames: Record<Pattern, string> = { bloom: 'Bloom', river: 'Moon River', paris: 'Paris' }
+let exporting = ''
+// A short name for the drawing, used in the header and in file names.
+function drawingTitle() {
+  if (study === 'valley') return 'Valley'
+  if (study === 'crescent') return 'Crescent'
+  if (inking && recipe) return 'New drawing'
+  if (recipe) return exampleNames[recipe.pattern]
+  if (photoDrawing && photoDrawing === strokes) return 'Photo drawing'
+  if (!strokes.length) return bare ? 'Bare glass' : 'Fresh sand'
+  return bare ? 'Layered drawing' : 'My drawing'
 }
 function save() {
   refresh()
@@ -618,6 +741,9 @@ button('ink').onclick = () => {
   if (recipe) art.reset([])
   showTool()
   refresh()
+  // Bring the drawing tools into view below the examples.
+  showTab('draw')
+  panels.scrollTop += get('hint').getBoundingClientRect().top - panels.getBoundingClientRect().top - 60
   draw(1, true)
   stop()
 }
@@ -693,17 +819,36 @@ function saveSettings() {
         loop: pressed('loop'),
         light: pressed('theme'),
         move: select('move').value,
+        guides: pressed('guides'),
+        tab,
+        format: chosenFormat(),
+        quality: select('quality').value,
+        'export-speed': select('export-speed').value,
+        'still-type': select('still-type').value,
+        'light-cue': select('light-cue').value,
       }),
     )
   } catch {
     get('status').textContent = 'Film settings are available for this session only.'
   }
 }
-for (const id of ['pour', 'machine', 'mechanism', 'head', 'sound', 'setting', 'tray', 'material', 'move'])
+for (const id of ['pour', 'machine', 'mechanism', 'head', 'setting', 'tray', 'material', 'move', 'light-cue'])
   get(id).onchange = () => {
     if (id === 'mechanism' || id === 'machine') showView()
+    showCue()
     applySettings(id)
   }
+// Explain what the knobs will do in the film.
+function showCue() {
+  const robot = input('machine').checked && select('mechanism').value === 'pivot'
+  get('cue-note').textContent =
+    select('light-cue').value === 'reveal'
+      ? robot
+        ? 'The film opens in warm white. After the drawing the arm turns the colour and tint knobs to this light.'
+        : 'The film opens in warm white. After the drawing the knobs turn to this light on their own.'
+      : 'The knobs on the lightbox hold this colour for the whole film.'
+}
+showCue()
 function relight() {
   showLight()
   art.configure(settings())
@@ -902,6 +1047,7 @@ function resetLift() {
 }
 function inspect(on: boolean) {
   inspecting = on
+  if (on) showTab('machine')
   resetLift()
   toggle('inspect', on)
   button('inspect').setAttribute('aria-expanded', String(on))
@@ -917,11 +1063,11 @@ button('inspect').onclick = () => {
   inspect(!inspecting)
   draw(position)
   if (matchMedia('(max-width:760px)').matches) {
-    const kit = document.querySelector<HTMLElement>('.kit')!
     if (inspecting)
-      kit.scrollTop += get('machine-title').getBoundingClientRect().top - kit.getBoundingClientRect().top - 14
-    else kit.scrollTop = 0
+      panels.scrollTop += get('machine-title').getBoundingClientRect().top - panels.getBoundingClientRect().top - 10
+    else panels.scrollTop = 0
   }
+  refresh()
 }
 button('lift').onclick = () => {
   stop()
@@ -1033,10 +1179,12 @@ function showGuide(image?: HTMLImageElement) {
   stop()
   guide = image
   if (inspecting) inspect(false)
+  if (image) showTab('photo')
   refresh()
   button('remove').hidden = get('guide-controls').hidden = !guide
   button('trace').textContent = guide ? 'Change photo' : 'Trace manually'
   updateRange(input('opacity'))
+  get('opacity-value').textContent = input('opacity').value + '%'
   draw(1, true)
   stop()
 }
@@ -1048,7 +1196,6 @@ const analysis = get('image-analysis')
 let guidance: Guidance | undefined
 const source = get<HTMLCanvasElement>('source-image')
 const result = get<HTMLCanvasElement>('sand-image')
-let photoDrawing: Stroke[] | undefined
 const report = get('image-report')
 const convert = button('convert-image')
 const setting = (name: string) => input('image-' + name).valueAsNumber / 100
@@ -1119,7 +1266,7 @@ function changed() {
   report.textContent = 'Ready to convert locally.'
 }
 for (const range of document.querySelectorAll<HTMLInputElement>('#image-tools input')) {
-  const label = range.labels![0].querySelector('output')!
+  const label = range.parentElement!.querySelector('output')!
   const sync = () => {
     updateRange(range)
     label.textContent = range.value + '%'
@@ -1206,6 +1353,7 @@ convert.onclick = () => {
 }
 function loadPhoto(image: HTMLImageElement) {
   original = image
+  showTab('photo')
   get('image-tools').hidden = false
   prepareImage()
   changed()
@@ -1226,10 +1374,11 @@ button('trace').onclick = () => {
 }
 button('remove').onclick = () => showGuide()
 input('opacity').oninput = () => showGuide(guide)
-input('photo').onchange = async () => {
+input('photo').onchange = () => {
   const file = input('photo').files?.[0]
-  if (!file) return
-  const asGuide = tracing
+  if (file) void openPhoto(file, tracing)
+}
+async function openPhoto(file: File, asGuide: boolean) {
   const url = URL.createObjectURL(file)
   try {
     const image = new Image()
@@ -1384,29 +1533,186 @@ canvas.onlostpointercapture = (e) => {
 }
 
 let controller: AbortController | undefined
-button('export').onclick = async () => {
-  if (controller) {
-    controller.abort()
+// Export one film or still. Every format is cut from the vertical picture
+// the preview shows, so a crop never changes the camera or the drawing.
+let kind: 'video' | 'still' = 'video'
+let stillAt: 'now' | 'end' = 'now'
+function chosenFormat(): Format {
+  const value = document.querySelector<HTMLInputElement>('input[name=format]:checked')?.value
+  return value && Object.hasOwn(formats, value) ? (value as Format) : 'vertical'
+}
+function showKind(next: typeof kind) {
+  kind = next
+  button('kind-video').setAttribute('aria-selected', String(next === 'video'))
+  button('kind-still').setAttribute('aria-selected', String(next === 'still'))
+  get('export-video').hidden = next !== 'video'
+  get('export-still').hidden = next !== 'still'
+  button('copy-still').hidden = next !== 'still' || typeof ClipboardItem === 'undefined'
+  get('render-label').textContent = next === 'video' ? 'Export MP4' : 'Save ' + select('still-type').value.toUpperCase()
+  summarize()
+}
+function summarize() {
+  const format = chosenFormat()
+  const quality = select('quality').value as Quality
+  const pace = Number(select('export-speed').value)
+  const { width: w, height: h } = frameSize(format, quality)
+  const { fps } = qualities[quality]
+  const seconds = duration() / pace
+  input('sound').disabled = pace !== 1
+  const audio = pace === 1 && input('sound').checked
+  get('sound-option').title = pace === 1 ? '' : 'Time-lapse films are silent. Add music in your editor.'
+  const long = seconds > 180 ? ' Over three minutes: a time-lapse suits short-form feeds better.' : ''
+  get('export-summary').textContent =
+    `${formatTime(seconds)} · ${w} × ${h} · ${fps} fps · ${audio ? 'stereo sound' : 'silent'} · about ` +
+    formatBytes(estimateBytes(w, h, fps, seconds, audio)) +
+    long
+  const still = formats[format]
+  get('still-summary').textContent =
+    (stillAt === 'now' ? 'At ' + formatTime(position * duration()) : 'The finished drawing') +
+    ` · ${still.width} × ${still.height}` +
+    (format === 'vertical' ? '' : ' · centre crop')
+  get('export-file').textContent = fileName(
+    drawingTitle(),
+    format,
+    kind === 'video' ? 'mp4' : select('still-type').value === 'png' ? 'png' : 'jpg',
+    new Date(),
+    kind === 'video' && pace !== 1 ? pace + 'x' : '',
+  )
+  get('export-file').title = get('export-file').textContent
+}
+button('kind-video').onclick = () => showKind('video')
+button('kind-still').onclick = () => showKind('still')
+for (const id of ['still-now', 'still-end'])
+  button(id).onclick = () => {
+    stillAt = id === 'still-now' ? 'now' : 'end'
+    button('still-now').setAttribute('aria-checked', String(stillAt === 'now'))
+    button('still-end').setAttribute('aria-checked', String(stillAt === 'end'))
+    summarize()
+  }
+for (const control of exportDialog.querySelectorAll<HTMLInputElement | HTMLSelectElement>('input, select'))
+  control.addEventListener('change', () => {
+    showKind(kind)
+    saveSettings()
+  })
+function download(blob: Blob, name: string) {
+  const link = document.createElement('a')
+  link.href = URL.createObjectURL(blob)
+  link.download = name
+  link.click()
+  setTimeout(() => URL.revokeObjectURL(link.href), 60000)
+}
+// Copy the visible picture, or the finished drawing, at full resolution.
+function still(at: 'now' | 'end', format: Format, type: string) {
+  stop()
+  const back = position
+  if (at === 'end') {
+    if (inking) leaveDrawing()
+    if (inspecting) inspect(false)
+    resetLift()
+    draw(1)
+  }
+  const area = crop(format)
+  const out = document.createElement('canvas')
+  out.width = area.width
+  out.height = area.height
+  const kx = canvas.width / 1080,
+    ky = canvas.height / 1920
+  out.getContext('2d')!.drawImage(canvas, area.x * kx, area.y * ky, area.width * kx, area.height * ky, 0, 0, out.width, out.height)
+  if (at === 'end') draw(back, back === 1)
+  return new Promise<Blob>((resolve, reject) =>
+    out.toBlob((blob) => (blob ? resolve(blob) : reject(Error('Could not encode the still.'))), 'image/' + type, 0.93),
+  )
+}
+async function saveStill(at: 'now' | 'end') {
+  const format = chosenFormat()
+  const type = select('still-type').value
+  try {
+    const name = fileName(drawingTitle(), format, type === 'png' ? 'png' : 'jpg', new Date(), at === 'end' ? 'final' : '')
+    download(await still(at, format, type), name)
+    get('status').textContent = 'Still saved · ' + name
+  } catch (error) {
+    get('status').textContent = error instanceof Error ? error.message : 'Could not save the still.'
+  }
+}
+button('still').onclick = () => {
+  if (pointer === undefined) void saveStill('now')
+}
+button('copy-still').onclick = async () => {
+  try {
+    const image = still(stillAt, chosenFormat(), 'png')
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': image })])
+    get('status').textContent = 'Still copied to the clipboard'
+  } catch {
+    get('status').textContent = 'The browser did not allow copying. Save the file instead.'
+  }
+}
+button('guides').onclick = () => {
+  toggle('guides', !pressed('guides'))
+  get('overlay').toggleAttribute('hidden', !pressed('guides'))
+  saveSettings()
+}
+get('overlay').toggleAttribute('hidden', !pressed('guides'))
+button('export').onclick = () => {
+  if (pointer !== undefined) return
+  if (!controller) {
+    stop()
+    if (inking) leaveDrawing()
+    if (inspecting) inspect(false)
+    draw(position, position === 1)
+    showKind(kind)
+  }
+  if (!exportDialog.open) exportDialog.showModal()
+}
+button('export-close').onclick = () => exportDialog.close()
+button('export-cancel').onclick = () => {
+  if (controller) controller.abort()
+  else exportDialog.close()
+}
+get('help').onclick = () => get<HTMLDialogElement>('keys').showModal()
+get('keys').querySelector<HTMLButtonElement>('[data-close]')!.onclick = () => get<HTMLDialogElement>('keys').close()
+for (const dialog of document.querySelectorAll('dialog'))
+  dialog.addEventListener('click', (event) => {
+    // A click on the backdrop closes the sheet unless a film is rendering.
+    if (event.target === dialog && !controller) dialog.close()
+  })
+button('render').onclick = () => {
+  if (kind === 'still') {
+    void saveStill(stillAt).then(() => exportDialog.close())
     return
   }
-  if ((!strokes.length && !art.lead) || pointer !== undefined) return
+  void exportVideo()
+}
+async function exportVideo() {
+  if (controller || (!strokes.length && !art.lead) || pointer !== undefined) return
   stop()
-  if (inking) leaveDrawing()
-  if (inspecting) inspect(false)
-  draw(position)
   const film = strokes
   const emptyGlass = bare
-  const fps = 60
-  const seconds = Math.ceil(duration() * fps) / fps
-  const audio = input('sound').checked
+  const format = chosenFormat()
+  const quality = select('quality').value as Quality
+  const pace = Number(select('export-speed').value)
+  const { fps } = qualities[quality]
+  const size = frameSize(format, quality)
+  const area = crop(format)
+  const seconds = Math.ceil((duration() / pace) * fps) / fps
+  const audio = pace === 1 && input('sound').checked
   const level = volume.valueAsNumber / 100
   const exportMix = { ...mix }
   const recordings = clips
   const score = art.score
   const backend = art.backend
   const setup = settings()
+  const name = get('export-file').textContent || fileName(drawingTitle(), format, 'mp4')
   const create: CreateEngine = async (target) => {
-    const playback = await replay(target, seconds * fps, backend)
+    // Render the full vertical picture, then crop and scale it if needed.
+    const direct = format === 'vertical' && size.width === 1080
+    const full = direct ? target : document.createElement('canvas')
+    if (!direct) {
+      full.width = 1080
+      full.height = 1920
+    }
+    const out = direct ? undefined : target.getContext('2d', { alpha: false })!
+    if (out) out.imageSmoothingQuality = 'high'
+    const playback = await replay(full, seconds * fps, backend)
     playback.configure(setup)
     playback.reset(film, 'replace', emptyGlass)
     return {
@@ -1414,56 +1720,118 @@ button('export').onclick = async () => {
       grains: playback.grainCount,
       async render(shot, t) {
         playback.draw(t / shot.duration)
+        out?.drawImage(full, area.x, area.y, area.width, area.height, 0, 0, target.width, target.height)
       },
-      dispose: playback.dispose,
+      dispose() {
+        playback.dispose()
+        if (!direct) full.width = full.height = 0
+      },
     }
   }
   controller = new AbortController()
   const { signal } = controller
   main.inert = true
-  const old = button('export').innerHTML
-  button('export').textContent = 'Cancel'
+  const form = get<HTMLFieldSetElement>('export-form').querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLButtonElement>(
+    'input, select, [role=tab], [role=radio]',
+  )
+  for (const control of form) control.disabled = true
+  button('render').disabled = true
+  button('export-cancel').textContent = 'Cancel export'
+  get('export-progress').hidden = false
+  get('export-error').textContent = ''
+  const bar = get<HTMLProgressElement>('export-progress').querySelector('progress')!
+  bar.value = 0
+  const frames = Math.round(seconds * fps)
+  const started = performance.now()
   let percent = -1
+  const headerLabel = button('export').querySelector('span')!
   try {
     const { encode } = await import('../export/index.ts')
     const movie = await encode(
       { ...rake, duration: seconds },
       {
-        width: 1080,
-        height: 1920,
+        width: size.width,
+        height: size.height,
         fps,
         audio,
         customAudio: (length, trim) => lightboxAudio(score, length, trim, level, exportMix, recordings),
       },
       create,
       (fraction) => {
+        bar.value = fraction
+        const done = Math.min(frames, Math.round(fraction * (frames + 1)))
+        get('export-step').textContent = fraction ? `Frame ${done.toLocaleString()} of ${frames.toLocaleString()}` : 'Preparing…'
+        const elapsed = (performance.now() - started) / 1000
+        get('export-eta').textContent =
+          fraction > 0.02 && elapsed > 3 ? 'about ' + formatTime(Math.max(1, (elapsed * (1 - fraction)) / fraction)) + ' left' : ''
         const next = Math.floor(100 * fraction)
         if (next === percent) return
         percent = next
-        get('status').textContent = 'Exporting · ' + percent + '%'
-        button('export').textContent = 'Cancel · ' + percent + '%'
+        exporting = percent + '%'
+        headerLabel.textContent = 'Exporting ' + percent + '%'
+        document.title = exporting + ' · ' + drawingTitle() + ' · Lightbox'
       },
       signal,
     )
     signal.throwIfAborted()
-    const link = document.createElement('a')
-    link.href = URL.createObjectURL(movie)
-    link.download = 'lightbox.mp4'
-    link.click()
-    setTimeout(() => URL.revokeObjectURL(link.href), 60000)
-    get('status').textContent = 'MP4 ready · 1080 × 1920'
+    download(movie, name)
+    get('status').textContent = `MP4 ready · ${size.width} × ${size.height} · ${formatBytes(movie.size)}`
+    exportDialog.close()
   } catch (error) {
-    get('status').textContent = signal.aborted
-      ? 'Export cancelled'
-      : error instanceof Error
-        ? error.message
-        : 'Export failed'
+    const message = signal.aborted ? 'Export cancelled' : error instanceof Error ? error.message : 'Export failed'
+    get('status').textContent = message
+    if (!signal.aborted) get('export-error').textContent = message
   } finally {
     main.inert = false
-    button('export').innerHTML = old
     controller = undefined
+    exporting = ''
+    for (const control of form) control.disabled = false
+    button('render').disabled = false
+    button('export-cancel').textContent = 'Cancel'
+    get('export-progress').hidden = true
+    headerLabel.textContent = 'Export'
+    showKind(kind)
+    refresh()
   }
 }
+// Drop a photo anywhere to plan a drawing from it.
+let dragging = 0
+const dropLayer = get('drop')
+const files = (event: DragEvent) => [...(event.dataTransfer?.items ?? [])].some((item) => item.kind === 'file')
+window.addEventListener('dragenter', (event) => {
+  if (!files(event) || main.inert) return
+  event.preventDefault()
+  dragging++
+  dropLayer.hidden = false
+  get('photo-drop').classList.add('over')
+})
+window.addEventListener('dragover', (event) => {
+  if (files(event)) event.preventDefault()
+})
+window.addEventListener('dragleave', () => {
+  if (--dragging > 0) return
+  dragging = 0
+  dropLayer.hidden = true
+  get('photo-drop').classList.remove('over')
+})
+window.addEventListener('drop', (event) => {
+  dragging = 0
+  dropLayer.hidden = true
+  get('photo-drop').classList.remove('over')
+  const file = [...(event.dataTransfer?.files ?? [])].find((f) => f.type.startsWith('image/'))
+  if (!files(event)) return
+  event.preventDefault()
+  if (!file || main.inert || pointer !== undefined) {
+    if (!file) get('status').textContent = 'Drop a PNG or JPEG photo.'
+    return
+  }
+  void openPhoto(file, false)
+})
+button('ink-done').onclick = () => button('ink').click()
+// Paint each example as a small plan of its strokes.
+for (const name of examples) paintThumb(document.querySelector(`[data-thumb=${name}]`)!, pattern({ ...firstDrawing, pattern: name }), false)
+paintThumb(document.querySelector('[data-thumb=valley]')!, valley(), true)
+paintThumb(document.querySelector('[data-thumb=crescent]')!, crescent(), true)
 const autoplay = !restored && !reducedMotion.matches
 art.reset(strokes, 'replace', bare)
 draw(autoplay ? 0 : recipe ? 0.52 : 1)
