@@ -77,6 +77,7 @@ test('a movie through a moving camera matches the scrubbed preview', async ({ pa
     const { backlight }: typeof import('../src/lightbox/backlight.ts') = await import(root + 'backlight.ts')
     const settings = {
       backlight: backlight(205, 75),
+      brightness: 0.65,
       artifact: 'candle' as const,
       setting: 'rain' as const,
       tray: 'brass' as const,
@@ -124,6 +125,8 @@ test('a movie through a moving camera matches the scrubbed preview', async ({ pa
         .reverse()
       // The machine stands in the set and can be left out of the film.
       const drawing = preview.at(0.6)
+      preview.film.configure({ ...settings, brightness: 1 })
+      const brighter = preview.at(0.6)
       preview.film.configure({ ...settings, machine: false })
       const bare = preview.at(0.6)
       preview.film.configure({ ...settings, view: undefined })
@@ -133,6 +136,7 @@ test('a movie through a moving camera matches the scrubbed preview', async ({ pa
         reverse,
         moving: new Set(reference).size === times.length,
         flat: flat !== reference.at(-1),
+        relit: brighter !== drawing,
         machine: drawing === reference[4] && bare !== drawing,
         spatial: !!movie.film.camera && !preview.film.camera,
       }
@@ -142,7 +146,7 @@ test('a movie through a moving camera matches the scrubbed preview', async ({ pa
     }
   })
   expect(result.reverse).toEqual(result.reference)
-  expect(result).toMatchObject({ moving: true, flat: true, spatial: true, machine: true })
+  expect(result).toMatchObject({ moving: true, flat: true, spatial: true, machine: true, relit: true })
 })
 
 test('cinematic shot buttons seek the current edit and the selected view survives reload', async ({ page }) => {

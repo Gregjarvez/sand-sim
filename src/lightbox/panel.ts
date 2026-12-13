@@ -294,7 +294,7 @@ export function mountPanel() {
       </div>
       <div class="group light-control" role="group" aria-labelledby="light-title">
         <div class="group-head"><h2 id="light-title">Table light</h2>
-          <button id="reset-light" class="link" aria-label="Reset table light" title="Restore warm white">Reset</button>
+          <button id="reset-light" class="link" aria-label="Reset table light" title="Restore warm white and default brightness">Reset</button>
         </div>
         <div class="light-controls">
           <div class="light-dial">
@@ -306,6 +306,8 @@ export function mountPanel() {
               <input type="range" id="light-tint" min="0" max="100" value="${defaultTint}"></div>
           </div>
         </div>
+        <div class="field slider"><label for="light-brightness">Brightness</label><output id="brightness-value"></output>
+          <input type="range" id="light-brightness" min="25" max="125" value="100"></div>
         <div class="field"><label for="light-cue">In the film</label><select id="light-cue">${options(cues)}</select></div>
         <p class="note" id="cue-note">The knobs on the lightbox hold this colour for the whole film.</p>
       </div>
