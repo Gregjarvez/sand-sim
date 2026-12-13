@@ -111,3 +111,61 @@ test('the old chat tab and Camera shortcut open Studio inside Photo', async ({ p
   await expect(page.locator('#chat-question')).toBeFocused()
   await expect(page.locator('#chat-attach')).toHaveValue('none')
 })
+
+test('Studio can relight a scene and change machine, camera, mix and export settings in one undoable edit', async ({ page }) => {
+  const requests: Brief[] = []
+  const changes = {
+    'light-hue': '195', 'light-tint': '75', 'light-brightness': '68', 'light-cue': 'reveal',
+    setting: 'rain', tray: 'oak', material: 'basalt', artifact: 'tea',
+    vibration: '65', head: 'wheel', 'joints-volume': '20', camera: 'low', quality: 'draft', format: 'square',
+  }
+  await page.route('**/api/studio', route => {
+    requests.push(route.request().postDataJSON())
+    return route.fulfill({ json: {
+      message: 'Dim the table and bring in blue at the reveal.', artist: null, shots: [], marks: [],
+      changes: Object.entries(changes).map(([control, value]) => ({ control, value })),
+    } })
+  })
+  await page.goto('/?physics=2d')
+  await page.locator('#tab-photo').click()
+  await page.locator('#photo-chat summary').click()
+  await page.locator('#chat-question').fill('Make it a rainy evening.')
+  await page.locator('#chat-send').click()
+  await expect(page.locator('#chat-changes')).toContainText('68')
+  const { controls, tools } = JSON.parse(requests[0].scene)
+  expect(Object.keys(tools)).toHaveLength(10)
+  expect(controls['light-brightness']).toMatchObject({ value: '100', min: 25, max: 125 })
+  expect(controls.artifact.choices).not.toContain('import')
+  expect(controls['light-cue'].choices).toContain('reveal')
+  await expect(page.locator('#light-brightness')).toHaveValue('100')
+  const verify = async (restored: boolean) => {
+    for (const [control, value] of Object.entries(changes)) {
+      const selector = control === 'format' ? 'input[name=format]:checked' : '#' + control
+      await expect(page.locator(selector)).toHaveValue(restored ? controls[control].value : value)
+    }
+  }
+  await page.locator('#chat-apply').click()
+  await verify(false)
+  await page.locator('#undo').click()
+  await verify(true)
+  await page.locator('#redo').click()
+  await verify(false)
+  await page.reload()
+  await verify(false)
+})
+
+test('Studio rejects an invalid batch before changing any setting', async ({ page }) => {
+  await page.route('**/api/studio', route => route.fulfill({ json: {
+    message: 'Change lights.', artist: null, shots: [], marks: [],
+    changes: [{ control: 'light-hue', value: '200' }, { control: 'light-brightness', value: '150' }],
+  } }))
+  await page.goto('/?physics=2d')
+  await page.locator('#tab-photo').click()
+  await page.locator('#photo-chat summary').click()
+  await page.locator('#chat-question').fill('Change lights.')
+  await page.locator('#chat-send').click()
+  await page.locator('#chat-apply').click()
+  await expect(page.locator('#chat-state')).toContainText('Invalid value')
+  await expect(page.locator('#light-hue')).toHaveValue('35')
+  await expect(page.locator('#light-brightness')).toHaveValue('100')
+})

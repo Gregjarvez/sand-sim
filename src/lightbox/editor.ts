@@ -8,7 +8,8 @@ import { storyTime, type StoryTime } from './storyTime.ts'
 import { storyEditor } from './storyEditor.ts'
 import { studioChat } from '../studio/chat.ts'
 import type { Answer } from '../studio/contract.ts'
-import { describe, directShots } from '../studio/direction.ts'
+import { panel, validateChanges, type Control, type Values } from '../studio/controls.ts'
+import { describe, directShots, drawMarks } from '../studio/direction.ts'
 import { requestStudio, thumbnail } from '../studio/client.ts'
 import { photoLibrary, type PhotoPlan } from './library.ts'
 import type { PhotoReply } from './photo.worker.ts'
@@ -254,7 +255,7 @@ function showSolver() {
 }
 showSolver()
 art.configure(settings())
-type Drawing = { story?: Story; strokes: Stroke[]; recipe?: Recipe; bare?: boolean; study?: 'valley' | 'crescent' }
+type Drawing = { controls?: Values; story?: Story; strokes: Stroke[]; recipe?: Recipe; bare?: boolean; study?: 'valley' | 'crescent' }
 let bare = false
 let study: Drawing['study']
 let recipe: Recipe | undefined = firstDrawing
@@ -309,9 +310,9 @@ let position = 1,
 let pointer: number | undefined
 const past: Drawing[] = [],
   future: Drawing[] = []
-const snapshot = (): Drawing => ({ strokes, recipe, bare, study, story })
-function remember() {
-  past.push(snapshot())
+const snapshot = (changes?: Values): Drawing => ({ strokes, recipe, bare, study, story, controls: priorControls(changes) })
+function remember(changes?: Values) {
+  past.push(snapshot(changes))
   if (past.length > 100) past.shift()
   future.length = 0
 }
@@ -727,9 +728,10 @@ function replace(next: Drawing, action: 'edit' | 'undo' | 'redo' | 'demo' = 'edi
   if (pointer !== undefined) return
   stop()
   inspect(false)
-  if (action === 'undo') future.push(snapshot())
-  else if (action === 'redo') past.push(snapshot())
-  else remember()
+  if (action === 'undo') future.push(snapshot(next.controls))
+  else if (action === 'redo') past.push(snapshot(next.controls))
+  else remember(next.controls)
+  if (next.controls) setControls(next.controls)
   const sameDrawing = next.strokes === strokes
   story = next.story ?? {}
   art.configure(settings())
@@ -1454,7 +1456,7 @@ async function generatePhoto() {
   const request = new AbortController()
   directing = request
   const current = strokes, edit = story
-  const { material, mechanism, light } = settings()
+  const scene = studioScene()
   const plan = {
     direction: direction.value.trim(),
     provider: provider.value as PhotoPlan['provider'],
@@ -1466,13 +1468,14 @@ async function generatePhoto() {
     const answer = await requestStudio({
       provider: plan.provider,
       question: 'Create a new sand drawing and camera story for this fitted photo. Return an artist plan with subject-specific regions and camera shots. Choose the order and pacing creatively for this image. Show tool context between brief close-ups and save a clear reveal. ' + plan.direction,
-      scene: JSON.stringify({ material, mechanism, light, machine: input('machine').checked }),
+      scene: JSON.stringify(scene),
       history: [],
       attachment: 'photo',
       image: thumbnail(source),
     }, request.signal)
     if (directing !== request) return
-    if (current !== strokes || story !== edit || controller || pointer !== undefined || material !== settings().material)
+    if (current !== strokes || story !== edit || controller || pointer !== undefined ||
+      JSON.stringify(scene) !== JSON.stringify(studioScene()))
       throw Error('The scene changed. Generate again when ready.')
     if (!answer.artist || !answer.shots.length) throw Error('The provider returned an incomplete plan.')
     directing = undefined
@@ -1487,6 +1490,15 @@ function createDrawing(proposal?: Answer, plan?: PhotoPlan) {
   if (!original || pointer !== undefined || controller || planner || directing) return
   stop()
   const current = strokes, edit = story
+  const scene = studioScene()
+  let edits: ReturnType<typeof prepareEdits> | undefined
+  try {
+    edits = proposal && prepareEdits(proposal, scene)
+  } catch (error) {
+    cancelPlan()
+    report.textContent = (error as Error).message
+    return
+  }
   if (proposal?.artist) {
     for (const key of ['detail', 'contrast', 'texture', 'relief'] as const) {
       const range = input('image-' + key)
@@ -1496,7 +1508,7 @@ function createDrawing(proposal?: Answer, plan?: PhotoPlan) {
     select('image-passes').value = String(proposal.artist.passes)
   }
   const options = {
-    material: settings().material,
+    material: (edits?.changes.material as Material | undefined) ?? settings().material,
     regions: proposal?.artist?.regions,
     passes: Number(select('image-passes').value),
     detail: setting('detail'),
@@ -1527,7 +1539,8 @@ function createDrawing(proposal?: Answer, plan?: PhotoPlan) {
       report.textContent = data.error
       return
     }
-    if (current !== strokes || edit !== story || pointer !== undefined || controller || options.material !== settings().material) {
+    if (current !== strokes || edit !== story || pointer !== undefined || controller ||
+      JSON.stringify(scene) !== JSON.stringify(studioScene())) {
       report.textContent = 'Settings changed. Create the drawing again when ready.'
       return
     }
@@ -1538,11 +1551,15 @@ function createDrawing(proposal?: Answer, plan?: PhotoPlan) {
     if (guide) showGuide()
     art.configure(settings())
     saveSettings()
-    replace({ strokes: data.strokes, bare: true,
-      story: ai && guidance ? { attention: attentionMap(guidance) } : undefined })
+    replace({
+      strokes: edits?.marks.length ? data.strokes.concat(edits.marks) : data.strokes,
+      bare: true,
+      controls: edits?.changes,
+      story: ai && guidance ? { attention: attentionMap(guidance) } : undefined,
+    })
     photoDrawing = strokes
     art.copyDrawing(result)
-    const applied = proposal?.shots.length && applyDirection(proposal, false)
+    const applied = proposal?.shots.length && applyDirection(proposal)
     if (plan && original) {
       showPlan(plan)
       void photoRecords.get(original)?.then(photo => {
@@ -1553,7 +1570,7 @@ function createDrawing(proposal?: Answer, plan?: PhotoPlan) {
     }
     report.textContent =
       (proposal?.artist ? 'AI Director · ' : ai ? 'Local AI · ' : 'Classic · ') +
-      data.strokes.length.toLocaleString() +
+      strokes.length.toLocaleString() +
       ' strokes · ' +
       Math.ceil(art.duration / 60) +
       ' min at natural speed. Press Replay to watch.' +
@@ -1562,19 +1579,104 @@ function createDrawing(proposal?: Answer, plan?: PhotoPlan) {
   }
   worker.postMessage({ pixels, options, ai, guidance }, [pixels.buffer])
 }
-function applyDirection(answer: Answer, undoable: boolean) {
+function applyDirection(answer: Answer) {
   if (!strokes.length || select('camera').disabled) return false
   stop()
   if (tracking !== 'story' || inspecting) moveCamera(views.crane, true, 'story')
   const markers = directShots(art.score, art.shots ?? [], answer.shots)
   if (!markers) return false
-  if (undoable) remember()
   story = { ...story, markers }
   art.configure(settings())
   draw(position)
   save()
   saveSettings()
   return true
+}
+
+function studioScene() {
+  return {
+    controls: panel(elbow, chosenFormat()),
+    tools,
+    drawingTool: {
+      contact: select('contact').value, tip, width: input('size').valueAsNumber,
+      pressure: input('pressure').valueAsNumber, clump: input('clump').checked,
+    },
+    surface: bare ? 'layered glass' : 'prepared sand',
+    cameraAvailable: !select('camera').disabled,
+  }
+}
+
+function prepareEdits(answer: Answer, scene: ReturnType<typeof studioScene>) {
+  const changes = validateChanges(scene.controls, answer.changes)
+  const layered = !!answer.artist || bare
+  const marks = drawMarks(answer.marks, layered)
+  const manual = Object.keys(changes).some(id => id.startsWith('view-'))
+  if (layered && (changes.pour === 'true' || changes.feed))
+    throw Error('The opening pour is only available on prepared sand.')
+  if (manual && (changes.camera || answer.shots.length))
+    throw Error('Choose manual camera settings or a camera mode in one edit.')
+  if (answer.shots.length && changes.camera && changes.camera !== 'story')
+    throw Error('Story inserts require the Story camera.')
+  if (!scene.cameraAvailable && (changes.camera || manual || (answer.shots.length && !answer.artist)))
+    throw Error('This edit requires a 3D camera.')
+  if (scene.cameraAvailable && answer.shots.length) changes.camera = 'story'
+  return { changes, marks }
+}
+
+// Only restore settings touched by this suggestion. Ordinary drawing undo
+// should leave later manual lighting and sound choices alone.
+function priorControls(changes?: Values) {
+  if (!changes) return
+  const current = panel(elbow, chosenFormat())
+  const before: Values = {}
+  for (const id of Object.keys(changes) as Control[]) {
+    if (id === 'camera' || id.startsWith('view-')) {
+      before.camera = current.camera.value
+      if (before.camera === 'custom' && view) {
+        for (const key of keys) before[`view-${key}`] = String(view[key])
+      }
+    } else before[id] = current[id].value
+  }
+  return before
+}
+
+// Set the whole batch before recomputing the film clock and redrawing.
+function setControls(changes: Values) {
+  for (const id of Object.keys(changes) as Control[]) {
+    const value = changes[id]!
+    if (id === 'elbow') elbow = value as Elbow
+    else if (id === 'format') {
+      for (const radio of document.querySelectorAll<HTMLInputElement>('input[name=format]'))
+        radio.checked = radio.value === value
+    } else if (id === 'artifact') {
+      if (value !== 'local') builtIn = value as Artifact
+      chooseObject(value === 'local')
+    } else if (id === 'camera') {
+      tracking = Object.hasOwn(automaticViews, value) ? value as AutomaticView : undefined
+      view = value === 'flat' ? undefined : { ...(views[value as keyof typeof views] ?? views.crane) }
+    } else if (!id.startsWith('view-')) {
+      const control = get<HTMLInputElement | HTMLSelectElement>(id)
+      if (control.type === 'checkbox') (control as HTMLInputElement).checked = value === 'true'
+      else control.value = value
+      if (id === 'volume' || id.endsWith('-volume')) control.dispatchEvent(new Event('input'))
+      if (id === 'feed' || id === 'vibration') {
+        get(id + '-value').textContent = value + '%'
+        updateRange(input(id))
+      }
+    }
+  }
+  for (const key of keys) {
+    const value = changes[`view-${key}`]
+    if (value === undefined) continue
+    tracking = undefined
+    view = clampView({ ...(view ?? views.crane), [key]: Number(value) })
+  }
+  showView()
+  showArm()
+  showLight()
+  showCue()
+  showKind(kind)
+  saveSettings()
 }
 
 function openChat() {
@@ -1589,19 +1691,24 @@ studioChat(openChat, () => {
   const edit = story
   const score = art.score
   const photoPlan = original && lastPlan?.crop === input('image-crop').valueAsNumber ? lastPlan.answer : undefined
+  const context = studioScene()
   const scene = {
+    ...context,
     ...describe(score, art.shots, position),
     camera: select('camera').value, machine: input('machine').checked && select('mechanism').value,
     material: score.material, light: settings().light, hasPhoto: !!original,
   }
   return {
     scene, photo: original ? source : undefined, frame: canvas,
-    photoPlan: photoPlan && { artist: photoPlan.artist, shots: photoPlan.shots },
+    photoPlan: photoPlan && { artist: photoPlan.artist, shots: photoPlan.shots, changes: photoPlan.changes, marks: photoPlan.marks },
     direction: method.value === 'director' ? direction.value.trim() : undefined,
     apply(answer) {
       if (controller || planner || directing || inking || pointer !== undefined) throw Error('Finish editing or exporting first.')
       if (drawing !== strokes || edit !== story || score.samples !== art.score.samples)
         throw Error('The drawing or story changed. Ask Studio for a new edit.')
+      if (JSON.stringify(context) !== JSON.stringify(studioScene()))
+        throw Error('Scene settings changed. Ask Studio for a new edit.')
+      const { changes, marks } = prepareEdits(answer, context)
       if (answer.artist) {
         if (!original) throw Error('Reopen the photo before applying.')
         showTab('photo')
@@ -1611,8 +1718,21 @@ studioChat(openChat, () => {
           crop: input('image-crop').valueAsNumber, direction: direction.value,
         } : undefined)
       } else {
-        if (!applyDirection(answer, true)) throw Error('Create a drawing with a 3D camera before applying a story.')
-        showTab('camera')
+        if (answer.shots.length && !strokes.length && !marks.length)
+          throw Error('Create a drawing before applying a story.')
+        stop()
+        inspect(false)
+        if (marks.length) replace({ strokes: strokes.concat(marks), bare, story, controls: changes })
+        else {
+          remember(changes)
+          setControls(changes)
+          applySettings('camera')
+          if (photoDrawing === strokes && position === 1) art.copyDrawing(result)
+        }
+        if (answer.shots.length) {
+          if (!applyDirection(answer)) throw Error('Settings applied. No matching camera interval. Undo is available.')
+          showTab('camera')
+        }
       }
     },
   }

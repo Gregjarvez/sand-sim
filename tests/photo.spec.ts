@@ -146,6 +146,8 @@ test('Photo directs one image, saves its plan and replays it offline after reloa
     requests.push(route.request().postDataJSON())
     return route.fulfill({ json: {
       message: 'Reveal the stripe last.',
+      changes: [{ control: 'light-brightness', value: '70' }],
+      marks: [{ tool: 'micro', width: 8, pressure: 45, points: [{ x: 40, y: 50 }] }],
       artist: { detail: 50, contrast: 95, texture: 50, relief: 0, passes: 1,
         regions: [{ label: 'Stripe', x: 30, y: 50, radius: 8, order: 'late' }] },
       shots: [{ at: 40, seconds: 2, angle: 'Side', motion: 'still', zoom: 105, light: 'amber', speed: 'slow' }],
@@ -163,10 +165,14 @@ test('Photo directs one image, saves its plan and replays it offline after reloa
   expect(requests).toHaveLength(1)
   expect(requests[0]).toMatchObject({ provider: 'claude', attachment: 'photo', history: [] })
   expect(requests[0].question).toContain('Highlight the stripe.')
+  expect(JSON.parse(requests[0].scene).controls['light-hue'].max).toBe(359)
+  await expect(page.locator('#light-brightness')).toHaveValue('70')
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('sand-lightbox.2')!).strokes.at(-1).radius)).toBe(4)
   expect(requests[0].image).toMatch(/^data:image\/jpeg;base64,/)
   await expect(page.locator('#image-analysis')).toBeVisible()
   await expect(page.locator('#photo-list')).toContainText('AI plan saved')
   await page.locator('#undo').click()
+  await expect(page.locator('#light-brightness')).toHaveValue('100')
   await expect(page.locator('#drawing-name')).toHaveText('Bloom')
   await page.reload()
   await tab(page, 'photo')
@@ -174,6 +180,7 @@ test('Photo directs one image, saves its plan and replays it offline after reloa
   await expect(page.locator('#image-summary')).toContainText('Reveal the stripe last.')
   await page.locator('#reuse-plan').click()
   await expect(page.locator('#image-report')).toContainText('Story edits applied', { timeout: 20000 })
+  await expect(page.locator('#light-brightness')).toHaveValue('70')
   await expect(page.locator('#image-crop')).toHaveValue('3')
   await expect(page.locator('#image-brief')).toHaveValue('Highlight the stripe.')
   expect(requests).toHaveLength(1)

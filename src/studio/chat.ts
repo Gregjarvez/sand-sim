@@ -11,6 +11,7 @@ export const chatPanel = `
       <button class="bordered">Plan a drawing from this photo</button>
       <button class="bordered">Give this story a stronger opening</button>
       <button class="bordered">Critique the current frame</button>
+      <button class="bordered">Change the table light at the reveal</button>
     </div>
     <section id="chat-proposal" hidden>
       <div class="group-head"><h2>Proposed edit</h2></div>
@@ -22,7 +23,7 @@ export const chatPanel = `
       <div class="field"><label for="chat-attach">Attach</label><select id="chat-attach">
         <option value="none">No image</option><option value="photo">Fitted photo</option><option value="frame">Current frame</option>
       </select></div>
-      <textarea id="chat-question" rows="4" maxlength="2000" aria-label="Message Studio" required placeholder="Ask about the drawing, camera or lighting…"></textarea>
+      <textarea id="chat-question" rows="4" maxlength="2000" aria-label="Message Studio" required placeholder="Ask for drawing, lighting, machine, camera, sound or export edits…"></textarea>
       <div class="row"><span class="note">Shift + Enter for a new line</span><button class="primary" id="chat-send">Send</button></div>
     </form>
 </details>`
@@ -30,7 +31,7 @@ export const chatPanel = `
 type Session = {
   scene: object
   photo?: HTMLCanvasElement
-  photoPlan?: Pick<Answer, 'artist' | 'shots'>
+  photoPlan?: Omit<Answer, 'message'>
   direction?: string
   frame: HTMLCanvasElement
   apply: (answer: Answer) => void
@@ -73,8 +74,8 @@ export function studioChat(open: () => void, session: () => Session) {
     log.scrollTop = log.scrollHeight
   }
   function review(answer: Answer, apply: () => void) {
-    const { artist, shots } = answer
-    if (!artist && !shots.length) return
+    const { artist, shots, changes: settings = [], marks = [] } = answer
+    if (!artist && !shots.length && !settings.length && !marks.length) return
     const changes = get('changes')
     changes.replaceChildren()
     function line(text: string) {
@@ -82,6 +83,7 @@ export function studioChat(open: () => void, session: () => Session) {
       p.textContent = text
       changes.append(p)
     }
+    for (const { control, value } of settings) line(control.replaceAll('-', ' ') + ' → ' + value)
     if (artist) {
       line('Replace drawing · ' + artist.passes + ' refinements')
       line(
@@ -98,6 +100,11 @@ export function studioChat(open: () => void, session: () => Session) {
       for (const region of artist.regions)
         line(region.label + ' · ' + region.order + ' · ' + region.x + '%, ' + region.y + '%')
     }
+    for (const mark of marks) {
+      const start = mark.points[0]
+      line('Add ' + mark.tool + ' · ' + mark.width + ' px · ' + mark.pressure + '% · starts at ' +
+        start.x + '%, ' + start.y + '% · ' + mark.points.length + ' points')
+    }
     if (shots.length) line('Story inserts · timed to the drawing')
     for (const s of shots)
       line(
@@ -113,16 +120,21 @@ export function studioChat(open: () => void, session: () => Session) {
           '% · ' +
           s.speed +
           ' · ' +
-          s.light,
+          s.light + (['brightness', 'volume', 'orbit', 'stop', 'blend'] as const).map(key => {
+            const value = s[key]
+            return value == null ? '' : ' · ' + key + ' ' + value
+          }).join(''),
       )
     proposal.hidden = false
-    get('apply').textContent = artist ? 'Apply drawing' + (shots.length ? ' & story' : '') : 'Apply story'
+    get('apply').textContent = settings.length || marks.length
+      ? 'Apply edits'
+      : artist ? 'Apply drawing' + (shots.length ? ' & story' : '') : 'Apply story'
     get('apply').onclick = () => {
       try {
         apply()
         proposal.hidden = true
         get('apply').onclick = null
-        state.textContent = artist ? 'See Photo for the drawing result.' : 'Story applied. Undo is available.'
+        state.textContent = artist ? 'See Photo for the drawing result.' : 'Edits applied. Undo is available.'
       } catch (error) {
         state.textContent = (error as Error).message
       }
@@ -139,8 +151,9 @@ export function studioChat(open: () => void, session: () => Session) {
     'Propose a drawing and camera story from this photo. Preserve the distinctive features and build anticipation.',
     'Propose camera edits that make the opening more engaging and keep the final reveal clear.',
     'Critique this frame. What would make the action easier to follow?',
+    'Start in warm white and dial in a soft blue table light at the reveal. Keep my drawing and camera cuts.',
   ]
-  const attachments = ['photo', 'none', 'frame'] as const
+  const attachments = ['photo', 'none', 'frame', 'none'] as const
   ideas.querySelectorAll('button').forEach((button, i) => {
     button.onclick = () => draft(prompts[i], attachments[i])
   })

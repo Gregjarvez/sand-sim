@@ -1,4 +1,6 @@
 import { z } from 'zod'
+import { controls } from './controls.ts'
+import { tools } from '../lightbox/changer.ts'
 
 const percent = z.number().min(0).max(100)
 const region = z.object({
@@ -20,13 +22,26 @@ const shot = z.object({
   at: percent,
   seconds: z.number().min(1).max(6),
   angle: z.enum(['Wide', 'Above', 'Detail', 'Side', 'Arm', 'Low']),
-  motion: z.enum(['still', 'push', 'arc']),
-  zoom: z.number().min(80).max(125),
+  motion: z.enum(['still', 'push', 'arc', 'handheld']),
+  zoom: z.number().min(60).max(180),
   light: z.enum(['keep', 'amber', 'blue', 'violet', 'rose']),
-  speed: z.enum(['natural', 'slow', 'fast']),
+  speed: z.enum(['natural', 'slow', 'fast', '0.75', '1.5']),
+  brightness: z.number().min(40).max(110).nullable(),
+  volume: percent.nullable(),
+  orbit: z.number().min(-60).max(60).nullable(),
+  stop: z.enum(['auto', '2.8', '5.6', '8', '16']).nullable(),
+  blend: z.enum(['0', '0.4', '0.8', '1.5']).nullable(),
+})
+const mark = z.object({
+  tool: z.enum(Object.keys(tools) as (keyof typeof tools)[]),
+  width: z.number().min(4).max(220),
+  pressure: z.number().min(5).max(100),
+  points: z.array(z.object({ x: percent, y: percent })).min(1).max(48),
 })
 export const answer = z.object({
   message: z.string(),
+  changes: z.array(z.object({ control: z.enum(controls), value: z.string().max(40) })).max(controls.length),
+  marks: z.array(mark).max(12),
   artist: artist.nullable(),
   shots: z.array(shot).max(16),
 })
@@ -38,7 +53,7 @@ export const brief = z
     provider: z.enum(['codex', 'claude']),
     history: z.array(z.object({ role: z.enum(['user', 'assistant']), text: z.string().max(3000) })).max(10),
     question: z.string().trim().min(1).max(2000),
-    scene: z.string().max(16000),
+    scene: z.string().max(32000),
     attachment: z.enum(['none', 'photo', 'frame']),
     image: z
       .string()

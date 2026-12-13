@@ -1,5 +1,6 @@
+import { pours, toolFor } from '../lightbox/changer.ts'
 import type { FilmScore } from '../lightbox/film.ts'
-import { height, width } from '../lightbox/sand.ts'
+import { height, width, type Stroke } from '../lightbox/sand.ts'
 import type { Cue, Marker } from '../lightbox/story.ts'
 import type { Answer, Region } from './contract.ts'
 
@@ -32,9 +33,10 @@ export function describe(score: FilmScore, shots: Cue[] | undefined, position: n
     drawingSeconds: +(last - first).toFixed(2),
     actionColumns: ['drawing percent', 'tool', 'x percent', 'y percent'],
     actions,
+    cutColumns: ['drawing percent', 'angle', 'tool', 'zoom', 'move', 'speed', 'hue', 'brightness', 'volume', 'orbit', 'stop', 'blend'],
     cuts: shots
       ?.filter((_, i) => i % Math.ceil(shots.length / 60) === 0)
-      .map((s) => [percent(s.start * duration), s.name, s.tool, s.zoom, s.move, s.speed]),
+      .map((s) => [percent(s.start * duration), s.name, s.tool, s.zoom, s.move, s.speed, s.hue, s.brightness, s.volume, s.orbit, s.stop, s.blend]),
   }
 }
 
@@ -78,8 +80,12 @@ export function directShots(score: FilmScore, shots: Cue[], edits: Answer['shots
         zoom: edit.zoom / 100,
         move: edit.motion,
         hue: edit.light === 'keep' ? original.hue : colours[edit.light],
-        speed: edit.speed === 'slow' ? 0.5 : edit.speed === 'fast' ? 2 : 1,
-        blend: 0,
+        speed: { slow: 0.5, fast: 2, natural: 1, '0.75': 0.75, '1.5': 1.5 }[edit.speed],
+        blend: Number(edit.blend ?? 0),
+        ...(edit.brightness != null && { brightness: edit.brightness / 100 }),
+        ...(edit.volume != null && { volume: edit.volume / 100 }),
+        ...(edit.orbit != null && { orbit: edit.orbit }),
+        ...(edit.stop != null && { stop: edit.stop === 'auto' ? undefined : Number(edit.stop) }),
       })
       changed = true
       cursor = Math.min(cue.end, start + length)
@@ -89,4 +95,30 @@ export function directShots(score: FilmScore, shots: Cue[], edits: Answer['shots
       list.push({ ...original, start: cursor, blend: cursor === cue.start ? original.blend : 0 })
   }
   return changed ? list : undefined
+}
+
+// Translate a small set of explicit accents into ordinary, editable
+// strokes. The same nozzle thresholds apply to the hand and the AI.
+export function drawMarks(marks: Answer['marks'] = [], bare: boolean): Stroke[] {
+  let length = 0
+  return marks.map(({ tool, width: size, pressure, points }) => {
+    const action = pours(tool) ? 'pour' : tool === 'suction' ? 'lift' : undefined
+    if (action && !bare) throw Error('Pour and suction require a layered drawing on bare glass.')
+    const stroke: Stroke = {
+      action,
+      clump: tool === 'gravel',
+      tool: tool === 'brush' ? 'blend' : tool === 'blade' ? 'palm' : 'finger',
+      tip: tool === 'ball' || tool === 'rake' ? tool : 'stylus',
+      radius: size / 2,
+      pressure: pressure / 100,
+      points: points.map(({ x, y }) => [(width - 1) * x / 100, (height - 1) * y / 100]),
+    }
+    if (toolFor(stroke) !== tool) throw Error('Nozzle and stroke width disagree. Ask Studio to revise the edit.')
+    for (let i = 1; i < stroke.points.length; i++) {
+      const [x, y] = stroke.points[i], [u, v] = stroke.points[i - 1]
+      length += Math.hypot(x - u, y - v)
+    }
+    if (length > 12000) throw Error('Too many long marks. Ask Studio for fewer strokes.')
+    return stroke
+  })
 }
