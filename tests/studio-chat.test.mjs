@@ -3,11 +3,12 @@ import test from 'node:test'
 import { readFile, stat, writeFile } from 'node:fs/promises'
 import { cliModel, consult } from '../server/studio.ts'
 import { brief } from '../src/studio/contract.ts'
-import { directShots } from '../src/studio/direction.ts'
+import { tools, toolFor } from '../src/lightbox/changer.ts'
+import { directShots, drawMarks } from '../src/studio/direction.ts'
 
 const photo = 'data:image/jpeg;base64,/9j/2Q=='
 const request = { history: [], scene: '{}', question: 'What stands out?', attachment: 'photo', image: photo }
-const reply = { message: 'Try a close-up.', artist: null, shots: [] }
+const reply = { message: 'Try a close-up.', artist: null, shots: [], changes: [], marks: [] }
 
 for (const provider of ['codex', 'claude']) {
   test(provider + ' sends image and context through the SDK and cleans up after the CLI', async () => {
@@ -19,7 +20,11 @@ for (const provider of ['codex', 'claude']) {
       assert.ok(input.includes(request.question))
       if (provider === 'codex') {
         assert.equal((await readFile(directory + '/image.jpg')).toString('base64'), photo.split(',')[1])
-        assert.equal(JSON.parse(await readFile(directory + '/answer.json')).type, 'object')
+        const schema = JSON.parse(await readFile(directory + '/answer.json'))
+        assert.equal(schema.type, 'object')
+        assert.ok(schema.required.includes('changes'))
+        assert.ok(schema.properties.changes.items.properties.control.enum.includes('light-brightness'))
+        assert.deepEqual(schema.properties.marks.items.properties.tool.enum, Object.keys(tools))
         await writeFile(directory + '/result.json', JSON.stringify(reply))
         return ''
       }
@@ -75,4 +80,31 @@ test('camera inserts respect machine exchanges, retain the reveal and preserve n
   assert.equal(edit[3].start, 0.6)
   assert.equal(edit[3].speed, 0.5)
   assert.equal(edit.at(-1).start, 0.9)
+})
+
+test('Studio maps every physical attachment to a compatible stroke and respects the surface', () => {
+  for (const tool of Object.keys(tools)) {
+    const mark = { tool, width: tool === 'micro' ? 8 : tool === 'diffuser' ? 82 : 20,
+      pressure: 60, points: [{ x: 50, y: 25 }, { x: 55, y: 30 }] }
+    const [stroke] = drawMarks([mark], true)
+    assert.equal(toolFor(stroke), tool)
+    assert.equal(stroke.pressure, 0.6)
+    if (stroke.action) assert.throws(() => drawMarks([mark], false))
+  }
+})
+
+test('Studio can adjust shot lighting, audio, lens and transition without touching other shots', () => {
+  const score = { duration: 10, firstContact: 0, samples: [{ t: 0 }, { t: 10 }] }
+  const edit = directShots(score, [{ start: 0, end: 1, name: 'Wide', brightness: 1 }], [{
+    at: 30, seconds: 2, angle: 'Low', motion: 'handheld', zoom: 130, light: 'blue', speed: '0.75',
+    brightness: 70, volume: 0, stop: '5.6', orbit: -20, blend: '0.4',
+  }])
+  assert.equal(edit[1].brightness, 0.7)
+  assert.equal(edit[1].hue, 195)
+  assert.equal(edit[1].volume, 0)
+  assert.equal(edit[1].stop, 5.6)
+  assert.equal(edit[1].blend, 0.4)
+  assert.equal(edit[1].speed, 0.75)
+  assert.equal(edit[1].orbit, -20)
+  assert.equal(edit[2].brightness, 1)
 })
