@@ -1296,6 +1296,7 @@ function showGuide(image?: HTMLImageElement) {
   get('opacity-value').textContent = input('opacity').value + '%'
   draw(1, true)
   stop()
+  markPhoto()
 }
 let tracing = false
 let original: HTMLImageElement | undefined
@@ -1425,6 +1426,23 @@ method.onchange = () => {
   changed()
 }
 select('image-passes').onchange = changed
+// Highlight the photo open in Photo to sand, or else the tracing guide.
+let marking = 0
+function markPhoto() {
+  const mark = ++marking
+  const image = original ?? guide
+  const records = image && photoRecords.get(image)
+  if (!records) return library.select()
+  void records.then(photo => mark === marking && library.select(photo?.id, original ? 'convert' : 'trace'))
+}
+// A small copy of the sand result for the library.
+function sandPreview(from: HTMLCanvasElement) {
+  const copy = document.createElement('canvas')
+  copy.width = 160
+  copy.height = Math.round((160 * from.height) / from.width)
+  copy.getContext('2d')!.drawImage(from, 0, 0, copy.width, copy.height)
+  return copy.toDataURL('image/webp', 0.8)
+}
 function closePhoto() {
   original = undefined
   guidance = undefined
@@ -1432,6 +1450,7 @@ function closePhoto() {
   get('image-tools').hidden = true
   source.width = 0
   changed()
+  markPhoto()
 }
 button('close-image').onclick = closePhoto
 button('cancel-image').onclick = () => {
@@ -1560,6 +1579,17 @@ function createDrawing(proposal?: Answer, plan?: PhotoPlan) {
     photoDrawing = strokes
     art.copyDrawing(result)
     const applied = proposal?.shots.length && applyDirection(proposal)
+    const made = original && photoRecords.get(original)
+    if (made) {
+      const output = {
+        method: proposal?.artist ? 'AI Director' : ai ? 'Local AI' : 'Classic',
+        strokes: strokes.length,
+        seconds: art.duration,
+        thumbnail: sandPreview(result),
+        created: Date.now(),
+      }
+      void made.then(photo => photo && library.saveOutput(photo.id, output))
+    }
     if (plan && original) {
       showPlan(plan)
       void photoRecords.get(original)?.then(photo => {
@@ -1740,6 +1770,7 @@ studioChat(openChat, () => {
 
 function loadPhoto(image: HTMLImageElement) {
   original = image
+  get('image-name').textContent = image.dataset.name ?? ''
   showPlan()
   direction.value = ''
   showTab('photo')
@@ -1754,6 +1785,7 @@ function loadPhoto(image: HTMLImageElement) {
     input('image-crop').valueAsNumber = photo.plan.crop
     input('image-crop').dispatchEvent(new Event('input'))
   })
+  markPhoto()
 }
 button('guide-to-image').onclick = () => {
   if (!guide) return
@@ -1786,6 +1818,7 @@ async function openPhoto(file: File, asGuide: boolean, photo?: { id: string; pla
     image.src = url
     await image.decode()
     if (opening !== openingPhoto) return
+    image.dataset.name = file.name
     photoRecords.set(image, photo ? Promise.resolve(photo) : library.save(file, image))
     if (asGuide) {
       closePhoto()

@@ -237,14 +237,18 @@ export function mountPanel() {
           <input type="file" accept="image/*" id="photo" hidden>
         </div>
         <button id="remove" class="wide quiet" hidden><i data-lucide="x"></i>Remove guide</button>
+        <div id="photo-filters" class="segmented filters" role="group" aria-label="Show photos" hidden>
+          <button data-filter="all" aria-pressed="true">All <span></span></button>
+          <button data-filter="drawn" aria-pressed="false">Drawn <span></span></button>
+          <button data-filter="new" aria-pressed="false">Not drawn <span></span></button>
+        </div>
         <div id="photo-list"></div>
         <p class="note" role="status" id="library-status"></p>
-          <div class="field"><label for="image-provider">AI provider</label><select id="image-provider">
-            <option value="codex">Codex CLI</option><option value="claude">Claude Code CLI</option>
-          </select></div>
+        <div id="library-storage" class="storage" title="Photos are kept in this browser only" hidden></div>
       </section>
       <section id="image-tools" class="group" hidden>
         <div class="group-head"><h2>Photo to sand</h2><button class="link" id="discuss-photo">Ask Studio</button></div>
+        <p class="subject" id="image-name"></p>
         <div class="field"><label for="image-mode">Method</label>
           <select id="image-mode">
             <option value="director">AI Director</option>
@@ -287,6 +291,13 @@ export function mountPanel() {
           <button class="primary" id="convert-image">Create drawing</button>
         </div>
         <p class="note">Replaces the drawing in one undoable step.</p>
+      </section>
+      <section class="group" aria-labelledby="ai-title">
+        <div class="group-head"><h2 id="ai-title">Studio AI</h2></div>
+        <div class="field"><label for="image-provider">AI provider</label><select id="image-provider">
+          <option value="codex">Codex CLI</option><option value="claude">Claude Code CLI</option>
+        </select></div>
+        <p class="note">Used by AI Director and Studio chat.</p>
       </section>
       ${chatPanel}
       <section id="guide-controls" class="group" hidden>
