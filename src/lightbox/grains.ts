@@ -2,6 +2,8 @@ import type { Sweep } from '../engine/tray.ts'
 import { cell, unit, initialSand, parcelSize } from './pour.ts'
 export type Contact = Sweep['tool']
 
+export const bareSeed = () => ({ packed: new Uint32Array(), state: 74823 })
+
 // One linked-list entry per physical grain. Coordinates are sixteenths of a
 // pixel. A cell only accelerates contact queries, it doesn't store the art.
 

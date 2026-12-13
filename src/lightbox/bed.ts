@@ -1,3 +1,4 @@
+import { bareSeed } from './grains.ts'
 import { clusters, type Clump } from './clumps.ts'
 import { createTray } from '../engine/tray.ts'
 import { fallTime, type gestures } from './gesture.ts'
@@ -27,7 +28,7 @@ export type Bed = {
 export function flatBed(bare = false): Bed {
   const { seed, motion } = supplyForFilm()
   const field = transforms()
-  const bed = sand(bare ? { packed: new Uint32Array(), state: 74823 } : seed)
+  const bed = sand(bare ? bareSeed() : seed)
   const clumps = clusters()
   let samples: Samples = []
   const arrives = (s: Samples[number]) => s.t + (s.action === 'pour' ? fallTime : 0)

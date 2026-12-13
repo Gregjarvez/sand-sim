@@ -310,6 +310,16 @@ export async function replay(
     get camera() {
       return settings.view && !flatOnly ? set?.camera : undefined
     },
+    copyDrawing(target: HTMLCanvasElement) {
+      const c = target.getContext('2d')!
+      const bed = activeBed()
+      c.save()
+      c.scale(target.width / width, target.height / height)
+      c.imageSmoothingQuality = 'high'
+      c.drawImage(bed.canvas, 0, 0)
+      if (bed.pieces) drawClumps(c, bed.pieces, settings.material, false)
+      c.restore()
+    },
     get layered() {
       return bare
     },

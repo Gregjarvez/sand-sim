@@ -1,3 +1,4 @@
+import { cols, rows, type interpret } from './photo.ts'
 import { valley } from './valley.ts'
 import '../style.css'
 import './lightbox.css'
@@ -880,18 +881,141 @@ function showGuide(image?: HTMLImageElement) {
   draw(1, true)
   stop()
 }
-button('trace').onclick = () => input('photo').click()
+let tracing = false
+let original: HTMLImageElement | undefined
+let planner: Worker | undefined
+const source = get<HTMLCanvasElement>('source-image')
+const result = get<HTMLCanvasElement>('sand-image')
+const report = get('image-report')
+const convert = button('convert-image')
+const setting = (name: string) => input('image-' + name).valueAsNumber / 100
+function prepareImage() {
+  if (!original) return
+  const c = source.getContext('2d')!
+  const trim = setting('crop')
+  const w = original.naturalWidth,
+    h = original.naturalHeight
+  const scale = Math.min(cols / w, rows / h)
+  c.fillStyle = 'white'
+  c.fillRect(0, 0, cols, rows)
+  c.imageSmoothingQuality = 'high'
+  c.drawImage(
+    original,
+    w * trim,
+    h * trim,
+    w * (1 - 2 * trim),
+    h * (1 - 2 * trim),
+    (cols - w * scale) / 2,
+    (rows - h * scale) / 2,
+    w * scale,
+    h * scale,
+  )
+}
+function cancelPlan() {
+  planner?.terminate()
+  planner = undefined
+  convert.disabled = false
+}
+function changed() {
+  cancelPlan()
+  result.getContext('2d')!.clearRect(0, 0, cols, rows)
+  report.textContent = 'Ready to convert locally.'
+}
+for (const range of document.querySelectorAll<HTMLInputElement>('#image-tools input')) {
+  const label = range.labels![0].querySelector('output')!
+  const sync = () => {
+    updateRange(range)
+    label.textContent = range.value + '%'
+  }
+  sync()
+  range.oninput = () => {
+    sync()
+    if (range.id === 'image-crop') prepareImage()
+    changed()
+  }
+}
+select('image-passes').onchange = changed
+button('close-image').onclick = () => {
+  cancelPlan()
+  original = undefined
+  get('image-tools').hidden = true
+  source.getContext('2d')!.clearRect(0, 0, cols, rows)
+  changed()
+}
+convert.onclick = () => {
+  if (!original || pointer !== undefined) return
+  stop()
+  const current = strokes
+  const options = {
+    material: settings().material,
+    passes: Number(select('image-passes').value),
+    detail: setting('detail'),
+    contrast: setting('contrast'),
+    texture: setting('texture'),
+    relief: setting('relief'),
+  }
+  const pixels = source.getContext('2d')!.getImageData(0, 0, cols, rows).data
+  const worker = new Worker(new URL('./photo.worker.ts', import.meta.url), { type: 'module' })
+  planner = worker
+  convert.disabled = true
+  report.textContent = 'Testing pours and lifts…'
+  worker.onerror = () => {
+    if (planner !== worker) return
+    cancelPlan()
+    report.textContent = 'Could not plan the drawing. Try fewer passes.'
+  }
+  worker.onmessage = ({ data }: MessageEvent<ReturnType<typeof interpret>>) => {
+    if (planner !== worker) return
+    cancelPlan()
+    if (current !== strokes || pointer !== undefined || controller || options.material !== settings().material) {
+      report.textContent = 'Studio changed. Create the drawing again when ready.'
+      return
+    }
+    if (!data.strokes.length) {
+      report.textContent = 'No dark marks detected. Try less contrast or a darker image.'
+      return
+    }
+    if (guide) showGuide()
+    select('duration').value = select('image-time').value
+    art.configure(settings())
+    saveSettings()
+    replace({ strokes: data.strokes, bare: true })
+    art.copyDrawing(result)
+    report.textContent =
+      data.strokes.length.toLocaleString() +
+      ' strokes · ' +
+      Math.ceil(art.duration / 60) +
+      ' min at natural speed. Press Replay to watch.'
+    get('image-tools').scrollIntoView({ block: 'nearest' })
+  }
+  worker.postMessage({ pixels, options }, [pixels.buffer])
+}
+button('choose-image').onclick = () => {
+  tracing = false
+  input('photo').click()
+}
+button('trace').onclick = () => {
+  tracing = true
+  input('photo').click()
+}
 button('remove').onclick = () => showGuide()
 input('opacity').oninput = () => showGuide(guide)
 input('photo').onchange = async () => {
   const file = input('photo').files?.[0]
   if (!file) return
+  const asGuide = tracing
   const url = URL.createObjectURL(file)
   try {
     const image = new Image()
     image.src = url
     await image.decode()
-    showGuide(image)
+    if (asGuide) showGuide(image)
+    else {
+      original = image
+      get('image-tools').hidden = false
+      prepareImage()
+      changed()
+    }
   } catch {
     get('status').textContent = 'Could not read this photo. Try a PNG or JPEG.'
   } finally {

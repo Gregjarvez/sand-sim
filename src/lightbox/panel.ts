@@ -143,11 +143,42 @@ export function mountPanel() {
       <input id="pressure" type="range" min="5" max="100" step="5" value="100">
     </div>
     <p id="hint" hidden>Drag on the glass. Lift between strokes, then select Done drawing to watch the machine.</p>
+    <hr>
+    <h2>Image to sand</h2>
     <div class="row guide">
+      <button class="bordered" id="choose-image">Load image</button>
       <button class="bordered" id="trace">Trace a photo</button>
       <input type="file" accept="image/*" id="photo" hidden>
       <button id="remove" hidden>Remove</button>
     </div>
+    <section id="image-tools" hidden>
+      <div class="image-pair">
+        <div>Original<canvas width="340" height="231" id="source-image"></canvas></div>
+        <div>Sand<canvas width="340" height="231" id="sand-image"></canvas></div>
+      </div>
+      <p id="image-report" role="status"></p>
+      <label for="image-crop">Trim border <output></output></label>
+      <input id="image-crop" type="range" min="0" max="15" value="0">
+      <label for="image-detail">Detail <output></output></label>
+      <input id="image-detail" type="range" min="0" max="100" value="85">
+      <label for="image-contrast">Contrast <output></output></label>
+      <input id="image-contrast" type="range" min="50" max="160" value="110">
+      <label for="image-texture">Texture <output></output></label>
+      <input id="image-texture" type="range" min="0" max="100" value="60">
+      <label for="image-relief">Foreground relief <output></output></label>
+      <input id="image-relief" type="range" min="0" max="100" value="35">
+      <label for="image-passes">Refinements
+        <select id="image-passes"><option value="0">Broad only</option><option value="1">1 pass</option><option value="2">2 passes</option><option value="3" selected>3 passes</option></select>
+      </label>
+      <label for="image-time">Playback
+        <select id="image-time"><option value="30">30 s time-lapse</option><option value="60">1 min time-lapse</option><option value="0">Natural</option></select>
+      </label>
+      <div class="row guide">
+        <button class="bordered" id="convert-image">Create drawing</button>
+        <button id="close-image">Close</button>
+      </div>
+      <p>Replaces the drawing in one undoable step. Only sand strokes are saved.</p>
+    </section>
     <div id="guide-controls" hidden>
       <label for="opacity">Guide opacity</label>
       <input type="range" min="0" max="80" value="35" id="opacity">
@@ -194,7 +225,7 @@ export function mountPanel() {
     <hr>
     <section class="setup">
       <h2>Film</h2>
-      <label for="duration">Duration <select id="duration"><option value="0">Natural</option><option value="10">10 s</option><option value="15">15 s</option><option value="24">24 s</option><option value="30">30 s</option></select></label>
+      <label for="duration">Duration <select id="duration"><option value="0">Natural</option><option value="10">10 s</option><option value="15">15 s</option><option value="24">24 s</option><option value="30">30 s</option><option value="60">60 s</option></select></label>
       <label id="opening"><input id="pour" type="checkbox" checked> Pour sand first</label>
       <label for="mechanism">Machine <select id="mechanism"><option value="pivot">Pivot arm</option><option value="bridge">Rail bridge</option></select></label>
       <label><input id="machine" type="checkbox" checked> Show the drawing machine</label>
