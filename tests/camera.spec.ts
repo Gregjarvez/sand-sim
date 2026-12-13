@@ -73,7 +73,6 @@ test('a movie through a moving camera matches the scrubbed preview', async ({ pa
       artifact: 'candle' as const,
       pour: true,
       material: 'river' as const,
-      seconds: 15,
       view: views.side,
       move: 'push' as const,
       machine: true,
@@ -135,4 +134,38 @@ test('a movie through a moving camera matches the scrubbed preview', async ({ pa
   })
   expect(result.reverse).toEqual(result.reference)
   expect(result).toMatchObject({ moving: true, flat: true, spatial: true, machine: true })
+})
+
+test('cinematic shot buttons seek the current edit and the selected view survives reload', async ({ page }) => {
+  await page.goto('/?lightbox&physics=2d')
+  await expect(page.locator('body.art main:not([inert])')).toBeVisible()
+  const camera = page.locator('#camera')
+  const shots = page.locator('#camera-shots')
+  await camera.selectOption('story')
+  await expect(shots.locator('button')).toHaveText(['Arm', 'Detail', 'Wide', 'Reveal'])
+  await expect(page.locator('#manual-camera')).toBeHidden()
+  const current = shots.locator('[aria-current=true]')
+  await shots.getByText('Detail').click()
+  await expect(current).toHaveText('Detail')
+  await expect(page.locator('#replay')).toHaveText('Play')
+  await shots.getByText('Reveal').click()
+  await expect(page.locator('#position')).toHaveValue('1')
+  await page.locator('#machine').uncheck()
+  await expect(shots.locator('button').first()).toHaveText('Side')
+  await page.locator('#machine').check()
+  await page.locator('#pour').check()
+  await page.locator('#speed').selectOption('2')
+  await expect(shots.locator('button')).toHaveText(['Pour', 'Arm', 'Detail', 'Wide', 'Reveal'])
+  await camera.selectOption('arm')
+  await page.reload()
+  await expect(camera).toHaveValue('arm')
+  await expect(shots.locator('button')).toHaveText(['Pour', 'Arm', 'Reveal'])
+  await page.locator('#inspect').click()
+  await expect(shots).toBeHidden()
+  await page.locator('#inspect').click()
+  await camera.selectOption('detail')
+  await expect(shots.locator('button')).toHaveText(['Pour', 'Detail', 'Reveal'])
+  await camera.selectOption('side')
+  await expect(shots).toBeHidden()
+  await expect(page.locator('#manual-camera')).toBeVisible()
 })

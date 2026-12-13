@@ -213,6 +213,16 @@
 .kit .setup input {
   margin: 0;
 }
+.kit #camera-shots {
+  margin-top: 10px;
+  gap: 4px;
+}
+.kit #camera-shots button {
+  flex: 1;
+  padding: 5px 3px;
+  font-size: 12px;
+  border: 1px solid var(--border);
+}
 .kit .brushes {
   margin-top: 10px;
   display: grid;
@@ -230,6 +240,7 @@
   flex-direction: column;
   padding: 10px 4px;
 }
+.kit #camera-shots button[aria-current='true'],
 .kit button[aria-pressed='true'] {
   color: var(--accent);
   border-color: var(--rim);

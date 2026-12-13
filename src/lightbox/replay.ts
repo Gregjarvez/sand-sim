@@ -162,7 +162,15 @@ export async function replay(
     if (preview.inspect && pivot) return inspectView(pivot)
     const move = settings.move ?? 'still'
     if (settings.tracking && (motion.samples.length || film.lead)) {
-      take ??= framing(arm, film, settings.tracking, settings.elbow ?? defaults.elbow, move, seconds)
+      take ??= framing(
+        arm,
+        film,
+        settings.tracking,
+        settings.elbow ?? defaults.elbow,
+        move,
+        seconds,
+        settings.machine ? (usesPivot(settings) ? 'pivot' : 'bridge') : 'sand',
+      )
       return take(progress)
     }
     return travel(settings.view, move, seconds * progress, progress)
@@ -293,6 +301,9 @@ export async function replay(
     },
     get pivot() {
       return pivot
+    },
+    get shots() {
+      return take?.shots
     },
     get view() {
       return view

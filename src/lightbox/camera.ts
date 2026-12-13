@@ -1,5 +1,7 @@
 import { PerspectiveCamera, Vector3 } from 'three'
+import { wheelOffset, type Head } from './dispenser.ts'
 import { left, scale, top } from './film.ts'
+import type { Spindle } from './pivot.ts'
 import { height, width } from './sand.ts'
 
 // A camera on a boom over the table. Angles are in degrees and lengths in
@@ -179,4 +181,27 @@ export function onGlass(camera: PerspectiveCamera, u: number, v: number): [numbe
   if (ray.z > -1e-6) return
   const k = -camera.position.z / ray.z
   return [camera.position.x + k * ray.x - left, -(camera.position.y + k * ray.y) - top]
+}
+
+// The 36 mm gate is vertical. Project the foot and the cap of the
+// spindle onto the camera axes to find a safe distance for the lens.
+export function required(v: View, x: number, y: number, z: number, margin: number) {
+  const dx = (x - width / 2) / cm - v.x,
+    dy = (height / 2 - y) / cm - v.y
+  const yaw = (v.orbit * Math.PI) / 180,
+    pitch = (v.tilt * Math.PI) / 180
+  const across = dx * Math.cos(yaw) + dy * Math.sin(yaw)
+  const depth = dx * Math.sin(yaw) - dy * Math.cos(yaw)
+  const cap = z / cm - v.z
+  const side = ((Math.abs(across) + margin) * v.lens) / (((18 * 9) / 16) * 0.94)
+  const high = ((Math.abs(-depth * Math.sin(pitch) + cap * Math.cos(pitch)) + margin) * v.lens) / (18 * 0.94)
+  const low = ((Math.abs(-depth * Math.sin(pitch) - v.z * Math.cos(pitch)) + margin) * v.lens) / (18 * 0.94)
+  return Math.max(side, high, low) + depth * Math.cos(pitch) + cap * Math.sin(pitch)
+}
+
+export function fitHead(view: View, tip: Spindle, head: Head) {
+  const minimum = required(view, tip.x, tip.y, 200 + tip.z + 42 * tip.nozzle, 1.8)
+  const metered = head === 'wheel'
+  const hopperX = tip.x + (metered ? wheelOffset : -78)
+  return Math.max(minimum, required(view, hopperX, tip.y + (metered ? 0 : 17), 246 + tip.z, 2))
 }

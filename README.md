@@ -55,10 +55,15 @@ Click an example film or press **Space** to play or pause. **←** and **→** s
 
 ### Place the camera
 
-The table, lightbox, props and falling grains share one 3D set. **View** under **Camera** chooses where the film is shot from.
+The table, lightbox, props and falling grains share one 3D set. For a first cinematic film, choose **Camera → View → Story cut** and leave **Movement** on **No extra motion**. Use the shot buttons below the menu to pause on a shot or jump to the finished picture. Press **Play** to continue.
+
+The three **Cinematic** views plan the shots from the actual strokes and film duration. The camera pans with groups of marks and holds one angle and distance per shot. Long reaches get more room. The optional opening starts at the bowl. At the final lift the film cuts to a steady, sharp view of the whole drawing. The same cuts appear in the MP4.
 
 | View | Framing |
 | --- | --- |
+| Story cut | Shows the arm, cuts closer for a group of nearby marks, then widens to show the picture taking shape. With less than eight seconds of drawing time it goes straight from detail to reveal. |
+| Arm study | Keeps the elbow and wrist together from a low side angle. With the machine hidden or the rail bridge selected it follows the marks from the side. |
+| Sand detail | Looks across the sand at the tool and the marks it leaves. The camera faces the exposed spring on either pivot head. |
 | Draw and reveal | Starts close to the first cut, follows the action, then pulls back to show the finished drawing. This is the default for new films. |
 | Follow the tip | Tracks the spindle throughout the shot and widens ahead of long moves. |
 | Above the tray | Looks almost straight down, with the tray across the full width of the picture. |
@@ -72,7 +77,7 @@ Choose a fixed view to show the manual sliders. Each slider moves one camera set
 
 Hold Option and drag the picture to orbit. Add Shift to slide the camera along the table. Hold Option and scroll to move in or out. On a custom drawing, the pointer meets the sand through the active camera.
 
-Every view through the 3D set has a fine film grain. **Movement** keeps the camera locked off, holds it by hand, pushes in slowly or arcs around the table over the length of the film. Preview and MP4 follow the same path.
+Every view through the 3D set has a fine film grain. **Movement** can add handheld motion, a slow push or an arc to the selected view. Choose **Locked off** for a stationary manual camera. Preview and MP4 follow the same path.
 
 **Open GLB…** in the table object menu loads a local model. Use a self-contained, uncompressed binary glTF 2.0 file with embedded textures. Choose something that reads well from above. Lightbox fits the default pose on the upper-right corner of the table and lights it with the rest of the scene. The object appears in exported films and stays available in this tab until you replace it. Reloading restores the last built-in choice.
 
@@ -167,7 +172,7 @@ The shared interface in [src/contract.ts](src/contract.ts) defines the shot, ren
 | Lightbox | [src/lightbox](src/lightbox) | Stroke timing, tool sweeps, backlighting, drawing controls, fallback and MP4 replay. |
 | Table and props | [stage.ts](src/lightbox/stage.ts), [stage](src/lightbox/stage), [model.ts](src/lightbox/model.ts) | Three.js lighting, glass registration, materials, animated objects and local GLB import. |
 | 3D set and camera | [set.ts](src/lightbox/set.ts), [camera.ts](src/lightbox/camera.ts), [focus.ts](src/lightbox/focus.ts), [room.ts](src/lightbox/stage/room.ts) | One scene for the table, pane, machine and stream, then depth of field and grain. World units are the flat plate's pixels with Z above the glass. Camera views are in degrees and centimetres. |
-| Pivot arm | [pivot.ts](src/lightbox/pivot.ts), [stage/pivot.ts](src/lightbox/stage/pivot.ts), [framing.ts](src/lightbox/framing.ts) | Joint angles, pickup and lifts, the Three.js model and automatic cameras. |
+| Pivot arm | [pivot.ts](src/lightbox/pivot.ts), [stage/pivot.ts](src/lightbox/stage/pivot.ts), [framing.ts](src/lightbox/framing.ts), [cinematic.ts](src/lightbox/cinematic.ts) | Joint angles, pickup and lifts, the Three.js model and automatic cameras. |
 | Drawing tools | [patterns.ts](src/lightbox/patterns.ts), [tips.ts](src/lightbox/tips.ts) | Editable examples, contact widths and rake geometry shared by both solvers. |
 | Rail bridge | [machine.ts](src/lightbox/machine.ts), [stage/machine.ts](src/lightbox/stage/machine.ts) | Kinematics and geometry of the rail-mounted blade and dipper. |
 | Table layout | [film.ts](src/lightbox/film.ts), [sand.ts](src/lightbox/sand.ts) | Glass size, its place on the 9:16 plate, the bowl and where the drawing tool waits off the tray. Everything else is placed from these. |
