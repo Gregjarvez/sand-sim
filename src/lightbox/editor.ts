@@ -3,7 +3,7 @@ import { extendEdges } from './edges.ts'
 import { crescent } from './crescent.ts'
 import { tools, toolFor } from './changer.ts'
 import { cols, rows, aiCols, aiRows, type Guidance } from './photo.ts'
-import { attentionMap, openingShots, readStory, type Story } from './story.ts'
+import { attentionMap, openingShots, readStory, type Marker, type Story } from './story.ts'
 import { storyTime, type StoryTime } from './storyTime.ts'
 import { storyEditor } from './storyEditor.ts'
 import { studioChat } from '../studio/chat.ts'
@@ -120,14 +120,16 @@ let view: View | undefined = { ...views.crane }
 let tracking: AutomaticView | undefined
 let story: Story = {}
 let timing: StoryTime
-let timedStory: Story | undefined
+let timedMarkers: Marker[] | undefined
 let timedDuration = 0
+// An edited story keeps its own timing. The generated one slows its
+// close-ups, so it is retimed as well.
 function updateTiming() {
-  const next = tracking === 'story' && view ? story : undefined
-  if (timedStory === next && timedDuration === duration()) return
-  timedStory = next
+  const next = tracking === 'story' && view ? (story.markers ?? art.generated) : undefined
+  if (timedMarkers === next && timedDuration === duration()) return
+  timedMarkers = next
   timedDuration = duration()
-  timing = storyTime(next?.markers, timedDuration)
+  timing = storyTime(next, timedDuration)
 }
 const runtime = () => timing?.seconds ?? duration()
 const screenTime = (at: number) => timing?.screenAt(at) ?? at * duration()

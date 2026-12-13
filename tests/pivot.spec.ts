@@ -202,6 +202,8 @@ test('exporting from a lifted inspection produces the selected film camera and t
   await page.locator('#head').selectOption('wheel')
   await exportSound(page, false)
   await page.locator('#position').fill('0.5')
+  // Story timing stretches the close-ups, so find this moment on screen.
+  const moment = parseFloat((await page.locator('#clock').textContent())!)
   const snapshot = async (selector = '.paper canvas') =>
     page.locator(selector).evaluate((canvas: HTMLCanvasElement) => {
       const target = document.createElement('canvas')
@@ -229,7 +231,7 @@ test('exporting from a lifted inspection produces the selected film camera and t
     document.body.appendChild(input)
   })
   await page.locator('#movie-test').setInputFiles(await file.path())
-  const movie = await page.evaluate(async () => {
+  const movie = await page.evaluate(async (moment) => {
     const f = document.querySelector<HTMLInputElement>('#movie-test')!.files![0]
     const video = document.createElement('video')
     const url = URL.createObjectURL(f)
@@ -242,7 +244,7 @@ test('exporting from a lifted inspection produces the selected film camera and t
       await new Promise((resolve, reject) => {
         video.onseeked = resolve
         video.onerror = reject
-        video.currentTime = video.duration / 2
+        video.currentTime = moment
       })
       const canvas = document.createElement('canvas')
       canvas.id = 'decoded'
@@ -255,9 +257,10 @@ test('exporting from a lifted inspection produces the selected film camera and t
     } finally {
       URL.revokeObjectURL(url)
     }
-  })
+  }, moment)
   expect(movie).toMatchObject({ width: 1080, height: 1920 })
-  expect(movie.duration).toBeCloseTo(16.76, 1)
+  // The generated story plays its close-ups in slow motion.
+  expect(movie.duration).toBeCloseTo(18.87, 1)
   const actual = await snapshot('#decoded')
   const diff = (ref: number[]) => actual.reduce((d, v, i) => d + Math.abs(ref[i] - v), 0) / actual.length
   expect(diff(film)).toBeLessThan(5)
