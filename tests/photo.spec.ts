@@ -40,6 +40,8 @@ test('image conversion preserves a narrow highlight and dark edge, undoes and re
   await expect(page.locator('#image-report')).toContainText(/AI guided .*strokes/, { timeout: 15000 })
   expect(models).toEqual(['/lightbox/models/u2netp.onnx', '/lightbox/models/teed.onnx'])
   await expect(page.locator('#image-analysis')).toBeVisible()
+  const attention = await page.evaluate(() => JSON.parse(localStorage.getItem('sand-lightbox.2')!).story.attention)
+  expect(Math.max(...attention)).toBeGreaterThan(0)
   const contour = await page.locator('#image-map').evaluate((canvas: HTMLCanvasElement) => {
     const pixels = canvas.getContext('2d')!.getImageData(475, 120, 16, 220).data
     return pixels.filter((v, i) => i % 4 === 2 && v > 150).length

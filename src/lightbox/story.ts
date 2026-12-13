@@ -1,0 +1,299 @@
+import { tools, type Tool } from './changer.ts'
+import type { Guidance } from './photo.ts'
+import { clamp, type Clock, type PivotPath } from './pivot.ts'
+import { release, preparation, streamDuration } from './prelude.ts'
+import { height, width, randomSource } from './sand.ts'
+import type { Move } from './camera.ts'
+
+export const angles = [
+  'Pickup',
+  'Pour',
+  'Tool',
+  'Arm',
+  'Side',
+  'Wide',
+  'Detail',
+  'Above',
+  'Low',
+  'Reveal',
+] as const
+export type Angle = (typeof angles)[number]
+export type Marker = {
+  start: number
+  name: Angle
+  tool?: Tool
+  move?: Move
+  zoom?: number
+  orbit?: number
+  stop?: number
+  blend?: number
+  speed?: number
+  volume?: number
+  hue?: number
+  brightness?: number
+}
+export type Story = { variation?: number; markers?: Marker[]; attention?: number[] }
+export type Cue = Marker & { end: number }
+
+// Keep a small registered map with the drawing. No model or source photo
+// is needed for subsequent edits, reloads or export.
+const columns = 34,
+  rows = 21
+const tileWidth = width / (2 * columns),
+  tileHeight = height / (2 * rows)
+export function attentionMap({ focus, contour }: Guidance) {
+  const map = Array<number>(columns * rows).fill(0)
+  for (let i = 0; i < focus.length; i++) {
+    const x = i % (width / 2),
+      y = Math.floor(i / (width / 2))
+    const tile = Math.floor(y / tileHeight) * columns + Math.floor(x / tileWidth)
+    map[tile] += (focus[i] * 0.65 + contour[i] * 0.35) / (tileWidth * tileHeight)
+  }
+  return map.map((v) => Math.round(255 * v))
+}
+
+export function readStory(data?: Story): Story {
+  const attention = data?.attention
+  const markers = data?.markers
+  const valid =
+    Array.isArray(markers) &&
+    markers.length &&
+    markers.every(
+      (m, i) =>
+        m &&
+        angles.includes(m.name) &&
+        Number.isFinite(m.start) &&
+        m.start < 1 &&
+        (i ? m.start > markers[i - 1].start : m.start === 0) &&
+        (!m.tool || Object.hasOwn(tools, m.tool)) &&
+        (!m.move || ['still', 'push', 'arc', 'handheld'].includes(m.move)) &&
+        [0.5, 0.75, 1, 1.5, 2].includes(m.speed ?? 1) &&
+        (m.volume ?? 1) >= 0 &&
+        (m.volume ?? 1) <= 1 &&
+        [m.volume, m.brightness, m.hue, m.zoom, m.orbit, m.stop, m.blend].every(
+          (v) => v === undefined || Number.isFinite(v),
+        ),
+    )
+  return {
+    variation: Number.isSafeInteger(data?.variation) ? data?.variation : undefined,
+    markers: valid ? markers : undefined,
+    attention:
+      Array.isArray(attention) && attention.length === columns * rows && attention.every(Number.isFinite)
+        ? attention
+        : undefined,
+  }
+}
+
+export function cues(markers: Marker[]): Cue[] {
+  return markers.map((marker, i) => ({ ...marker, end: markers[i + 1]?.start ?? 1 }))
+}
+
+// Prefer contact over lifted travel and compact groups over long sweeps
+// for the default edit of a drawing without a source photo.
+function detailStart(path: PivotPath, start: number, end: number, length: number) {
+  let best = -Infinity,
+    cut = start
+  for (let i = 0; i <= 16; i++) {
+    const t = start + ((end - start - length) * i) / 16
+    let score = 0
+    const centre = path.spindle(t + length / 2)
+    for (let j = 0; j <= 20; j++) {
+      const p = path.spindle(t + (length * j) / 20)
+      score += p.pressure || p.flow ? 1 : 0
+      score -= Math.hypot(p.x - centre.x, p.y - centre.y) / 450
+    }
+    if (score > best) {
+      best = score
+      cut = t
+    }
+  }
+  return cut
+}
+
+// Compare whole edits for one uninterrupted tool pass. Sample the action
+// once, then keep the best route to each cut time and outgoing angle.
+// The rack and reveal remain outside this search on the machine clock.
+function planPass(
+  path: PivotPath,
+  start: number,
+  end: number,
+  rate: number,
+  pivot: boolean,
+  attention: number[] | undefined,
+  variation: number,
+) {
+  const seconds = (end - start) * rate
+  const count = Math.max(1, Math.round(seconds * 4))
+  const step = seconds / count
+  const time = (i: number) => start + ((end - start) * i) / count
+  const random = randomSource(Math.imul(variation, 2654435761) ^ Math.round(start * 1000))
+  const samples = Array.from({ length: count * 3 }, (_, i) => {
+    const p = path.spindle(time((i + 0.5) / 3))
+    const tile =
+      Math.floor(clamp(p.y / height, 0, 0.999) * rows) * columns +
+      Math.floor(clamp(p.x / width, 0, 0.999) * columns)
+    const focus = attention ? attention[tile] / 255 : 0.45
+    return { x: p.x / width, y: p.y / height, focus, contact: Number(!!(p.pressure || p.flow)) }
+  })
+  type Cut = { name: Angle; at: number; score: number; previous?: Cut }
+  const routes = Array.from({ length: count + 1 }, () => new Map<Angle, Cut>())
+  const angles: Angle[] = pivot ? ['Wide', 'Arm', 'Side', 'Detail'] : ['Wide', 'Side', 'Detail']
+  for (let i = 0; i < count; i++) {
+    if (i && !routes[i].size) continue
+    let x0 = Infinity,
+      x1 = -Infinity,
+      y0 = Infinity,
+      y1 = -Infinity
+    let focus = 0,
+      contact = 0
+    for (let j = i + 1; j <= count && (j - i) * step <= 6; j++) {
+      const length = (j - i) * step
+      for (let k = (j - 1) * 3; k < j * 3; k++) {
+        const sample = samples[k]
+        x0 = Math.min(x0, sample.x)
+        x1 = Math.max(x1, sample.x)
+        y0 = Math.min(y0, sample.y)
+        y1 = Math.max(y1, sample.y)
+        focus += sample.focus
+        contact += sample.contact
+      }
+      const n = (j - i) * 3
+      const subject = focus / n,
+        working = contact / n
+      const spread = Math.min(1, Math.hypot(x1 - x0, y1 - y0))
+      for (const name of angles) {
+        const close = name === 'Detail'
+        if (close && (!i || length > 2.7 || working < 0.2)) continue
+        if (length < (close ? 1.15 : 1.65) && length < seconds) continue
+        if (!i && name === 'Side' && seconds >= 3) continue
+        // A wide sweep needs space. Favour close coverage when the tip
+        // lingers on an important feature, especially at the last contact.
+        const value = close
+          ? 1.8 * subject + working - spread
+          : name === 'Wide'
+            ? 0.55 + 0.65 * spread - 0.3 * subject
+            : name === 'Side'
+              ? 0.2 + 0.55 * working + 0.25 * subject - 0.35 * spread
+              : 0.45 + 0.45 * spread + 0.4 * (1 - working)
+        const hold = close ? 1.5 + subject : 4.3 - subject
+        const score =
+          value * length -
+          0.32 * (length - hold) ** 2 +
+          (close && j === count ? 0.65 : 0) +
+          (variation ? (random() - 0.5) * 1.2 : 0)
+        let previous: Cut | undefined
+        let carry = i ? -Infinity : 0
+        for (const prev of routes[i].values()) {
+          if (prev.name === name || (close && prev.name === 'Side')) continue
+          // Give a returning close-up a fresh establishing angle.
+          const repeat = !close && prev.previous?.name === name
+          const candidate = prev.score - 0.85 - (repeat ? 0.8 : 0)
+          if (candidate > carry) {
+            previous = prev
+            carry = candidate
+          }
+        }
+        const total = score + carry
+        if (total > (routes[j].get(name)?.score ?? -Infinity))
+          routes[j].set(name, { at: time(i), name, previous, score: total })
+      }
+    }
+  }
+  let best: Cut | undefined
+  for (const cut of routes[count].values()) if (!best || cut.score > best.score) best = cut
+  const cuts = []
+  for (let cut = best; cut; cut = cut.previous) cuts.push({ at: cut.at, name: cut.name })
+  return cuts.reverse()
+}
+
+export function openingShots(lead: number, duration: number, rate: number, pivot: boolean) {
+  const markers: Marker[] = [{ name: 'Pickup', start: 0 }]
+  const finish = lead - preparation + release + streamDuration
+  let close = release
+  if (rate * (finish - release) >= 3) {
+    markers.push({ name: pivot ? 'Arm' : 'Side', start: release / duration })
+    close = Math.max(release + (finish - release) * 0.42, finish - 2.7 / rate)
+  }
+  markers.push({ name: 'Pour', start: close / duration })
+  return markers
+}
+
+export function direct(
+  path: PivotPath,
+  clock: Clock,
+  seconds: number,
+  pivot: boolean,
+  attention?: number[],
+  variation = 0,
+) {
+  const { duration, firstContact, lead } = clock
+  const rate = seconds / duration
+  const markers: Marker[] = []
+  const add = (time: number, name: Angle, tool?: Tool) => {
+    if (time >= duration) return
+    const start = time / duration
+    if (markers.at(-1)?.start === start) markers.pop()
+    if (markers.at(-1)?.name === name && markers.at(-1)?.tool === tool) return
+    markers.push({ start, name, tool })
+  }
+  if (lead) {
+    markers.push(...openingShots(lead, duration, rate, pivot))
+    if (!path.bounds()) {
+      add(lead - preparation + release + streamDuration + 0.16, 'Reveal')
+      return markers
+    }
+  }
+
+  function work(start: number, end: number, tool?: Tool) {
+    const span = end - start
+    if (span <= 0) return
+    if (attention || variation) {
+      for (const cut of planPass(path, start, end, rate, pivot, attention, variation)) add(cut.at, cut.name, tool)
+      return
+    }
+    const groups = Math.max(1, Math.round((span * rate) / 10))
+    const interval = span / groups
+    for (let i = 0; i < groups; i++) {
+      const a = start + i * interval,
+        b = a + interval
+      const screen = interval * rate
+      add(a, i || tool ? 'Wide' : pivot ? 'Arm' : 'Side', tool)
+      if (screen < 2.5) continue
+      const length = Math.min(2.6 / rate, interval * 0.43)
+      const last = i === groups - 1
+      // Leave the rack, establish the work area, finish on the tool.
+      if (last && screen < (tool ? 10 : 8)) add(b - length, 'Detail', tool)
+      else {
+        const cut = detailStart(
+          path,
+          a + interval * 0.25,
+          b - (last && screen >= 10 ? 3.4 / rate : interval * 0.2),
+          length,
+        )
+        add(cut, 'Detail', tool)
+        add(cut + length, pivot && tool ? 'Arm' : 'Wide', tool)
+        if (last && screen >= 10 && tool) add(b - 1.6 / rate, 'Detail', tool)
+      }
+    }
+  }
+
+  const transfers = clock.toolPlan?.exchanges ?? []
+  if (transfers.length) {
+    for (let i = 0; i < transfers.length; i++) {
+      const event = transfers[i]
+      if (!event.to) break
+      const tool = event.to.attachment
+      const depart = event.stops.at(-3)!
+      const start = i ? firstContact + event.start + 0.315 : firstContact
+      const next = transfers[i + 1]
+      const end = next?.to ? firstContact + next.start + 0.315 : path.lifted
+      const wide = firstContact + depart.t + 0.08
+      if ((wide - start) * rate >= 0.65) {
+        add(start, 'Tool', tool)
+        work(wide, end, tool)
+      } else work(start, end, tool)
+    }
+  } else work(lead ? firstContact : 0, path.lifted)
+  add(path.lifted, 'Reveal')
+  return markers
+}

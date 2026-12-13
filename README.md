@@ -14,18 +14,30 @@ Open [Lightbox](http://127.0.0.1:5180/?lightbox) for a backlit 58 × 39 cm tray 
 
 The film fills the middle. The header names the current drawing, shows that it is saved in this browser and holds undo, redo, the light or dark theme and **Export**. Above the picture, **Guides** (G) overlays the areas that TikTok, Reels and Shorts cover with their own buttons and captions, the 4:5 and 1:1 crops and a rule-of-thirds grid. The guides never appear in an export. **Still** (S) saves the current frame. The transport below the picture holds play, the clock, the timeline with the camera's shots, preview speed, sound and repeat.
 
-The Inspector on the right has six tabs, in the order a film is usually made. Press 1 to 6 to switch.
+The Inspector on the right has seven tabs. Press 1 to 7 to switch.
 
 | Tab | What it holds |
 | --- | --- |
 | Draw | Example drawings, a blank tray, **Draw a path** and the tool for the next mark |
 | Photo | **Image to sand** and manual tracing. Drop a photo anywhere on the window to start |
 | Look | Setting, table object, table light, tray and sand |
-| Camera | View, shots and the manual camera |
+| Camera | Story timeline, shot settings and manual camera |
 | Machine | Pivot arm or rail bridge, the opening pour, head, tool changes and **Inspect** |
 | Sound | The mix and local recordings |
+| Chat | Optional advice, photo interpretation and camera proposals from Codex or Claude |
 
 Inspecting the arm, drawing a path or loading a photo brings its tab forward. Press ? for every shortcut.
+
+### Studio chat
+
+Run `npm run dev` on this computer. Choose **Chat** in Lightbox, then select **Codex CLI** or **Claude Code CLI**. The selected CLI must be installed on the server PATH and signed in. The integration was tested with Codex 0.177.1 and Claude Code 2.1.332. It uses the CLI account and its usage limits. Chat is optional. Local photo conversion, automatic stories, editing and export keep working without either CLI.
+
+- Open a photo and choose **Ask Studio** to prepare a message with its fitted image. Review the attachment and choose **Send**. Try “Build the silhouette first, leave the eyes for later and give the last pass a close-up.”
+- Choose **Ask Studio** in Camera to discuss the cut. In Chat, **Current frame** includes a still of the visible canvas when you send, including any tracing guide. **No image** sends text and scene context only.
+- Review the proposed changes. **Apply drawing** replaces the drawing using the current Photo conversion method. Region priorities influence detail and drawing order within each tool pass. **Apply story** adds inserts to Story cut. Their percentages refer to the drawing phase. The editor fits inserts to available intervals and protects tool changes and the reveal. Undo is available after applying.
+- Follow up in the same conversation. Reattach a photo for another drawing proposal. Reloading, clearing chat or switching providers clears the conversation in the tab. Applied art and story settings persist separately.
+
+**Privacy.** Importing photos does not contact a generative provider. Sending a chat request shares your message, up to ten recent messages including prior proposal text, film settings, sampled tool positions and cuts, plus the selected attachment with the selected provider. Images are resampled as JPEG with a maximum dimension of 768 pixels. The provider processes requests remotely. The local server uses the AI SDK with CLI adapters, validates structured responses and removes its temporary request directory after each call. The endpoint accepts same-origin requests on HTTP loopback through Vite dev or preview. A static build alone cannot invoke the CLIs.
 
 ### Export for social
 
@@ -43,7 +55,7 @@ Under **Still**, save **This frame** or the **Finished** drawing as PNG or JPEG 
 
 ### Draw
 
-A new session starts muted on **Bloom**. A brass pivot arm picks up its stylus, traces thirteen petals in a single stroke and returns the tool. With reduced motion enabled, the film opens paused halfway through the drawing.
+A new session starts muted on **Bloom**. A brass pivot arm picks up its stylus, traces thirteen petals in a single stroke and returns the tool. With reduced motion enabled, Story opens paused at the first shot.
 
 Try **Stylus** for a fine cut, **Ball** for a round track or **Rake** for three parallel grooves. On **Bloom**, **Moon River** and **Paris**, changing the tip, width or pressure redraws the example at the current point in the film.
 
@@ -93,24 +105,28 @@ Turn off **Show the machine on film** to film just the sand. The machine steps a
 
 Click an example film or press **Space** to play or pause. **←** and **→** step a frame, or a second with Shift. **Home** and **End** seek, **I** inspects, **G** shows the guides, **S** saves a still, **E** exports, **F** isolates the film and **Esc** goes back. Use **Cmd/Ctrl + Z** to undo and add Shift to redo. **Repeat** loops the preview. Export always renders one pass.
 
-### Place the camera
+### Edit a camera story
 
-The table, lightbox, props and falling grains share one 3D set. For a first cinematic film, choose **Camera → View → Story cut** and leave **Movement** on **No extra motion**. Use the shot buttons below the menu to pause on a shot or jump to the finished picture. Press **Play** to continue.
+New films open in **Camera → Story cut**. The director reads the machine schedule to frame the tool rack during pickup and locking, establish the work area and show brief close-ups as a pass finishes. The opening pour shows the mechanism and the falling grains. Long drawings return to the wider scene between details. The last shot holds on the completed picture.
 
-The three **Cinematic** views plan the shots from the actual strokes and film duration. The camera pans with groups of marks and holds one angle and distance per shot. Long reaches get more room. The optional opening starts at the bowl. At the final lift the film cuts to a steady, sharp view of the whole drawing. The same cuts appear in the MP4.
+With **AI guided** photo conversion, the director compares sequences of angles and shot lengths for each tool pass. It favours close-ups where the tool works on the subject or traces a contour, and wider shots for sweeping movements. The image models and camera planner run on this device. Other drawings use the motion, contact and tool data alone.
+
+- During playback, the shot buttons jump to the next matching cut and keep playing. When paused, they preview the shot. Click a segment under the scrubber to pause at its start and open its settings.
+- Scrub inside a shot and choose **+ Add marker**. Drag the segment to move its starting cut, or enter its **Source time** in seconds. The first marker anchors the start of the film.
+- Choose a shot, zoom, orbit offset, aperture and motion. **Cut** switches angles immediately. **Glide** moves the camera from the previous shot over the selected interval.
+- **Speed, sound and light** sets playback speed, relative volume, table colour and brightness for that shot. Speed changes also change sound pitch. The timeline stays aligned to the original drawing. The clock and export duration reflect the edited timing.
+- **Reset shot** restores automatic framing at that time. **Delete marker** extends the previous shot. **Reset story** clears manual edits. **Try another cut** explores a different automatic edit. The chosen version stays the same through replay, reload and export. Undo and redo include marker edits. Edits are saved with the current drawing in this browser.
 
 | View | Framing |
 | --- | --- |
-| Story cut | Shows the arm, cuts closer for a group of nearby marks, then widens to show the picture taking shape. With less than eight seconds of drawing time it goes straight from detail to reveal. |
+| Story cut | Editable shots generated from the action. The automatic edit accounts for the selected export speed. |
 | Arm study | Keeps the elbow and wrist together from a low side angle. With the machine hidden or the rail bridge selected it follows the marks from the side. |
 | Sand detail | Looks across the sand at the tool and the marks it leaves. The camera faces the exposed spring on either pivot head. |
-| Draw and reveal | Starts close to the first cut, follows the action, then pulls back to show the finished drawing. This is the default for new films. |
+| Draw and reveal | Starts close to the first cut, follows the action, then pulls back to show the finished drawing. |
 | Follow the tip | Tracks the spindle throughout the shot and widens ahead of long moves. |
 | Above the tray | Looks almost straight down, with the tray across the full width of the picture. |
-| From the near side | A lower camera at the long side of the tray, a little to the left. |
 | Three-quarter | From the near left corner, across the tray. |
 | Low across the sand | Close to the table, with the room behind. |
-| Overhead plate | Straight down through a long lens, framed like the flat plate. |
 | Flat plate | The original orthographic picture, without the 3D set. |
 
 Choose a fixed view to show the manual sliders. Each slider moves one camera setting. **Orbit** walks around the table and **Height angle** raises the camera until it looks straight down at 90°. **Distance** and **Lens** set how close the camera stands and how much it sees. **Slide right**, **Slide away** and **Aim above glass** move the point the camera looks at, in centimetres from the centre of the glass. **Roll** tips the horizon. **Aperture** sets the depth of field. The lens focuses on the point the camera looks at, so the near and far ends of the table soften at f/2.8 and everything is sharp at f/16. Moving any slider turns the view into **Custom**, which is saved on this device with the other film settings.

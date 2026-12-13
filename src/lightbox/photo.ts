@@ -1,3 +1,5 @@
+import type { Region } from '../studio/contract.ts'
+import { emphasis } from '../studio/direction.ts'
 import { traceContours } from './contours.ts'
 import { toolFor } from './changer.ts'
 import { gestures } from './gesture.ts'
@@ -13,6 +15,7 @@ export const aiCols = width / 2,
 export type Guidance = { focus: Float32Array; contour: Float32Array }
 
 export type PhotoOptions = {
+  regions?: Region[]
   detail: number
   contrast: number
   texture: number
@@ -152,6 +155,9 @@ export function interpret(pixels: Uint8ClampedArray, options: PhotoOptions, guid
         continue
       priority[i] = change * (1 + (8 * edge) / n) * (want < 0.1 ? 1.7 : 1)
       priority[i] *= 1 + (1.6 * focus + 3.4 * contour) * Math.min(1, 8 / size)
+      for (const region of options.regions ?? []) {
+        priority[i] *= 1 + 2 * emphasis((x + step / 2) * scale, (y + step / 2) * scale, region)
+      }
       need[i] = diff > 0 ? diff : diff / have
     }
     const random = randomSource(5172 + step)
@@ -228,15 +234,15 @@ export function interpret(pixels: Uint8ClampedArray, options: PhotoOptions, guid
       batches.get(tool)!.push(stroke)
     }
     const batch: Stroke[] = []
-    for (const group of batches.values()) batch.push(...route(group, batch.at(-1) ?? strokes.at(-1)))
+    for (const group of batches.values()) batch.push(...route(group, batch.at(-1) ?? strokes.at(-1), options.regions))
     apply(batch)
   }
   for (let pass = 0; pass <= options.passes; pass++) layer(Math.max(1, (32 / scale) >> pass), pass)
   if (guidance && options.passes === 3 && options.detail > 0) {
     layer(1, 4)
     const { dark, light } = traceContours(guidance, luma, options.detail, options.texture)
-    const ink = route(dark, strokes.at(-1))
-    apply(ink.concat(route(light, ink.at(-1) ?? strokes.at(-1))))
+    const ink = route(dark, strokes.at(-1), options.regions)
+    apply(ink.concat(route(light, ink.at(-1) ?? strokes.at(-1), options.regions)))
   }
   // Reserve relief for small bright flecks against dark textured material.
   // Space the deposits so a continuous light edge cannot turn into a wall.
@@ -280,12 +286,32 @@ export function interpret(pixels: Uint8ClampedArray, options: PhotoOptions, guid
       if (accents.length >= Math.ceil(options.relief * 115)) break
     }
   }
-  return { strokes: strokes.concat(route(accents, strokes.at(-1))), errors }
+  return { strokes: strokes.concat(route(accents, strokes.at(-1), options.regions)), errors }
 }
 
 // Route each pass before simulating it so the preview and replay use the
 // same stream of random grains. Prefer a nearby stroke with the same tool.
-function route(remaining: Stroke[], previous?: Stroke) {
+function route(remaining: Stroke[], previous?: Stroke, regions?: Region[]) {
+  // Preserve pass and tool dependencies. Within one batch, group the
+  // strokes by the strongest matching region before routing nearby marks.
+  if (regions?.length) {
+    const groups: Stroke[][] = [[], [], []]
+    for (const stroke of remaining) {
+      const [x,y] = stroke.points[Math.floor(stroke.points.length / 2)]
+      let best = 0, group = 1
+      for (const region of regions) {
+        const weight = emphasis(x, y, region)
+        if (weight > best) {
+          best = weight
+          group = region.order === 'early' ? 0 : region.order === 'late' ? 2 : 1
+        }
+      }
+      groups[group].push(stroke)
+    }
+    const batch: Stroke[] = []
+    for (const group of groups) batch.push(...route(group, batch.at(-1) ?? previous))
+    return batch
+  }
   const ordered: Stroke[] = []
   while (remaining.length) {
     const [x, y] = previous?.points.at(-1) ?? [0, 0]

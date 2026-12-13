@@ -1,3 +1,4 @@
+import type { StoryTime } from './storyTime.ts'
 import { AudioPreview } from '../audio/preview.ts'
 import { sandLevel } from '../audio/track.ts'
 import type { FilmScore } from './film.ts'
@@ -6,7 +7,7 @@ import { channels, defaultMix, filmTracks, type Channel, type Recordings } from 
 // A change of drawing, material, opening or duration changes the sound.
 // Visual edits and seeks can reuse the same PCM.
 export class FilmMonitor extends AudioPreview {
-  private take?: { score: FilmScore; seconds: number; tracks: ReturnType<typeof filmTracks> }
+  private take?: { timing?: StoryTime; score: FilmScore; seconds: number; tracks: ReturnType<typeof filmTracks> }
   private clips: Recordings = {}
 
   useRecordings(clips: Recordings) {
@@ -27,11 +28,12 @@ export class FilmMonitor extends AudioPreview {
     this.setLevel(sandLevel)
   }
 
-  start(score: FilmScore, seconds: number, offset: number, failed: () => void, rate = 1) {
+  start(score: FilmScore, seconds: number, offset: number, failed: () => void, rate = 1, timing?: StoryTime) {
     let { take } = this
     if (
       !take ||
       take.seconds !== seconds ||
+      take.timing !== timing ||
       take.score.axes !== score.axes ||
       take.score.metered !== score.metered ||
       take.score.samples !== score.samples ||
@@ -41,7 +43,14 @@ export class FilmMonitor extends AudioPreview {
     ) {
       // Keep full-level PCM cached. Moving the level slider ramps the
       // monitor gain without rebuilding the take or resetting the clock.
-      take = { score, seconds, tracks: filmTracks(score, seconds, 0, this.clips) }
+      const tracks = filmTracks(score, seconds, 0, this.clips)
+      if (timing) {
+        for (const key of channels) {
+          const track = tracks[key]
+          if (track) tracks[key] = timing.audio(track)
+        }
+      }
+      take = { score, seconds, tracks, timing }
       this.take = take
     }
     const { tracks } = take

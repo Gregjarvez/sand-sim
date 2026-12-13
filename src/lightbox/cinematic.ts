@@ -1,6 +1,9 @@
 import { fitHead, required, travel, views, type Move, type View } from './camera.ts'
 import { scale } from './film.ts'
-import { clamp, mix, type Clock, type Elbow, type PivotPath } from './pivot.ts'
+import { preparation, release, spoutAt, streamDuration } from './prelude.ts'
+import { dock } from './changer.ts'
+import { cues, direct, type Story, type Cue } from './story.ts'
+import { clamp, ease, mix, type Clock, type Elbow, type PivotPath } from './pivot.ts'
 import { height, width } from './sand.ts'
 
 export const cinematicViews = {
@@ -10,12 +13,13 @@ export const cinematicViews = {
 }
 type CinematicView = keyof typeof cinematicViews
 export type CameraSubject = 'pivot' | 'bridge' | 'sand'
-export type ShotCue = { name: string; start: number; end: number }
+export type ShotCue = Cue
 
 const compositions = {
+  side: { tilt: 32, z: 3, distance: 78, stop: 6.3, angles: [42, 58] },
   arm: { tilt: 29, z: 5, distance: 70, stop: 5.6, angles: [39, 55, 68] },
   detail: { tilt: 18, z: 4, distance: 40, stop: 4, angles: [12, 32, 52, 64] },
-  context: { tilt: 49, z: 2, distance: 108, stop: 8, angles: [12] },
+  context: { tilt: 61, z: 2, distance: 100, stop: 8, angles: [12, 28] },
 }
 type Shot = keyof typeof compositions
 type Bounds = NonNullable<ReturnType<PivotPath['bounds']>>
@@ -50,31 +54,44 @@ function pan(values: number[], radius: number) {
   }
 }
 
-// Look for a sustained run of nearby marks for the insert. A long lifted
-// reach or a sweep across the whole pane is better seen in the wider shots.
-function insert(path: PivotPath, start: number, span: number, length: number) {
-  let best = Infinity
-  let cut = start
-  for (let i = 0; i <= 16; i++) {
-    const t = start + 0.24 * span + ((0.46 * span - length) * i) / 16
-    let x0 = Infinity,
-      y0 = Infinity,
-      x1 = -Infinity,
-      y1 = -Infinity
-    for (let j = 0; j <= 60; j++) {
-      const p = path.spindle(t + (length * j) / 60)
-      x0 = Math.min(x0, p.x)
-      y0 = Math.min(y0, p.y)
-      x1 = Math.max(x1, p.x)
-      y1 = Math.max(y1, p.y)
+// Look along the long sweeps so they travel into the picture. Average
+// the spout path on the physical pour clock to suppress individual pulses.
+export function pourTake(clock: Clock, move: Move, seconds: number, wide: (progress: number) => View) {
+  const finish = clock.lead - preparation + release + streamDuration + 0.16
+  const start = release / clock.duration
+  const end = finish / clock.duration
+  const at = (progress: number) => {
+    if (progress < start || progress >= end) return wide(progress)
+    const time = progress * clock.duration
+    const t = clock.pourTime?.(time) ?? time
+    let x = 0,
+      y = 0
+    for (let i = -8; i <= 8; i++) {
+      const p = spoutAt(t + i * 0.025)
+      x += p.x
+      y += p.y
     }
-    const spread = Math.hypot(x1 - x0, y1 - y0)
-    if (spread < best) {
-      best = spread
-      cut = t
+    const view = {
+      ...views.crane,
+      orbit: 78,
+      tilt: 12,
+      distance: 54,
+      stop: 8,
+      x: (x / 17 - width / 2) / cm,
+      y: (height / 2 - y / 17) / cm,
+      z: 5,
     }
+    // Allow a push while keeping the stream inside the square centre crop.
+    const camera = travel(view, move, seconds * progress, progress)
+    camera.distance = Math.max(49, camera.distance)
+    return camera
   }
-  return cut
+  const shots: Cue[] = [
+    { name: 'Pickup', start: 0, end: start },
+    { name: 'Pour', start, end },
+    { name: 'Reveal', start: end, end: 1 },
+  ]
+  return Object.assign(at, { shots })
 }
 
 export function cinematicTake(
@@ -87,16 +104,16 @@ export function cinematicTake(
   seconds: number,
   subject: CameraSubject,
   opening?: (progress: number) => View,
+  story?: Story,
 ) {
   const { duration, firstContact } = clock
   const rate = seconds / duration
-  const span = path.lastContact - firstContact
   const bend = elbow === 'right' ? -1 : 1
   const pivot = subject === 'pivot'
   const centreX = (box.x0 + box.x1 - width) / (2 * cm)
   const centreY = (height - box.y0 - box.y1) / (2 * cm)
 
-  function compose(kind: Shot, start: number, end: number) {
+  function compose(kind: Shot, start: number, end: number, motion = move) {
     const arm = pivot && kind === 'arm'
     const detail = kind === 'detail'
     const context = kind === 'context'
@@ -127,7 +144,7 @@ export function cinematicTake(
           x: mix(x(u), centreX, context ? 0.55 : 0),
           y: mix(y(u), centreY, context ? 0.55 : 0),
         },
-        move,
+        motion,
         seconds * progress,
         progress,
       )
@@ -137,7 +154,7 @@ export function cinematicTake(
     // the natural path too, so even very fast time-lapses include the lifts
     // and corners between screen frames. Never zoom in and out per stroke.
     // Face the exposed spring from the opposite side to the feed tube.
-    const side = detail && pivot ? (path.head === 'wheel' ? -1 : 1) : bend
+    const side = detail && pivot && mode !== 'story' ? (path.head === 'wheel' ? -1 : 1) : bend
     const candidates = angles.map((a) => ({ orbit: a * side, widen: 1 }))
     const steps = Math.max(count, Math.ceil(length * 50))
     for (let i = 0; i <= steps; i++) {
@@ -165,27 +182,74 @@ export function cinematicTake(
   for (const x of [box.x0, box.x1])
     for (const y of [box.y0, box.y1]) reveal.distance = Math.max(reveal.distance, required(reveal, x, y, 0, 1.8))
 
-  // The same cut list drives playback, export and the shot buttons.
-  const shots: (ShotCue & { at: (progress: number) => View })[] = []
-  const add = (name: string, end: number, at: (progress: number) => View) => {
-    shots.push({ name, start: shots.at(-1)?.end ?? 0, end: end / duration, at })
+  const generated =
+    mode === 'story'
+      ? direct(path, clock, seconds, pivot, story?.attention, story?.variation)
+      : [
+          ...(opening
+            ? [
+                { name: 'Pickup' as const, start: 0 },
+                { name: 'Pour' as const, start: release / duration },
+              ]
+            : []),
+          {
+            name: mode === 'arm' ? (pivot ? ('Arm' as const) : ('Side' as const)) : ('Detail' as const),
+            start: opening ? firstContact / duration : 0,
+          },
+          { name: 'Reveal' as const, start: path.lifted / duration },
+        ]
+  const shots = cues(mode === 'story' && story?.markers ? story.markers : generated)
+  const cameras = shots.map(({ name, start, end, move: movement, tool, zoom, stop, orbit }) => {
+    const motion = movement ?? move
+    const a = start * duration,
+      b = end * duration
+    let camera: (progress: number) => View
+    if (name === 'Pour' && opening) camera = pourTake(clock, motion, seconds, opening)
+    else if (name === 'Pickup' && opening) camera = opening
+    else if (name === 'Tool' && tool && pivot) {
+      const target = dock(tool)
+      const event = clock.toolPlan?.exchanges.find(
+        (e) => e.to?.attachment === tool && firstContact + e.end >= a && firstContact + e.start <= b,
+      )
+      const from = event?.from ? dock(event.from.attachment) : target
+      const view = {
+        ...views.crane,
+        orbit: 12,
+        tilt: 24,
+        stop: 8,
+        z: 4.5,
+        distance: Math.max(39, (Math.abs(target.x - from.x) + 220) / (0.36 * cm)),
+        x: ((target.x + from.x) / 2 - width / 2) / cm,
+        y: (height / 2 - target.y) / cm,
+      }
+      camera = (p) => travel(view, motion, seconds * p, p)
+    } else if (name === 'Above' || name === 'Low' || name === 'Reveal') {
+      const fixed = name === 'Above' ? views.crane : name === 'Low' ? views.low : reveal
+      camera = (p) => travel(fixed, movement ?? 'still', seconds * p, p)
+    } else {
+      const kind = name === 'Detail' ? 'detail' : name === 'Wide' ? 'context' : name === 'Side' ? 'side' : 'arm'
+      camera = compose(kind, a, b, motion)
+    }
+    return (p: number) => {
+      const view = camera(p)
+      return {
+        ...view,
+        distance: view.distance / clamp(zoom ?? 1, 0.5, 2),
+        orbit: view.orbit + (orbit ?? 0),
+        stop: stop || view.stop,
+      }
+    }
+  })
+  const take = (progress: number) => {
+    const i = shots.findIndex((s) => progress < s.end || s.end === 1)
+    const view = cameras[i](progress)
+    const { start, end, blend, speed = 1 } = shots[i]
+    if (i && blend && progress < start + (blend * speed) / seconds) {
+      const prev = cameras[i - 1](start - 1e-8)
+      const u = ease(progress, start, Math.min(end, start + (blend * speed) / seconds))
+      for (const key of Object.keys(view) as (keyof View)[]) view[key] = mix(prev[key], view[key], u)
+    }
+    return view
   }
-  if (opening) add('Pour', firstContact, opening)
-  function draw(kind: Shot, end: number) {
-    const start = (shots.at(-1)?.end ?? 0) * duration
-    const name = kind === 'arm' ? (pivot ? 'Arm' : 'Side') : kind === 'detail' ? 'Detail' : 'Wide'
-    add(name, end, compose(kind, start, end))
-  }
-  if (mode === 'story' && span * rate >= 8) {
-    const length = Math.min(0.22 * span, 2.7 / rate)
-    const cut = insert(path, firstContact, span, length)
-    draw('arm', cut)
-    draw('detail', cut + length)
-    draw('context', path.lifted)
-  } else {
-    draw(mode === 'story' ? 'detail' : mode, path.lifted)
-  }
-  add('Reveal', duration, () => ({ ...reveal }))
-  const take = (progress: number) => (shots.find((s) => progress < s.end) ?? shots.at(-1)!).at(progress)
-  return Object.assign(take, { shots: shots.map(({ name, start, end }) => ({ name, start, end })) })
+  return Object.assign(take, { shots, generated })
 }
