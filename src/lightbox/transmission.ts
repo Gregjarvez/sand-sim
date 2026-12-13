@@ -1,3 +1,4 @@
+import type { Backlight } from './backlight.ts'
 import { hash } from '../engine/contacts.ts'
 import { width, height, surface } from './sand.ts'
 import type { Material } from './film.ts'
@@ -19,6 +20,7 @@ struct Glass {
   sparkle: f32,
   facet: vec3f,
   pouring: f32,
+  backlight: vec3f,
 }
 ${hash}
 `
@@ -145,7 +147,7 @@ fn bank(uv: vec2f, offset: vec2i) -> f32 {
   let noise = f32(hashU(index(p))) / 4294967296.0 - 0.5;
   let sand = mix(vec3f(24,12,7), glass.bed, diffuse) + glass.facet * (reflected + noise * 6.0);
   let transmission = exp(-d * glass.extinction);
-  return vec4f((sand + vec3f(244,229,198) * glow * transmission) / 255.0, 1.0);
+  return vec4f((sand + glass.backlight * glow * transmission) / 255.0, 1.0);
 }
 `
 
@@ -158,7 +160,7 @@ export async function transmission(device: GPUDevice, positions: GPUBuffer, fiel
     size: fieldData.byteLength,
     usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
   })
-  const settings = device.createBuffer({ size: 48, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST })
+  const settings = device.createBuffer({ size: 64, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST })
   const format = navigator.gpu.getPreferredCanvasFormat()
   const module = device.createShaderModule({ code: light, label: 'Backlit glass' })
   const [splat, illuminate] = await Promise.all([
@@ -195,14 +197,23 @@ export async function transmission(device: GPUDevice, positions: GPUBuffer, fiel
   if (!context) throw Error('WebGPU canvas unavailable')
   context.configure({ device, format, alphaMode: 'opaque' })
   const ctx = surface(width, height)
-  function paint(visible: number | undefined, material: Material) {
+  function paint(visible: number | undefined, material: Material, backlight: Backlight) {
     const landed = visible ?? supply(width, height)
     const { extinction, bed, facet, sparkle } = mineral[material]
     if (visible) device.queue.writeBuffer(flow, 0, fieldData, 0, 4 * Math.ceil(landed / parcelSize))
     device.queue.writeBuffer(
       settings,
       0,
-      new Float32Array([...extinction, landed, ...bed, sparkle, ...facet, Number(visible !== undefined)]),
+      new Float32Array([
+        ...extinction,
+        landed,
+        ...bed,
+        sparkle,
+        ...facet,
+        Number(visible !== undefined),
+        ...backlight,
+        0,
+      ]),
     )
     const encoder = device.createCommandEncoder()
     encoder.clearBuffer(columns)

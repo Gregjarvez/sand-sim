@@ -1,3 +1,6 @@
+import { diffuser, warmLight, type Backlight } from './backlight.ts'
+import { illuminate } from './stage/lighting.ts'
+import { crystals } from './stage/crystals.ts'
 import { raisedSand } from './stage/clumps.ts'
 import type { Clump } from './clumps.ts'
 import {
@@ -33,7 +36,7 @@ import { lens } from './focus.ts'
 import { reach, type Rig } from './machine.ts'
 import { ease, supplyOffset, type Pivot } from './pivot.ts'
 import { pivotArm, type Trail } from './stage/pivot.ts'
-import { bowl, shiftDown, type Material } from './film.ts'
+import { bowl, shiftDown, type Material, type Setting, type Tray } from './film.ts'
 import type { TableModel } from './model.ts'
 import { height, surface, width } from './sand.ts'
 import type { Artifact } from './stage.ts'
@@ -48,6 +51,9 @@ import { frameHeight, frameWidth, left, top } from './stage/wood.ts'
 
 export type Shot = {
   view: View
+  setting?: Setting
+  tray?: Tray
+  backlight?: Backlight
   // Ambient seconds for the flame, steam and leaves.
   time: number
   artifact: Artifact | TableModel
@@ -81,25 +87,22 @@ export function createSet() {
     throw Error('Unable to compile the lightbox shaders')
   }
   renderer.toneMapping = ACESFilmicToneMapping
-  renderer.toneMappingExposure = 1.1
   const scene = new Scene()
   scene.background = new Color('#030202')
   if (context.getExtension('EXT_color_buffer_float') || context.getExtension('EXT_color_buffer_half_float')) {
     scene.environment = studio()
   }
-  scene.environmentIntensity = 0.26
   const camera = new PerspectiveCamera()
   const optics = lens(renderer, 1080, 1920)
   const focusPoint = new Vector3()
 
-  const key = new DirectionalLight('#ffdfb4', 4.2)
+  const key = new DirectionalLight()
   key.target.position.set(frameWidth / 2, -120 - shiftDown, 0)
   key.position.copy(key.target.position).add(new Vector3(-960, 620, 800))
   key.castShadow = true
   Object.assign(key.shadow.camera, { left: -1130, right: 1130, top: 1050, bottom: -1050, near: 230, far: 3350 })
   key.shadow.camera.updateProjectionMatrix()
   key.shadow.mapSize.set(2048, 2048)
-  key.shadow.radius = 9
   key.shadow.intensity = 0.84
   key.shadow.bias = -0.0024
   key.shadow.normalBias = 2.6
@@ -111,7 +114,7 @@ export function createSet() {
   const strip = new DirectionalLight(0xffffff, 1.85)
   strip.position.set(160, -1280, 400)
   strip.target.position.set(left + width / 2, -top, 0)
-  const fill = new HemisphereLight('#ffe5ce', '#795365', 0.44)
+  const fill = new HemisphereLight()
   fill.position.set(0, 0, 1)
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = PCFShadowMap
@@ -119,7 +122,7 @@ export function createSet() {
 
   // The pane lights whatever is above it, more as the sand is cleared.
   RectAreaLightUniformsLib.init()
-  const uplight = new RectAreaLight('#ffd49a', 0, width, height)
+  const uplight = new RectAreaLight(0xffffff, 0, width, height)
   uplight.position.set(left + width / 2, -top - height / 2, 2)
   uplight.lookAt(left + width / 2, -top - height / 2, 100)
   const meter = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!
@@ -138,20 +141,12 @@ export function createSet() {
 
   // The pane is its own light. Show the sand exactly as the bed lit it.
   const lit = new CanvasTexture(surface(1, 1).canvas)
-  lit.colorSpace = SRGBColorSpace
+  // The shader reads the display colours of the backlit bed directly.
   lit.minFilter = LinearMipmapLinearFilter
   lit.magFilter = LinearFilter
   lit.anisotropy = renderer.capabilities.getMaxAnisotropy()
-  const pane = new Mesh(
-    new PlaneGeometry(width, height),
-    new MeshBasicMaterial({
-      map: lit,
-      toneMapped: false,
-      polygonOffset: true,
-      polygonOffsetFactor: -2,
-      polygonOffsetUnits: -2,
-    }),
-  )
+  const grains = crystals(lit)
+  const pane = new Mesh(new PlaneGeometry(width, height), grains.material)
   pane.position.set(left + width / 2, -top - height / 2, 0)
 
   // Bright glass flares in the lens, over the rim of the tray and the edge
@@ -178,8 +173,8 @@ export function createSet() {
   const corners = surface(270, 480)
   const falloff = corners.createRadialGradient(135, 240, 150, 135, 240, 300)
   falloff.addColorStop(0, '#0000')
-  falloff.addColorStop(0.6, '#03010138')
-  falloff.addColorStop(1, '#03010196')
+  falloff.addColorStop(0.6, '#0301011a')
+  falloff.addColorStop(1, '#03010150')
   corners.fillStyle = falloff
   corners.fillRect(0, 0, 270, 480)
 
@@ -205,26 +200,28 @@ export function createSet() {
   const plotter = machine()
   const corner = new Group()
   corner.add(props.candle.group, props.tea.group, flameLight)
+  const interior = room()
   let layout: boolean | undefined
-  function lightTable(pivot: boolean) {
-    if (layout === pivot) return
+  let location: Setting | undefined
+  function lightTable(pivot: boolean, setting: Setting = 'morning', tray: Tray = 'walnut') {
+    interior.update(setting, tray)
+    if (layout === pivot && location === setting) return
+    location = setting
     layout = pivot
     // The arm needs room to fold into the space between the glass
     // and the two objects. Move the flame and its light together.
     corner.position.set(pivot ? -104 : 0, pivot ? 192 : 0, 0)
     supply.group.position.set(bowl.x + (pivot ? supplyOffset.x : 0), -bowl.y - (pivot ? supplyOffset.y : 0), 0)
-    renderer.toneMappingExposure = pivot ? 1.16 : 1.1
-    scene.environmentIntensity = pivot ? 0.64 : 0.26
-    key.intensity = pivot ? 3.75 : 4.2
+    illuminate(setting, renderer, scene, key, fill, pivot)
+    scene.background = new Color(setting === 'morning' ? '#dfc59f' : setting === 'rain' ? '#243b54' : '#23140e')
     if (pivot) key.target.position.set(left + width / 2, -top - height / 2, 0)
     else key.target.position.set(frameWidth / 2, -120 - shiftDown, 0)
     key.position.copy(key.target.position).add(pivot ? new Vector3(-690, 870, 1490) : new Vector3(-960, 620, 800))
-    key.shadow.radius = pivot ? 10 : 9
     key.shadow.bias = pivot ? -0.00015 : -0.0024
     key.shadow.normalBias = pivot ? 1.25 : 2.6
-    fill.intensity = pivot ? 0.64 : 0.44
-    fill.groundColor.set(pivot ? '#bd8148' : '#795365')
-    windowLight.visible = !pivot
+    windowLight.visible = setting !== 'morning'
+    windowLight.intensity = setting === 'rain' ? 2.6e7 : 1.4e7
+    strip.color.set(setting === 'rain' ? '#97caff' : '#fff8ef')
     strip.visible = pivot
   }
 
@@ -232,7 +229,7 @@ export function createSet() {
   let airborne: Points | undefined
   scene.add(key, key.target, windowLight, windowLight.target, fill, strip, strip.target, uplight)
   scene.add(
-    room(),
+    interior.group,
     pane,
     cast,
     receiver,
@@ -245,7 +242,7 @@ export function createSet() {
     props.foliage.group,
   )
 
-  let previous: Pick<Shot, 'artifact' | 'scooped' | 'armLayout' | 'pivot' | 'rig'> | undefined
+  let previous: Pick<Shot, 'setting' | 'artifact' | 'scooped' | 'armLayout' | 'pivot' | 'rig'> | undefined
   function render(c: CanvasRenderingContext2D, shot: Shot) {
     const { artifact, time, scooped, material } = shot
     if (shot.pieces?.length && !clumps) {
@@ -253,10 +250,16 @@ export function createSet() {
       scene.add(clumps.group)
     }
     clumps?.update(shot.pieces ?? [], material)
-    lightTable(shot.armLayout)
+    lightTable(shot.armLayout, shot.setting, shot.tray)
     aim(camera, shot.view)
     if (lit.image !== shot.glass) lit.image = shot.glass
     lit.needsUpdate = true
+    const lamp = shot.backlight ?? warmLight
+    grains.update(material, lamp)
+    // The bounce on the underside of the arm follows the glass. Keep
+    // its deeper colour relative to the bright, exposed diffuser.
+    const [r, g, b] = diffuser(lamp).map(value => Math.max(0, 1 - (268 - value) / 159))
+    uplight.color.setRGB(r, g, b, SRGBColorSpace)
     const fw = flare.canvas.width,
       fh = flare.canvas.height
     flare.filter = 'none'
@@ -335,12 +338,19 @@ export function createSet() {
       penumbra.globalAlpha = 1
       shade.needsUpdate = true
     } else plotter.group.removeFromParent()
-    const moved = previous?.armLayout !== shot.armLayout || !!pivot || !!rig || !!previous.pivot || !!previous.rig
-    renderer.shadowMap.needsUpdate = !!clumps || moved || swap || previous?.scooped !== scooped || artifact === 'foliage'
+    const moved =
+      previous?.setting !== shot.setting ||
+      previous?.armLayout !== shot.armLayout ||
+      !!pivot ||
+      !!rig ||
+      !!previous.pivot ||
+      !!previous.rig
+    renderer.shadowMap.needsUpdate =
+      !!clumps || moved || swap || previous?.scooped !== scooped || artifact === 'foliage'
     // A folded arm crosses the light from the candle. Reusing the first
     // shadow here would bake that frame's elbow position into later shots.
     flameLight.shadow.needsUpdate = (swap || moved) && artifact === 'candle'
-    previous = { artifact, scooped, armLayout: shot.armLayout, pivot, rig }
+    previous = { setting: shot.setting, artifact, scooped, armLayout: shot.armLayout, pivot, rig }
 
     if (airborne !== shot.airborne) {
       airborne?.removeFromParent()
@@ -360,7 +370,9 @@ export function createSet() {
     renderer.render(scene, camera)
     const focal =
       shot.trackFocus && pivot
-        ? -focusPoint.set(left + pivot.x, -top - pivot.y, 71 + pivot.z).applyMatrix4(camera.matrixWorldInverse).z
+        ? -focusPoint
+            .set(left + pivot.x, -top - pivot.y, (pivot.changer ? 71 : 12) + pivot.z)
+            .applyMatrix4(camera.matrixWorldInverse).z
         : distance
     // The pulled-back overhead reveal keeps the whole drawing sharp.
     const aperture = shot.trackFocus ? blur * (1 - ease(shot.view.tilt, 65, 78)) : blur
@@ -384,6 +396,7 @@ export function createSet() {
       }
     })
     for (const resource of resources) resource.dispose()
+    lit.dispose()
     scene.environment?.dispose()
     key.shadow.dispose()
     flameLight.shadow.dispose()

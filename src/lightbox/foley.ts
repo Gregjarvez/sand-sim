@@ -1,5 +1,5 @@
 import { teeth, tine } from './tips.ts'
-import { materialSound } from './materialSound.ts'
+import { landingGain, materialSound } from './materialSound.ts'
 import { latch, servos } from './servo.ts'
 import { texture } from '../audio/grains.ts'
 import { master, sampleBuffer, sampleRate, sandLevel } from '../audio/track.ts'
@@ -38,7 +38,7 @@ function prelude(track: Float32Array, score: FilmScore, scale: number, seed: num
     const { scoop, flow, impact, roll = 0, position } = score.prelude(t)
     pickup(i + step, 0.72 * scoop, 0.16, 0.57)
     stream(i + step, 0.4 * flow, 0.85, 0.46)
-    landing(i + step, 0.79 * impact, 0.83, 1.23)
+    landing(i + step, landingGain * 0.79 * impact, 0.83, 1.23)
     sliding(i + step, 0.39 * roll, 0.24, 0.64)
     const drawTime = t - score.firstContact
     let x = position ?? 0.5
@@ -124,7 +124,7 @@ function stroke(track: Float32Array, score: FilmScore, first: number, scale: num
 export const channels = ['sand', 'joints', 'drawing'] as const
 export type Channel = (typeof channels)[number]
 export type Mix = Record<Channel, number>
-export const defaultMix: Mix = { sand: 1, joints: 0.55, drawing: 1 }
+export const defaultMix: Mix = { sand: 1, joints: 0.55, drawing: 0.3 }
 
 export type Recordings = Partial<Record<Channel, Float32Array>>
 

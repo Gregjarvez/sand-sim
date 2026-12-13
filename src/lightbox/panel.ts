@@ -1,3 +1,4 @@
+import { defaultHue, defaultTint } from './backlight.ts'
 import { heads } from './dispenser.ts'
 import { channels, defaultMix, type Channel } from './foley.ts'
 import {
@@ -24,7 +25,7 @@ import {
 import { sandLevel } from '../audio/track.ts'
 
 import { limits, moves, viewNames, type View } from './camera.ts'
-import { materials } from './film.ts'
+import { materials, settings, trays } from './film.ts'
 import { cinematicViews } from './cinematic.ts'
 import { trackingViews } from './framing.ts'
 import { defaults } from './pivot.ts'
@@ -156,17 +157,30 @@ export function mountPanel() {
     <p id="hint" hidden>Drag on the glass. Lift between strokes, then select Done drawing to watch the machine.</p>
     <hr>
     <h2>Image to sand</h2>
+    <p>Load a photo for an AI drawing or trace it by hand.</p>
     <div class="row guide">
       <button class="bordered" id="choose-image">Load image</button>
-      <button class="bordered" id="trace">Trace a photo</button>
+      <button class="bordered" id="trace">Trace manually</button>
       <input type="file" accept="image/*" id="photo" hidden>
       <button id="remove" hidden>Remove</button>
     </div>
     <section id="image-tools" hidden>
+      <label for="image-mode">Interpretation
+        <select id="image-mode">
+          <option value="ai">AI guided</option>
+          <option value="classic">Classic</option>
+        </select>
+      </label>
+      <p id="image-method"></p>
       <div class="image-pair">
-        <div>Fitted image<canvas width="340" height="231" id="source-image"></canvas></div>
+        <div>Fitted image<canvas id="source-image"></canvas></div>
         <div>Sand<canvas width="340" height="231" id="sand-image"></canvas></div>
       </div>
+      <details id="image-analysis" hidden>
+        <summary>AI focus and contours</summary>
+        <canvas id="image-map" aria-label="Detected subject in amber and contours in white"></canvas>
+        <p>Amber marks the main subject. White lines show edges the robot prioritises.</p>
+      </details>
       <p id="image-report" role="status"></p>
       <label for="image-crop">Trim border <output></output></label>
       <input id="image-crop" type="range" min="0" max="15" value="0">
@@ -190,7 +204,8 @@ export function mountPanel() {
     <div id="guide-controls" hidden>
       <label for="opacity">Guide opacity</label>
       <input type="range" min="0" max="80" value="35" id="opacity">
-      <p>Visible while drawing only. The photo stays in this tab.</p>
+      <p>Manual tracing shows a guide. Only your strokes appear in the film.</p>
+      <button class="bordered" id="guide-to-image">Use photo for AI drawing</button>
     </div>
     <hr>
     <section class="setup">
@@ -224,7 +239,24 @@ export function mountPanel() {
     <hr>
     <section class="setup">
       <h2>Scene</h2>
-      <label for="material">Material <select id="material">${options(materials)}</select></label>
+      <label for="setting">Setting <select id="setting">${options(settings)}</select></label>
+      <div class="light-control" role="group" aria-labelledby="light-title">
+        <div class="row"><span id="light-title">Table light</span>
+          <button id="reset-light" aria-label="Reset table light" title="Restore warm white">Reset</button>
+        </div>
+        <div class="light-controls">
+          <div class="light-dial">
+            <input type="range" id="light-hue" min="0" max="359" value="${defaultHue}" title="Drag around the dial or use arrow keys">
+          </div>
+          <div>
+            <label for="light-hue">Hue <output id="hue-value"></output></label>
+            <label for="light-tint">Tint strength <output id="tint-value"></output></label>
+            <input type="range" id="light-tint" min="0" max="100" value="${defaultTint}">
+          </div>
+        </div>
+      </div>
+      <label for="tray">Tray material <select id="tray">${options(trays)}</select></label>
+      <label for="material">Sand <select id="material">${options(materials)}</select></label>
       <label for="artifact">Table object
         <select id="artifact">
           ${options(artifacts)}

@@ -83,8 +83,10 @@ void main() {
   float t = clamp(dot(p, trail) / max(.00001, dot(trail, trail)), -1., 1.);
   vec2 local = p - t * trail;
   float r = length(local);
-  if (r > radius + .51) discard;
-  float alpha = (1. - smoothstep(radius - .44, radius + .51, r)) * radius / (radius + length(trail) * .63);
+  // Keep the soft edge under a pixel as the lens approaches the stream.
+  float edge = clamp(.5 * fwidth(r), .06, .5);
+  if (r > radius + edge) discard;
+  float alpha = (1. - smoothstep(radius - edge, radius + edge, r)) * radius / (radius + length(trail) * .63);
   float face = clamp(.53 - dot(local, vec2(.6,.44)) / radius, 0., 1.);
   float glint = smoothstep(.92, .997, salt) * pow(face, 4.) * sparkle;
   vec3 body = base + tint * ((.18 + .53 * salt) * (.47 + .73 * face) * light + (.62 + bounce) * glint);

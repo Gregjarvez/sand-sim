@@ -1,3 +1,4 @@
+import { warmLight, type Backlight } from './backlight.ts'
 import { bareSeed } from './grains.ts'
 import { clusters, type Clump } from './clumps.ts'
 import { createTray } from '../engine/tray.ts'
@@ -21,7 +22,7 @@ export type Bed = {
   halo: HTMLCanvasElement
   field: Float32Array
   load(samples: Samples, edit: Edit): void
-  seek(time: number, frame?: PourFrame, material?: Material): void
+  seek(time: number, frame?: PourFrame, material?: Material, backlight?: Backlight): void
   dispose(): void
 }
 
@@ -57,7 +58,7 @@ export function flatBed(bare = false): Bed {
         count = 0
       }
     },
-    seek(time, frame, material = 'river') {
+    seek(time, frame, material = 'river', backlight = warmLight) {
       if (count && arrives(samples[count - 1]) > time) {
         bed.reset()
         clumps.reset()
@@ -82,7 +83,7 @@ export function flatBed(bare = false): Bed {
           }
         } else bed.push(s.x, s.y, s.r, s.x - prev.x, s.y - prev.y, s.tool, s.pressure)
       }
-      bed.paint(material)
+      bed.paint(material, backlight)
     },
     dispose: bed.dispose,
   }
@@ -119,6 +120,7 @@ export async function physicalBed(onFailure: (error: Error) => void, cache: bool
     let dirty = true
     let visible: number | undefined
     let surface: Material | undefined
+    let previousLight: Backlight | undefined
     function reset() {
       tray.reset()
       count = 0
@@ -137,13 +139,20 @@ export async function physicalBed(onFailure: (error: Error) => void, cache: bool
           if (count) reset()
         }
       },
-      seek(time, frame, material = 'river') {
+      seek(time, frame, material = 'river', backlight = warmLight) {
         if (failure) throw failure
         const { steps, times, rests } = plan
         let target = count && times[count - 1] > time ? 0 : count
         while (target < steps.length && times[target] <= time) target++
         const pourTime = frame && (frame.landed ? frame.time : 0)
-        if (target === count && !dirty && pourTime === visible && material === surface) return
+        if (
+          target === count &&
+          !dirty &&
+          pourTime === visible &&
+          material === surface &&
+          backlight === previousLight
+        )
+          return
         const restart = tray.history?.restore(target, target < count ? 0 : count)
         if (restart) count = restart
         else if (target < count) reset()
@@ -159,8 +168,9 @@ export async function physicalBed(onFailure: (error: Error) => void, cache: bool
         count = target
         visible = pourTime
         surface = material
+        previousLight = backlight
         if (frame) motion(frame, field)
-        glass.paint(frame?.landed, material)
+        glass.paint(frame?.landed, material, backlight)
         scatter()
         dirty = false
       },

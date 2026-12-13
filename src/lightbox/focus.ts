@@ -44,14 +44,16 @@ void main() {
     colour *= weight;
     float turn = 6.2832 * hash(gl_FragCoord.xy);
     for (int i = 0; i < ${taps}; i++) {
-      float r = ${reach}. * sqrt((float(i) + .5) / ${taps}.);
+      // Equal radial steps put more samples near the focal plane, where
+      // a disc can be only a pixel wide. Weight by the annulus area.
+      float r = ${reach}. * (float(i) + .5) / ${taps}.;
       float a = float(i) * 2.39996 + turn;
       vec2 p = st + r * vec2(cos(a), sin(a)) / size;
       float d = distanceAt(p);
       float c = confusion(d);
       // A blurred background stays behind whatever is sharp in front of it.
       if (d > d0) c = min(c, c0);
-      float w = step(r, c) * ${((reach * reach) / taps).toFixed(3)} / max(.32, c * c);
+      float w = smoothstep(r - .32, r + .32, c) * r * ${((2 * reach) / taps).toFixed(3)} / max(.32, c * c);
       colour += texture2D(frame, p).rgb * w;
       weight += w;
     }

@@ -83,7 +83,8 @@ test('film time includes the pickup, flow, impacts, contact offset, lifts and fi
     const scoop = between(0.25, 0.75)
     const flow = between(1.15, 1.65)
     const landing = between(2.05, 2.55)
-    assert.ok(rms(flow) > 0.002 && rms(landing) > rms(flow) * 1.3)
+    assert.ok(rms(flow) > 0.002)
+    assert.ok(rms(landing) > 0.001 && rms(landing) < rms(flow) * 0.55)
     assert.ok(Math.max(rms(scoop), rms(flow), rms(landing)) < 0.022)
     assert.ok(brightness(flow) > brightness(scoop) * 1.1)
     assert.equal(rms(between(0, 0.19)), 0)
@@ -91,9 +92,9 @@ test('film time includes the pickup, flow, impacts, contact offset, lifts and fi
     const contact = score.firstContact
     const next = contact + score.samples[1].t
     const end = contact + score.samples.at(-1).t
-    assert.ok(rms(between(contact, contact + 0.025)) > 0.0015)
+    assert.ok(rms(between(contact, contact + 0.025)) > 0.00045)
     assert.equal(rms(between(contact + 0.17, next)), 0)
-    assert.ok(rms(between(next + 0.1, end - 0.1)) > 0.006)
+    assert.ok(rms(between(next + 0.1, end - 0.1)) > 0.0018)
     assert.equal(rms(between(end + 0.17, score.duration)), 0)
     clean(track)
   }
@@ -136,11 +137,12 @@ test('default sand mix is quiet, with a softer brush than pour and no hot contac
     const take = play(score)
     const brush = range(take, score.firstContact + 0.1, score.firstContact + 1)
     const stream = range(take, 2.35, 6.25)
+    assert.ok(rms(brush) > 0.0015 && rms(brush) < rms(stream) * 0.55, material)
+    assert.ok(rms(stream) > 0.004 && rms(stream) < 0.009, material)
     for (const passage of [brush, stream]) {
-      assert.ok(rms(passage) > 0.004 && rms(passage) < 0.018, material)
       assert.ok(brightness(passage) < 0.39, material)
     }
-    assert.ok(brightness(brush) < brightness(stream) * 0.85)
+    assert.ok(brightness(brush) < brightness(stream) * 0.95)
     assert.ok(take.every((s) => Math.abs(s) < 0.16))
   }
 })
@@ -280,7 +282,7 @@ test('dense repeated palm taps stay centred without clipping or dropping the imp
   const taps = Array.from({ length: 120 }, () => ({ ...tap, tool: 'palm', radius: 80 }))
   const track = play(film(taps, 'basalt'), 4)
   clean(track)
-  assert.ok(rms(track) > 0.003 && rms(track) < 0.014)
+  assert.ok(rms(track) > 0.0009 && rms(track) < 0.0042)
   assert.ok(Math.abs(track.reduce((sum, s) => sum + s, 0) / track.length) < 0.001)
 })
 
@@ -381,6 +383,7 @@ test('metered pours land after free fall, sound softer on sand and brighten agai
   const landings = score.samples.map(s => score.firstContact + s.t + fallTime)
   const grain = landings.map(t => range(sand, t, t + 0.08))
   assert.equal(rms(range(sand, 0, landings[0])), 0)
+  assert.ok(rms(grain[0]) > 0.003 && rms(grain[0]) < 0.006)
   assert.equal(rms(grain[2]), 0)
   assert.ok(brightness(grain[0]) > brightness(grain[1]))
   assert.ok(brightness(grain[3]) > brightness(grain[1]))

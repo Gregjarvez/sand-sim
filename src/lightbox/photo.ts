@@ -1,3 +1,4 @@
+import { traceContours } from './contours.ts'
 import { toolFor } from './changer.ts'
 import { gestures } from './gesture.ts'
 import { grains, bareSeed } from './grains.ts'
@@ -7,6 +8,10 @@ import type { Material } from './film.ts'
 
 export const cols = width / 4,
   rows = height / 4
+export const aiCols = width / 2,
+  aiRows = height / 2
+export type Guidance = { focus: Float32Array; contour: Float32Array }
+
 export type PhotoOptions = {
   detail: number
   contrast: number
@@ -17,16 +22,27 @@ export type PhotoOptions = {
 }
 const clamp = (v: number) => Math.max(0, Math.min(1, v))
 
-// The analysis grid averages 4x4 glass pixels, enough to suppress single
-// grains while retaining narrow highlights. Match optical depth, not RGB.
-export function interpret(pixels: Uint8ClampedArray, options: PhotoOptions) {
-  if (pixels.length !== cols * rows * 4) throw Error('Invalid image size')
+// The AI maps are registered to the fitted image at two glass pixels per
+// sample. Classic keeps its original four-pixel grid and stroke sequence.
+export function interpret(pixels: Uint8ClampedArray, options: PhotoOptions, guidance?: Guidance) {
+  const shift = guidance ? 1 : 2
+  const scale = 1 << shift
+  const cols = width >> shift,
+    rows = height >> shift
+  const count = cols * rows
+  if (pixels.length !== count * 4) throw Error('Invalid image size')
+  if (guidance && (guidance.focus.length !== count || guidance.contour.length !== count))
+    throw Error('AI maps do not match the fitted image')
   const luma = Float32Array.from(
     { length: cols * rows },
     (_, i) => (0.2126 * pixels[i * 4] + 0.7152 * pixels[i * 4 + 1] + 0.0722 * pixels[i * 4 + 2]) / 255,
   )
   const extinction = mineral[options.material].extinction[1]
   const edges = new Float32Array(luma.length)
+  // Edge normals steer the tip along boundaries. Use a wider baseline than
+  // the final nozzle so the directions survive grain-scale texture.
+  const normalX = new Float32Array(count)
+  const normalY = new Float32Array(count)
   const target = luma.map((v, i) => {
     const x = i % cols,
       y = Math.floor(i / cols)
@@ -37,6 +53,30 @@ export function interpret(pixels: Uint8ClampedArray, options: PhotoOptions) {
         luma[y < rows - 1 ? i + cols : i]) /
       4
     edges[i] = Math.abs(v - neighbours)
+    if (guidance) {
+      const { focus, contour } = guidance
+      const left = i - Math.min(x, 2),
+        right = i + Math.min(cols - 1 - x, 2)
+      const up = i - cols * Math.min(y, 2),
+        down = i + cols * Math.min(rows - 1 - y, 2)
+      const dx = luma[right] - luma[left],
+        dy = luma[down] - luma[up]
+      const length = Math.hypot(dx, dy) + 0.04
+      normalX[i] = dx / length
+      normalY[i] = dy / length
+      const surround = (luma[left] + luma[right] + luma[up] + luma[down]) / 4
+      // Protect highlights and simplify background noise. A predicted
+      // contour can survive even if adjacent colours have equal luminance.
+      const edge = contour[i]
+      const sharp = (v - surround) * (0.22 + 0.6 * focus[i] + 1.45 * edge)
+      const ink = edge * Math.max(0, 0.14 - length * 0.28) * (1 - v)
+      const smooth = 0.55 * (1 - edge) * (1 - focus[i])
+      const tone = v + smooth * (neighbours - v) + options.texture * (sharp - ink)
+      const light = v === 1 ? 1 : clamp(0.5 + (tone - 0.45) * options.contrast * 1.05)
+      // Leave more glass exposed in the lights. Midtones still retain
+      // their gradient while brighter regions stop collecting stray sand.
+      return -Math.log(0.025 + 0.975 * light * light * (3 - 2 * light)) / extinction
+    }
     // Keep pure highlights clear even at low contrast.
     if (v === 1) return 0
     const light = clamp(0.5 + (v - 0.5) * options.contrast + (v - neighbours) * options.texture) ** 1.35
@@ -49,8 +89,9 @@ export function interpret(pixels: Uint8ClampedArray, options: PhotoOptions) {
   function measure() {
     measured.fill(0)
     for (let y = 0; y < height; y++) {
-      const row = (y >> 2) * cols
-      for (let x = 0; x < width; x++) measured[row + (x >> 2)] += bed.coverage[y * width + x] / 4096
+      const row = (y >> shift) * cols
+      for (let x = 0; x < width; x++)
+        measured[row + (x >> shift)] += bed.coverage[y * width + x] / (256 * scale * scale)
     }
     let error = 0
     for (let i = 0; i < target.length; i++)
@@ -76,29 +117,41 @@ export function interpret(pixels: Uint8ClampedArray, options: PhotoOptions) {
       h = Math.ceil(rows / step)
     const need = new Float32Array(w * h),
       priority = new Float32Array(w * h)
-    const size = step * 4
+    const size = step * scale
+    const fine = size === 2
     for (let i = 0; i < need.length; i++) {
       const x = (i % w) * step,
         y = Math.floor(i / w) * step
       let want = 0,
         have = 0,
         n = 0,
-        edge = 0
+        edge = 0,
+        contour = 0,
+        focus = 0
       for (let v = y; v < Math.min(y + step, rows); v++)
         for (let u = x; u < Math.min(x + step, cols); u++) {
           const k = v * cols + u
           want += target[k]
           have += measured[k]
           edge += edges[k]
+          if (guidance) {
+            contour = Math.max(contour, guidance.contour[k])
+            focus += guidance.focus[k]
+          }
           n++
         }
       want /= n
       have /= n
+      focus /= n
+      // A last micro pass is reserved for the network's contours and
+      // fine structure within the subject, never individual grain noise.
+      if (fine && contour + focus * Math.min(0.5, edge * 4) < 0.18) continue
       const diff = want - have
       const change = Math.abs(Math.exp(-extinction * want) - Math.exp(-extinction * have))
       if (change < (pass === 0 ? 0.02 : 0.045 + (0.1 - options.detail * 0.09) / step) || Math.abs(diff) < 0.045)
         continue
       priority[i] = change * (1 + (8 * edge) / n) * (want < 0.1 ? 1.7 : 1)
+      priority[i] *= 1 + (1.6 * focus + 3.4 * contour) * Math.min(1, 8 / size)
       need[i] = diff > 0 ? diff : diff / have
     }
     const random = randomSource(5172 + step)
@@ -116,9 +169,11 @@ export function interpret(pixels: Uint8ClampedArray, options: PhotoOptions) {
         const x = at % w,
           y = Math.floor(at / w)
         points.push([
-          Math.min(width - 2, x * size + size * (0.42 + 0.16 * random())),
-          Math.min(height - 2, y * size + size * (0.42 + 0.16 * random())),
+          Math.min(width - 2, x * size + size * (fine ? 0.5 : 0.42 + 0.16 * random())),
+          Math.min(height - 2, y * size + size * (fine ? 0.5 : 0.42 + 0.16 * random())),
         ])
+        const centre =
+          Math.min(rows - 1, y * step + (step >> 1)) * cols + Math.min(cols - 1, x * step + (step >> 1))
         const value = need[at]
         total += Math.abs(value)
         rank += priority[at]
@@ -132,8 +187,11 @@ export function interpret(pixels: Uint8ClampedArray, options: PhotoOptions) {
             const ratio = need[k] / value
             if (!(ratio > 0.52 && ratio < 1.9)) continue
             const cost = Math.abs(1 - ratio) + 0.27 * ((dx - a) ** 2 + (dy - b) ** 2) + 0.18 * Math.abs(a * b)
-            if (cost < best) {
-              best = cost
+            const across = guidance
+              ? Math.abs(a * normalX[centre] + b * normalY[centre]) * (0.24 + guidance.contour[centre])
+              : 0
+            if (cost + across < best) {
+              best = cost + across
               next = k
             }
           }
@@ -156,7 +214,8 @@ export function interpret(pixels: Uint8ClampedArray, options: PhotoOptions) {
     }
     // A finite detail budget keeps busy photographs playable. Strong,
     // connected edges take precedence over isolated low-contrast noise.
-    const limit = Math.round(120 + options.detail * (pass === 3 ? 880 : 400))
+    const budget = guidance ? [400, 520, 610, 830, 480][pass] : pass === 3 ? 880 : 400
+    const limit = Math.round(120 + options.detail * budget)
     const selected = paths
       .sort((a, b) => b.rank - a.rank)
       .slice(0, limit)
@@ -172,7 +231,13 @@ export function interpret(pixels: Uint8ClampedArray, options: PhotoOptions) {
     for (const group of batches.values()) batch.push(...route(group, batch.at(-1) ?? strokes.at(-1)))
     apply(batch)
   }
-  for (let pass = 0; pass <= options.passes; pass++) layer(Math.max(1, 8 >> pass), pass)
+  for (let pass = 0; pass <= options.passes; pass++) layer(Math.max(1, (32 / scale) >> pass), pass)
+  if (guidance && options.passes === 3 && options.detail > 0) {
+    layer(1, 4)
+    const { dark, light } = traceContours(guidance, luma, options.detail, options.texture)
+    const ink = route(dark, strokes.at(-1))
+    apply(ink.concat(route(light, ink.at(-1) ?? strokes.at(-1))))
+  }
   // Reserve relief for small bright flecks against dark textured material.
   // Space the deposits so a continuous light edge cannot turn into a wall.
   const accents: Stroke[] = []
@@ -195,12 +260,14 @@ export function interpret(pixels: Uint8ClampedArray, options: PhotoOptions) {
           if (value > 0.85) bright++
           if (value < 0.35) dark++
         }
+      // Avoid covering the subject's fine contours with a raised clump.
+      if (guidance && guidance.contour[i] > 0.35) continue
       if (dark >= 45 && bright >= 16)
         candidates.push({ i, prominence, score: prominence * (i / target.length) ** 3 })
     }
     for (const { i, prominence } of candidates.sort((a, b) => b.score - a.score)) {
-      const x = (i % cols) * 4 + 2,
-        y = Math.floor(i / cols) * 4 + 2
+      const x = ((i % cols) + 0.5) * scale,
+        y = (Math.floor(i / cols) + 0.5) * scale
       if (accents.some(({ points: [[u, v]] }) => Math.hypot(x - u, y - v) < 14)) continue
       accents.push({
         action: 'pour',

@@ -1,3 +1,4 @@
+import { warmLight, type Backlight } from './backlight.ts'
 import type { Tip } from './tips.ts'
 import { grains, type Contact } from './grains.ts'
 import { cell, type initialSand } from './pour.ts'
@@ -111,11 +112,13 @@ export function sand(seed?: ReturnType<typeof initialSand>) {
     }
   }
   let previous: Material | undefined
-  function paint(material: Material = 'river') {
+  let previousLight: Backlight | undefined
+  function paint(material: Material = 'river', backlight = warmLight) {
     const area = bed.bounds()
     const { left, top, right, bottom } =
-      previous === material ? area : { left: 0, top: 0, right: width, bottom: height }
+      previous === material && previousLight === backlight ? area : { left: 0, top: 0, right: width, bottom: height }
     previous = material
+    previousLight = backlight
     if (right <= left) return
     const { extinction, facet, bed: base, sparkle } = mineral[material]
     const mass = bed.coverage
@@ -127,7 +130,7 @@ export function sand(seed?: ReturnType<typeof initialSand>) {
     banks(x0, y0, x1, y1)
     if (lighting) {
       try {
-        if (lighting.draw(material)) {
+        if (lighting.draw(material, backlight)) {
           scatter()
           return
         }
@@ -181,17 +184,17 @@ export function sand(seed?: ReturnType<typeof initialSand>) {
           24 +
           (base[0] - 24) * diffuse +
           z * facet[0] +
-          244 * light * attenuation[Math.min(8191, (d * extinction[0]) | 0)]
+          backlight[0] * light * attenuation[Math.min(8191, (d * extinction[0]) | 0)]
         rgb[j + 1] =
           12 +
           (base[1] - 12) * diffuse +
           z * facet[1] +
-          229 * light * attenuation[Math.min(8191, (d * extinction[1]) | 0)]
+          backlight[1] * light * attenuation[Math.min(8191, (d * extinction[1]) | 0)]
         rgb[j + 2] =
           7 +
           (base[2] - 7) * diffuse +
           z * facet[2] +
-          198 * light * attenuation[Math.min(8191, (d * extinction[2]) | 0)]
+          backlight[2] * light * attenuation[Math.min(8191, (d * extinction[2]) | 0)]
         rgb[j + 3] = 255
       }
     }

@@ -74,6 +74,14 @@ for (const backend of ['WebGL2', 'Canvas']) {
       const scaled = c
         .getImageData(left / 2, top / 2, width / 2, height / 2)
         .data.every((v, i) => v === glass[i % 4])
+      const rim = () => hash(left + 100, top + height + 4, width - 200, 42)
+      const walnut = rim()
+      stage.draw(c, 1, 'none', 0, 'river', 'morning', 'brass')
+      const newTray = rim() !== walnut && foot === hash(0, frameHeight - 280, frameWidth, 280)
+      stage.draw(c, 1, 'none', 0, 'river', 'rain', 'brass')
+      const newSetting = foot !== hash(0, frameHeight - 280, frameWidth, 280)
+      stage.draw(c, 1, 'none', 0)
+      repeatable &&= rim() === walnut && foot === hash(0, frameHeight - 280, frameWidth, 280)
       const context = contexts[0]
       const live = context && !context.isContextLost()
       context?.getExtension('WEBGL_lose_context')?.loseContext()
@@ -87,6 +95,8 @@ for (const backend of ['WebGL2', 'Canvas']) {
         left,
         top,
         live: !!live,
+        newSetting,
+        newTray,
         clear,
         scaled,
         animated,
@@ -100,6 +110,8 @@ for (const backend of ['WebGL2', 'Canvas']) {
       left: 76,
       top: 620,
       live: backend === 'WebGL2',
+      newSetting: true,
+      newTray: true,
       clear: true,
       scaled: true,
       animated: true,

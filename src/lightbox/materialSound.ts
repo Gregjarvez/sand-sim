@@ -4,6 +4,10 @@ import { fallTime } from './gesture.ts'
 import { height, randomSource, width } from './sand.ts'
 import type { FilmScore } from './film.ts'
 
+// A sheet impact sits well below the airborne sift. Share this attenuation
+// with the opening pour, before the preview and export mixers diverge.
+export const landingGain = 0.2
+
 // A coarse acoustic map tracks how much bare glass is left under each pass.
 // Independent of the renderer so offline audio can run before the first frame.
 export function materialSound(score: FilmScore, scale: number, coarse: number) {
@@ -40,7 +44,7 @@ export function materialSound(score: FilmScore, scale: number, coarse: number) {
         const soft = grit(hit + noise * 0.32)
         track[i] += vacuum
           ? 0.073 * air(noise) + cover * (0.045 * hard + 0.07 * soft)
-          : 0.112 * (1 - 0.78 * cover) * hard + 0.098 * soft
+          : landingGain * (0.112 * (1 - 0.78 * cover) * hard + 0.098 * soft)
       }
     }
     let next = first

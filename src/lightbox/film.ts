@@ -27,6 +27,21 @@ export const materials = {
 } as const
 export type Material = keyof typeof materials
 
+export const settings = {
+  morning: 'Morning sun',
+  rain: 'Rainy window',
+  studio: 'Lamplight',
+} as const
+export type Setting = keyof typeof settings
+
+export const trays = {
+  walnut: 'Walnut',
+  oak: 'White oak',
+  brass: 'Brushed brass',
+  ceramic: 'Ivory ceramic',
+} as const
+export type Tray = keyof typeof trays
+
 // The grip controls are continuous in [0, 1]. In a fully cupped pose,
 // the hand's target is the opening between the thumb and fingers.
 export interface Scoop {

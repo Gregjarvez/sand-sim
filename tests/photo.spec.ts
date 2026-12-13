@@ -1,10 +1,6 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 
-test('image conversion preserves a narrow highlight and dark edge, undoes and replays without the source', async ({
-  page,
-}) => {
-  await page.goto('/?lightbox')
-  await page.locator('#camera').selectOption('flat')
+async function loadLines(page: Page, button = '#choose-image') {
   const png = await page.evaluate(() => {
     const canvas = document.createElement('canvas')
     canvas.width = 340
@@ -20,10 +16,31 @@ test('image conversion preserves a narrow highlight and dark edge, undoes and re
     return canvas.toDataURL().split(',')[1]
   })
   const picker = page.waitForEvent('filechooser')
-  await page.locator('#choose-image').click()
+  await page.locator(button).click()
   await (await picker).setFiles({ name: 'lines.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') })
+}
+
+test('image conversion preserves a narrow highlight and dark edge, undoes and replays without the source', async ({
+  page,
+}) => {
+  await page.goto('/?lightbox')
+  await page.locator('#camera').selectOption('flat')
+  const models: string[] = []
+  page.on('request', (request) => {
+    const url = new URL(request.url())
+    if (url.pathname.endsWith('.onnx')) models.push(url.pathname)
+  })
+  await loadLines(page)
+  await expect(page.locator('#image-mode')).toHaveValue('ai')
   await page.locator('#convert-image').click()
-  await expect(page.locator('#image-report')).toContainText('strokes')
+  await expect(page.locator('#image-report')).toContainText(/AI guided .*strokes/, { timeout: 15000 })
+  expect(models).toEqual(['/lightbox/models/u2netp.onnx', '/lightbox/models/teed.onnx'])
+  await expect(page.locator('#image-analysis')).toBeVisible()
+  const contour = await page.locator('#image-map').evaluate((canvas: HTMLCanvasElement) => {
+    const pixels = canvas.getContext('2d')!.getImageData(475, 120, 16, 220).data
+    return pixels.filter((v, i) => i % 4 === 2 && v > 150).length
+  })
+  expect(contour).toBeGreaterThan(150)
   await expect(page.locator('#guide-controls')).toBeHidden()
   const [dark, highlight, line, light] = await page
     .locator('#sand-image')
@@ -53,4 +70,29 @@ test('image conversion preserves a narrow highlight and dark edge, undoes and re
   expect(await drawing()).not.toBe(end)
   await page.locator('#position').fill('1')
   expect(await drawing()).toBe(end)
+})
+
+test('a manual guide survives unavailable AI and can still be drawn with Classic', async ({ page }) => {
+  await page.goto('/?lightbox&physics=2d')
+  await page.locator('#camera').selectOption('flat')
+  await loadLines(page, '#trace')
+  await page.locator('#guide-to-image').click()
+  await expect(page.locator('#image-mode')).toHaveValue('ai')
+  const saved = () => page.evaluate(() => localStorage.getItem('sand-lightbox.2'))
+  const before = await saved()
+  let requests = 0
+  await page.route('**/lightbox/models/*.onnx', (route) => {
+    requests++
+    return route.abort()
+  })
+  await page.locator('#convert-image').click()
+  await expect(page.locator('#image-report')).toContainText('AI analysis failed', { timeout: 15000 })
+  expect(await saved()).toBe(before)
+  await expect(page.locator('#guide-controls')).toBeVisible()
+  await page.locator('#image-mode').selectOption('classic')
+  await page.locator('#convert-image').click()
+  await expect(page.locator('#image-report')).toContainText(/Classic .*strokes/)
+  await expect(page.locator('#image-analysis')).toBeHidden()
+  await expect(page.locator('#guide-controls')).toBeHidden()
+  expect(requests).toBe(1)
 })

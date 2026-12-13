@@ -1,3 +1,4 @@
+import type { Backlight } from './backlight.ts'
 import { schedule } from './changer.ts'
 import { drawClumps } from './clumps.ts'
 import type { Head } from './dispenser.ts'
@@ -7,7 +8,7 @@ import { flatBed, physicalBed, type Bed, type Edit } from './bed.ts'
 import { createStage, left, top, type Artifact } from './stage.ts'
 import type { TableModel } from './model.ts'
 import { gestures } from './gesture.ts'
-import { frameHeight, frameWidth, type Material } from './film.ts'
+import { frameHeight, frameWidth, type Material, type Setting, type Tray } from './film.ts'
 import { bowlProgress, scooped, timeline } from './prelude.ts'
 import { drive } from './machine.ts'
 import { supplyForFilm } from './deposition.ts'
@@ -19,6 +20,9 @@ import { flatArm } from './stage/pivot-flat.ts'
 import { framing, inspectView, rackView, type AutomaticView } from './framing.ts'
 
 export type FilmSettings = {
+  backlight?: Backlight
+  setting?: Setting
+  tray?: Tray
   material: Material
   pour: boolean
   artifact: Artifact | TableModel
@@ -188,7 +192,7 @@ export async function replay(
     const range =
       time < lead ? supply.at(film.pourTime(time), usesPivot(settings) && settings.head === 'wheel') : undefined
     const contactTime = settling === undefined ? time - firstContact : (motion.samples.at(-1)?.t ?? 0) + settling
-    bed.seek(contactTime, range, settings.material)
+    bed.seek(contactTime, range, settings.material, settings.backlight)
     c.save()
     c.scale(canvas.width / frameWidth, canvas.height / frameHeight)
     const seconds = duration
@@ -247,6 +251,9 @@ export async function replay(
         artifact: settings.artifact,
         scooped: lead ? bowlProgress(time) : 1,
         material: settings.material,
+        setting: settings.setting,
+        tray: settings.tray,
+        backlight: settings.backlight,
         glass: glass.canvas,
         pieces: bed.pieces,
         halo: bed.halo,
@@ -259,7 +266,15 @@ export async function replay(
       return
     }
     stage ??= createStage()
-    stage.draw(c, screenTime, settings.artifact, lead ? bowlProgress(time) : 1, settings.material)
+    stage.draw(
+      c,
+      screenTime,
+      settings.artifact,
+      lead ? bowlProgress(time) : 1,
+      settings.material,
+      settings.setting,
+      settings.tray,
+    )
     if (filmFrames && typeof settings.artifact !== 'string' && !stage.canImport) {
       c.restore()
       throw Error('WebGL could not render the imported object. Select a built-in object or retry.')
