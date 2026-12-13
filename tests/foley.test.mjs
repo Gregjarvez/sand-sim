@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { pivotPath } from '../src/lightbox/pivot.ts'
 import { armAxes } from '../src/lightbox/servo.ts'
+import { storyTime } from '../src/lightbox/storyTime.ts'
 import { lightboxAudio } from '../src/lightbox/foley.ts'
 import { sandLevel } from '../src/audio/track.ts'
 import { fallTime, gestures } from '../src/lightbox/gesture.ts'
@@ -14,6 +15,7 @@ globalThis.AudioBuffer = class {
   constructor({ sampleRate, numberOfChannels, length }) {
     assert.equal(sampleRate, rate)
     assert.ok(numberOfChannels === 1 || numberOfChannels === 2)
+    this.numberOfChannels = numberOfChannels
     this.length = length
     this.channels = Array.from({ length: numberOfChannels }, () => new Float32Array(length))
   }
@@ -356,4 +358,15 @@ test('rack catches seat and release in a different order and decay while the arm
   assert.ok(rms(range(track, 1.325, 1.35)) > 0)
   assert.equal(rms(range(track, 1.38, 2)), 0)
   assert.deepEqual(track, play(score))
+})
+
+test('retimed Story audio lands on the same cut as the image and applies the shot gain', () => {
+  const timing = storyTime([{ start: 0, speed: 0.5 }, { start: 0.5, volume: 0.4 }], 2)
+  const sound = new AudioBuffer({ sampleRate: rate, numberOfChannels: 2, length: rate * 2 })
+  sound.getChannelData(0)[rate / 2] = 1
+  sound.getChannelData(1)[rate * 1.5] = 1
+  const result = timing.audio(sound)
+  assert.equal(result.length, 3 * rate)
+  assert.equal(result.getChannelData(0)[rate], 1)
+  assert.ok(Math.abs(result.getChannelData(1)[rate * 2.5] - 0.4) < 0.0001)
 })

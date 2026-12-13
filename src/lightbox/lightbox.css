@@ -511,7 +511,7 @@
 }
 .kit .tabs {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: 1fr 1fr 1fr 1.35fr 1.45fr 1.1fr 1fr;
   gap: 2px;
   padding: 6px 8px 0;
   border-bottom: 1px solid var(--line);
@@ -1581,4 +1581,133 @@
 }
 .kit #library-status:empty {
   display: none;
+}
+
+.art #shot-marks .story-mark {
+  position: absolute;
+  top: 0;
+  min-height: 18px;
+  height: 18px;
+  min-width: 0;
+  padding: 0 0 0 4px;
+  border: none;
+  border-radius: 0;
+  border-left: 2px solid var(--line-strong);
+  color: var(--muted);
+  background: var(--raised);
+  font: 10px var(--mono);
+  overflow: hidden;
+  justify-content: flex-start;
+  touch-action: none;
+  cursor: ew-resize;
+}
+.art #shot-marks .story-mark:first-child {
+  cursor: pointer;
+}
+.art #shot-marks .story-mark:is(.current, :hover, :focus-visible, .moving) {
+  color: var(--accent-text);
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.art #shot-marks .story-mark.moving {
+  z-index: 2;
+  min-width: 66px;
+  background: var(--field);
+}
+.kit .story-actions button {
+  flex: 1;
+  padding-inline: 6px;
+  font-size: 12px;
+}
+.kit .story-actions:last-child {
+  margin-top: 14px;
+}
+.kit .story-nav {
+  justify-content: space-between;
+  margin: 14px 0;
+}
+.kit .story-nav button {
+  font-size: 18px;
+  width: 32px;
+}
+.kit #story-source {
+  color: var(--accent-text);
+}
+.kit #marker-start {
+  width: 176px;
+  height: 32px;
+  padding: 0 10px;
+  font: 12px var(--mono);
+  border-radius: 8px;
+  border: 1px solid var(--line-strong);
+  background: var(--field);
+  color: var(--text);
+}
+.kit .story-effects {
+  margin-top: 14px;
+  border-block: 1px solid var(--line);
+  padding-block: 12px;
+}
+.kit .story-effects summary {
+  cursor: pointer;
+}
+
+#panel-chat .row {
+  justify-content: space-between;
+}
+#chat-question {
+  width: 100%;
+  resize: vertical;
+  min-height: 78px;
+  margin: 10px 0;
+  padding: 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 9px;
+  background: var(--field);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.5;
+}
+#chat-log, #chat-changes {
+  max-height: 34dvh;
+  overflow: auto;
+  scrollbar-width: thin;
+  line-height: 1.55;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+#chat-log .user {
+  padding: 9px 12px;
+  margin-left: 22px;
+  color: var(--accent-text);
+  background: var(--accent-soft);
+  border-radius: 10px 10px 2px 10px;
+}
+#chat-log .assistant {
+  margin-right: 12px;
+}
+#chat-ideas button {
+  margin-top: 8px;
+  padding: 8px;
+  width: 100%;
+  font-size: 12px;
+}
+#chat-proposal {
+  padding: 12px;
+  background: var(--raised);
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+}
+#chat-changes {
+  font-size: 12px;
+  color: var(--soft);
+  margin: 0 0 12px;
+}
+#chat-changes p {
+  margin: 5px 0;
+}
+#chat-state {
+  color: var(--accent-text);
 }

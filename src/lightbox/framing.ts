@@ -1,5 +1,6 @@
+import type { Story, Marker } from './story.ts'
 import { dock, exchangeAt } from './changer.ts'
-import { cinematicTake, cinematicViews, type CameraSubject, type ShotCue } from './cinematic.ts'
+import { cinematicTake, cinematicViews, pourTake, type CameraSubject, type ShotCue } from './cinematic.ts'
 import { fitHead, required, travel, views, type Move, type View } from './camera.ts'
 import { scale } from './film.ts'
 import { clamp, ease, mix, type Clock, type Elbow, type PivotPath, type Spindle } from './pivot.ts'
@@ -61,7 +62,7 @@ export function rackView(clock: Clock, time: number): View | undefined {
   }
 }
 
-export type Take = ((progress: number) => View) & { shots?: ShotCue[] }
+export type Take = ((progress: number) => View) & { shots?: ShotCue[]; generated?: Marker[] }
 
 export function framing(
   path: PivotPath,
@@ -71,14 +72,16 @@ export function framing(
   move: Move,
   seconds: number,
   subject: CameraSubject = 'pivot',
+  story?: Story,
 ): Take {
   const box = path.bounds()
-  if (mode === 'film' || mode === 'follow' || !box)
+  if (mode === 'film' || mode === 'follow')
     return trackingTake(path, clock, box, mode === 'follow', elbow, move, seconds)
 
   // Keep the bowl pickup and preparation common to all the drawing films.
   const opening = clock.lead ? trackingTake(path, clock, box, false, elbow, move, seconds) : undefined
-  return cinematicTake(path, clock, box, mode, elbow, move, seconds, subject, opening)
+  if (!box && mode !== 'story') return opening ? pourTake(clock, move, seconds, opening) : () => views.crane
+  return cinematicTake(path, clock, box ?? { x0: 0, x1: width, y0: 0, y1: height }, mode, elbow, move, seconds, subject, opening, story)
 }
 
 function trackingTake(

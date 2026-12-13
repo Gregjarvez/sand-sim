@@ -35,12 +35,11 @@ export const views = {
 } satisfies Record<string, View>
 export type Preset = keyof typeof views
 
-export const viewNames: Record<Preset, string> = {
+// Keep legacy positions readable as custom views in saved films.
+export const viewNames = {
   crane: 'Above the tray',
-  near: 'From the near side',
   side: 'Three-quarter',
   low: 'Low across the sand',
-  overhead: 'Overhead plate',
 }
 
 export const limits: Record<keyof View, [number, number]> = {
@@ -79,7 +78,7 @@ export function parseView(saved: unknown): View | undefined {
 }
 
 export function presetOf(view: View) {
-  return (Object.keys(views) as Preset[]).find((name) =>
+  return (Object.keys(viewNames) as Preset[]).find((name) =>
     (Object.keys(limits) as (keyof View)[]).every((key) => views[name][key] === view[key]),
   )
 }

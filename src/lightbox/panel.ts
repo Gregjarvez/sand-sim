@@ -1,9 +1,11 @@
+import { chatPanel } from '../studio/chat.ts'
 import { defaultHue, defaultTint } from './backlight.ts'
 import { heads } from './dispenser.ts'
 import { channels, defaultMix, type Channel } from './foley.ts'
 import {
   createIcons,
   AudioLines,
+  MessagesSquare,
   Camera,
   Check,
   ChevronDown,
@@ -38,6 +40,7 @@ import {
 } from 'lucide'
 import { sandLevel } from '../audio/track.ts'
 
+import { angles } from './story.ts'
 import { limits, moves, viewNames, type View } from './camera.ts'
 import { materials, settings, trays } from './film.ts'
 import { cinematicViews } from './cinematic.ts'
@@ -70,6 +73,7 @@ export const tabs = {
   camera: ['Camera', 'video'],
   machine: ['Machine', 'settings-2'],
   sound: ['Sound', 'audio-lines'],
+  chat: ['Chat', 'messages-square'],
 } as const
 export type Tab = keyof typeof tabs
 
@@ -155,7 +159,7 @@ export function mountPanel() {
       <span id="clock"></span>
       <div class="track">
         <input id="position" aria-label="Film position" type="range" min="0" max="1" step=".000001" value="0">
-        <div id="shot-marks" aria-hidden="true"></div>
+        <div id="shot-marks" role="group" aria-label="Story timeline"></div>
         <button hidden id="cut" title="Skip the opening pour" aria-label="Jump to drawing"></button>
       </div>
       <label class="speed" title="Preview speed. Export uses natural time unless you choose a time-lapse.">
@@ -242,7 +246,7 @@ export function mountPanel() {
         <p class="note" role="status" id="library-status"></p>
       </section>
       <section id="image-tools" class="group" hidden>
-        <div class="group-head"><h2>Interpretation</h2></div>
+        <div class="group-head"><h2>Interpretation</h2><button class="link" id="discuss-photo">Ask Studio</button></div>
         <div class="field"><label for="image-mode">Method</label>
           <select id="image-mode">
             <option value="ai">AI guided</option>
@@ -325,7 +329,7 @@ export function mountPanel() {
 
     <section class="panel setup" role="tabpanel" id="panel-camera" aria-labelledby="tab-camera" hidden>
       <div class="group">
-        <div class="group-head"><h2>Camera</h2></div>
+        <div class="group-head"><h2>Camera</h2><button class="link" id="discuss-story">Ask Studio</button></div>
         <div class="field"><label for="camera">View</label>
           <select id="camera" aria-describedby="camera-note">
             <optgroup label="Cinematic">${options(cinematicViews)}</optgroup>
@@ -338,8 +342,49 @@ export function mountPanel() {
           </select>
         </div>
         <p id="camera-note" class="note" hidden></p>
-        <div id="camera-shots" class="chips" role="group" aria-label="Preview a shot" hidden></div>
+        <div id="camera-shots" class="chips" role="group" aria-label="Jump to shot" hidden></div>
       </div>
+      <section class="group" id="story-editor" hidden>
+        <div class="group-head"><h2>Story timeline</h2><output id="story-source"></output></div>
+        <div class="row story-actions">
+          <button class="primary" id="marker-add">+ Add marker</button>
+          <button class="bordered" id="story-reset">Regenerate</button>
+        </div>
+        <p class="note">Scrub to add a cut. Select a marker below the video to edit it, or drag to retime.</p>
+        <div class="row story-nav">
+          <button class="bordered" id="marker-prev" aria-label="Previous marker">‹</button>
+          <output id="marker-label"></output>
+          <button class="bordered" id="marker-next" aria-label="Next marker">›</button>
+        </div>
+        <div class="field"><label for="marker-start">Source time (s)</label><input id="marker-start" type="number" step="0.01"></div>
+        <div class="field"><label for="marker-angle">Shot</label><select id="marker-angle">
+          ${angles.map(a => `<option>${a}</option>`).join('')}
+        </select></div>
+        <div class="field"><label for="marker-move">Motion</label><select id="marker-move"><option value="">Use film setting</option>${options(moves)}</select></div>
+        <div class="field"><label for="marker-blend">Transition</label><select id="marker-blend">
+          <option value="0">Cut</option><option value="0.4">Glide · 0.4s</option><option value="0.8">Glide · 0.8s</option><option value="1.5">Glide · 1.5s</option>
+        </select></div>
+        <div class="field"><label for="marker-stop">Aperture</label><select id="marker-stop">
+          <option value="0">Automatic</option><option value="2.8">f/2.8</option><option value="5.6">f/5.6</option><option value="8">f/8</option><option value="16">All sharp</option>
+        </select></div>
+        <div class="field slider"><label for="marker-zoom">Zoom</label><output></output><input type="range" min="60" max="180" id="marker-zoom"></div>
+        <div class="field slider"><label for="marker-orbit">Orbit offset</label><output></output><input type="range" min="-60" max="60" id="marker-orbit"></div>
+        <details class="story-effects">
+          <summary>Speed, sound and light</summary>
+          <div class="field"><label for="marker-speed">Shot speed</label><select id="marker-speed">
+            <option value="0.5">½×</option><option value="0.75">¾×</option><option value="1">Natural</option><option value="1.5">1.5×</option><option value="2">2×</option>
+          </select></div>
+          <div class="field slider"><label for="marker-volume">Sound level</label><output></output><input type="range" min="0" max="100" id="marker-volume"></div>
+          <div class="field"><label for="marker-hue">Table light</label><select id="marker-hue">
+            <option value="">Use film setting</option><option value="35">Amber</option><option value="195">Ice blue</option><option value="285">Violet</option><option value="350">Rose</option>
+          </select></div>
+          <div class="field slider"><label for="marker-brightness">Brightness</label><output></output><input type="range" min="40" max="110" id="marker-brightness"></div>
+        </details>
+        <div class="row story-actions">
+          <button class="bordered" id="marker-reset">Reset shot</button>
+          <button class="bordered" id="marker-delete">Delete marker</button>
+        </div>
+      </section>
       <div id="boom" class="group">
         <div class="field"><label for="move">Movement</label><select id="move">${options(moves)}</select></div>
         <div id="manual-camera">
@@ -424,6 +469,7 @@ export function mountPanel() {
           .join('')}
       </details>
     </section>
+    ${chatPanel}
     </div>
   </aside>
 </main>
@@ -495,6 +541,7 @@ export function mountPanel() {
   createIcons({
     icons: {
       AudioLines,
+      MessagesSquare,
       Camera,
       Check,
       ChevronDown,

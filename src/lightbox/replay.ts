@@ -1,4 +1,5 @@
-import type { Backlight } from './backlight.ts'
+import type { Story } from './story.ts'
+import { backlight, type Backlight } from './backlight.ts'
 import { park, schedule } from './changer.ts'
 import { dialVisit, lampAt, lightAt, opening, type Cue, type DialPlan, type Light } from './dial.ts'
 import { drawClumps } from './clumps.ts'
@@ -42,6 +43,8 @@ export type FilmSettings = {
   elbow?: Elbow
   clearance?: number
   tracking?: AutomaticView
+  storySpeed?: number
+  story?: Story
   // Keep the pivot visible on devices without a WebGL 2 camera.
   overheadArm?: boolean
   // The table light as set on the knobs, and whether the machine turns
@@ -175,7 +178,7 @@ export async function replay(
       next.cue !== old.cue
     )
       plan()
-    else if (next.tracking !== old.tracking || next.move !== old.move) take = undefined
+    else if (next.tracking !== old.tracking || next.move !== old.move || next.storySpeed !== old.storySpeed || next.story !== old.story) take = undefined
   }
   function cameraAt(progress: number, seconds: number, preview: Preview) {
     if (!settings.view) return
@@ -194,8 +197,9 @@ export async function replay(
         settings.tracking,
         settings.elbow ?? defaults.elbow,
         move,
-        seconds,
+        settings.tracking === 'story' ? seconds / (settings.storySpeed ?? 1) : seconds,
         settings.machine ? (usesPivot(settings) ? 'pivot' : 'bridge') : 'sand',
+        settings.story,
       )
       return take(progress)
     }
@@ -231,8 +235,15 @@ export async function replay(
       time < lead ? supply.at(film.pourTime(time), usesPivot(settings) && settings.head === 'wheel') : undefined
     const contactTime = settling === undefined ? time - firstContact : (motion.samples.at(-1)?.t ?? 0) + settling
     // The knobs set the lamp. Before a dialled reveal the table is warm white.
-    const target = settings.light ?? opening
-    const lamp = settings.backlight && lampAt(film.dial, time - firstContact, target, settings.backlight)
+    const marker = settings.tracking === 'story' && !preview.drawing && !preview.inspect
+      ? settings.story?.markers?.findLast(m => m.start <= progress) : undefined
+    const target = marker?.hue ? { hue: marker.hue, tint: 60 } : settings.light ?? opening
+    const colour = marker?.hue ? backlight(target.hue, target.tint) : settings.backlight
+    let lamp = colour && lampAt(film.dial, time - firstContact, target, colour)
+    if (lamp && marker?.brightness !== undefined) {
+      const gain = marker.brightness
+      lamp = [lamp[0] * gain, lamp[1] * gain, lamp[2] * gain]
+    }
     const dial = lightAt(film.dial, time - firstContact, target)
     bed.seek(contactTime, range, settings.material, lamp)
     c.save()
@@ -360,6 +371,9 @@ export async function replay(
     },
     get pivot() {
       return pivot
+    },
+    get generated() {
+      return take?.generated
     },
     get shots() {
       return take?.shots

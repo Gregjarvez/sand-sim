@@ -3,6 +3,12 @@ import { extendEdges } from './edges.ts'
 import { crescent } from './crescent.ts'
 import { tools, toolFor } from './changer.ts'
 import { cols, rows, aiCols, aiRows, type Guidance } from './photo.ts'
+import { attentionMap, openingShots, readStory, type Story } from './story.ts'
+import { storyTime, type StoryTime } from './storyTime.ts'
+import { storyEditor } from './storyEditor.ts'
+import { studioChat } from '../studio/chat.ts'
+import type { Answer } from '../studio/contract.ts'
+import { describe, directShots } from '../studio/direction.ts'
 import { photoLibrary } from './library.ts'
 import type { PhotoReply } from './photo.worker.ts'
 import { valley } from './valley.ts'
@@ -110,6 +116,19 @@ let useModel = false
 // The flat plate has no camera to move.
 let view: View | undefined = { ...views.crane }
 let tracking: AutomaticView | undefined
+let story: Story = {}
+let timing: StoryTime
+let timedStory: Story | undefined
+let timedDuration = 0
+function updateTiming() {
+  const next = tracking === 'story' && view ? story : undefined
+  if (timedStory === next && timedDuration === duration()) return
+  timedStory = next
+  timedDuration = duration()
+  timing = storyTime(next?.markers, timedDuration)
+}
+const runtime = () => timing?.seconds ?? duration()
+const screenTime = (at: number) => timing?.screenAt(at) ?? at * duration()
 let elbow: Elbow = defaults.elbow
 let overheadArm = false
 let stored: string | null = null
@@ -122,6 +141,8 @@ const settings = (): FilmSettings => ({
   brightness: brightness.valueAsNumber / 100,
   view,
   tracking,
+  story,
+  storySpeed: Number(select('export-speed').value),
   overheadArm,
   mechanism: select('mechanism').value as FilmSettings['mechanism'],
   head: select('head').value as FilmSettings['head'],
@@ -143,7 +164,7 @@ select('material').value = 'river'
 theme(false)
 function newFilm() {
   input('pour').checked = false
-  tracking = 'film'
+  tracking = 'story'
   toggle('loop', true)
 }
 try {
@@ -231,7 +252,7 @@ function showSolver() {
 }
 showSolver()
 art.configure(settings())
-type Drawing = { strokes: Stroke[]; recipe?: Recipe; bare?: boolean; study?: 'valley' | 'crescent' }
+type Drawing = { story?: Story; strokes: Stroke[]; recipe?: Recipe; bare?: boolean; study?: 'valley' | 'crescent' }
 let bare = false
 let study: Drawing['study']
 let recipe: Recipe | undefined = firstDrawing
@@ -259,10 +280,14 @@ try {
           : data.study === 'crescent'
             ? 'crescent'
             : undefined
-    const saved: (Stroke & { recipe?: Recipe })[] = bare ? data.strokes : data
+    const saved: (Stroke & { recipe?: Recipe; story?: Story })[] = Array.isArray(data) ? data : data.strokes
     if (!Array.isArray(saved)) throw Error('Invalid drawing')
     recipe = parseRecipe(saved[0]?.recipe)
-    if (saved.length) delete saved[0].recipe
+    story = readStory(data.story ?? saved[0]?.story)
+    if (saved.length) {
+      delete saved[0].recipe
+      delete saved[0].story
+    }
     strokes = saved
     restored = true
   }
@@ -282,7 +307,7 @@ let position = 1,
 let pointer: number | undefined
 const past: Drawing[] = [],
   future: Drawing[] = []
-const snapshot = (): Drawing => ({ strokes, recipe, bare, study })
+const snapshot = (): Drawing => ({ strokes, recipe, bare, study, story })
 function remember() {
   past.push(snapshot())
   if (past.length > 100) past.shift()
@@ -297,19 +322,54 @@ function updateRange(range: HTMLInputElement) {
 const shotBar = get('camera-shots')
 const shotMarks = get('shot-marks')
 let shownShots: typeof art.shots
+let activeShot = -1
+const showStory = storyEditor({
+  position: () => position,
+  duration,
+  story: () => story,
+  generated: () => art.generated,
+  range: updateRange,
+  jump(start) {
+    showTab('camera')
+    seek(start)
+  },
+  commit(markers, at, variation = story.variation) {
+    stop()
+    remember()
+    story = { ...story, markers, variation }
+    art.configure(settings())
+    draw(at)
+    stop()
+    showTab('camera')
+    save()
+    saveSettings()
+  },
+})
 function showShots() {
   const shots = inking || inspecting || !view ? undefined : art.shots
+  const index = shots?.findIndex((s) => position < s.end || s.end === 1) ?? -1
   if (shownShots !== shots) {
     shownShots = shots
+    activeShot = -1
     shotBar.hidden = shotMarks.hidden = !shots
     shotBar.replaceChildren()
     shotMarks.replaceChildren()
-    for (const { name, start, end } of shots ?? []) {
+    if (!shots) return showStory(undefined, -1)
+    for (const name of new Set(shots.map((s) => s.name))) {
       const item = document.createElement('button')
       item.textContent = name
-      item.title = 'Preview ' + name.toLowerCase() + ' shot'
-      item.onclick = () => seek(end === 1 ? 1 : (start + end) / 2)
+      item.title = 'Jump to ' + name.toLowerCase() + ' shot'
+      item.onclick = () => {
+        const { start, end } = shots.find((s) => s.name === name && s.start > position) ??
+          shots.find((s) => s.name === name)!
+        if (!frame) return seek(end === 1 ? 1 : (start + end) / 2)
+        // Start at the cut and rebase both clocks without cancelling playback.
+        draw(start)
+        syncPreview(screenTime(start))
+      }
       shotBar.append(item)
+    }
+    for (const { name, start, end } of tracking === 'story' ? [] : shots) {
       // The same cuts on the timeline, labelled where there is room.
       const mark = document.createElement('span')
       mark.style.left = 100 * start + '%'
@@ -318,11 +378,14 @@ function showShots() {
       shotMarks.append(mark)
     }
   }
-  shots?.forEach(({ start, end }, i) => {
-    const current = position >= start && (position < end || end === 1)
-    shotBar.children[i].setAttribute('aria-current', String(current))
-    shotMarks.children[i].classList.toggle('current', current)
-  })
+  if (!shots) return
+  showStory(tracking === 'story' ? shots : undefined, index)
+  if (index === activeShot) return
+  if (activeShot >= 0) shotMarks.children[activeShot].classList.remove('current')
+  activeShot = index
+  shotMarks.children[index].classList.add('current')
+  for (const item of shotBar.children)
+    item.setAttribute('aria-current', String(item.textContent === shots[index].name))
 }
 let settling = 0
 function draw(at: number, editing = false, elapsed?: number) {
@@ -330,6 +393,7 @@ function draw(at: number, editing = false, elapsed?: number) {
     cancelAnimationFrame(settling)
     settling = 0
   }
+  updateTiming()
   position = Math.max(0, Math.min(1, at))
   art.draw(position, editing ? guide : undefined, input('opacity').valueAsNumber / 100, elapsed, {
     inspect: inspecting,
@@ -370,8 +434,8 @@ function draw(at: number, editing = false, elapsed?: number) {
   showShots()
   input('position').value = String(position)
   updateRange(input('position'))
-  get('clock').textContent = formatTime(position * duration()) + ' / ' + formatTime(duration())
-  get('runtime').textContent = 'MP4 · ' + formatTime(duration()) + ' at natural speed'
+  get('clock').textContent = formatTime(screenTime(position)) + ' / ' + formatTime(runtime())
+  get('runtime').textContent = 'MP4 · ' + formatTime(runtime()) + (timing ? ' · Story timing' : ' at natural speed')
   if (exportDialog.open) summarize()
   const state = art.pivot?.changer
   const tool = state?.mounted
@@ -413,7 +477,7 @@ for (const key of channels) {
     preview.useRecordings(clips)
     reset.hidden = !clip
     if (!clip) picker.value = ''
-    if (frame) syncPreview(position * duration())
+    if (frame) syncPreview(screenTime(position))
   }
   reset.onclick = () => setClip()
   picker.onchange = async () => {
@@ -448,7 +512,7 @@ function audioUnavailable() {
 function syncPreview(offset: number) {
   if (speaker.getAttribute('aria-pressed') === 'true') {
     try {
-      preview.start(art.score, duration(), offset, audioUnavailable, speed())
+      preview.start(art.score, duration(), offset, audioUnavailable, speed(), timing)
     } catch {
       audioUnavailable()
     }
@@ -456,11 +520,11 @@ function syncPreview(offset: number) {
   origin = performance.now() - (offset * 1000) / speed()
 }
 select('speed').onchange = () => {
-  if (frame) syncPreview(position * duration())
+  if (frame) syncPreview(screenTime(position))
 }
 speaker.onclick = () => {
   speaker.setAttribute('aria-pressed', String(speaker.getAttribute('aria-pressed') !== 'true'))
-  if (frame) syncPreview(position * duration())
+  if (frame) syncPreview(screenTime(position))
 }
 button('theme').onclick = () => {
   theme(!pressed('theme'))
@@ -481,6 +545,7 @@ button('focus').onclick = () => {
 }
 document.addEventListener('keydown', (event) => {
   if (main.inert || event.altKey || pointer !== undefined || document.querySelector('dialog[open]')) return
+  if (event.target instanceof HTMLTextAreaElement) return
   const key = event.key.toLowerCase()
   const field = event.target instanceof HTMLSelectElement || event.target instanceof HTMLInputElement
   if (event.ctrlKey || event.metaKey) {
@@ -566,13 +631,13 @@ function play() {
   if (inking) leaveDrawing()
   resetLift()
   if (position === 1) draw(0)
-  syncPreview(position * duration())
+  syncPreview(screenTime(position))
   function tick(now: number) {
     const clock = preview.time ?? ((now - origin) * speed()) / 1000
-    if (clock >= duration() && pressed('loop') && strokes.length) {
+    if (clock >= runtime() && pressed('loop') && strokes.length) {
       draw(0)
       syncPreview(0)
-    } else draw(Math.max(0, clock / duration()))
+    } else draw(timing?.sourceAt(Math.max(0, clock)) ?? Math.max(0, clock / duration()))
     if (position === 1) stop()
     else frame = requestAnimationFrame(tick)
   }
@@ -647,8 +712,10 @@ function drawingTitle() {
 function save() {
   refresh()
   try {
-    const data = recipe && strokes.length ? [{ ...strokes[0], recipe }, ...strokes.slice(1)] : strokes
-    localStorage.setItem(storage, JSON.stringify(bare ? { bare, study, strokes } : data))
+    const edit = story.markers || story.attention || story.variation ? story : undefined
+    const data = (recipe || edit) && strokes.length
+      ? [{ ...strokes[0], recipe, story: edit }, ...strokes.slice(1)] : strokes
+    localStorage.setItem(storage, JSON.stringify(bare || (!strokes.length && edit) ? { bare, study, strokes, story: edit } : data))
     get('status').textContent = 'Drawing saved on this device.'
   } catch {
     get('status').textContent = 'Session only. Export before closing.'
@@ -661,6 +728,9 @@ function replace(next: Drawing, action: 'edit' | 'undo' | 'redo' | 'demo' = 'edi
   if (action === 'undo') future.push(snapshot())
   else if (action === 'redo') past.push(snapshot())
   else remember()
+  const sameDrawing = next.strokes === strokes
+  story = next.story ?? {}
+  art.configure(settings())
   strokes = next.strokes
   recipe = next.recipe
   bare = !!next.bare
@@ -675,7 +745,7 @@ function replace(next: Drawing, action: 'edit' | 'undo' | 'redo' | 'demo' = 'edi
   art.reset(strokes, 'replace', bare)
   showSolver()
   const start = action === 'demo' && !reducedMotion.matches
-  draw(start ? 0 : recipe ? 0.52 : 1, true)
+  draw(sameDrawing ? position : start ? 0 : action === 'demo' ? cameraPreview() : recipe ? 0.52 : 1, true)
   stop()
   save()
   if (start) play()
@@ -698,9 +768,9 @@ button('crescent').onclick = () => {
   if (guide) showGuide()
   input('machine').checked = true
   select('mechanism').value = 'pivot'
-  if (!select('camera').disabled) {
+  if (!select('camera').disabled && !view) {
     view = views.crane
-    tracking = 'film'
+    tracking = 'story'
   }
   showView()
   art.configure(settings())
@@ -767,35 +837,55 @@ function applySettings(control: string) {
   const resume = !!frame
   if (control === 'mechanism' || control === 'machine' || control === 'camera') inspect(false)
   const before = art.score
-  const time = position * before.duration
+  const previousLead = art.lead
   art.configure(settings())
   // Keep the same grain contact when the opening or mechanism changes.
   // A camera-only edit can continue playing the same audio source.
   const after = art.score
   const changed = before.duration !== after.duration || before.firstContact !== after.firstContact
-  const restartSound = changed || before.axes !== after.axes || ['clearance', 'material', 'head'].includes(control)
+  const restartSound = (control === 'camera' && !!story.markers) || changed || before.axes !== after.axes || ['clearance', 'material', 'head'].includes(control)
   if (resume && restartSound) preview.stop()
-  if (changed && position > 0 && position < 1) {
-    // The rack changes the gaps between contacts. Interpolate within
-    // the corresponding gap instead of jumping several strokes ahead.
+  // Keep cuts on the same contact even when the rack changes the gaps
+  // between strokes. Find the surrounding samples on the original clock.
+  function remap(progress: number) {
+    const time = progress * before.duration
     const t = time - before.firstContact
-    const index = before.samples.findIndex((s) => s.t > t)
-    const right = index < 0 ? before.samples.length : index
-    const a = before.samples[right - 1]?.t ?? 0
-    const b = before.samples[right]?.t ?? before.duration - before.firstContact
+    // Adding or removing the pour shifts the pickup without stretching it.
+    if (t < 0 && control === 'pour') return Math.max(0, after.firstContact + t) / after.duration
+    if (t < 0) return time / before.firstContact * after.firstContact / after.duration
+    let lo = 0, hi = before.samples.length
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1
+      if (before.samples[mid].t <= t) lo = mid + 1
+      else hi = mid
+    }
+    const a = before.samples[lo - 1]?.t ?? 0
+    const b = before.samples[lo]?.t ?? before.duration - before.firstContact
     const u = Math.max(0, (t - a) / Math.max(0.000001, b - a))
-    const from = after.samples[right - 1]?.t ?? 0
-    const to = after.samples[right]?.t ?? after.duration - after.firstContact
-    const next =
-      t < 0 && control !== 'pour'
-        ? (time / before.firstContact) * after.firstContact
-        : Math.max(0, after.firstContact + (t < 0 ? t : from + u * (to - from)))
-    position = next / after.duration
+    const from = after.samples[lo - 1]?.t ?? 0
+    const to = after.samples[lo]?.t ?? after.duration - after.firstContact
+    return (after.firstContact + from + u * (to - from)) / after.duration
+  }
+  if (changed) {
+    if (position > 0 && position < 1) position = remap(position)
+    if (story.markers && strokes.length) {
+      const pivot = input('machine').checked && select('mechanism').value === 'pivot'
+      const markers = !previousLead && art.lead
+        ? openingShots(art.lead, after.duration, 1 / Number(select('export-speed').value), pivot) : []
+      for (const marker of story.markers) {
+        if (previousLead && !art.lead && marker.start * before.duration < previousLead - 1e-6) continue
+        const start = markers.length ? remap(marker.start) : 0
+        if (start < 1 && start > (markers.at(-1)?.start ?? -1)) markers.push({ ...marker, start })
+      }
+      story = { ...story, markers: markers.length ? markers : undefined }
+      art.configure(settings())
+      save()
+    }
   }
   draw(position, position === 1)
   refresh()
   if (!resume || button('replay').disabled) stop()
-  else if (restartSound) syncPreview(position * duration())
+  else if (restartSound) syncPreview(screenTime(position))
   saveSettings()
 }
 function saveSettings() {
@@ -893,10 +983,15 @@ button('reset-light').onclick = () => {
   saveSettings()
 }
 
+function cameraPreview() {
+  if (tracking === 'story') return 0
+  if (tracking === 'detail' || tracking === 'arm') return art.contactAt(0.5)
+  return recipe ? 0.52 : 1
+}
 const keys = Object.keys(boom) as (keyof View)[]
 const cameraNotes: Record<AutomaticView, string> = {
   story:
-    'Cuts from a low angle to a close-up, then opens out to show the drawing. Short takes skip the extra cuts.',
+    'Cuts follow tool changes and short bursts of detail. Jump to a shot or edit the timeline below.',
   arm: 'Keeps the elbow and wrist in view until the final lift, then shows the finished drawing.',
   detail: 'Follows the tool low across the sand, then cuts to the full drawing.',
   film: 'Starts close to the first mark and pulls back for the reveal.',
@@ -946,6 +1041,9 @@ function moveCamera(next: View | undefined, settled = true, automatic?: Automati
 select('camera').onchange = () => {
   const choice = select('camera').value
   if (Object.hasOwn(automaticViews, choice)) {
+    if (!frame && choice === 'story') position = 0
+    else if (!frame && (choice === 'detail' || choice === 'arm') && strokes.length)
+      position = art.contactAt(position === 1 ? 0.5 : position)
     moveCamera(views.crane, true, choice as AutomaticView)
     return
   }
@@ -1299,12 +1397,14 @@ function closePhoto() {
   changed()
 }
 button('close-image').onclick = closePhoto
-convert.onclick = () => {
+convert.onclick = () => createDrawing()
+function createDrawing(proposal?: Answer) {
   if (!original || pointer !== undefined) return
   stop()
   const current = strokes
   const options = {
     material: settings().material,
+    regions: proposal?.artist?.regions,
     passes: Number(select('image-passes').value),
     detail: setting('detail'),
     contrast: setting('contrast'),
@@ -1345,19 +1445,70 @@ convert.onclick = () => {
     if (guide) showGuide()
     art.configure(settings())
     saveSettings()
-    replace({ strokes: data.strokes, bare: true })
+    replace({ strokes: data.strokes, bare: true,
+      story: ai && guidance ? { attention: attentionMap(guidance) } : undefined })
     photoDrawing = strokes
     art.copyDrawing(result)
+    const applied = proposal?.shots.length && applyDirection(proposal, false)
     report.textContent =
       (ai ? 'AI guided · ' : 'Classic · ') +
       data.strokes.length.toLocaleString() +
       ' strokes · ' +
       Math.ceil(art.duration / 60) +
-      ' min at natural speed. Press Replay to watch.'
+      ' min at natural speed. Press Replay to watch.' +
+      (proposal?.shots.length ? (applied ? ' Story edits applied.' : ' No matching camera interval.') : '')
     get('image-tools').scrollIntoView({ block: 'nearest' })
   }
   worker.postMessage({ pixels, options, ai, guidance }, [pixels.buffer])
 }
+function applyDirection(answer: Answer, undoable: boolean) {
+  if (!strokes.length || select('camera').disabled) return false
+  stop()
+  if (tracking !== 'story' || inspecting) moveCamera(views.crane, true, 'story')
+  const markers = directShots(art.score, art.shots ?? [], answer.shots)
+  if (!markers) return false
+  if (undoable) remember()
+  story = { ...story, markers }
+  art.configure(settings())
+  draw(position)
+  save()
+  saveSettings()
+  return true
+}
+
+studioChat(() => showTab('chat'), () => {
+  const drawing = strokes
+  const edit = story
+  const score = art.score
+  const scene = JSON.stringify({
+    ...describe(score, art.shots, position),
+    camera: select('camera').value, machine: input('machine').checked && select('mechanism').value,
+    material: score.material, light: settings().light, hasPhoto: !!original,
+  })
+  return {
+    scene, photo: original ? source : undefined, frame: canvas,
+    apply(answer) {
+      if (controller || planner || inking || pointer !== undefined) throw Error('Finish editing or exporting first.')
+      if (drawing !== strokes || edit !== story || score.samples !== art.score.samples)
+        throw Error('The drawing or story changed. Ask Studio for a new edit.')
+      if (answer.artist) {
+        if (!original) throw Error('Reopen the photo before applying.')
+        for (const key of ['detail', 'contrast', 'texture', 'relief'] as const) {
+          const range = input('image-' + key)
+          range.valueAsNumber = Math.round(answer.artist[key])
+          range.dispatchEvent(new Event('input'))
+        }
+        select('image-passes').value = String(answer.artist.passes)
+        showTab('photo')
+        createDrawing(answer)
+      } else {
+        if (!applyDirection(answer, true)) throw Error('Create a drawing with a 3D camera before applying a story.')
+        showTab('camera')
+      }
+    },
+  }
+})
+
 function loadPhoto(image: HTMLImageElement) {
   original = image
   showTab('photo')
@@ -1476,7 +1627,11 @@ canvas.onpointerdown = (e) => {
   canvas.setPointerCapture(pointer)
   stop()
   remember()
-  if (inking && recipe) strokes = []
+  if (inking && recipe) {
+    strokes = []
+    story = {}
+    art.configure(settings())
+  }
   recipe = undefined
   fixed = tracking && !inking ? art.view : undefined
   study = undefined
@@ -1567,7 +1722,7 @@ function summarize() {
   const pace = Number(select('export-speed').value)
   const { width: w, height: h } = frameSize(format, quality)
   const { fps } = qualities[quality]
-  const seconds = duration() / pace
+  const seconds = runtime() / pace
   input('sound').disabled = pace !== 1
   const audio = pace === 1 && input('sound').checked
   get('sound-option').title = pace === 1 ? '' : 'Time-lapse films are silent. Add music in your editor.'
@@ -1578,7 +1733,7 @@ function summarize() {
     long
   const still = formats[format]
   get('still-summary').textContent =
-    (stillAt === 'now' ? 'At ' + formatTime(position * duration()) : 'The finished drawing') +
+    (stillAt === 'now' ? 'At ' + formatTime(screenTime(position)) : 'The finished drawing') +
     ` · ${still.width} × ${still.height}` +
     (format === 'vertical' ? '' : ' · centre crop')
   get('export-file').textContent = fileName(
@@ -1602,6 +1757,10 @@ for (const id of ['still-now', 'still-end'])
 for (const control of exportDialog.querySelectorAll<HTMLInputElement | HTMLSelectElement>('input, select'))
   control.addEventListener('change', () => {
     showKind(kind)
+    if (control.id === 'export-speed' && tracking === 'story') {
+      art.configure(settings())
+      draw(position)
+    }
     saveSettings()
   })
 function download(blob: Blob, name: string) {
@@ -1703,7 +1862,8 @@ async function exportVideo() {
   const { fps } = qualities[quality]
   const size = frameSize(format, quality)
   const area = crop(format)
-  const seconds = Math.ceil((duration() / pace) * fps) / fps
+  const edit = timing
+  const seconds = Math.ceil((runtime() / pace) * fps) / fps
   const audio = pace === 1 && input('sound').checked
   const level = volume.valueAsNumber / 100
   const exportMix = { ...mix }
@@ -1727,7 +1887,8 @@ async function exportVideo() {
     playback.reset(film, 'replace', emptyGlass)
     return {
       async render(t) {
-        playback.draw(t / seconds)
+        const progress = t / seconds
+        playback.draw(edit ? edit.sourceAt(progress * edit.seconds) : progress)
         out?.drawImage(full, area.x, area.y, area.width, area.height, 0, 0, target.width, target.height)
       },
       dispose() {
@@ -1761,7 +1922,12 @@ async function exportVideo() {
         width: size.width,
         height: size.height,
         fps,
-        audio: audio ? (length, trim) => lightboxAudio(score, length, trim, level, exportMix, recordings) : undefined,
+        audio: audio
+          ? (length, trim) =>
+              edit
+                ? edit.audio(lightboxAudio(score, score.duration, 0, level, exportMix, recordings), length, trim)
+                : lightboxAudio(score, length, trim, level, exportMix, recordings)
+          : undefined,
       },
       create,
       (fraction) => {
@@ -1840,8 +2006,9 @@ for (const name of examples) paintThumb(document.querySelector(`[data-thumb=${na
 paintThumb(document.querySelector('[data-thumb=valley]')!, valley(), true)
 paintThumb(document.querySelector('[data-thumb=crescent]')!, crescent(), true)
 const autoplay = !restored && !reducedMotion.matches
+art.configure(settings())
 art.reset(strokes, 'replace', bare)
-draw(autoplay ? 0 : recipe ? 0.52 : 1)
+draw(autoplay ? 0 : cameraPreview())
 stop()
 refresh()
 ready = true

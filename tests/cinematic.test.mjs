@@ -8,7 +8,7 @@ import { framing } from '../src/lightbox/framing.ts'
 import { gestures } from '../src/lightbox/gesture.ts'
 import { firstDrawing, pattern } from '../src/lightbox/patterns.ts'
 import { pivotPath } from '../src/lightbox/pivot.ts'
-import { timeline } from '../src/lightbox/prelude.ts'
+import { release, spoutAt, stream, streamDuration, timeline } from '../src/lightbox/prelude.ts'
 import { valley } from '../src/lightbox/valley.ts'
 
 const tap = { tool: 'finger', radius: 7, points: [[1320, 850]] }
@@ -106,17 +106,59 @@ test('the edit adapts to available drawing time, machine visibility and preparat
   const short = take('story', 10)
   assert.deepEqual(
     short.shots.map((s) => s.name),
-    ['Pour', 'Detail', 'Reveal'],
+    ['Pickup', 'Pour', 'Arm', 'Detail', 'Reveal'],
   )
-  assert.equal(short.shots[1].start, clock.firstContact / clock.duration)
+  assert.equal(short.shots[2].start, clock.firstContact / clock.duration)
   assert.deepEqual(short(0.05), take('film', 10)(0.05))
   const long = take('story', 30, 'still', 'sand')
   assert.deepEqual(
     long.shots.map((s) => s.name),
-    ['Pour', 'Side', 'Detail', 'Wide', 'Reveal'],
+    ['Pickup', 'Side', 'Pour', 'Side', 'Detail', 'Wide', 'Detail', 'Wide', 'Reveal'],
   )
   assert.equal(long(0.5).z, 0)
   const only = plan([], { pour: true }).take('story')
-  assert.equal(only.shots, undefined)
+  assert.deepEqual(only.shots.map((s) => s.name), ['Pickup', 'Arm', 'Pour', 'Reveal'])
   assert.ok(Object.values(only(1)).every(Number.isFinite))
+})
+
+test('the close pour keeps the spout and falling stream in frame at different feed rates', () => {
+  const motion = gestures(pattern(firstDrawing))
+  const camera = new PerspectiveCamera()
+  for (const feed of [0.5, 1, 1.5]) {
+    const clock = timeline(motion, true, true, feed)
+    const path = pivotPath(motion.samples, clock)
+    for (const move of ['still', 'arc', 'push']) {
+      const at = framing(path, clock, 'story', 'right', move, clock.duration)
+      for (let i = 0; i < 100; i++) {
+        const u = i / 100
+        const time = release + (streamDuration * u) / feed
+        const view = at(time / clock.duration)
+        if (time / clock.duration < at.shots.find(s => s.name === 'Pour').start) {
+          assert.ok(view.distance > 55)
+          continue
+        }
+        assert.ok(view.distance < 55 && view.tilt < 14)
+        aim(camera, view)
+        for (const age of [0, 0.15]) {
+          const { x, y } = spoutAt(clock.pourTime(time) - age)
+          for (const z of [0, stream(u).z]) {
+            const p = new Vector3(left + x, -top - y, z).project(camera)
+            assert.ok(Math.abs(p.x) < 0.9 && Math.abs(p.y) < 9 / 16)
+          }
+        }
+      }
+    }
+  }
+})
+
+test('long stories return to detail and reserve the final hold for the reveal', () => {
+  const { take } = plan(pattern(firstDrawing))
+  const shots = take('story', 75).shots
+  assert.ok(shots.filter((s) => s.name === 'Detail').length >= 3)
+  assert.equal(shots.at(-1).name, 'Reveal')
+  for (const [i, shot] of shots.entries()) {
+    assert.equal(shot.start, i ? shots[i - 1].end : 0)
+    assert.ok(shot.end > shot.start)
+    if (shot.name === 'Wide') assert.ok((shot.end - shot.start) * 75 < 12)
+  }
 })

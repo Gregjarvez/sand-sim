@@ -40,6 +40,8 @@ test('image conversion preserves a narrow highlight and dark edge, undoes and re
   await expect(page.locator('#image-report')).toContainText(/AI guided .*strokes/, { timeout: 15000 })
   expect(models).toEqual(['/lightbox/models/u2netp.onnx', '/lightbox/models/teed.onnx'])
   await expect(page.locator('#image-analysis')).toBeVisible()
+  const attention = await page.evaluate(() => JSON.parse(localStorage.getItem('sand-lightbox.2')!).story.attention)
+  expect(Math.max(...attention)).toBeGreaterThan(0)
   const contour = await page.locator('#image-map').evaluate((canvas: HTMLCanvasElement) => {
     const pixels = canvas.getContext('2d')!.getImageData(475, 120, 16, 220).data
     return pixels.filter((v, i) => i % 4 === 2 && v > 150).length
@@ -107,7 +109,7 @@ test('a manual guide survives unavailable AI and can still be drawn with Classic
 })
 
 test('photo library keeps originals across reloads for conversion and tracing', async ({ page }) => {
-  await page.goto('/?lightbox&physics=2d')
+  await page.goto('/?physics=2d')
   await loadLines(page)
   const library = page.locator('#photo-list')
   await expect(library.getByText('lines.png')).toBeVisible()
@@ -132,7 +134,7 @@ test('blocked library storage leaves the imported image usable', async ({ page }
   await page.addInitScript(() => {
     Object.defineProperty(window, 'indexedDB', { get() { throw new DOMException('Blocked', 'SecurityError') } })
   })
-  await page.goto('/?lightbox&physics=2d')
+  await page.goto('/?physics=2d')
   await loadLines(page)
   await expect(page.locator('#library-status')).toContainText('this session only')
   await expect(page.locator('#convert-image')).toBeEnabled()
