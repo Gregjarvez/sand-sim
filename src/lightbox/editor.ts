@@ -9,7 +9,8 @@ import { storyEditor } from './storyEditor.ts'
 import { studioChat } from '../studio/chat.ts'
 import type { Answer } from '../studio/contract.ts'
 import { describe, directShots } from '../studio/direction.ts'
-import { photoLibrary } from './library.ts'
+import { requestStudio, thumbnail } from '../studio/client.ts'
+import { photoLibrary, type PhotoPlan } from './library.ts'
 import type { PhotoReply } from './photo.worker.ts'
 import { valley } from './valley.ts'
 import '../style.css'
@@ -181,7 +182,8 @@ try {
     if (Number.isFinite(saved[id])) input(id).valueAsNumber = saved[id]
   if (typeof saved.loop === 'boolean') toggle('loop', saved.loop)
   if (typeof saved.guides === 'boolean') toggle('guides', saved.guides)
-  if (Object.hasOwn(tabs, saved.tab)) showTab(saved.tab)
+  if (saved.tab === 'chat') openChat()
+  else if (Object.hasOwn(tabs, saved.tab)) showTab(saved.tab)
   if (Object.hasOwn(formats, saved.format))
     document.querySelector<HTMLInputElement>(`input[name=format][value=${saved.format}]`)!.checked = true
   theme(saved.light === true)
@@ -1297,6 +1299,19 @@ let tracing = false
 let original: HTMLImageElement | undefined
 let planner: Worker | undefined
 const method = select('image-mode')
+const provider = select('image-provider')
+const direction = get<HTMLTextAreaElement>('image-brief')
+const photoRecords = new WeakMap<HTMLImageElement, Promise<{ id: string; plan?: PhotoPlan } | undefined>>()
+let lastPlan: PhotoPlan | undefined
+let directing: AbortController | undefined
+function showPlan(plan?: PhotoPlan) {
+  lastPlan = plan
+  button('discuss-photo').textContent = plan ? 'Refine in Chat' : 'Ask Studio'
+  get('image-saved').hidden = !plan
+  get('image-summary').textContent = plan
+    ? (plan.provider === 'claude' ? 'Claude' : 'Codex') + ' · ' + plan.answer.message
+    : ''
+}
 const analysis = get('image-analysis')
 let guidance: Guidance | undefined
 const source = get<HTMLCanvasElement>('source-image')
@@ -1326,10 +1341,14 @@ function prepareImage() {
   if (!original) return
   guidance = undefined
   analysis.hidden = true
-  const ai = method.value === 'ai'
-  get('image-method').textContent = ai
-    ? 'AI finds the subject and traces contours on this device.'
-    : 'Match light and shade using the original converter.'
+  const ai = method.value !== 'classic'
+  const director = method.value === 'director'
+  get('image-director').hidden = !director
+  get('image-manual').hidden = director
+  convert.textContent = director ? 'Generate drawing & story' : 'Create drawing'
+  get('image-method').textContent = director
+    ? 'Generate sends the fitted photo, direction and scene settings to your selected CLI provider. Usage limits apply.'
+    : ai ? 'Find the subject and contours on this device.' : 'Match light and shade on this device.'
   const wGrid = ai ? aiCols : cols
   const hGrid = ai ? aiRows : rows
   source.width = wGrid
@@ -1359,16 +1378,29 @@ function prepareImage() {
   extendEdges(image.data, wGrid, hGrid, fittedWidth, fittedHeight)
   c.putImageData(image, 0, 0)
 }
+function busyPhoto(busy: boolean) {
+  convert.disabled = button('reuse-plan').disabled = busy
+  button('cancel-image').hidden = !busy
+  button('close-image').hidden = busy
+  direction.disabled = busy
+  button('discuss-photo').disabled = busy
+  if (!button('chat-clear').disabled) {
+    provider.disabled = busy
+    button('chat-send').disabled = busy
+  }
+}
 function cancelPlan() {
+  directing?.abort()
+  directing = undefined
   planner?.terminate()
   planner = undefined
-  convert.disabled = false
+  busyPhoto(false)
 }
 function changed() {
   cancelPlan()
   photoDrawing = undefined
   result.getContext('2d')!.clearRect(0, 0, cols, rows)
-  report.textContent = 'Ready to convert locally.'
+  report.textContent = ''
 }
 for (const range of document.querySelectorAll<HTMLInputElement>('#image-tools input')) {
   const label = range.parentElement!.querySelector('output')!
@@ -1379,7 +1411,10 @@ for (const range of document.querySelectorAll<HTMLInputElement>('#image-tools in
   sync()
   range.oninput = () => {
     sync()
-    if (range.id === 'image-crop') prepareImage()
+    if (range.id === 'image-crop') {
+      prepareImage()
+      button('discuss-photo').textContent = lastPlan?.crop === range.valueAsNumber ? 'Refine in Chat' : 'Ask Studio'
+    }
     changed()
   }
 }
@@ -1397,11 +1432,69 @@ function closePhoto() {
   changed()
 }
 button('close-image').onclick = closePhoto
-convert.onclick = () => createDrawing()
-function createDrawing(proposal?: Answer) {
-  if (!original || pointer !== undefined) return
+button('cancel-image').onclick = () => {
+  cancelPlan()
+  report.textContent = 'Cancelled. Your drawing is unchanged.'
+}
+convert.onclick = () => method.value === 'director' ? void generatePhoto() : createDrawing()
+button('reuse-plan').onclick = () => {
+  if (!lastPlan) return
+  input('image-crop').valueAsNumber = lastPlan.crop
+  input('image-crop').dispatchEvent(new Event('input'))
+  direction.value = lastPlan.direction
+  createDrawing(lastPlan.answer)
+}
+
+async function generatePhoto() {
+  if (!original || controller || planner || directing || pointer !== undefined) return
+  if (provider.disabled) {
+    report.textContent = 'Finish the current chat request first.'
+    return
+  }
+  const request = new AbortController()
+  directing = request
+  const current = strokes, edit = story
+  const { material, mechanism, light } = settings()
+  const plan = {
+    direction: direction.value.trim(),
+    provider: provider.value as PhotoPlan['provider'],
+    crop: input('image-crop').valueAsNumber,
+  }
+  busyPhoto(true)
+  report.textContent = provider.selectedOptions[0].text + ' is planning the drawing and camera…'
+  try {
+    const answer = await requestStudio({
+      provider: plan.provider,
+      question: 'Create a new sand drawing and camera story for this fitted photo. Return an artist plan with subject-specific regions and camera shots. Choose the order and pacing creatively for this image. Show tool context between brief close-ups and save a clear reveal. ' + plan.direction,
+      scene: JSON.stringify({ material, mechanism, light, machine: input('machine').checked }),
+      history: [],
+      attachment: 'photo',
+      image: thumbnail(source),
+    }, request.signal)
+    if (directing !== request) return
+    if (current !== strokes || story !== edit || controller || pointer !== undefined || material !== settings().material)
+      throw Error('The scene changed. Generate again when ready.')
+    if (!answer.artist || !answer.shots.length) throw Error('The provider returned an incomplete plan.')
+    directing = undefined
+    createDrawing(answer, { ...plan, answer })
+  } catch (error) {
+    if (directing !== request) return
+    cancelPlan()
+    report.textContent = (error as Error).message + ' Retry or choose Local AI.'
+  }
+}
+function createDrawing(proposal?: Answer, plan?: PhotoPlan) {
+  if (!original || pointer !== undefined || controller || planner || directing) return
   stop()
-  const current = strokes
+  const current = strokes, edit = story
+  if (proposal?.artist) {
+    for (const key of ['detail', 'contrast', 'texture', 'relief'] as const) {
+      const range = input('image-' + key)
+      range.valueAsNumber = Math.round(proposal.artist[key])
+      range.dispatchEvent(new Event('input'))
+    }
+    select('image-passes').value = String(proposal.artist.passes)
+  }
   const options = {
     material: settings().material,
     regions: proposal?.artist?.regions,
@@ -1411,11 +1504,11 @@ function createDrawing(proposal?: Answer) {
     texture: setting('texture'),
     relief: setting('relief'),
   }
-  const ai = method.value === 'ai'
+  const ai = method.value !== 'classic'
   const pixels = source.getContext('2d')!.getImageData(0, 0, source.width, source.height).data
   const worker = new Worker(new URL('./photo.worker.ts', import.meta.url), { type: 'module' })
   planner = worker
-  convert.disabled = true
+  busyPhoto(true)
   report.textContent = ai && !guidance ? 'Finding the subject and contours…' : 'Testing pours and lifts…'
   worker.onerror = () => {
     if (planner !== worker) return
@@ -1434,7 +1527,7 @@ function createDrawing(proposal?: Answer) {
       report.textContent = data.error
       return
     }
-    if (current !== strokes || pointer !== undefined || controller || options.material !== settings().material) {
+    if (current !== strokes || edit !== story || pointer !== undefined || controller || options.material !== settings().material) {
       report.textContent = 'Settings changed. Create the drawing again when ready.'
       return
     }
@@ -1450,8 +1543,16 @@ function createDrawing(proposal?: Answer) {
     photoDrawing = strokes
     art.copyDrawing(result)
     const applied = proposal?.shots.length && applyDirection(proposal, false)
+    if (plan && original) {
+      showPlan(plan)
+      void photoRecords.get(original)?.then(photo => {
+        if (!photo) return
+        photo.plan = plan
+        return library.savePlan(photo.id, plan)
+      })
+    }
     report.textContent =
-      (ai ? 'AI guided · ' : 'Classic · ') +
+      (proposal?.artist ? 'AI Director · ' : ai ? 'Local AI · ' : 'Classic · ') +
       data.strokes.length.toLocaleString() +
       ' strokes · ' +
       Math.ceil(art.duration / 60) +
@@ -1476,31 +1577,39 @@ function applyDirection(answer: Answer, undoable: boolean) {
   return true
 }
 
-studioChat(() => showTab('chat'), () => {
+function openChat() {
+  showTab('photo')
+  const chat = get<HTMLDetailsElement>('photo-chat')
+  chat.open = true
+  chat.scrollIntoView({ block: 'nearest' })
+}
+
+studioChat(openChat, () => {
   const drawing = strokes
   const edit = story
   const score = art.score
-  const scene = JSON.stringify({
+  const photoPlan = original && lastPlan?.crop === input('image-crop').valueAsNumber ? lastPlan.answer : undefined
+  const scene = {
     ...describe(score, art.shots, position),
     camera: select('camera').value, machine: input('machine').checked && select('mechanism').value,
     material: score.material, light: settings().light, hasPhoto: !!original,
-  })
+  }
   return {
     scene, photo: original ? source : undefined, frame: canvas,
+    photoPlan: photoPlan && { artist: photoPlan.artist, shots: photoPlan.shots },
+    direction: method.value === 'director' ? direction.value.trim() : undefined,
     apply(answer) {
-      if (controller || planner || inking || pointer !== undefined) throw Error('Finish editing or exporting first.')
+      if (controller || planner || directing || inking || pointer !== undefined) throw Error('Finish editing or exporting first.')
       if (drawing !== strokes || edit !== story || score.samples !== art.score.samples)
         throw Error('The drawing or story changed. Ask Studio for a new edit.')
       if (answer.artist) {
         if (!original) throw Error('Reopen the photo before applying.')
-        for (const key of ['detail', 'contrast', 'texture', 'relief'] as const) {
-          const range = input('image-' + key)
-          range.valueAsNumber = Math.round(answer.artist[key])
-          range.dispatchEvent(new Event('input'))
-        }
-        select('image-passes').value = String(answer.artist.passes)
         showTab('photo')
-        createDrawing(answer)
+        get('image-tools').scrollIntoView({ block: 'nearest' })
+        createDrawing(answer, method.value === 'director' ? {
+          answer, provider: provider.value as PhotoPlan['provider'],
+          crop: input('image-crop').valueAsNumber, direction: direction.value,
+        } : undefined)
       } else {
         if (!applyDirection(answer, true)) throw Error('Create a drawing with a 3D camera before applying a story.')
         showTab('camera')
@@ -1511,14 +1620,24 @@ studioChat(() => showTab('chat'), () => {
 
 function loadPhoto(image: HTMLImageElement) {
   original = image
+  showPlan()
+  direction.value = ''
   showTab('photo')
   get('image-tools').hidden = false
-  prepareImage()
-  changed()
+  input('image-crop').value = '0'
+  input('image-crop').dispatchEvent(new Event('input'))
+  void photoRecords.get(image)?.then(photo => {
+    if (original !== image || lastPlan || !photo?.plan) return
+    showPlan(photo.plan)
+    if (planner || directing || direction.value || setting('crop')) return
+    direction.value = photo.plan.direction
+    input('image-crop').valueAsNumber = photo.plan.crop
+    input('image-crop').dispatchEvent(new Event('input'))
+  })
 }
 button('guide-to-image').onclick = () => {
   if (!guide) return
-  method.value = 'ai'
+  method.value = 'director'
   loadPhoto(guide)
   get('image-tools').scrollIntoView({ block: 'nearest' })
 }
@@ -1536,19 +1655,23 @@ input('photo').onchange = () => {
   const file = input('photo').files?.[0]
   if (file) void openPhoto(file, tracing)
 }
-const savePhoto = photoLibrary((file, trace) => void openPhoto(file, trace, false))
-async function openPhoto(file: File, asGuide: boolean, imported = true) {
+const library = photoLibrary((file, trace, photo) => void openPhoto(file, trace, photo))
+let openingPhoto = 0
+async function openPhoto(file: File, asGuide: boolean, photo?: { id: string; plan?: PhotoPlan }) {
+  const opening = ++openingPhoto
+  cancelPlan()
   const url = URL.createObjectURL(file)
   try {
     const image = new Image()
     image.src = url
     await image.decode()
+    if (opening !== openingPhoto) return
+    photoRecords.set(image, photo ? Promise.resolve(photo) : library.save(file, image))
     if (asGuide) {
       closePhoto()
       showGuide(image)
     } else loadPhoto(image)
-    if (imported) void savePhoto(file, image)
-    else get(asGuide ? 'guide-controls' : 'image-tools').scrollIntoView({ block: 'nearest' })
+    get(asGuide ? 'guide-controls' : 'image-tools').scrollIntoView({ block: 'nearest' })
   } catch {
     get('status').textContent = 'Could not read this photo. Try a PNG or JPEG.'
   } finally {

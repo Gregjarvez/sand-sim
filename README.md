@@ -12,30 +12,29 @@ Use a recent desktop Chrome with hardware acceleration and Node 22.13+ (or Node 
 
 The film fills the middle. The header names the current drawing, shows that it is saved in this browser and holds undo, redo, the light or dark theme and **Export**. Above the picture, **Guides** (G) overlays the areas that TikTok, Reels and Shorts cover with their own buttons and captions, the 4:5 and 1:1 crops and a rule-of-thirds grid. The guides never appear in an export. **Still** (S) saves the current frame. The transport below the picture holds play, the clock, the timeline with the camera's shots, preview speed, sound and repeat.
 
-The Inspector on the right has seven tabs. Press 1 to 7 to switch.
+The Inspector on the right has six tabs. Press 1 to 6 to switch.
 
 | Tab | What it holds |
 | --- | --- |
 | Draw | Example drawings, a blank tray, **Draw a path** and the tool for the next mark |
-| Photo | **Image to sand** and manual tracing. Drop a photo anywhere on the window to start |
+| Photo | **Photo library**, AI Director, Studio chat, local conversion and manual tracing. Drop a photo anywhere on the window to start |
 | Look | Setting, table object, table light, tray and sand |
 | Camera | Story timeline, shot settings and manual camera |
 | Machine | Pivot arm or rail bridge, the opening pour, head, tool changes and **Inspect** |
 | Sound | The mix and local recordings |
-| Chat | Optional advice, photo interpretation and camera proposals from Codex or Claude |
 
 Inspecting the arm, drawing a path or loading a photo brings its tab forward. Press ? for every shortcut.
 
 ### Studio chat
 
-Run `npm run dev` on this computer. Choose **Chat** in Lightbox, then select **Codex CLI** or **Claude Code CLI**. The selected CLI must be installed on the server PATH and signed in. The integration was tested with Codex 0.177.1 and Claude Code 2.1.332. It uses the CLI account and its usage limits. Chat is optional. Local photo conversion, automatic stories, editing and export keep working without either CLI.
+Run `npm run dev` on this computer. Open **Photo**, select **Codex CLI** or **Claude Code CLI** and expand **Studio chat**. The selected CLI must be installed on the server PATH and signed in. The integration was tested with Codex 0.177.1 and Claude Code 2.1.332. It uses the CLI account and its usage limits. The same provider handles generation and chat. Local AI, Classic, automatic stories, editing and export work without either CLI.
 
 - Open a photo and choose **Ask Studio** to prepare a message with its fitted image. Review the attachment and choose **Send**. Try “Build the silhouette first, leave the eyes for later and give the last pass a close-up.”
-- Choose **Ask Studio** in Camera to discuss the cut. In Chat, **Current frame** includes a still of the visible canvas when you send, including any tracing guide. **No image** sends text and scene context only.
+- Choose **Ask Studio** in Camera to discuss the cut. In Studio chat, **Current frame** includes a still of the visible canvas when you send, including any tracing guide. **No image** sends text and scene context only.
 - Review the proposed changes. **Apply drawing** replaces the drawing using the current Photo conversion method. Region priorities influence detail and drawing order within each tool pass. **Apply story** adds inserts to Story cut. Their percentages refer to the drawing phase. The editor fits inserts to available intervals and protects tool changes and the reveal. Undo is available after applying.
 - Follow up in the same conversation. Reattach a photo for another drawing proposal. Reloading, clearing chat or switching providers clears the conversation in the tab. Applied art and story settings persist separately.
 
-**Privacy.** Importing photos does not contact a generative provider. Sending a chat request shares your message, up to ten recent messages including prior proposal text, film settings, sampled tool positions and cuts, plus the selected attachment with the selected provider. Images are resampled as JPEG with a maximum dimension of 768 pixels. The provider processes requests remotely. The local server uses the AI SDK with CLI adapters, validates structured responses and removes its temporary request directory after each call. The endpoint accepts same-origin requests on HTTP loopback through Vite dev or preview. A static build alone cannot invoke the CLIs.
+**Privacy.** Importing and reopening photos stay local. **Generate drawing & story** shares the fitted photo, creative direction, material, lighting and machine settings with the selected CLI provider. Each generation starts with an empty chat history. Sending a chat request shares your message, up to ten recent messages including prior proposal text, film settings, sampled tool positions and cuts, plus the selected attachment with the selected provider. A fitted photo includes the saved artist and shot settings when its trim matches. Images are resampled as JPEG with a maximum dimension of 768 pixels. The provider processes requests remotely. The local server uses the AI SDK with CLI adapters, validates structured responses and removes its temporary request directory after each call. The endpoint accepts same-origin requests on HTTP loopback through Vite dev or preview. A static build alone cannot invoke the CLIs.
 
 ### Export for social
 
@@ -63,15 +62,21 @@ For your own drawing, the tip, **Contact width**, **Pressure** and **Stroke** ap
 
 For layered sand art, choose **Bare glass**. Use **Stroke → Pour sand** to build dark areas with repeated passes. Try 10% flow for mist and 75% for a foreground ridge. Enable **Clump sand** for raised clusters and loose crumbs. Tap to place one cluster or drag to trace a bank. Switch to **Lift sand** to pick up grains and expose the light. **Clear** pushes grains into banks instead. **Valley** demonstrates the sequence and can be extended with **Draw a path**. These drawings skip the full-bed opening and use the planar grain solver with either camera. Export replays the same sequence of deposits and removals.
 
-**Image to sand → Load image** fits the whole photo onto the pane and extends nearby shapes into any margins. Check **Fitted image**, trim unwanted borders and choose **Create drawing**. **AI guided** is the default. Two [bundled models](public/lightbox/credits.md#local-photo-analysis) find the main subject and contours on your device. Open **AI focus and contours** to see the subject in amber and edges in white. Landscapes may have strong edges without a single main subject.
+**Photo → Load image** or select a thumbnail in **Photo library**. The editor fits the photo onto the pane and extends nearby shapes into any margins. Check **Fitted image** and trim unwanted borders.
 
-The planner uses those maps on a 680 × 462 grid to steer pours and lifts, prioritise detail and keep highlights clear. It simulates the grains after each pass and corrects differences in the light coming through the glass. **3 passes** with **Detail** above zero adds a final micro nozzle and suction pass along contours. **Classic** uses the original 340 × 231 brightness converter without loading the models. Both modes save real strokes for replay and MP4 export. **Undo** restores the previous drawing.
+**AI Director** is the default. Choose Codex or Claude, optionally describe a creative goal and click **Generate drawing & story**. The provider chooses settings, focus regions, their order within tool passes and camera inserts. The local planner converts the photo into real strokes and fits the shots around tool changes and the reveal. This replaces the drawing in one undoable step. **Cancel** stops a pending generation. For a proposal to review before applying, choose **Ask Studio**.
+
+The library keeps the latest successful Director plan, trim and direction with the original. **Refine in Chat** opens a draft for follow-up edits. **Reuse plan locally** rebuilds the plan with the current machine and material without contacting the provider. Edits made later on the timeline belong to the current drawing. Deleting the library photo also removes its saved plan.
+
+**Local AI** lets you adjust the settings manually and runs entirely in the browser. It shares the same local vision stage as AI Director. Two [bundled models](public/lightbox/credits.md#local-photo-analysis) find the main subject and contours on your device. Open **AI focus and contours** to see the subject in amber and edges in white. Landscapes may have strong edges without a single main subject.
+
+The planner uses those maps on a 680 × 462 grid to steer pours and lifts, prioritise detail and keep highlights clear. It simulates the grains after each pass and corrects differences in the light coming through the glass. **3 passes** with **Detail** above zero adds a final micro nozzle and suction pass along contours. **Classic** uses the original 340 × 231 brightness converter without loading the models. All three methods save real strokes for replay and MP4 export. **Undo** restores the previous drawing.
 
 **Detail** controls how many corrections the robot makes, **Contrast** changes tonal separation and **Texture** emphasises edges. **Foreground relief** adds clumps near bright flecks on dark edges in the lower part of the image. Set it to zero for portraits or lettering. A detailed photo can take many minutes to draw. Reduce **Refinements** or **Detail** for a shorter film.
 
 **Photo → Photo library** keeps imported originals in this browser, including dropped images and tracing guides. Select a thumbnail to reopen it, **Trace** to use it as a guide, or **Delete** to remove the saved copy. Clearing site data also clears the library. Keep your original files as a backup.
 
-**Trace manually** places a temporary guide on the glass. Only your marks appear during replay and export. Choose **Use photo for AI drawing** to send the same guide to the local planner.
+**Trace manually** places a temporary guide on the glass. Only your marks appear during replay and export. Choose **Use photo for AI drawing** to open the same guide in Photo before generating.
 
 Lightbox keeps one local drawing. A drawing saved on the earlier upright tray keeps its coordinates, so marks below the new glass are lost. Choose a demonstration or **Fresh sand** to start again on the wide tray. Choosing another drawing replaces it. Undo is available until reload. The previous prototype's saved strokes can be reopened with **Replay previous drawing with grains**. They now move the sand, so their appearance changes. The original data stays in a separate storage key.
 
@@ -107,7 +112,7 @@ Click an example film or press **Space** to play or pause. **←** and **→** s
 
 New films open in **Camera → Story cut**. The director reads the machine schedule to frame the tool rack during pickup and locking, establish the work area and show brief close-ups as a pass finishes. The opening pour shows the mechanism and the falling grains. Long drawings return to the wider scene between details. The last shot holds on the completed picture.
 
-With **AI guided** photo conversion, the director compares sequences of angles and shot lengths for each tool pass. It favours close-ups where the tool works on the subject or traces a contour, and wider shots for sweeping movements. The image models and camera planner run on this device. Other drawings use the motion, contact and tool data alone.
+With **AI Director** or **Local AI** photo conversion, the director compares sequences of angles and shot lengths for each tool pass. It favours close-ups where the tool works on the subject or traces a contour, and wider shots for sweeping movements. The local planner uses subject and edge maps. AI Director adds the provider’s camera suggestions to that plan. Other drawings use the motion, contact and tool data alone.
 
 - During playback, the shot buttons jump to the next matching cut and keep playing. When paused, they preview the shot. Click a segment under the scrubber to pause at its start and open its settings.
 - Scrub inside a shot and choose **+ Add marker**. Drag the segment to move its starting cut, or enter its **Source time** in seconds. The first marker anchors the start of the film.

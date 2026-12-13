@@ -1,0 +1,26 @@
+import type { Answer, Brief } from './contract.ts'
+
+export function thumbnail(source: HTMLCanvasElement) {
+  const canvas = document.createElement('canvas')
+  const scale = Math.min(1, 768 / Math.max(source.width, source.height))
+  canvas.width = Math.round(source.width * scale)
+  canvas.height = Math.round(source.height * scale)
+  canvas.getContext('2d')!.drawImage(source, 0, 0, canvas.width, canvas.height)
+  return canvas.toDataURL('image/jpeg', 0.85)
+}
+
+export async function requestStudio(request: Brief, signal: AbortSignal): Promise<Answer> {
+  if (!['localhost', '127.0.0.1', '[::1]'].includes(location.hostname) || location.protocol !== 'http:')
+    throw Error('Start Sand Studio with npm run dev and open the localhost URL.')
+  const response = await fetch('/api/studio', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Sand-Studio': 'chat' },
+    body: JSON.stringify(request),
+    signal,
+  })
+  if (!response.headers.get('content-type')?.includes('application/json'))
+    throw Error('Start the local Sand Studio server with npm run dev.')
+  const reply = await response.json()
+  if (!response.ok) throw Error(reply.error || 'Studio is unavailable.')
+  return reply
+}

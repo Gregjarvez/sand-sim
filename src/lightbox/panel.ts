@@ -5,7 +5,6 @@ import { channels, defaultMix, type Channel } from './foley.ts'
 import {
   createIcons,
   AudioLines,
-  MessagesSquare,
   Camera,
   Check,
   ChevronDown,
@@ -73,7 +72,6 @@ export const tabs = {
   camera: ['Camera', 'video'],
   machine: ['Machine', 'settings-2'],
   sound: ['Sound', 'audio-lines'],
-  chat: ['Chat', 'messages-square'],
 } as const
 export type Tab = keyof typeof tabs
 
@@ -144,7 +142,7 @@ export function mountPanel() {
           <g class="crop square"><rect x="1" y="420" width="1078" height="1080"/><text x="22" y="465">1:1</text></g>
           <g class="thirds"><path d="M360 0V1920M720 0V1920M0 640H1080M0 1280H1080"/></g>
         </svg>
-        <div id="drop" hidden><i data-lucide="image-up"></i><strong>Drop to turn this photo into sand</strong><span>It stays on this device</span></div>
+        <div id="drop" hidden><i data-lucide="image-up"></i><strong>Drop to turn this photo into sand</strong><span>Import saves a local copy</span></div>
       </div>
       <div id="ink-bar" hidden>
         <span class="dot"></span><span id="ink-text">Drawing on the glass</span>
@@ -226,12 +224,12 @@ export function mountPanel() {
     </section>
 
     <section class="panel" role="tabpanel" id="panel-photo" aria-labelledby="tab-photo" hidden>
-      <div class="group">
-        <div class="group-head"><h2>Image to sand</h2></div>
+      <section class="group" aria-labelledby="library-title">
+        <div class="group-head"><h2 id="library-title">Photo library</h2><span id="photo-count"></span></div>
         <div class="dropzone" id="photo-drop">
           <i data-lucide="image-up"></i>
           <strong>Drop a photo here</strong>
-          <span>The robot plans pours and lifts that rebuild it in sand. Imports are saved in this browser.</span>
+          <span>Saved in this browser. Choose a photo to create a film.</span>
           <div class="row guide">
             <button class="primary" id="choose-image">Load image</button>
             <button class="bordered" id="trace">Trace manually</button>
@@ -239,21 +237,29 @@ export function mountPanel() {
           <input type="file" accept="image/*" id="photo" hidden>
         </div>
         <button id="remove" class="wide quiet" hidden><i data-lucide="x"></i>Remove guide</button>
-      </div>
-      <section class="group" aria-labelledby="library-title">
-        <div class="group-head"><h2 id="library-title">Photo library</h2><span id="photo-count"></span></div>
         <div id="photo-list"></div>
         <p class="note" role="status" id="library-status"></p>
+          <div class="field"><label for="image-provider">AI provider</label><select id="image-provider">
+            <option value="codex">Codex CLI</option><option value="claude">Claude Code CLI</option>
+          </select></div>
       </section>
       <section id="image-tools" class="group" hidden>
-        <div class="group-head"><h2>Interpretation</h2><button class="link" id="discuss-photo">Ask Studio</button></div>
+        <div class="group-head"><h2>Photo to sand</h2><button class="link" id="discuss-photo">Ask Studio</button></div>
         <div class="field"><label for="image-mode">Method</label>
           <select id="image-mode">
-            <option value="ai">AI guided</option>
+            <option value="director">AI Director</option>
+            <option value="ai">Local AI</option>
             <option value="classic">Classic</option>
           </select>
         </div>
-        <p id="image-method" class="note"></p>
+        <div id="image-director">
+          <label for="image-brief">Creative direction (optional)</label>
+          <textarea id="image-brief" rows="3" maxlength="1200" placeholder="Save the eyes for last. Keep the camera steady."></textarea>
+          <div id="image-saved" hidden>
+            <p class="note" id="image-summary"></p>
+            <button id="reuse-plan" class="wide bordered">Reuse plan locally</button>
+          </div>
+        </div>
         <div class="image-pair">
           <figure><canvas id="source-image"></canvas><figcaption>Fitted image</figcaption></figure>
           <figure><canvas width="340" height="231" id="sand-image"></canvas><figcaption>Sand</figcaption></figure>
@@ -264,6 +270,7 @@ export function mountPanel() {
           <p class="note">Amber marks the main subject. White lines show edges the robot prioritises.</p>
         </details>
         <div class="field slider"><label for="image-crop">Trim border</label><output></output><input id="image-crop" type="range" min="0" max="15" value="0"></div>
+        <div id="image-manual">
         <div class="field slider"><label for="image-detail">Detail</label><output></output><input id="image-detail" type="range" min="0" max="100" value="85"></div>
         <div class="field slider"><label for="image-contrast">Contrast</label><output></output><input id="image-contrast" type="range" min="50" max="160" value="110"></div>
         <div class="field slider"><label for="image-texture">Texture</label><output></output><input id="image-texture" type="range" min="0" max="100" value="60"></div>
@@ -271,13 +278,17 @@ export function mountPanel() {
         <div class="field"><label for="image-passes">Refinements</label>
           <select id="image-passes"><option value="0">Broad only</option><option value="1">1 pass</option><option value="2">2 passes</option><option value="3" selected>3 passes</option></select>
         </div>
+        </div>
+        <p id="image-method" class="note"></p>
         <p id="image-report" class="report" role="status"></p>
         <div class="row actions">
           <button id="close-image" class="bordered">Close</button>
+          <button id="cancel-image" class="bordered" hidden>Cancel</button>
           <button class="primary" id="convert-image">Create drawing</button>
         </div>
         <p class="note">Replaces the drawing in one undoable step.</p>
       </section>
+      ${chatPanel}
       <section id="guide-controls" class="group" hidden>
         <div class="group-head"><h2>Tracing guide</h2></div>
         <div class="field slider"><label for="opacity">Guide opacity</label><output id="opacity-value"></output>
@@ -469,7 +480,6 @@ export function mountPanel() {
           .join('')}
       </details>
     </section>
-    ${chatPanel}
     </div>
   </aside>
 </main>
@@ -541,7 +551,6 @@ export function mountPanel() {
   createIcons({
     icons: {
       AudioLines,
-      MessagesSquare,
       Camera,
       Check,
       ChevronDown,
