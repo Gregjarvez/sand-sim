@@ -55,6 +55,13 @@ export function crystals(map: CanvasTexture) {
         v += dot(v, v.yxz + 33.33);
         return fract((v.xxy + v.yzz) * v.zyx);
       }
+      // Smooth value noise, one random value per cell corner.
+      float noise(vec2 g) {
+        vec2 i = floor(g), f = fract(g);
+        f = f * f * (3. - 2. * f);
+        return mix(mix(hash(i).x, hash(i + vec2(1., 0.)).x, f.x),
+          mix(hash(i + vec2(0., 1.)).x, hash(i + vec2(1.)).x, f.x), f.y);
+      }
       void main() {
         vec3 colour = texture2D(bed, st).rgb;
         vec2 xy = st * size;
@@ -118,6 +125,23 @@ export function crystals(map: CanvasTexture) {
           vec3 grit = colour * light + tint * (.05 + .34 * flash);
           vec3 crystal = mix(colour * .64, grit, rim);
           colour = mix(colour, crystal, detail * cover);
+        }
+        // Below one crystal the sand still has structure: grains settle in
+        // clumps a few crystals across, and the layer is never quite even,
+        // so the lamp shows it mottled. Both are coarse enough to read on a
+        // phone and survive video compression. They live in glass
+        // coordinates so they stay put through a pan, and thin layers show
+        // them most, where the lamp silhouettes the grains.
+        if (cover > .001) {
+          vec2 g = xy - slip;
+          float across = footprint * pitch;
+          float thin = 4. * cover * (1. - cover);
+          float clumps = smoothstep(.6, 1.3, 2.6 / across) * (1. - .5 * detail);
+          float clump = noise(g / 2.6) - .5;
+          float mottle = .65 * noise(g / 9.) + .35 * noise(g / 23. + 17.) - .5;
+          float fleck = smoothstep(.95, .995, hash(floor(g / 2.6) + 71.).z) * sparkle * clumps;
+          colour *= 1. + cover * (clumps * clump * (.6 + .3 * thin) + mottle * (.4 + .3 * thin));
+          colour += cover * fleck * (.08 * colour + .12 * tint);
         }
         // The room lights the top of the sand as well as the lamp below.
         // Clear glass shows only the lamp.
