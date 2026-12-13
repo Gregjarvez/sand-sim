@@ -1,5 +1,6 @@
 import { Buffer } from 'node:buffer'
 import { expect, test, type Page } from '@playwright/test'
+import { tab } from './lightbox-ui.ts'
 
 async function setup(page: Page) {
   await page.addInitScript(() => {
@@ -54,10 +55,12 @@ test('table objects animate on the film clock and can be swapped without editing
     .evaluateAll((options) => options.map((el) => (el as HTMLOptionElement).value))
   const variants = choices.filter((value) => !['local', 'import', 'candle', 'none'].includes(value))
   expect(variants.length).toBeGreaterThan(0)
+  await tab(page, 'look')
   await selector.selectOption('none')
   const cleared = await table(page)
   expect(cleared.object).not.toBe(end.object)
   for (const option of variants) {
+    await tab(page, 'look')
     await selector.selectOption(option)
     const changed = await table(page)
     expect(changed.object).not.toBe(cleared.object)
@@ -73,9 +76,11 @@ test('table objects animate on the film clock and can be swapped without editing
 test('local GLB appears on the table, can be swapped out, and survives a failed replacement', async ({ page }) => {
   await setup(page)
   const select = page.locator('#artifact')
+  await tab(page, 'look')
   await select.selectOption('none')
   const empty = await table(page)
   const chooser = page.waitForEvent('filechooser')
+  await tab(page, 'look')
   await select.selectOption('import')
   await (await chooser).setFiles('tests/fixtures/model.glb')
   await expect(select).toHaveValue('local')
@@ -87,8 +92,10 @@ test('local GLB appears on the table, can be swapped out, and survives a failed 
     .setInputFiles({ name: 'broken.glb', mimeType: 'model/gltf-binary', buffer: Buffer.from('not a model') })
   await expect(page.locator('#status')).toContainText('glTF')
   expect(await table(page)).toEqual(loaded)
+  await tab(page, 'look')
   await select.selectOption('none')
   expect(await table(page)).toEqual(empty)
+  await tab(page, 'look')
   await select.selectOption('local')
   expect(await table(page)).toEqual(loaded)
   await page.reload()
@@ -118,6 +125,7 @@ for (const webgl of [true, false]) {
     const material = page.locator('#material')
     const river = await table(page)
     for (const kind of ['basalt', 'quartz']) {
+      await tab(page, 'look')
       await material.selectOption(kind)
       const current = await table(page)
       expect(current.bowl).not.toBe(river.bowl)
@@ -125,10 +133,13 @@ for (const webgl of [true, false]) {
       expect(current.ledge).not.toBe(river.ledge)
       expect(current.object).toBe(river.object)
     }
+    await tab(page, 'look')
     await material.selectOption('river')
     expect(await table(page)).toEqual(river)
+    await tab(page, 'look')
     await page.locator('#light-hue').fill('220')
     expect((await table(page)).glass).not.toBe(river.glass)
+    await tab(page, 'look')
     await page.locator('#reset-light').click()
     expect(await table(page)).toEqual(river)
   })
@@ -222,6 +233,7 @@ test('tray finishes and settings persist independently of the sand and film posi
   const initial = await table(page)
   const finishes = new Set([initial.ledge])
   for (const option of ['oak', 'brass', 'ceramic']) {
+    await tab(page, 'look')
     await tray.selectOption(option)
     const next = await table(page)
     expect(next.glass).toBe(initial.glass)
@@ -229,8 +241,10 @@ test('tray finishes and settings persist independently of the sand and film posi
     finishes.add(next.ledge)
   }
   expect(finishes.size).toBe(4)
+  await tab(page, 'look')
   await setting.selectOption('studio')
   const lamp = await table(page)
+  await tab(page, 'look')
   await setting.selectOption('rain')
   const rainy = await table(page)
   expect(rainy.glass).toBe(initial.glass)
@@ -250,8 +264,10 @@ test('table light follows the dial, keyboard and tint independently of the room 
   const tint = page.locator('#light-tint')
   const initial = await table(page)
   await expect(hue).toHaveValue('35')
+  await tab(page, 'look')
   await tint.fill('85')
   await hue.scrollIntoViewIfNeeded()
+  await tab(page, 'look')
   const box = (await hue.boundingBox())!
   const x = box.x + box.width / 2
   const y = box.y + box.height / 2
@@ -260,6 +276,7 @@ test('table light follows the dial, keyboard and tint independently of the room 
   await page.mouse.move(x - 30, y)
   await expect(hue).toHaveValue('270')
   await page.mouse.up()
+  await tab(page, 'look')
   await hue.press('ArrowRight')
   await expect(hue).toHaveValue('271')
   await expect(page.locator('#hue-value')).toHaveText('271°')
@@ -273,8 +290,10 @@ test('table light follows the dial, keyboard and tint independently of the room 
   await expect(hue).toHaveValue('271')
   await expect(tint).toHaveValue('85')
   expect(await table(page)).toEqual(violet)
+  await tab(page, 'look')
   await page.locator('#reset-light').click()
   expect(await table(page)).toEqual(initial)
+  await tab(page, 'draw')
   await page.locator('#bare').click()
   const colour = () =>
     page
@@ -282,10 +301,13 @@ test('table light follows the dial, keyboard and tint independently of the room 
       .evaluate((canvas: HTMLCanvasElement) =>
         Array.from(canvas.getContext('2d')!.getImageData(540, 750, 1, 1).data),
       )
+  await tab(page, 'look')
   await tint.fill('100')
+  await tab(page, 'look')
   await hue.fill('240')
   const blue = await colour()
   expect(blue[2] - blue[0]).toBeGreaterThan(120)
+  await tab(page, 'look')
   await tint.fill('0')
   const white = await colour()
   expect(Math.max(...white) - Math.min(...white)).toBeLessThan(5)

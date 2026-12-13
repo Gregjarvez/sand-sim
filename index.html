@@ -10,6 +10,10 @@
   <body>
     <header>
       <h1><img src="/mark.svg" alt="" width="30" height="30" />Sand Studio</h1>
+      <nav class="apps" aria-label="Workspaces">
+        <a href="?lightbox">Lightbox</a>
+        <a href="./" aria-current="page">Studio</a>
+      </nav>
       <button id="ideas" class="bordered"><i data-lucide="sparkles"></i>Ideas</button>
       <button id="picks" title="Open shortlist"><i data-lucide="heart"></i><span id="count">0</span></button>
       <div class="spacer"></div>
@@ -29,7 +33,6 @@
             <h2>Presets</h2>
             <button id="shuffle" title="Randomize scene"><i data-lucide="dices"></i></button>
           </div>
-          <a href="?lightbox" class="art-link">Lightbox <span>Draw with sand ↗</span></a>
           <div id="presets"></div>
           <div class="section-title">
             <h2>My scenes</h2>

@@ -1,5 +1,6 @@
 import type { Backlight } from './backlight.ts'
-import { schedule } from './changer.ts'
+import { park, schedule } from './changer.ts'
+import { dialVisit, lampAt, lightAt, opening, type Cue, type DialPlan, type Light } from './dial.ts'
 import { drawClumps } from './clumps.ts'
 import type { Head } from './dispenser.ts'
 import { armAxes, bridgeAxes } from './servo.ts'
@@ -15,6 +16,7 @@ import { supplyForFilm } from './deposition.ts'
 import { fallingSand } from './stream.ts'
 import { travel, views, type Move, type View } from './camera.ts'
 import { createSet } from './set.ts'
+import { loadScenery } from './stage/scenery.ts'
 import { defaults, pivotPath, pourHeight, type Elbow, type Pivot } from './pivot.ts'
 import { flatArm } from './stage/pivot-flat.ts'
 import { framing, inspectView, rackView, type AutomaticView } from './framing.ts'
@@ -41,6 +43,10 @@ export type FilmSettings = {
   tracking?: AutomaticView
   // Keep the pivot visible on devices without a WebGL 2 camera.
   overheadArm?: boolean
+  // The table light as set on the knobs, and whether the machine turns
+  // them to it after the drawing.
+  light?: Light
+  cue?: Cue
 }
 
 type Preview = { inspect?: boolean; lift?: number; drawing?: boolean; fixed?: View }
@@ -55,6 +61,9 @@ export async function replay(
   fallback?: (error: Error) => void,
 ) {
   const c = canvas.getContext('2d', { alpha: false })!
+  // The photographed rooms load alongside the sand. The 3D set is built
+  // on first use and needs them ready to render the same frame each time.
+  const rooms = loadScenery()
   const supply = supplyForFilm()
   let falling: ReturnType<typeof fallingSand> | undefined
   let settings: FilmSettings = { material: 'river', pour: true, artifact: 'candle' }
@@ -88,6 +97,7 @@ export async function replay(
       recover(error instanceof Error ? error : Error('Unable to start WebGPU'))
     }
   }
+  await rooms
   // Each renderer is only built for a frame that needs it.
   let stage: ReturnType<typeof createStage> | undefined
   let set: ReturnType<typeof createSet> | undefined
@@ -117,7 +127,17 @@ export async function replay(
       usesPivot(settings) && settings.machine && motion.samples.length
         ? schedule(motion.samples, settings.head ?? 'sleeve', pourHeight)
         : undefined
-    film = timeline(motion, !bare && settings.pour, usesPivot(settings), settings.feed, tools)
+    // After the last tool goes back, the arm dials in the table light. A
+    // hidden or rail machine leaves the knobs to turn on their own.
+    let dial: DialPlan | undefined
+    let extra = 0
+    if (settings.cue === 'reveal' && motion.samples.length) {
+      const robot = !!tools
+      const span = motion.samples.at(-1)!.t
+      dial = dialVisit(tools ? tools.end + 0.45 : span + 1.2, park, robot)
+      extra = dial.end - dial.start + 0.6
+    }
+    film = timeline(motion, !bare && settings.pour, usesPivot(settings), settings.feed, tools, dial, extra)
     activeBed().load(motion.samples, edit)
     arm = pivotPath(
       motion.samples,
@@ -150,7 +170,8 @@ export async function replay(
       next.feed !== old.feed ||
       next.vibration !== old.vibration ||
       next.elbow !== old.elbow ||
-      next.clearance !== old.clearance
+      next.clearance !== old.clearance ||
+      next.cue !== old.cue
     )
       plan()
     else if (next.tracking !== old.tracking || next.move !== old.move) take = undefined
@@ -192,7 +213,11 @@ export async function replay(
     const range =
       time < lead ? supply.at(film.pourTime(time), usesPivot(settings) && settings.head === 'wheel') : undefined
     const contactTime = settling === undefined ? time - firstContact : (motion.samples.at(-1)?.t ?? 0) + settling
-    bed.seek(contactTime, range, settings.material, settings.backlight)
+    // The knobs set the lamp. Before a dialled reveal the table is warm white.
+    const target = settings.light ?? opening
+    const lamp = settings.backlight && lampAt(film.dial, time - firstContact, target, settings.backlight)
+    const dial = lightAt(film.dial, time - firstContact, target)
+    bed.seek(contactTime, range, settings.material, lamp)
     c.save()
     c.scale(canvas.width / frameWidth, canvas.height / frameHeight)
     const seconds = duration
@@ -253,7 +278,8 @@ export async function replay(
         material: settings.material,
         setting: settings.setting,
         tray: settings.tray,
-        backlight: settings.backlight,
+        backlight: lamp,
+        dial,
         glass: glass.canvas,
         pieces: bed.pieces,
         halo: bed.halo,

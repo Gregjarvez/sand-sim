@@ -113,7 +113,7 @@ function sceneRenderer() {
   function paint(c: CanvasRenderingContext2D, next: Frame, previous?: Frame) {
     const { artifact, time, scooped, material, setting, tray } = next
     if (setting !== location) {
-      illuminate(setting, renderer, scene, key, fill)
+      illuminate(setting, renderer, scene, { key, fill })
       windowLight.visible = setting !== 'morning'
       desk.map.image = tableFinish(timber.boards, setting)
       desk.map.needsUpdate = true

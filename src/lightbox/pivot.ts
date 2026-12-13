@@ -1,4 +1,5 @@
 import { exchangeAt, park, type ToolPlan, type ChangePose } from './changer.ts'
+import { dialAt, type DialPlan, type Knob } from './dial.ts'
 import { wheelAngle, wheelOffset, type Head } from './dispenser.ts'
 import { bowl, left, scale, top } from './film.ts'
 import { fallTime, type Contact } from './gesture.ts'
@@ -31,6 +32,8 @@ export type Spindle = {
   retract?: number
   nozzle: number
   changer?: Pick<ChangePose, 'lock' | 'mounted'> & { phase?: ChangePose['phase'] }
+  // The lightbox knob held in the open chuck.
+  knob?: Knob
 }
 export type Pivot = Spindle &
   ReturnType<typeof hinges> & {
@@ -41,6 +44,7 @@ export type Pivot = Spindle &
   }
 export type Clock = {
   toolPlan?: ToolPlan
+  dial?: DialPlan
   duration: number
   firstContact: number
   lead: number
@@ -211,6 +215,16 @@ export function pivotPath(
       return p
     }
     const t = Math.max(0, time - firstContact)
+    const visit = clock.dial && dialAt(clock.dial, t)
+    if (visit)
+      return {
+        ...rest,
+        x: visit.x,
+        y: visit.y,
+        z: visit.z,
+        knob: visit.knob,
+        changer: { lock: visit.lock, phase: visit.phase },
+      } satisfies Spindle
     const transfer = toolPlan && exchangeAt(toolPlan, t)
     if (transfer) {
       const {

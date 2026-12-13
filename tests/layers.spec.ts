@@ -1,8 +1,11 @@
 import { expect, test } from '@playwright/test'
+import { exportFilm, tab } from './lightbox-ui.ts'
 
 test('Valley builds from glass, restores after seeking, and survives reload', async ({ page }) => {
   await page.goto('/?lightbox')
+  await tab(page, 'camera')
   await page.locator('#camera').selectOption('flat')
+  await tab(page, 'draw')
   await page.locator('#valley').click()
   const pane = page.locator('.paper canvas')
   const picture = () =>
@@ -37,6 +40,7 @@ test('Valley builds from glass, restores after seeking, and survives reload', as
 
 test('freehand passes add, lift, and restore actual grains on the same pane', async ({ page }) => {
   await page.goto('/?lightbox')
+  await tab(page, 'draw')
   await page.locator('#bare').click()
   await expect(page.locator('#contact')).toHaveValue('pour')
   await expect(page.locator('#ink')).toHaveAttribute('aria-pressed', 'true')
@@ -55,11 +59,13 @@ test('freehand passes add, lift, and restore actual grains on the same pane', as
   }
   const clump = page.locator('#clump')
   await expect(clump).toBeVisible()
+  await tab(page, 'draw')
   await clump.check()
   const snapshot = () => pane.evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL())
   await pass()
   const packed = await snapshot()
   await page.locator('#undo').click()
+  await tab(page, 'draw')
   await clump.uncheck()
   await pass()
   expect(await snapshot()).not.toBe(packed)
@@ -71,8 +77,10 @@ test('freehand passes add, lift, and restore actual grains on the same pane', as
   await pass()
   const dark = await light()
   expect(dark).toBeLessThan(first - 10)
+  await tab(page, 'draw')
   await page.locator('#contact').selectOption('lift')
   await expect(clump).toBeHidden()
+  await tab(page, 'draw')
   await page.locator('#pressure').fill('100')
   await pass()
   expect(await light()).toBeGreaterThan(dark + 50)
@@ -84,16 +92,19 @@ test('freehand passes add, lift, and restore actual grains on the same pane', as
 
 test('a layered film exports with the pivot and local pours', async ({ page }) => {
   await page.goto('/?lightbox')
+  await tab(page, 'draw')
   await page.locator('#bare').click()
   const box = (await page.locator('.paper canvas').boundingBox())!
   const mark = async () => page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
   await mark()
+  await tab(page, 'draw')
   await page.locator('#contact').selectOption('lift')
   await mark()
+  await tab(page, 'draw')
   await page.locator('#ink').click()
   await page.locator('#speed').selectOption('4')
   const download = page.waitForEvent('download', { timeout: 75000 })
-  await page.locator('#export').click()
+  await exportFilm(page)
   const file = await download
   await expect(page.locator('#status')).toContainText('MP4 ready')
   expect(await file.failure()).toBeNull()

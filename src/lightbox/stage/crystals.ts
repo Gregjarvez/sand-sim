@@ -7,6 +7,13 @@ import { height, width } from '../sand.ts'
 // The solver integrates a whole column into one lit texel. Resolve its
 // surface at camera resolution, in glass coordinates so the facets stay
 // put through a pan. The same shader serves both grain solvers.
+// How much of the room's light the top of each sand reflects.
+const albedo: Record<Material, [number, number, number]> = {
+  quartz: [0.78, 0.7, 0.58],
+  river: [0.62, 0.47, 0.33],
+  basalt: [0.3, 0.29, 0.3],
+}
+
 export function crystals(map: CanvasTexture) {
   const uniforms = {
     bed: { value: map },
@@ -14,6 +21,11 @@ export function crystals(map: CanvasTexture) {
     blue: { value: 1 },
     pitch: { value: 1 },
     sparkle: { value: 1 },
+    // Room light reflected off the top of the sand, in display colours.
+    ambient: { value: new Vector3() },
+    albedo: { value: new Vector3() },
+    // How bright the lamp reads against the room's exposure.
+    gain: { value: 1 },
   }
   const material = new ShaderMaterial({
     uniforms,
@@ -31,7 +43,8 @@ export function crystals(map: CanvasTexture) {
       varying vec2 st;
       uniform sampler2D bed;
       uniform vec3 tint;
-      uniform float pitch, sparkle, blue;
+      uniform float pitch, sparkle, blue, gain;
+      uniform vec3 ambient, albedo;
       const vec2 size = vec2(${width}., ${height}.);
 
       vec3 hash(vec2 cell) {
@@ -88,10 +101,16 @@ export function crystals(map: CanvasTexture) {
           vec3 crystal = mix(colour * .64, grit, rim);
           colour = mix(colour, crystal, detail * cover);
         }
+        // The room lights the top of the sand as well as the lamp below.
+        // Clear glass shows only the lamp.
+        colour = colour * gain + cover * albedo * ambient;
         gl_FragColor = vec4(colour, 1.);
       }`,
   })
-  function update(kind: Material, backlight: Backlight) {
+  function update(kind: Material, backlight: Backlight, room: [number, number, number] = [0, 0, 0], gain = 1) {
+    uniforms.gain.value = gain
+    uniforms.ambient.value.fromArray(room)
+    uniforms.albedo.value.fromArray(albedo[kind])
     uniforms.blue.value = backlight[2] / 255
     uniforms.tint.value.fromArray(mineral[kind].facet)
     uniforms.pitch.value = mineral[kind].pitch

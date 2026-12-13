@@ -778,3 +778,53 @@ dd {
     display: none;
   }
 }
+
+/* Workspace switcher, shared by Studio and Lightbox. */
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: var(--text);
+  text-decoration: none;
+  font-size: 15px;
+  font-weight: 620;
+  letter-spacing: -0.4px;
+  white-space: nowrap;
+}
+.apps {
+  display: flex;
+  gap: 2px;
+  margin-left: 14px;
+  padding: 3px;
+  background: var(--back);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.apps a {
+  padding: 4px 12px;
+  font-size: 12.5px;
+  font-weight: 540;
+  line-height: 18px;
+  color: var(--muted);
+  text-decoration: none;
+  border-radius: 7px;
+}
+.apps a:hover {
+  color: var(--text);
+}
+.apps a[aria-current='page'] {
+  color: var(--text);
+  background: var(--raised, #26262a);
+  box-shadow: 0 0 0 1px var(--line-strong, #38383d);
+}
+header h1 + .apps {
+  margin-right: 10px;
+}
+@media (max-width: 760px) {
+  header .apps {
+    margin-left: 6px;
+  }
+  header h1 + .apps a[aria-current='page'] {
+    display: none;
+  }
+}

@@ -1,14 +1,18 @@
+import type { Grade } from './stage/scenery.ts'
 import {
   type Camera,
   DepthTexture,
   FramebufferTexture,
+  HalfFloatType,
   LinearFilter,
+  LinearMipmapLinearFilter,
   Mesh,
   OrthographicCamera,
   PlaneGeometry,
   type Scene,
   ShaderMaterial,
   Vector2,
+  Vector3,
   WebGLRenderTarget,
   type WebGLRenderer,
 } from 'three'
@@ -16,9 +20,10 @@ import {
 const taps = 56
 const reach = 24
 const fragmentShader = `
-uniform sampler2D frame, depth;
+uniform sampler2D frame, depth, glow;
 uniform vec2 size;
-uniform float near, far, focus, blur, seed;
+uniform float near, far, focus, blur, seed, bloom, saturation;
+uniform vec3 lift, gain, gamma;
 varying vec2 st;
 float hash(vec2 p) {
   vec3 q = fract(vec3(p.xyx) * .1031);
@@ -59,6 +64,15 @@ void main() {
     }
     colour /= weight;
   }
+  // Bright glass, flame and brass spill into the lens. Each level of the
+  // glow's mip chain is a wider, fainter halo.
+  vec3 halo = textureLod(glow, st, 1.).rgb * .3 + textureLod(glow, st, 2.).rgb * .26
+    + textureLod(glow, st, 3.).rgb * .2 + textureLod(glow, st, 4.).rgb * .14 + textureLod(glow, st, 5.).rgb * .1;
+  colour += halo * bloom;
+  // The grade of each room, in display colours.
+  colour = pow(max(vec3(0.), colour * gain + lift * (1. - colour)), gamma);
+  float luma = dot(colour, vec3(.2126, .7152, .0722));
+  colour = max(vec3(0.), mix(vec3(luma), colour, saturation));
   // Grain is coarser than a pixel and shows most in the shadows.
   float lum = dot(colour, vec3(.3, .6, .1));
   vec2 cell = floor(gl_FragCoord.xy / 1.5);
@@ -73,6 +87,34 @@ export function lens(renderer: WebGLRenderer, width: number, height: number) {
   const frame = new FramebufferTexture(width, height)
   frame.minFilter = frame.magFilter = LinearFilter
   const range = new WebGLRenderTarget(width, height, { depthTexture: new DepthTexture(width, height) })
+  // The brightest parts of the frame at a quarter size, with mipmaps for
+  // the widening halo.
+  const glowTarget = new WebGLRenderTarget(width / 4, height / 4, {
+    type: HalfFloatType,
+    generateMipmaps: true,
+    minFilter: LinearMipmapLinearFilter,
+    magFilter: LinearFilter,
+    depthBuffer: false,
+  })
+  const pass = { frame: { value: frame }, threshold: { value: 1 }, texel: { value: new Vector2(1 / width, 1 / height) } }
+  const bright = new Mesh(
+    new PlaneGeometry(2, 2),
+    new ShaderMaterial({
+      uniforms: pass,
+      vertexShader: 'varying vec2 st; void main() { st = uv; gl_Position = vec4(position.xy, 0., 1.); }',
+      fragmentShader: `uniform sampler2D frame; uniform float threshold; uniform vec2 texel; varying vec2 st;
+void main() {
+  vec3 c = vec3(0.);
+  for (int i = 0; i < 4; i++) c += texture2D(frame, st + texel * vec2(i % 2 == 0 ? -1. : 1., i < 2 ? -1. : 1.)).rgb;
+  c *= .25;
+  float peak = max(c.r, max(c.g, c.b));
+  gl_FragColor = vec4(c * smoothstep(threshold, threshold + .25, peak), 1.);
+}`,
+      depthTest: false,
+      depthWrite: false,
+    }),
+  )
+  bright.frustumCulled = false
   const uniforms = {
     frame: { value: frame },
     depth: { value: range.depthTexture },
@@ -82,6 +124,12 @@ export function lens(renderer: WebGLRenderer, width: number, height: number) {
     focus: { value: 1 },
     blur: { value: 0 },
     seed: { value: 0 },
+    glow: { value: glowTarget.texture },
+    bloom: { value: 0 },
+    saturation: { value: 1 },
+    lift: { value: new Vector3() },
+    gain: { value: new Vector3(1, 1, 1) },
+    gamma: { value: new Vector3(1, 1, 1) },
   }
   const material = new ShaderMaterial({
     uniforms,
@@ -103,8 +151,25 @@ export function lens(renderer: WebGLRenderer, width: number, height: number) {
     focus: number,
     blur: number,
     seconds: number,
+    look?: { grade: Grade; bloom: { threshold: number; strength: number } },
   ) {
     renderer.copyFramebufferToTexture(frame)
+    uniforms.bloom.value = look?.bloom.strength ?? 0
+    if (look) {
+      uniforms.lift.value.fromArray(look.grade.lift)
+      uniforms.gain.value.fromArray(look.grade.gain)
+      uniforms.gamma.value.fromArray(look.grade.gamma)
+      uniforms.saturation.value = look.grade.saturation
+      pass.threshold.value = look.bloom.threshold
+      renderer.setRenderTarget(glowTarget)
+      renderer.render(bright, still)
+      renderer.setRenderTarget(null)
+    } else {
+      uniforms.lift.value.set(0, 0, 0)
+      uniforms.gain.value.set(1, 1, 1)
+      uniforms.gamma.value.set(1, 1, 1)
+      uniforms.saturation.value = 1
+    }
     if (blur > 0) {
       renderer.setRenderTarget(range)
       renderer.render(scene, camera)
@@ -121,6 +186,9 @@ export function lens(renderer: WebGLRenderer, width: number, height: number) {
   function dispose() {
     frame.dispose()
     range.dispose()
+    glowTarget.dispose()
+    bright.geometry.dispose()
+    bright.material.dispose()
     material.dispose()
     quad.geometry.dispose()
   }

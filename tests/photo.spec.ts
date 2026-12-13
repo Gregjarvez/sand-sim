@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { tab } from './lightbox-ui.ts'
 
 async function loadLines(page: Page, button = '#choose-image') {
   const png = await page.evaluate(() => {
@@ -16,6 +17,7 @@ async function loadLines(page: Page, button = '#choose-image') {
     return canvas.toDataURL().split(',')[1]
   })
   const picker = page.waitForEvent('filechooser')
+  await tab(page, 'photo')
   await page.locator(button).click()
   await (await picker).setFiles({ name: 'lines.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') })
 }
@@ -24,6 +26,7 @@ test('image conversion preserves a narrow highlight and dark edge, undoes and re
   page,
 }) => {
   await page.goto('/?lightbox')
+  await tab(page, 'camera')
   await page.locator('#camera').selectOption('flat')
   const models: string[] = []
   page.on('request', (request) => {
@@ -32,6 +35,7 @@ test('image conversion preserves a narrow highlight and dark edge, undoes and re
   })
   await loadLines(page)
   await expect(page.locator('#image-mode')).toHaveValue('ai')
+  await tab(page, 'photo')
   await page.locator('#convert-image').click()
   await expect(page.locator('#image-report')).toContainText(/AI guided .*strokes/, { timeout: 15000 })
   expect(models).toEqual(['/lightbox/models/u2netp.onnx', '/lightbox/models/teed.onnx'])
@@ -74,8 +78,10 @@ test('image conversion preserves a narrow highlight and dark edge, undoes and re
 
 test('a manual guide survives unavailable AI and can still be drawn with Classic', async ({ page }) => {
   await page.goto('/?lightbox&physics=2d')
+  await tab(page, 'camera')
   await page.locator('#camera').selectOption('flat')
   await loadLines(page, '#trace')
+  await tab(page, 'photo')
   await page.locator('#guide-to-image').click()
   await expect(page.locator('#image-mode')).toHaveValue('ai')
   const saved = () => page.evaluate(() => localStorage.getItem('sand-lightbox.2'))
@@ -85,11 +91,14 @@ test('a manual guide survives unavailable AI and can still be drawn with Classic
     requests++
     return route.abort()
   })
+  await tab(page, 'photo')
   await page.locator('#convert-image').click()
   await expect(page.locator('#image-report')).toContainText('AI analysis failed', { timeout: 15000 })
   expect(await saved()).toBe(before)
   await expect(page.locator('#guide-controls')).toBeVisible()
+  await tab(page, 'photo')
   await page.locator('#image-mode').selectOption('classic')
+  await tab(page, 'photo')
   await page.locator('#convert-image').click()
   await expect(page.locator('#image-report')).toContainText(/Classic .*strokes/)
   await expect(page.locator('#image-analysis')).toBeHidden()

@@ -8,3 +8,15 @@ The Three.js stage samples the wood and mineral textures from the original walnu
 
 - [U²-Net](https://github.com/xuebinqin/U-2-Net) by Qin et al. detects the main subject. The bundled [U²-NetP ONNX weights](https://github.com/danielgatis/rembg/releases/download/v0.0.0/u2netp.onnx) from rembg are unmodified. [Apache 2.0 license](models/U2NET-LICENSE.txt). SHA-256 `309c8469258dda742793dce0ebea8e6dd393174f89934733ecc8b14c76f4ddd8`.
 - [TEED](https://github.com/xavysp/TEED) by Soria et al. detects contours. The bundled [ONNX conversion](https://huggingface.co/Shaboomi/teed-onnx/tree/21b62020eba372c54ef1d9c07f9a3eb8adc364ab) is unmodified. [MIT license](models/TEED-LICENSE.txt). SHA-256 `b81f5787d21a6021a3608f9db2e0bbb5d8c1df0ed0938abd9522128f3dba1f98`.
+
+## Scenes
+
+Each setting is lit by a real photographed room. The light probes and backplates are CC0 from [Poly Haven](https://polyhaven.com) and are used without changes except for resizing. The backplates are Poly Haven's tonemapped JPGs scaled to 4096 × 2048, and the light probes are the 1K HDR files.
+
+| Setting | Room (HDRI) | Desk wood |
+| --- | --- | --- |
+| Morning sun | [Photo Studio Loft Hall](https://polyhaven.com/a/photo_studio_loft_hall) by Sergej Majboroda | [Oak Veneer 01](https://polyhaven.com/a/oak_veneer_01) by Jenelle van Heerden |
+| Rainy window | [Artist Workshop](https://polyhaven.com/a/artist_workshop) by Oliksiy Yakovlyev | [Wood Planks Grey](https://polyhaven.com/a/wood_planks_grey) by Rob Tuytel |
+| Lamplight | [Fireplace](https://polyhaven.com/a/fireplace) by Greg Zaal | [Wood Table 001](https://polyhaven.com/a/wood_table_001) by Dimitrios Savva and Rico Cilliers |
+
+The desk textures are the 2K colour, OpenGL normal and roughness maps, re-encoded as JPEG.
