@@ -37,7 +37,7 @@ export function interpret(pixels: Uint8ClampedArray, options: PhotoOptions) {
         luma[y < rows - 1 ? i + cols : i]) /
       4
     edges[i] = Math.abs(v - neighbours)
-    // Preserve white margins when a portrait fits inside the wider pane.
+    // Keep pure highlights clear even at low contrast.
     if (v === 1) return 0
     const light = clamp(0.5 + (v - 0.5) * options.contrast + (v - neighbours) * options.texture) ** 1.35
     return -Math.log(0.025 + 0.975 * light) / extinction

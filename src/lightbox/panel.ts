@@ -164,7 +164,7 @@ export function mountPanel() {
     </div>
     <section id="image-tools" hidden>
       <div class="image-pair">
-        <div>Original<canvas width="340" height="231" id="source-image"></canvas></div>
+        <div>Fitted image<canvas width="340" height="231" id="source-image"></canvas></div>
         <div>Sand<canvas width="340" height="231" id="sand-image"></canvas></div>
       </div>
       <p id="image-report" role="status"></p>

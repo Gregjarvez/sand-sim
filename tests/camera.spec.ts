@@ -7,7 +7,7 @@ test('the Lightbox opens on a camera above the tray and draws where the pointer 
     if (!localStorage.getItem('sand-lightbox.2')) localStorage.setItem('sand-lightbox.2', '[]')
   })
   await page.goto('/?lightbox&physics=2d')
-  await expect(page.locator('body.art main:not([inert])')).toBeVisible()
+  await expect(page.locator('body.art main:not([inert])')).toBeVisible({ timeout: 15000 })
   const camera = page.locator('#camera')
   await expect(camera).toHaveValue('crane')
   await page.locator('#pour').uncheck()

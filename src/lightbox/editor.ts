@@ -1,3 +1,4 @@
+import { extendEdges } from './edges.ts'
 import { crescent } from './crescent.ts'
 import { tools, toolFor } from './changer.ts'
 import { cols, rows, type interpret } from './photo.ts'
@@ -992,6 +993,8 @@ function prepareImage() {
   const w = original.naturalWidth,
     h = original.naturalHeight
   const scale = Math.min(cols / w, rows / h)
+  const fittedWidth = Math.max(1, Math.round(w * scale))
+  const fittedHeight = Math.max(1, Math.round(h * scale))
   c.fillStyle = 'white'
   c.fillRect(0, 0, cols, rows)
   c.imageSmoothingQuality = 'high'
@@ -1001,11 +1004,14 @@ function prepareImage() {
     h * trim,
     w * (1 - 2 * trim),
     h * (1 - 2 * trim),
-    (cols - w * scale) / 2,
-    (rows - h * scale) / 2,
-    w * scale,
-    h * scale,
+    Math.floor((cols - fittedWidth) / 2),
+    Math.floor((rows - fittedHeight) / 2),
+    fittedWidth,
+    fittedHeight,
   )
+  const image = c.getImageData(0, 0, cols, rows)
+  extendEdges(image.data, cols, rows, fittedWidth, fittedHeight)
+  c.putImageData(image, 0, 0)
 }
 function cancelPlan() {
   planner?.terminate()
