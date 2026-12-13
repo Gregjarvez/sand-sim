@@ -1,4 +1,7 @@
-type Photo = { id: string; file: File; thumbnail: string; added: number }
+import type { Answer, Brief } from '../studio/contract.ts'
+
+export type PhotoPlan = { answer: Answer; crop: number; provider: Brief['provider']; direction: string }
+type Photo = { id: string; file: File; thumbnail: string; added: number; plan?: PhotoPlan }
 
 async function access<T>(mode: IDBTransactionMode, action: (store: IDBObjectStore) => IDBRequest<T>) {
   const db = await new Promise<IDBDatabase>((resolve, reject) => {
@@ -19,12 +22,13 @@ async function access<T>(mode: IDBTransactionMode, action: (store: IDBObjectStor
   }
 }
 
-export function photoLibrary(open: (file: File, trace: boolean) => void) {
+export function photoLibrary(open: (file: File, trace: boolean, photo: Photo) => void) {
   const list = document.getElementById('photo-list')!
   const status = document.getElementById('library-status')!
   const count = document.getElementById('photo-count')!
 
-  function row({ file, thumbnail, id }: Photo) {
+  function row(photo: Photo) {
+    const { file, thumbnail, id } = photo
     const item = document.createElement('div')
     item.className = 'row'
     const load = document.createElement('button')
@@ -33,12 +37,17 @@ export function photoLibrary(open: (file: File, trace: boolean) => void) {
     image.alt = ''
     const name = document.createElement('span')
     name.textContent = file.name
+    if (photo.plan) {
+      const badge = document.createElement('small')
+      badge.textContent = 'AI plan saved'
+      name.append(badge)
+    }
     load.append(image, name)
     load.title = 'Open ' + file.name
-    load.onclick = () => open(file, false)
+    load.onclick = () => open(file, false, photo)
     const trace = document.createElement('button')
     trace.textContent = 'Trace'
-    trace.onclick = () => open(file, true)
+    trace.onclick = () => open(file, true, photo)
     const remove = document.createElement('button')
     remove.textContent = 'Delete'
     remove.onclick = async () => {
@@ -66,7 +75,29 @@ export function photoLibrary(open: (file: File, trace: boolean) => void) {
   }
   void refresh()
 
-  return async (file: File, image: HTMLImageElement) => {
+  // Update the same record in one transaction, preserving plans on reimport
+  // and never recreating an original deleted while a request was running.
+  function update(id: string, change: (previous?: Photo) => Photo | undefined) {
+    return access('readwrite', store => {
+      const request = store.get(id)
+      request.onsuccess = () => {
+        const next = change(request.result)
+        if (next) store.put(next)
+      }
+      return request
+    })
+  }
+
+  async function savePlan(id: string, plan: PhotoPlan) {
+    try {
+      await update(id, photo => photo && { ...photo, plan })
+      await refresh()
+    } catch {
+      status.textContent = 'Could not save the AI plan in this browser.'
+    }
+  }
+
+  async function save(file: File, image: HTMLImageElement): Promise<Photo | undefined> {
     try {
       const canvas = document.createElement('canvas')
       const scale = 160 / Math.max(image.naturalWidth, image.naturalHeight)
@@ -83,10 +114,15 @@ export function photoLibrary(open: (file: File, trace: boolean) => void) {
         thumbnail: canvas.toDataURL('image/webp', 0.85),
         file: new File([bytes], file.name, { type: file.type }),
       }
-      await access('readwrite', store => store.put(photo))
-      await refresh()
+      await update(photo.id, previous => {
+        photo.plan = previous?.plan
+        return photo
+      })
+      void refresh()
+      return photo
     } catch {
       status.textContent = 'Photo open for this session only. Check available browser storage.'
     }
   }
+  return { save, savePlan }
 }

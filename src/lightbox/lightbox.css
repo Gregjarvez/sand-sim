@@ -511,7 +511,7 @@
 }
 .kit .tabs {
   display: grid;
-  grid-template-columns: 1fr 1fr 1fr 1.35fr 1.45fr 1.1fr 1fr;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 2px;
   padding: 6px 8px 0;
   border-bottom: 1px solid var(--line);
@@ -1652,9 +1652,10 @@
   cursor: pointer;
 }
 
-#panel-chat .row {
+#photo-chat .row {
   justify-content: space-between;
 }
+#image-brief,
 #chat-question {
   width: 100%;
   resize: vertical;
@@ -1709,5 +1710,27 @@
   margin: 5px 0;
 }
 #chat-state {
+  color: var(--accent-text);
+}
+
+#image-director > label {
+  display: block;
+  margin-top: 12px;
+  font-size: 12px;
+}
+#image-saved {
+  padding: 10px;
+  background: var(--raised);
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+}
+#image-saved button {
+  margin-top: 8px;
+}
+#image-tools .actions {
+  flex-wrap: wrap;
+}
+#photo-list small {
+  display: block;
   color: var(--accent-text);
 }

@@ -1,13 +1,11 @@
+import { requestStudio, thumbnail } from './client.ts'
 import type { Answer, Brief } from './contract.ts'
 
 export const chatPanel = `
-<section class="panel" id="panel-chat" role="tabpanel" aria-labelledby="tab-chat" hidden>
-  <div class="group">
-    <div class="group-head"><h2>Studio chat</h2><button id="chat-clear" class="link">Clear chat</button></div>
-    <div class="field"><label for="chat-provider">Provider</label><select id="chat-provider">
-      <option value="codex">Codex CLI</option><option value="claude">Claude Code CLI</option>
-    </select></div>
-    <p class="note">Send shares recent messages, scene settings, tool positions and the selected attachment with this provider using your CLI account. Usage limits may apply.</p>
+<details class="group" id="photo-chat">
+    <summary>Studio chat</summary>
+    <div class="row"><button id="chat-clear" class="link">Clear chat</button></div>
+    <p class="note">Send shares recent messages, scene settings, tool positions and the selected attachment (including its saved plan for a fitted photo) with this provider using your CLI account. Usage limits may apply.</p>
     <div id="chat-log" role="log" aria-label="Studio conversation"></div>
     <div id="chat-ideas">
       <button class="bordered">Plan a drawing from this photo</button>
@@ -27,30 +25,22 @@ export const chatPanel = `
       <textarea id="chat-question" rows="4" maxlength="2000" aria-label="Message Studio" required placeholder="Ask about the drawing, camera or lighting…"></textarea>
       <div class="row"><span class="note">Shift + Enter for a new line</span><button class="primary" id="chat-send">Send</button></div>
     </form>
-  </div>
-</section>`
+</details>`
 
 type Session = {
-  scene: string
+  scene: object
   photo?: HTMLCanvasElement
+  photoPlan?: Pick<Answer, 'artist' | 'shots'>
+  direction?: string
   frame: HTMLCanvasElement
   apply: (answer: Answer) => void
-}
-
-function thumbnail(source: HTMLCanvasElement) {
-  const canvas = document.createElement('canvas')
-  const scale = Math.min(1, 768 / Math.max(source.width, source.height))
-  canvas.width = Math.round(source.width * scale)
-  canvas.height = Math.round(source.height * scale)
-  canvas.getContext('2d')!.drawImage(source, 0, 0, canvas.width, canvas.height)
-  return canvas.toDataURL('image/jpeg', 0.85)
 }
 
 export function studioChat(open: () => void, session: () => Session) {
   const get = (id: string) => document.getElementById('chat-' + id)!
   const form = get('form') as HTMLFormElement
   const question = get('question') as HTMLTextAreaElement
-  const provider = get('provider') as HTMLSelectElement
+  const provider = document.getElementById('image-provider') as HTMLSelectElement
   const attach = get('attach') as HTMLSelectElement
   const log = get('log')
   const send = get('send') as HTMLButtonElement
@@ -154,7 +144,11 @@ export function studioChat(open: () => void, session: () => Session) {
   ideas.querySelectorAll('button').forEach((button, i) => {
     button.onclick = () => draft(prompts[i], attachments[i])
   })
-  document.getElementById('discuss-photo')!.onclick = () => draft(prompts[0], 'photo')
+  document.getElementById('discuss-photo')!.onclick = () => {
+    const { photoPlan, direction } = session()
+    const prompt = photoPlan ? 'Refine the saved drawing and camera plan for this photo.' : prompts[0]
+    draft([prompt, direction].filter(Boolean).join(' '), 'photo')
+  }
   document.getElementById('discuss-story')!.onclick = () => draft(prompts[1], 'none')
   question.onkeydown = (event) => {
     if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
@@ -165,13 +159,9 @@ export function studioChat(open: () => void, session: () => Session) {
   form.onsubmit = async (event) => {
     event.preventDefault()
     if (pending) return pending.abort()
+    if (send.disabled) return
     const text = question.value.trim()
     if (!text) return
-    if (!['localhost', '127.0.0.1', '[::1]'].includes(location.hostname) || location.protocol !== 'http:') {
-      state.textContent =
-        'Chat is available on the local Sand Studio server only. Open the localhost URL from npm run dev.'
-      return
-    }
     const current = session()
     const attachment = attach.value as Brief['attachment']
     const source = attachment === 'photo' ? current.photo : attachment === 'frame' ? current.frame : undefined
@@ -182,7 +172,10 @@ export function studioChat(open: () => void, session: () => Session) {
     const image = source && thumbnail(source)
     const request: Brief = {
       question: text,
-      scene: current.scene,
+      scene: JSON.stringify({
+        ...current.scene,
+        savedPhotoPlan: attachment === 'photo' ? current.photoPlan : undefined,
+      }),
       provider: provider.value as Brief['provider'],
       history: history.slice(-10),
       attachment,
@@ -196,17 +189,7 @@ export function studioChat(open: () => void, session: () => Session) {
     proposal.hidden = true
     state.textContent = 'Waiting for ' + provider.selectedOptions[0].text + '…'
     try {
-      const response = await fetch('/api/studio', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-Sand-Studio': 'chat' },
-        body: JSON.stringify(request),
-        signal: controller.signal,
-      })
-      if (!response.headers.get('content-type')?.includes('application/json'))
-        throw Error('Chat needs the local Sand Studio server. Start it with npm run dev.')
-      const reply = await response.json()
-      if (!response.ok) throw Error(reply.error || 'Studio chat is unavailable.')
-      const answer: Answer = reply
+      const answer = await requestStudio(request, controller.signal)
       message('user', text + (image ? ' · ' + attach.selectedOptions[0].text : ''))
       message('assistant', answer.message)
       history.push({ role: 'user', text }, { role: 'assistant', text: JSON.stringify(answer).slice(0, 3000) })
