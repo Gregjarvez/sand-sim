@@ -3,6 +3,7 @@ import { extendEdges } from './edges.ts'
 import { crescent } from './crescent.ts'
 import { tools, toolFor } from './changer.ts'
 import { cols, rows, aiCols, aiRows, type Guidance } from './photo.ts'
+import { photoLibrary } from './library.ts'
 import type { PhotoReply } from './photo.worker.ts'
 import { valley } from './valley.ts'
 import '../style.css'
@@ -1222,7 +1223,7 @@ function prepareImage() {
   analysis.hidden = true
   const ai = method.value === 'ai'
   get('image-method').textContent = ai
-    ? 'AI finds the subject and traces contours on this device. Your photo stays in this tab.'
+    ? 'AI finds the subject and traces contours on this device.'
     : 'Match light and shade using the original converter.'
   const wGrid = ai ? aiCols : cols
   const hGrid = ai ? aiRows : rows
@@ -1377,7 +1378,8 @@ input('photo').onchange = () => {
   const file = input('photo').files?.[0]
   if (file) void openPhoto(file, tracing)
 }
-async function openPhoto(file: File, asGuide: boolean) {
+const savePhoto = photoLibrary((file, trace) => void openPhoto(file, trace, false))
+async function openPhoto(file: File, asGuide: boolean, imported = true) {
   const url = URL.createObjectURL(file)
   try {
     const image = new Image()
@@ -1387,6 +1389,8 @@ async function openPhoto(file: File, asGuide: boolean) {
       closePhoto()
       showGuide(image)
     } else loadPhoto(image)
+    if (imported) void savePhoto(file, image)
+    else get(asGuide ? 'guide-controls' : 'image-tools').scrollIntoView({ block: 'nearest' })
   } catch {
     get('status').textContent = 'Could not read this photo. Try a PNG or JPEG.'
   } finally {

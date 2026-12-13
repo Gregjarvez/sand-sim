@@ -227,7 +227,7 @@ export function mountPanel() {
         <div class="dropzone" id="photo-drop">
           <i data-lucide="image-up"></i>
           <strong>Drop a photo here</strong>
-          <span>The robot plans pours and lifts that rebuild it in sand. Your photo stays on this device.</span>
+          <span>The robot plans pours and lifts that rebuild it in sand. Imports are saved in this browser.</span>
           <div class="row guide">
             <button class="primary" id="choose-image">Load image</button>
             <button class="bordered" id="trace">Trace manually</button>
@@ -236,6 +236,11 @@ export function mountPanel() {
         </div>
         <button id="remove" class="wide quiet" hidden><i data-lucide="x"></i>Remove guide</button>
       </div>
+      <section class="group" aria-labelledby="library-title">
+        <div class="group-head"><h2 id="library-title">Photo library</h2><span id="photo-count"></span></div>
+        <div id="photo-list"></div>
+        <p class="note" role="status" id="library-status"></p>
+      </section>
       <section id="image-tools" class="group" hidden>
         <div class="group-head"><h2>Interpretation</h2></div>
         <div class="field"><label for="image-mode">Method</label>
@@ -267,7 +272,7 @@ export function mountPanel() {
           <button id="close-image" class="bordered">Close</button>
           <button class="primary" id="convert-image">Create drawing</button>
         </div>
-        <p class="note">Replaces the drawing in one undoable step. Only sand strokes are saved.</p>
+        <p class="note">Replaces the drawing in one undoable step.</p>
       </section>
       <section id="guide-controls" class="group" hidden>
         <div class="group-head"><h2>Tracing guide</h2></div>

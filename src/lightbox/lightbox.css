@@ -1537,3 +1537,48 @@
     animation: none;
   }
 }
+
+.kit #photo-count {
+  color: var(--muted);
+  font: 11px var(--mono);
+}
+.kit #photo-list {
+  max-height: 192px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.kit #photo-list .row {
+  gap: 2px;
+  padding: 4px 0;
+}
+.kit #photo-list button {
+  font-size: 12px;
+  padding: 4px 6px;
+}
+.kit #photo-list button:first-child {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex: 1;
+  min-width: 0;
+  height: auto;
+  justify-content: flex-start;
+}
+.kit #photo-list img {
+  width: 54px;
+  height: 40px;
+  border-radius: 5px;
+  object-fit: cover;
+  background: var(--field);
+}
+.kit #photo-list span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.kit #photo-list button:last-child:hover {
+  color: var(--danger);
+}
+.kit #library-status:empty {
+  display: none;
+}
