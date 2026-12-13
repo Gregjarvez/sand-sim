@@ -78,7 +78,7 @@ try {
   const saved = JSON.parse(settings || '{}')
   if (Object.hasOwn(artifacts, saved.artifact)) builtIn = saved.artifact
   if (saved.camera === 'flat') view = undefined
-  else if (saved.camera === 'film' || saved.camera === 'follow') tracking = saved.camera
+  else if (typeof saved.camera === 'string' && Object.hasOwn(automaticViews, saved.camera)) tracking = saved.camera
   else view = parseView(saved.camera) ?? view
   if (saved.elbow === 'left') elbow = 'left'
   for (const id of ['clearance', 'feed', 'vibration'])
@@ -191,6 +191,27 @@ function updateRange(range: HTMLInputElement) {
     (100 * (range.valueAsNumber - Number(range.min))) / (Number(range.max) - Number(range.min)) + '%',
   )
 }
+const shotBar = get('camera-shots')
+let shownShots: typeof art.shots
+function showShots() {
+  const shots = inking || inspecting || !view ? undefined : art.shots
+  if (shownShots !== shots) {
+    shownShots = shots
+    shotBar.hidden = !shots
+    shotBar.replaceChildren()
+    for (const { name, start, end } of shots ?? []) {
+      const item = document.createElement('button')
+      item.textContent = name
+      item.title = 'Preview ' + name.toLowerCase() + ' shot'
+      item.onclick = () => seek(end === 1 ? 1 : (start + end) / 2)
+      shotBar.append(item)
+    }
+  }
+  shots?.forEach(({ start, end }, i) => {
+    const current = position >= start && (position < end || end === 1)
+    shotBar.children[i].setAttribute('aria-current', String(current))
+  })
+}
 let settling = 0
 function draw(at: number, editing = false, elapsed?: number) {
   if (settling && elapsed === undefined) {
@@ -234,6 +255,7 @@ function draw(at: number, editing = false, elapsed?: number) {
     get('read2').textContent = Math.round((Math.abs(joint) * 180) / Math.PI) + '° joint'
     get('read3').textContent = Math.round(z / scale) + ' mm lift'
   }
+  showShots()
   input('position').value = String(position)
   updateRange(input('position'))
   get('clock').textContent = (position * duration()).toFixed(1) + ' / ' + duration() + 's'
@@ -615,7 +637,20 @@ for (const id of ['pour', 'machine', 'mechanism', 'head', 'sound', 'duration', '
     applySettings(id)
   }
 const keys = Object.keys(boom) as (keyof View)[]
+const cameraNotes: Record<AutomaticView, string> = {
+  story:
+    'Cuts from a low angle to a close-up, then opens out to show the drawing. Short takes skip the extra cuts.',
+  arm: 'Keeps the elbow and wrist in view until the final lift, then shows the finished drawing.',
+  detail: 'Follows the tool low across the sand, then cuts to the full drawing.',
+  film: 'Starts close to the first mark and pulls back for the reveal.',
+  follow: 'Tracks the tip and widens ahead of long moves.',
+}
 function showView() {
+  const note = get('camera-note')
+  note.hidden = !view || !tracking
+  note.textContent = tracking ? cameraNotes[tracking] : ''
+  if (tracking === 'arm' && (!input('machine').checked || select('mechanism').value !== 'pivot'))
+    note.textContent = 'Follows the marks from the side. Show the pivot arm to frame the elbow and wrist.'
   select('camera').value = view ? (tracking ?? presetOf(view) ?? 'custom') : 'flat'
   get('manual-camera').hidden = !!tracking
   select('move').options[0].textContent = tracking ? 'No extra motion' : 'Locked off'
