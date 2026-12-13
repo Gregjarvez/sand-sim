@@ -70,7 +70,7 @@ export function mountPanel() {
         <i data-lucide="volume-x"></i><i data-lucide="volume-2"></i>
       </button>
       <div class="track">
-        <input id="position" aria-label="Film position" type="range" min="0" max="1" step=".0001" value="0">
+        <input id="position" aria-label="Film position" type="range" min="0" max="1" step=".000001" value="0">
         <button hidden id="cut" title="Jump to drawing" aria-label="Jump to drawing"></button>
       </div>
       <span id="clock"></span>
@@ -110,6 +110,13 @@ export function mountPanel() {
         <input type="range" id="feed" min="50" max="150" step="5" value="100">
       </div>
     </div>
+    <div id="rack-controls">
+      <button class="bordered" id="crescent" title="Draw a crescent and stars with three tools">Tool demo · Crescent</button>
+      <div class="row guide" id="exchange-row" hidden><button class="bordered" id="exchange">Next tool change</button><output id="attachment"></output></div>
+      <label for="speed">Preview speed
+        <select id="speed"><option value="0.25">¼×</option><option value="0.5">½×</option><option value="1" selected>1× Natural</option><option value="2">2×</option><option value="4">4×</option><option value="8">8×</option></select>
+      </label>
+    </div>
     <div id="settings" hidden>
       <button class="bordered" id="inspect-pour" hidden>Inspect pour</button>
       <button class="bordered" id="lift" aria-pressed="false">Lift tip</button>
@@ -134,6 +141,9 @@ export function mountPanel() {
     </div>
     <label for="contact" id="contact-label">Stroke
       <select id="contact"><option value="pour" disabled>Pour sand</option><option value="lift" disabled>Lift sand</option><option value="finger" selected>Clear</option><option value="palm">Soft sweep</option><option value="blend">Blend</option></select>
+    </label>
+    <label id="nozzle-control" for="nozzle" hidden>Pour tool
+      <select id="nozzle"><option value="diffuser">Wide diffuser</option><option value="precision">Fine nozzle</option><option value="micro">Micro nozzle</option></select>
     </label>
     <label id="clump-option" hidden><input type="checkbox" id="clump">Clump sand</label>
     <label for="size">Contact width <output id="width"></output></label>
@@ -169,9 +179,6 @@ export function mountPanel() {
       <input id="image-relief" type="range" min="0" max="100" value="35">
       <label for="image-passes">Refinements
         <select id="image-passes"><option value="0">Broad only</option><option value="1">1 pass</option><option value="2">2 passes</option><option value="3" selected>3 passes</option></select>
-      </label>
-      <label for="image-time">Playback
-        <select id="image-time"><option value="30">30 s time-lapse</option><option value="60">1 min time-lapse</option><option value="0">Natural</option></select>
       </label>
       <div class="row guide">
         <button class="bordered" id="convert-image">Create drawing</button>
@@ -225,7 +232,7 @@ export function mountPanel() {
     <hr>
     <section class="setup">
       <h2>Film</h2>
-      <label for="duration">Duration <select id="duration"><option value="0">Natural</option><option value="10">10 s</option><option value="15">15 s</option><option value="24">24 s</option><option value="30">30 s</option><option value="60">60 s</option></select></label>
+      <p id="runtime">MP4 uses natural speed.</p>
       <label id="opening"><input id="pour" type="checkbox" checked> Pour sand first</label>
       <label for="mechanism">Machine <select id="mechanism"><option value="pivot">Pivot arm</option><option value="bridge">Rail bridge</option></select></label>
       <label><input id="machine" type="checkbox" checked> Show the drawing machine</label>

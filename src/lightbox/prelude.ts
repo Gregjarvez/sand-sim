@@ -1,3 +1,4 @@
+import type { ToolPlan } from './changer.ts'
 import { bowl, home, left, scale, top, type FilmScore, type Material, type Scoop } from './film.ts'
 import type { gestures, Pose } from './gesture.ts'
 import { width, height } from './sand.ts'
@@ -221,7 +222,7 @@ const leave = {
   elbowY: height + 220,
 }
 
-export function timeline(motion: Motion, withPour: boolean, pivot = false, feed = 1) {
+export function timeline(motion: Motion, withPour: boolean, pivot = false, feed = 1, toolPlan?: ToolPlan) {
   // Change the length of the sweep while preserving pickup, settling,
   // and the complete drawing. All pour consumers share the same clock.
   const rate = pivot && withPour ? Math.max(0.5, Math.min(1.5, feed)) : 1
@@ -233,10 +234,9 @@ export function timeline(motion: Motion, withPour: boolean, pivot = false, feed 
   }
   const firstContact = lead + (pivot ? 0 : motion.intro)
   const target = motion.pose(-motion.intro) ?? leave
-  // An arm film opens on the cut and keeps a proportionate reveal even
-  // when a long, detailed drawing is compressed into a short movie.
+  // The rack sequence includes the final return. Leave a short still hold.
   const span = motion.samples.at(-1)?.t ?? 0
-  const drawing = pivot ? Math.max(span + 1.6, span / 0.864) : motion.duration
+  const drawing = toolPlan ? toolPlan.end + 1.6 : pivot ? Math.max(span + 1.6, span / 0.864) : motion.duration
   const duration = lead + (motion.samples.length ? drawing : 1)
   function pose(t: number): Pose | undefined {
     if (t < 0) return
@@ -246,11 +246,12 @@ export function timeline(motion: Motion, withPour: boolean, pivot = false, feed 
   function score(material: Material, prelude: FilmScore['prelude']): FilmScore {
     return {
       material,
+      clicks: toolPlan?.clicks,
       duration,
       firstContact,
       samples: motion.samples,
-      prelude: withPour ? t => prelude(pourTime(t)) : () => ({ scoop: 0, flow: 0, impact: 0 }),
+      prelude: withPour ? (t) => prelude(pourTime(t)) : () => ({ scoop: 0, flow: 0, impact: 0 }),
     }
   }
-  return { duration, firstContact, lead, pourTime, pose, score }
+  return { duration, firstContact, lead, pourTime, pose, score, toolPlan }
 }

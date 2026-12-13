@@ -8,7 +8,7 @@ Use a recent desktop Chrome with hardware acceleration and Node 22.13+ (or Node 
 
 ## Draw on a lightbox
 
-Open [Lightbox](http://127.0.0.1:5180/?lightbox) for a backlit 58 × 39 cm tray filmed in portrait. A new session starts muted on **Bloom**. In 15 seconds a brass pivot arm traces thirteen petals in a single stroke and folds away. With reduced motion enabled, the film opens paused halfway through the drawing.
+Open [Lightbox](http://127.0.0.1:5180/?lightbox) for a backlit 58 × 39 cm tray filmed in portrait. A new session starts muted on **Bloom**. A brass pivot arm picks up its stylus, traces thirteen petals in a single stroke and returns the tool. With reduced motion enabled, the film opens paused halfway through the drawing.
 
 Try **Stylus** for a fine cut, **Ball** for a round track or **Rake** for three parallel grooves. On **Bloom**, **Moon River** and **Paris**, changing the tip, width or pressure redraws the example at the current point in the film.
 
@@ -20,7 +20,7 @@ For layered sand art, choose **Bare glass**. Use **Stroke → Pour sand** to bui
 
 **Image to sand → Load image** fits a photo onto the pane. Trim any border, then choose **Create drawing**. The planner simulates broad deposits, measures transmitted light from the resulting grain coverage and corrects the largest remaining differences with finer pours and lifts. Compare the two thumbnails and repeat with different settings. **Undo** restores the previous drawing. The original stays in this tab. Replay and MP4 export use the saved stroke sequence.
 
-**Detail** sets the budget for corrections, **Contrast** changes tonal separation and **Texture** emphasises local edges. **Foreground relief** adds clumps near bright flecks on dark edges in the lower part of the image. Set it to zero for portraits or lettering. Analysis uses a 340 × 231 grid, so tiny marks may merge. For realistic arm speed choose **Natural**. The default 30-second time-lapse compresses a drawing that may take several minutes.
+**Detail** sets the budget for corrections, **Contrast** changes tonal separation and **Texture** emphasises local edges. **Foreground relief** adds clumps near bright flecks on dark edges in the lower part of the image. Set it to zero for portraits or lettering. Analysis uses a 340 × 231 grid, so tiny marks may merge. Corrections using the same tool are grouped within each pass. A detailed photo can take several minutes to draw.
 
 **Trace a photo** places a temporary guide on the glass. Only the marks you draw appear during replay and export. The guide stays in the tab.
 
@@ -30,8 +30,8 @@ Lightbox keeps one local drawing, separate from the studio draft. A drawing save
 
 1. Choose an example or draw a path. Enable **Pour sand first** to start at the bowl. A telescoping column lifts the arm, a brass nozzle dips into the sand, and the stream sweeps across the glass. With the opening enabled, choose **Fresh sand** to play the preparation on its own. Start a stroke to skip to the prepared bed, or export the pour before adding any strokes.
 2. Under **Scene**, select **Fine quartz**, **River sand** or **Crushed basalt**. The material changes transmitted light, surface highlights, falling grains and sound. Switching materials preserves the strokes, pressure and grain positions.
-3. Set **Table object** to **Beeswax candle**, **Olive sprig**, **Steaming tea** or **Bare table**. The flame, leaves and steam move in real seconds even when you speed up the drawing.
-4. Use the triangle above the timeline to jump past the 7.6-second opening. The return button takes you to the first frame. **Natural** allows time for the pour, the travel between marks, bends and taps. A fixed duration fits the whole sequence into that time. Dense drawings can move quickly in a short clip.
+3. Set **Table object** to **Beeswax candle**, **Olive sprig**, **Steaming tea** or **Bare table**. The flame, leaves and steam follow the film clock.
+4. Use the triangle above the timeline to jump past the 7.6-second opening. The return button takes you to the first frame. **Preview speed** runs from ¼× to 8× and changes playback and listening speed together. Export uses natural time including travel, tool changes and settling. Apply time-lapse effects after export.
 5. Click the speaker or press **M** to hear the preview. Under **Sound**, adjust **Master** (initially 35%), **Sand pour**, **Robot joints** and **Drawing** during playback. Set a channel to zero to mute it. The mix is saved locally and applies to MP4 export. The pour channel includes pickup and settling. Under **Local recordings**, choose a short, steady sound for any channel. Each clip loops with the action and is included in exports until you reset it or reload the tab. Hiding the machine silences its motors. **Include sound in MP4** is independent of the preview speaker. The material, tool, pressure and travel speed shape the sound of each gesture.
 6. **Export MP4** renders the whole film at 1080 × 1920 and 60 fps, with optional 48 kHz stereo AAC. The encoder can mix down to mono on devices that only support mono AAC. The scene and film settings are saved separately from the drawing on this device.
 
@@ -40,6 +40,10 @@ Lightbox keeps one local drawing, separate from the studio draft. A drawing save
 We chose **B · Pivot arm** from `prototypes/machine-drawing` for the default film. Its two rigid links turn at different speeds and fold away for the reveal. We set aside **A · Rail plotter** because its crossbar covered a strip of the picture. The studio’s earlier **Rail bridge** with a rotating blade and dipper is still available under **Film → Machine**.
 
 Both heads from `prototypes/arm-workshop` are available under **Pivot arm → Head**. **A · Sleeve gate** is the default. A sliding gate feeds a continuous stream down the tool axis and a single spring takes the drawing load. **B · Metering wheel** uses twin springs and six pockets to dispense batches beside the tip. The wrist compensates for the outlet offset. Both leave the same settled bed and follow the same marks.
+
+Choose **Tool demo · Crescent** to see a wide diffuser, suction tip and fine nozzle draw a moon and two stars. **Watch pickup** and **Next change** jump to the rack in Inspect. **Draw and reveal** includes close shots of each exchange in the film. Both heads use the same ten sockets. The wheel uses the offset chute for pours. The latch sound follows the **Robot joints** volume.
+
+On **Bare glass**, select **Pour tool** or adjust contact width. Up to 12 px uses the micro nozzle, 14–44 px uses the fine nozzle and larger widths use the wide diffuser. **Clump sand** uses the clump chute. **Lift sand** uses suction. **Clear** takes the stylus, ball or rake. **Soft sweep** uses the blade and **Blend** uses the brush.
 
 Enable **Pour sand first** under **Film** to reveal **Feed rate**. A faster sweep empties the same hopper sooner. **Inspect pour** jumps to the moving outlet. Adjust **Vibration** in **Inspect** to change the small spring movements under pressure. The head, feed rate and vibration are saved on this device and used for MP4 export.
 

@@ -219,7 +219,7 @@ test('a pour-only take can play without WebGL or WebGPU', async ({ page }) => {
 
 test('the preview speaker seeks and reuses each take independently of the MP4 audio switch', async ({ page }) => {
   await loadDrawing(page)
-  await page.locator('#duration').selectOption('10')
+  await page.locator('#speed').selectOption('2')
   await page.locator('#sound').uncheck()
   await page.keyboard.press('m')
   await expect(page.locator('#listen')).toHaveAttribute('aria-pressed', 'true')
@@ -265,8 +265,8 @@ test('the preview speaker seeks and reuses each take independently of the MP4 au
       AudioBufferSourceNode.prototype.start = original
     }
   })
-  expect(audio.seconds).toBe(10)
-  expect(audio.offsets.map((x) => Math.round(x * 1000))).toEqual([0, 3560, 3560, 3560, 0].flatMap(t => [t, t]))
+  expect(audio.seconds).toBeCloseTo(11.349, 2)
+  expect(audio.offsets.map((x) => Math.round(x * 1000))).toEqual([0, 4040, 4040, 4040, 0].flatMap(t => [t, t]))
   expect(audio.reused).toBe(true)
   expect(audio.changed).toBe(true)
   await expect(page.locator('#sound')).not.toBeChecked()
@@ -328,7 +328,7 @@ test('the editor encodes the measured pour, drawing contacts and final hold into
     return typeof AudioEncoder !== 'undefined' && (await AudioEncoder.isConfigSupported(config)).supported
   })
   test.skip(!aac, 'This Chrome build has no AAC encoder')
-  await page.locator('#duration').selectOption('10')
+  await page.locator('#speed').selectOption('2')
   await page.locator('#material').selectOption('basalt')
   await page.locator('#volume').fill('17')
   const download = page.waitForEvent('download', { timeout: 75000 })
@@ -365,8 +365,8 @@ test('the editor encodes the measured pour, drawing contacts and final hold into
       return (data.reduce((sum, value, i) => sum + (i % 4 === 0 ? value : 0), 0) * 4) / data.length
     }
     const bare = await at(0.15),
-      poured = await at(6.2),
-      drawn = await at(9.6)
+      poured = await at(7.15),
+      drawn = await at(10.9)
     URL.revokeObjectURL(url)
     const decoder = new OfflineAudioContext(1, 1, 48000)
     const track = (await decoder.decodeAudioData(await file.arrayBuffer())).getChannelData(0)
@@ -383,14 +383,14 @@ test('the editor encodes the measured pour, drawing contacts and final hold into
       drawn,
       pickup: rms(0.85, 1.1),
       pour: rms(2.2, 5.2),
-      pause: rms(6.15, 6.55),
-      stroke: rms(7.15, 7.52),
-      hold: rms(8.5, 9.95),
+      pause: rms(7.05, 7.45),
+      stroke: rms(8.15, 8.55),
+      hold: rms(9.65, 11.25),
     }
   })
   expect(result.width).toBe(1080)
   expect(result.height).toBe(1920)
-  expect(result.duration).toBeCloseTo(10, 1)
+  expect(result.duration).toBeCloseTo(11.35, 1)
   expect(result.bare).toBeGreaterThan(result.poured + 75)
   expect(result.drawn).toBeGreaterThan(result.poured + 75)
   expect(result.pickup).toBeGreaterThan(0.002)

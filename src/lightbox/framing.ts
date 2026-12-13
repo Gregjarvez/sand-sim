@@ -1,3 +1,4 @@
+import { dock, exchangeAt } from './changer.ts'
 import { wheelOffset } from './dispenser.ts'
 import { travel, views, type Move, type View } from './camera.ts'
 import { scale } from './film.ts'
@@ -42,11 +43,36 @@ export function inspectView(p: Spindle): View {
     ...views.crane,
     orbit: -32,
     tilt: 34,
-    distance: 54,
+    distance: p.changer ? 42 : 54,
     stop: 4.3,
     x: (p.x - width / 2) / cm,
     y: (height / 2 - p.y) / cm,
-    z: 5.2 + (p.nozzle * p.z) / cm,
+    z: p.changer ? 3.5 + (p.z * 0.42) / cm : 5.2 + (p.nozzle * p.z) / cm,
+  }
+}
+
+// Cut on the raised approach and hold the camera still while the jaws
+// close. A wide exchange keeps both sockets in shot.
+export function rackView(clock: Clock, time: number): View | undefined {
+  if (!clock.toolPlan) return
+  const t = time - clock.firstContact
+  const change = exchangeAt(clock.toolPlan, t)
+  if (!change) return
+  const { stops, from, to } = change.event
+  const approach = stops.find((s) => s.phase === 'Approach')!
+  const departure = stops.at(-3)!
+  if (t < approach.t - 0.11 || t > departure.t + 0.11) return
+  const a = dock((from ?? to)!.attachment),
+    b = dock((to ?? from)!.attachment)
+  return {
+    ...views.crane,
+    orbit: 16,
+    tilt: 23,
+    stop: 8,
+    distance: Math.max(37, (Math.abs(b.x - a.x) + 196) / (0.36 * cm)),
+    x: ((a.x + b.x) / 2 - width / 2) / cm,
+    y: (height / 2 - a.y) / cm,
+    z: 3.8,
   }
 }
 

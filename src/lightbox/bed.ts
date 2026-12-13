@@ -71,7 +71,7 @@ export function flatBed(bare = false): Bed {
         if (s.clump && s.action === 'pour') clumps.add(s, Math.hypot(s.x - prev.x, s.y - prev.y), count)
         else if (clumps.pieces.length) clumps.disturb(s)
         if (s.action === 'pour') {
-          bed.sprinkle(s.x, s.y, s.r, Math.hypot(s.x - prev.x, s.y - prev.y), s.touch)
+          bed.sprinkle(s.x, s.y, s.r, Math.hypot(s.x - prev.x, s.y - prev.y), s.touch,s.attachment)
         } else if (s.action === 'lift') {
           bed.push(s.x, s.y, s.r, 0, 0, 'finger', s.touch, true)
         } else if (s.tip === 'rake') {

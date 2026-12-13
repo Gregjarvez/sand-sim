@@ -1,3 +1,4 @@
+import { schedule } from './changer.ts'
 import { drawClumps } from './clumps.ts'
 import type { Head } from './dispenser.ts'
 import { armAxes, bridgeAxes } from './servo.ts'
@@ -13,15 +14,14 @@ import { supplyForFilm } from './deposition.ts'
 import { fallingSand } from './stream.ts'
 import { travel, views, type Move, type View } from './camera.ts'
 import { createSet } from './set.ts'
-import { defaults, pivotPath, type Elbow, type Pivot } from './pivot.ts'
+import { defaults, pivotPath, pourHeight, type Elbow, type Pivot } from './pivot.ts'
 import { flatArm } from './stage/pivot-flat.ts'
-import { framing, inspectView, type AutomaticView } from './framing.ts'
+import { framing, inspectView, rackView, type AutomaticView } from './framing.ts'
 
 export type FilmSettings = {
   material: Material
   pour: boolean
   artifact: Artifact | TableModel
-  seconds?: number
   // Where the camera stands in the 3D set. Leave it out for the flat,
   // perfectly overhead plate.
   view?: View
@@ -54,6 +54,7 @@ export async function replay(
   const supply = supplyForFilm()
   let falling: ReturnType<typeof fallingSand> | undefined
   let settings: FilmSettings = { material: 'river', pour: true, artifact: 'candle' }
+  let strokes: Stroke[] = []
   let motion = gestures([])
   let film = timeline(motion, settings.pour)
   let arm = pivotPath(motion.samples, film)
@@ -106,8 +107,14 @@ export async function replay(
     }
     return set
   }
-  function plan() {
-    film = timeline(motion, !bare && settings.pour, usesPivot(settings), settings.feed)
+  function plan(edit: Edit = 'replace') {
+    motion = gestures(strokes)
+    const tools =
+      usesPivot(settings) && settings.machine && motion.samples.length
+        ? schedule(motion.samples, settings.head ?? 'sleeve', pourHeight)
+        : undefined
+    film = timeline(motion, !bare && settings.pour, usesPivot(settings), settings.feed, tools)
+    activeBed().load(motion.samples, edit)
     arm = pivotPath(
       motion.samples,
       film,
@@ -122,17 +129,17 @@ export async function replay(
     axes = usesPivot(settings) ? armAxes(arm.pose) : bridgeAxes(film.pose)
     take = undefined
   }
-  function reset(strokes: Stroke[], edit: Edit = 'replace', emptyGlass = bare) {
+  function reset(next: Stroke[], edit: Edit = 'replace', emptyGlass = bare) {
     bare = emptyGlass
-    motion = gestures(strokes)
-    plan()
-    activeBed().load(motion.samples, edit)
+    strokes = next
+    plan(edit)
   }
   function configure(next: FilmSettings) {
     const old = settings
     settings = { ...next }
     if (
       next.pour !== old.pour ||
+      next.machine !== old.machine ||
       usesPivot(next) !== usesPivot(old) ||
       next.overheadArm !== old.overheadArm ||
       next.head !== old.head ||
@@ -142,13 +149,16 @@ export async function replay(
       next.clearance !== old.clearance
     )
       plan()
-    else if (next.tracking !== old.tracking || next.seconds !== old.seconds || next.move !== old.move)
-      take = undefined
+    else if (next.tracking !== old.tracking || next.move !== old.move) take = undefined
   }
   function cameraAt(progress: number, seconds: number, preview: Preview) {
     if (!settings.view) return
     if (preview.drawing) return { ...views.crane, tilt: 90, distance: 164, y: 0 }
     if (preview.fixed) return preview.fixed
+    if (pivot && (preview.inspect || settings.tracking === 'film')) {
+      const rack = rackView(film, progress * seconds)
+      if (rack) return rack
+    }
     if (preview.inspect && pivot) return inspectView(pivot)
     const move = settings.move ?? 'still'
     if (settings.tracking && (motion.samples.length || film.lead)) {
@@ -173,10 +183,8 @@ export async function replay(
     bed.seek(contactTime, range, settings.material)
     c.save()
     c.scale(canvas.width / frameWidth, canvas.height / frameHeight)
-    // The machine and the pour can be retimed. Ambient motion (steam, flame)
-    // keeps real seconds even when a drawing is cut down to a short clip.
-    const seconds = settings.seconds || Math.ceil(duration)
-    const screenTime = progress * seconds
+    const seconds = duration
+    const screenTime = time
     const armLayout = usesPivot(settings)
     const visible = settings.machine && !preview.drawing
     pivot = armLayout && visible ? arm.pose(time, preview.lift) : undefined
@@ -222,7 +230,7 @@ export async function replay(
         trail:
           (pivot || (bare && visible)) && !preview.lift && time >= firstContact && motion.samples.length
             ? (age) => {
-                const t = time - (bare ? age : (age * duration) / seconds)
+                const t = time - age
                 if (t >= firstContact && t <= arm.lastContact) return arm.spindle(t)
               }
             : undefined,
@@ -280,6 +288,9 @@ export async function replay(
   }
   return {
     reset,
+    get exchanges() {
+      return film.toolPlan?.exchanges ?? []
+    },
     get pivot() {
       return pivot
     },

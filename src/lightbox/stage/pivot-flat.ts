@@ -1,3 +1,4 @@
+import { dock, slots } from '../changer.ts'
 import { wheelOffset } from '../dispenser.ts'
 import { shoulder, type Pivot } from '../pivot.ts'
 import { left, top } from '../film.ts'
@@ -82,6 +83,20 @@ export function flatArm(c: CanvasRenderingContext2D, p: Pivot) {
   const { ex, ey, z } = p
   c.save()
   c.translate(left, top)
+  if (p.changer) {
+    const base = dock(slots[0])
+    bar(base.x - 29, base.y, base.x + 56 * slots.length - 27, base.y, 68, C.graphite)
+    for (const name of slots) {
+      const { x, y } = dock(name)
+      disk(x, y, 23, C.copper)
+      disk(x, y, 19, C.black)
+      if (p.changer.mounted !== name) {
+        disk(x, y, 16)
+        disk(x, y, 9, C.steel)
+        disk(x, y, 6, C.wood)
+      }
+    }
+  }
   link(ex, ey, p.x, p.y, 61)
   link(shoulder.x, shoulder.y, ex, ey, 88)
   hub(shoulder.x, shoulder.y, 94, -p.base)

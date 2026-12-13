@@ -1,3 +1,5 @@
+import { crescent } from './crescent.ts'
+import { tools, toolFor } from './changer.ts'
 import { cols, rows, type interpret } from './photo.ts'
 import { valley } from './valley.ts'
 import '../style.css'
@@ -25,7 +27,8 @@ const get = <T extends HTMLElement = HTMLElement>(id: string) => document.getEle
 const button = (id: string) => get<HTMLButtonElement>(id)
 const input = (id: string) => get<HTMLInputElement>(id)
 const select = (id: string) => get<HTMLSelectElement>(id)
-const duration = () => Number(select('duration').value) || Math.ceil(art.duration)
+const duration = () => art.duration
+const speed = () => Number(select('speed').value)
 const filmKey = 'sand-lightbox.film.1'
 const storage = 'sand-lightbox.2'
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
@@ -61,12 +64,10 @@ const settings = (): FilmSettings => ({
   material: select('material').value as Material,
   artifact: useModel && model ? model : builtIn,
   pour: input('pour').checked,
-  seconds: Number(select('duration').value),
 })
 select('material').value = 'river'
 theme(false)
 function newFilm() {
-  select('duration').value = '15'
   input('pour').checked = false
   tracking = 'film'
   toggle('loop', true)
@@ -85,7 +86,7 @@ try {
     if (Number.isFinite(saved[id])) input(id).valueAsNumber = saved[id]
   if (typeof saved.loop === 'boolean') toggle('loop', saved.loop)
   theme(saved.light === true)
-  for (const key of ['material', 'duration', 'move', 'mechanism', 'head']) {
+  for (const key of ['material', 'move', 'mechanism', 'head']) {
     if ([...select(key).options].some((option) => option.value === saved[key])) select(key).value = saved[key]
   }
   for (const key of ['pour', 'sound', 'machine']) {
@@ -136,9 +137,9 @@ function showSolver() {
 }
 showSolver()
 art.configure(settings())
-type Drawing = { strokes: Stroke[]; recipe?: Recipe; bare?: boolean; landscape?: boolean }
-let bare = false,
-  landscape = false
+type Drawing = { strokes: Stroke[]; recipe?: Recipe; bare?: boolean; study?: 'valley' | 'crescent' }
+let bare = false
+let study: Drawing['study']
 let recipe: Recipe | undefined = firstDrawing
 let strokes = pattern(firstDrawing)
 let restored = false
@@ -155,7 +156,13 @@ try {
   if (stored) {
     const data = JSON.parse(stored)
     bare = data?.bare === true
-    landscape = bare && data.landscape === true
+    if (bare)
+      study =
+        data.landscape === true || data.study === 'valley'
+          ? 'valley'
+          : data.study === 'crescent'
+            ? 'crescent'
+            : undefined
     const saved: (Stroke & { recipe?: Recipe })[] = bare ? data.strokes : data
     if (!Array.isArray(saved)) throw Error('Invalid drawing')
     recipe = parseRecipe(saved[0]?.recipe)
@@ -179,7 +186,7 @@ let position = 1,
 let pointer: number | undefined
 const past: Drawing[] = [],
   future: Drawing[] = []
-const snapshot = (): Drawing => ({ strokes, recipe, bare, landscape })
+const snapshot = (): Drawing => ({ strokes, recipe, bare, study })
 function remember() {
   past.push(snapshot())
   if (past.length > 100) past.shift()
@@ -236,7 +243,18 @@ function draw(at: number, editing = false, elapsed?: number) {
   }
   input('position').value = String(position)
   updateRange(input('position'))
-  get('clock').textContent = (position * duration()).toFixed(1) + ' / ' + duration() + 's'
+  const format = (seconds: number) =>
+    seconds < 60
+      ? seconds.toFixed(1) + 's'
+      : Math.floor(seconds / 60) + ':' + String(Math.floor(seconds % 60)).padStart(2, '0')
+  get('clock').textContent = format(position * duration()) + ' / ' + format(duration())
+  get('runtime').textContent = 'MP4 · ' + format(duration()) + ' at natural speed'
+  const state = art.pivot?.changer
+  const tool = state?.mounted
+  const label = get('attachment')
+  label.textContent = state ? (state.phase ? state.phase + ' · ' : '') + (tool ? tools[tool] : 'Empty') : ''
+  get('exchange-row').hidden = !art.exchanges.length || !art.pivot || inking
+  button('exchange').textContent = position === 1 || position === 0 ? 'Watch pickup' : 'Next change'
 }
 const preview = new FilmMonitor()
 const volume = input('volume')
@@ -304,12 +322,15 @@ function audioUnavailable() {
 function syncPreview(offset: number) {
   if (speaker.getAttribute('aria-pressed') === 'true') {
     try {
-      preview.start(art.score, duration(), offset, audioUnavailable)
+      preview.start(art.score, duration(), offset, audioUnavailable, speed())
     } catch {
       audioUnavailable()
     }
   } else preview.stop()
-  origin = performance.now() - offset * 1000
+  origin = performance.now() - (offset * 1000) / speed()
+}
+select('speed').onchange = () => {
+  if (frame) syncPreview(position * duration())
 }
 speaker.onclick = () => {
   speaker.setAttribute('aria-pressed', String(speaker.getAttribute('aria-pressed') !== 'true'))
@@ -400,7 +421,7 @@ function play() {
   if (position === 1) draw(0)
   syncPreview(position * duration())
   function tick(now: number) {
-    const clock = preview.time ?? (now - origin) / 1000
+    const clock = preview.time ?? ((now - origin) * speed()) / 1000
     if (clock >= duration() && pressed('loop') && strokes.length) {
       draw(0)
       syncPreview(0)
@@ -417,8 +438,9 @@ function refresh() {
   const empty = !strokes.length && !art.lead
   for (const id of ['rewind', 'replay', 'listen', 'export']) button(id).disabled = empty
   input('position').disabled = empty
-  toggle('valley', landscape && !inking)
-  toggle('bare', bare && !landscape)
+  toggle('valley', study === 'valley' && !inking)
+  toggle('crescent', study === 'crescent' && !inking)
+  toggle('bare', bare && !study)
   get('opening').hidden = bare
   for (const option of select('contact').options)
     if (option.value === 'pour' || option.value === 'lift') option.disabled = !bare
@@ -441,7 +463,7 @@ function refresh() {
   toggle('ink', inking)
   get('hint').hidden = !inking
   get('contact-label').hidden = !inking && !!recipe
-  const filmMode = !inking && (inspecting || (!guide && (!!recipe || landscape)))
+  const filmMode = !inking && (inspecting || (!guide && (!!recipe || !!study)))
   canvas.classList.toggle('watch', filmMode)
   canvas.setAttribute(
     'aria-label',
@@ -454,7 +476,7 @@ function save() {
   refresh()
   try {
     const data = recipe && strokes.length ? [{ ...strokes[0], recipe }, ...strokes.slice(1)] : strokes
-    localStorage.setItem(storage, JSON.stringify(bare ? { bare, landscape, strokes } : data))
+    localStorage.setItem(storage, JSON.stringify(bare ? { bare, study, strokes } : data))
     get('status').textContent = 'Drawing saved on this device.'
   } catch {
     get('status').textContent = 'Session only. Export before closing.'
@@ -470,7 +492,7 @@ function replace(next: Drawing, action: 'edit' | 'undo' | 'redo' | 'demo' = 'edi
   strokes = next.strokes
   recipe = next.recipe
   bare = !!next.bare
-  landscape = !!next.landscape
+  study = next.study
   if (bare && (action === 'demo' || action === 'edit')) {
     select('contact').value = 'pour'
     input('size').value = '82'
@@ -499,20 +521,32 @@ button('bare').onclick = () => {
   replace({ strokes: [], bare: true })
   button('ink').click()
 }
+button('crescent').onclick = () => {
+  if (pointer !== undefined) return
+  if (guide) showGuide()
+  input('machine').checked = true
+  select('mechanism').value = 'pivot'
+  if (!select('camera').disabled) {
+    view = views.crane
+    tracking = 'film'
+  }
+  showView()
+  art.configure(settings())
+  saveSettings()
+  replace({ strokes: crescent(), bare: true, study: 'crescent' }, 'demo')
+}
 button('valley').onclick = () => {
   if (pointer !== undefined) return
   if (guide) showGuide()
-  select('duration').value = '30'
   art.configure(settings())
   saveSettings()
-  replace({ strokes: valley(), bare: true, landscape: true }, 'demo')
+  replace({ strokes: valley(), bare: true, study: 'valley' }, 'demo')
 }
 const examples: Pattern[] = ['bloom', 'river', 'paris']
 for (const name of examples)
   button(name).onclick = () => {
     if (pointer !== undefined) return
     if (guide) showGuide()
-    select('duration').value = name === 'bloom' ? '15' : '30'
     art.configure(settings())
     saveSettings()
     const next = bare ? { ...firstDrawing, pattern: name } : readRecipe(name)
@@ -564,14 +598,23 @@ function applySettings(control: string) {
   // A camera-only edit can continue playing the same audio source.
   const after = art.score
   const changed = before.duration !== after.duration || before.firstContact !== after.firstContact
-  const restartSound =
-    changed || before.axes !== after.axes || ['clearance', 'material', 'duration', 'head'].includes(control)
+  const restartSound = changed || before.axes !== after.axes || ['clearance', 'material', 'head'].includes(control)
   if (resume && restartSound) preview.stop()
   if (changed && position > 0 && position < 1) {
+    // The rack changes the gaps between contacts. Interpolate within
+    // the corresponding gap instead of jumping several strokes ahead.
+    const t = time - before.firstContact
+    const index = before.samples.findIndex((s) => s.t > t)
+    const right = index < 0 ? before.samples.length : index
+    const a = before.samples[right - 1]?.t ?? 0
+    const b = before.samples[right]?.t ?? before.duration - before.firstContact
+    const u = Math.max(0, (t - a) / Math.max(0.000001, b - a))
+    const from = after.samples[right - 1]?.t ?? 0
+    const to = after.samples[right]?.t ?? after.duration - after.firstContact
     const next =
-      time < before.firstContact && control !== 'pour'
+      t < 0 && control !== 'pour'
         ? (time / before.firstContact) * after.firstContact
-        : Math.max(0, time - before.firstContact + after.firstContact)
+        : Math.max(0, after.firstContact + (t < 0 ? t : from + u * (to - from)))
     position = next / after.duration
   }
   draw(position, position === 1)
@@ -588,7 +631,6 @@ function saveSettings() {
         material: select('material').value,
         artifact: builtIn,
         pour: input('pour').checked,
-        duration: select('duration').value,
         sound: input('sound').checked,
         machine: input('machine').checked,
         volume: volume.valueAsNumber,
@@ -609,7 +651,7 @@ function saveSettings() {
     get('status').textContent = 'Film settings are available for this session only.'
   }
 }
-for (const id of ['pour', 'machine', 'mechanism', 'head', 'sound', 'duration', 'material', 'move'])
+for (const id of ['pour', 'machine', 'mechanism', 'head', 'sound', 'material', 'move'])
   get(id).onchange = () => {
     if (id === 'mechanism' || id === 'machine') showView()
     applySettings(id)
@@ -738,6 +780,17 @@ for (const id of ['feed', 'vibration']) {
   }
   slider.onchange = () => applySettings(id)
 }
+button('exchange').onclick = () => {
+  const now = position * duration() - art.lead
+  const events = art.exchanges
+  const event = now <= 0 ? events[0] : (events.find((e) => e.start > now + 0.001) ?? events[0])
+  if (!event) return
+  resetLift()
+  stop()
+  if (!inspecting) inspect(true)
+  seek((art.lead + event.start) / duration())
+  play()
+}
 button('inspect-pour').onclick = () => {
   const samples = art.score.samples
   const pour = samples.find((s) => s.action === 'pour' && !s.start) ?? samples.find((s) => s.action === 'pour')
@@ -803,7 +856,9 @@ function showTool(preset?: Recipe) {
   const action = select('contact').value
   get('force-label').textContent = action === 'pour' ? 'Flow' : action === 'lift' ? 'Pickup' : 'Pressure'
   get('clump-option').hidden = action !== 'pour'
-  get('brushes').hidden = action === 'pour' || action === 'lift'
+  get('nozzle-control').hidden = action !== 'pour' || input('clump').checked
+  select('nozzle').value = toolFor({ tool: 'finger', action: 'pour', radius: input('size').valueAsNumber / 2 })
+  get('brushes').hidden = action !== 'finger'
   get('pressure-control').hidden = select('contact').value === 'blend'
   get('width').textContent = input('size').value + ' px'
   get('force').textContent = input('pressure').value + '%'
@@ -849,6 +904,12 @@ for (const b of brushes)
     retune()
     finishTuning()
   }
+input('clump').onchange = () => showTool()
+select('nozzle').onchange = () => {
+  const name = select('nozzle').value
+  input('size').value = name === 'micro' ? '8' : name === 'precision' ? '28' : '82'
+  showTool()
+}
 select('contact').onchange = () => {
   const tool = select('contact').value
   input('size').valueAsNumber =
@@ -976,7 +1037,6 @@ convert.onclick = () => {
       return
     }
     if (guide) showGuide()
-    select('duration').value = select('image-time').value
     art.configure(settings())
     saveSettings()
     replace({ strokes: data.strokes, bare: true })
@@ -1083,7 +1143,7 @@ canvas.onpointerdown = (e) => {
   }
   if (
     !inking &&
-    (inspecting || ((recipe || landscape) && !guide) || pressed('focus') || (frame && strokes.length && tracking))
+    (inspecting || ((recipe || study) && !guide) || pressed('focus') || (frame && strokes.length && tracking))
   ) {
     if (!button('replay').disabled) play()
     return
@@ -1097,7 +1157,7 @@ canvas.onpointerdown = (e) => {
   if (inking && recipe) strokes = []
   recipe = undefined
   fixed = tracking && !inking ? art.view : undefined
-  landscape = false
+  study = undefined
   const choice = select('contact').value
   const action = bare && (choice === 'pour' || choice === 'lift') ? choice : undefined
   const tool = action ? 'finger' : (choice as Stroke['tool'])
@@ -1107,7 +1167,7 @@ canvas.onpointerdown = (e) => {
       points: [p],
       action,
       clump: action === 'pour' && input('clump').checked,
-      tip: action ? 'stylus' : tip,
+      tip: !action && choice === 'finger' ? tip : 'stylus',
       tool,
       pressure: tool === 'blend' ? 1 : input('pressure').valueAsNumber / 100,
       radius: input('size').valueAsNumber / 2,
@@ -1173,8 +1233,8 @@ button('export').onclick = async () => {
   draw(position)
   const film = strokes
   const emptyGlass = bare
-  const seconds = duration()
   const fps = 60
+  const seconds = Math.ceil(duration() * fps) / fps
   const audio = input('sound').checked
   const level = volume.valueAsNumber / 100
   const exportMix = { ...mix }

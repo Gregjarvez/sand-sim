@@ -1,7 +1,7 @@
 // Two broad, damped bandpasses in series. The second stage rolls off the
 // rumble below the sand and the sharp edges of individual impacts above it.
 // Scale by bandwidth so a finer mineral gets brighter without getting louder.
-function resonance(rate: number, hz: number, q: number) {
+export function resonance(rate: number, hz: number, q: number) {
   const w = (2 * Math.PI * hz) / rate
   const a = Math.sin(w) / (2 * q)
   const b = a / (1 + a)

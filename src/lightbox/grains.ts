@@ -1,3 +1,4 @@
+import type { Tool } from './changer.ts'
 import type { Sweep } from '../engine/tray.ts'
 import { cell, unit, initialSand, parcelSize } from './pour.ts'
 export type Contact = Sweep['tool']
@@ -157,12 +158,24 @@ export function grains(width: number, height: number, seed = initialSand(width, 
   }
   // A soft fan with a few long bounces. Dose is per distance travelled
   // so drawing slowly or exporting at another frame rate adds no extra mass.
-  function sprinkle(cx: number, cy: number, r: number, distance: number, flow: number) {
+  function sprinkle(
+    cx: number,
+    cy: number,
+    r: number,
+    distance: number,
+    flow: number,
+    attachment: Tool = 'diffuser',
+  ) {
+    // Narrow bores constrain the spray and suppress long bounces. Keep
+    // the metered dose independent of which cartridge distributes it.
+    const spread =
+      attachment === 'micro' ? 0.32 : attachment === 'precision' ? 0.395 : attachment === 'gravel' ? 0.36 : 0.44
+    const stray = attachment === 'micro' ? 0.003 : attachment === 'precision' ? 0.012 : 0.025
     const dose = flow * 4.2 * r * (distance || r * 0.92)
     const n = Math.floor(dose + random())
     for (let i = 0; i < n; i++) {
       const angle = 2 * Math.PI * random()
-      const reach = Math.sqrt(-2 * Math.log(1 - random())) * r * (random() < 0.975 ? 0.44 : 0.92)
+      const reach = Math.sqrt(-2 * Math.log(1 - random())) * r * (random() < 1 - stray ? spread : 0.92)
       const qx = Math.round((cx + reach * Math.cos(angle)) * unit)
       const qy = Math.round((cy + reach * Math.sin(angle)) * unit)
       if (qx < 0 || qy < 0 || qx > xmax || qy > ymax) continue

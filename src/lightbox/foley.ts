@@ -1,5 +1,6 @@
 import { teeth, tine } from './tips.ts'
-import { servos } from './servo.ts'
+import { materialSound } from './materialSound.ts'
+import { latch, servos } from './servo.ts'
 import { texture } from '../audio/grains.ts'
 import { master, sampleBuffer, sampleRate, sandLevel } from '../audio/track.ts'
 import { frameWidth, type FilmScore, type Material } from './film.ts'
@@ -9,8 +10,6 @@ const coarse: Record<Material, number> = { quartz: 0.02, river: 0.46, basalt: 0.
 type Contact = FilmScore['samples'][number]
 
 const tools = {
-  pour: { load: 0.86, edge: 0.92, grit: 1.18 },
-  lift: { load: 0.76, edge: 0.4, grit: 0.54 },
   finger: { load: 1, edge: 0.46, grit: 0.82 },
   palm: { load: 1.12, edge: 0.29, grit: 0.73 },
   blend: { load: 0.65, edge: 0.4, grit: 0.39 },
@@ -19,7 +18,6 @@ const tools = {
 }
 
 function timbre(s: Contact) {
-  if (s.action) return tools[s.action]
   return s.tool === 'finger' && (s.tip === 'ball' || s.tip === 'rake') ? tools[s.tip] : tools[s.tool]
 }
 
@@ -68,15 +66,13 @@ function contact(s: Contact) {
   return { level, edge, size }
 }
 
-function stroke(track: Float32Array, score: FilmScore, first: number, scale: number) {
+function stroke(track: Float32Array, score: FilmScore, first: number, scale: number, seed: number) {
   const { samples, firstContact } = score
   const at = (s: Contact) => Math.round((firstContact + s.t) * scale)
   const a = samples[first]
   const start = at(a)
   const tool = timbre(a)
   const grain = coarse[score.material]
-  // Even two identical taps at the same spot disturb different grains.
-  const seed = Math.imul(first + 1, 0x9e3779b1) ^ Math.imul(Math.round(a.x * 16), 5101) ^ Math.round(a.y * 16)
   let pad = contact(a)
   const { level, edge, size } = pad
   // Short reaches barely clear the sand. Soften their landings, especially
@@ -170,13 +166,21 @@ export function filmTracks(score: FilmScore, seconds: number, trim = 0, clips: R
   const drawing = sampleBuffer(seconds, trim, 2)
   const marks = drawing.getChannelData(0)
   let first = 0
-  while (first < score.samples.length)
-    first = stroke(score.samples[first].action === 'pour' ? track : marks, score, first, scale)
+  const material = materialSound(score, scale, coarse[score.material])
+  while (first < score.samples.length) {
+    const a = score.samples[first]
+    // Even two identical taps at the same spot disturb different grains.
+    const seed = Math.imul(first + 1, 0x9e3779b1) ^ Math.imul(Math.round(a.x * 16), 5101) ^ Math.round(a.y * 16)
+    first = a.action
+      ? material(a.action === 'pour' ? track : marks, first, seed)
+      : stroke(marks, score, first, scale, seed)
+  }
   const joints = score.axes ? sampleBuffer(seconds, trim) : undefined
   if (joints && score.axes) {
     const motors = joints.getChannelData(0)
     servos(motors, score.axes, scale)
     replaceTexture(motors, clips.joints)
+    score.clicks?.forEach((t, index) => latch(motors, Math.round((score.firstContact + t) * scale), index))
     master(motors)
   }
   replaceTexture(track, clips.sand)

@@ -21,7 +21,7 @@ test('a fresh Lightbox opens on B, holds a contact for reduced motion and keeps 
   const position = page.locator('#position')
   await expect(position).toHaveValue('0.52')
   await expect(page.locator('#camera')).toHaveValue('film')
-  await expect(page.locator('#duration')).toHaveValue('15')
+  await expect(page.locator('#speed')).toHaveValue('1')
   await expect(page.locator('#mechanism')).toHaveValue('pivot')
   await expect(page.locator('#bloom')).toHaveAttribute('aria-pressed', 'true')
   await expect(page.locator('#pour')).not.toBeChecked()
@@ -154,9 +154,9 @@ test('autoplay, repeat and stepping use the film clock and keep the drawing inta
   await expect(page.locator('#undo')).toBeDisabled()
   await page.keyboard.press('Home')
   await page.keyboard.press('ArrowRight')
-  expect(await progress()).toBeCloseTo(1 / 900, 4)
+  expect(await progress()).toBeCloseTo(1 / (60 * 16.7515), 5)
   await page.keyboard.press('Shift+ArrowRight')
-  expect(await progress()).toBeCloseTo(61 / 900, 4)
+  expect(await progress()).toBeCloseTo(61 / (60 * 16.7515), 5)
   await position.fill('0.997')
   await play.click()
   await expect.poll(progress).toBeLessThan(0.5)
@@ -177,7 +177,7 @@ test('exporting from a lifted inspection produces the selected film camera and t
   page,
 }) => {
   await open(page, false)
-  await page.locator('#duration').selectOption('10')
+  await page.locator('#speed').selectOption('4')
   await page.locator('#head').selectOption('wheel')
   await page.locator('#sound').uncheck()
   await page.locator('#position').fill('0.5')
@@ -219,7 +219,7 @@ test('exporting from a lifted inspection produces the selected film camera and t
       await new Promise((resolve, reject) => {
         video.onseeked = resolve
         video.onerror = reject
-        video.currentTime = 5
+        video.currentTime = video.duration / 2
       })
       const canvas = document.createElement('canvas')
       canvas.id = 'decoded'
@@ -233,7 +233,8 @@ test('exporting from a lifted inspection produces the selected film camera and t
       URL.revokeObjectURL(url)
     }
   })
-  expect(movie).toEqual({ width: 1080, height: 1920, duration: 10 })
+  expect(movie).toMatchObject({ width: 1080, height: 1920 })
+  expect(movie.duration).toBeCloseTo(16.76, 1)
   const actual = await snapshot('#decoded')
   const diff = (ref: number[]) => actual.reduce((d, v, i) => d + Math.abs(ref[i] - v), 0) / actual.length
   expect(diff(film)).toBeLessThan(5)
@@ -251,7 +252,7 @@ test('a portrait phone keeps the film visible while inspecting the arm and chang
   await expect(page.locator('#lift')).toBeInViewport()
   await page.locator('#lift').click()
   await expect(page.locator('#read3')).toHaveText('14 mm lift')
-  await page.locator('#duration').selectOption('30')
+  await page.locator('#speed').selectOption('2')
   expect(await canvas.boundingBox()).toEqual(before)
   await page.locator('#focus').click()
   expect((await canvas.boundingBox())!.height).toBeGreaterThan(before!.height)
@@ -285,4 +286,29 @@ test('the sleeve is the default and the metering wheel, feed and damping survive
   await expect(head).toBeHidden()
   await page.locator('#mechanism').selectOption('pivot')
   await expect(head).toHaveValue('wheel')
+})
+
+test('Crescent changes cartridges in real time and preview speed leaves the drawing clock alone', async ({
+  page,
+}) => {
+  await open(page)
+  await page.locator('#crescent').click()
+  await expect(page.locator('#runtime')).toHaveText('MP4 · 19.2s at natural speed')
+  await page.locator('#speed').selectOption('0.5')
+  await page.locator('#exchange').click()
+  await expect(page.locator('#inspect')).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.locator('#attachment')).toContainText('Wide diffuser', { timeout: 5500 })
+  await page.locator('#speed').selectOption('2')
+  await page.locator('#exchange').click()
+  await expect(page.locator('#attachment')).toContainText('Suction tip')
+  await page.locator('#exchange').click()
+  await expect(page.locator('#attachment')).toContainText('Fine nozzle')
+  await page.locator('#position').fill('1')
+  await expect(page.locator('#attachment')).toHaveText('Park · Empty')
+  await expect(page.locator('#runtime')).toHaveText('MP4 · 19.2s at natural speed')
+  await page.locator('#bare').click()
+  await page.locator('#nozzle').selectOption('micro')
+  await expect(page.locator('#size')).toHaveValue('8')
+  await page.locator('#size').fill('46')
+  await expect(page.locator('#nozzle')).toHaveValue('diffuser')
 })

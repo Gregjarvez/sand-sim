@@ -1,3 +1,4 @@
+import { dock, slots, pours, type Tool } from '../changer.ts'
 import { wheelOffset } from '../dispenser.ts'
 import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
@@ -64,7 +65,12 @@ function scatter(parent: T.Group) {
       if (!p || p.z > 0.03) continue
       if (p.pickup) {
         const radius = p.r * grain.run * (1 - f)
-        positions.setXYZ(count++, p.x + radius * Math.cos(grain.angle), -p.y + radius * Math.sin(grain.angle), f * 9)
+        positions.setXYZ(
+          count++,
+          p.x + radius * Math.cos(grain.angle),
+          -p.y + radius * Math.sin(grain.angle),
+          f * 9,
+        )
         continue
       }
       const edge = p.tip === 'rake' ? tineSpacing(p.r) + tineRadius(p.r) : p.r
@@ -296,7 +302,7 @@ export function pivotArm() {
   // between its lower edge and the moving collar.
   const carriage = group(platform)
   const piston = group(carriage)
-  const toolGroup = group(piston)
+  const toolGroup = group(root)
   drum(carriage, 0, 0, 142, 35, 64, brass)
   drum(carriage, 0, 0, 176, 37, 7, edge)
   drum(carriage, 0, 0, 183, 31, 10, black, 28)
@@ -316,7 +322,7 @@ export function pivotArm() {
   drum(piston, 0, 0, 29, 14, 5, edge)
   const spring = coil(carriage, 0, 0, 58, 17, 1.65, 4.5, 37, steel)
   const guides = group(carriage)
-  const twins = [-1, 1].map(side => {
+  const twins = [-1, 1].map((side) => {
     const x = side * 22
     drum(guides, x, 0, 79, 4, 54, steel)
     drum(guides, x, 0, 96, 10, 6, brass)
@@ -409,17 +415,104 @@ export function pivotArm() {
   const rotor = group(housing, 0, 0, 9)
   drum(rotor, 0, 0, 0, 29, 5, brass)
   for (let i = 0; i < 6; i++) {
-    const a = i * pi / 3
-    const x = 19 * Math.sin(a), y = -19 * Math.cos(a)
+    const a = (i * pi) / 3
+    const x = 19 * Math.sin(a),
+      y = -19 * Math.cos(a)
     drum(rotor, x, y, 2.6, 7, 1, black)
     ring(rotor, x, y, 3.3, 7, 1, copper)
   }
   screw(rotor, 0, 0, 3, 6)
-  // The intake extends over the nib for pickup passes.
-  const intake = group(piston)
-  drum(intake, 0, 0, 15, 11, 27, slate, 14)
-  ring(intake, 0, 0, 3, 11, 2.5, copper)
-  drum(intake, 0, 0, 1, 10, 1.6, black)
+  // A fork supports each flange, leaving the stem and working end
+  // visible. Each cartridge exists once, even while the chuck is open.
+  const rack = group(root)
+  const first = dock(slots[0])
+  const centre = first.x + 28 * (slots.length - 1)
+  box(rack, centre, -first.y, 3, slots.length * 56 + 12, 76, 8, black, 3)
+  box(rack, centre, -first.y + 27, 15, slots.length * 56 + 8, 13, 25, slate, 2)
+  box(rack, centre, -first.y + 27, 28, slots.length * 56 + 8, 12, 3, brass, 1)
+  box(rack, centre, -first.y - 35, 7, slots.length * 56 + 6, 4, 5, copper, 1)
+  const cartridges = new Map<Tool, T.Group>()
+  const jaws = [-1, 1].map((side) => {
+    const jaw = group(root)
+    box(jaw, 0, 0, 33, 6, 17, 15, steel, 1)
+    box(jaw, -side * 2, 0, 26, 8, 16, 4, brass, 1)
+    screw(jaw, 0, 0, 41, 2.7)
+    return jaw
+  })
+  for (const tool of slots) {
+    const pos = dock(tool)
+    const socket = group(rack, pos.x, -pos.y)
+    drum(socket, 0, 0, 7, 22, 2, slate)
+    ring(socket, 0, 0, 8, 20, 1.3, edge)
+    for (const side of [-1, 1]) {
+      box(socket, side * 16, 7, 29, 7, 39, 5, brass, 1)
+      screw(socket, side * 16, 23, 31, 2.6)
+    }
+    const part = group(toolGroup)
+    cartridges.set(tool, part)
+    drum(part, 0, 0, 26, 19, 5, steel)
+    drum(part, 0, 0, 30, 11, 5, black)
+    ring(part, 0, 0, 32, 12, 1.7, edge)
+    ring(part, 0, 0, 24, 18, 1.4, pours(tool) ? copper : ceramic)
+    if (tool === 'stylus') part.add(nib)
+    else if (tool === 'ball') part.add(marble)
+    else if (tool === 'rake') part.add(rake)
+    else if (tool === 'blade' || tool === 'brush') {
+      box(part, 0, 0, 19, 48, 11, 10, brass, 2)
+      if (tool === 'blade') box(part, 0, 0, 8, 47, 3, 16, steel, 1)
+      else
+        for (let i = -9; i <= 9; i++) {
+          const tuft = drum(part, i * 2.4, 0, 8, 1.7, 16, i % 3 ? copper : ceramic, 1.1, 7)
+          tuft.rotation.y = -i * 0.018
+        }
+    } else if (tool === 'suction') {
+      drum(part, 0, 0, 14, 10, 22, slate, 14)
+      ring(part, 0, 0, 3, 11, 2.5, copper)
+      drum(part, 0, 0, 1, 10, 1.6, black)
+    } else {
+      const r = tool === 'micro' ? 2 : tool === 'precision' ? 5 : tool === 'gravel' ? 11 : 19
+      drum(part, 0, 0, 14, r, 20, tool === 'micro' ? steel : brass, 13)
+      drum(part, 0, 0, 3, r, 5, copper)
+      drum(part, 0, 0, 0.6, 0.78 * r, 1, black)
+      if (tool === 'diffuser') for (let i = -2; i <= 2; i++) ring(part, 0, 0, 1, 4 + i * 1.4, 0.5, steel)
+    }
+  }
+  const collar = group(root)
+  drum(collar, 0, 0, 39, 21, 9, brass)
+  ring(collar, 0, 0, 43, 20, 1.4, steel)
+  teeth(collar, 21, 39, 2, 1.2, 7, 28, edge)
+  function mount(p: Pivot) {
+    const state = p.changer
+    const tool = state?.mounted
+    rack.visible = toolGroup.visible = !!state
+    collar.visible = !!state
+    const x = p.x + (p.head === 'wheel' ? wheelOffset * p.nozzle : 0)
+    const lock = state?.lock ?? 0
+    collar.position.set(x, -p.y, p.z + 4 * (1 - lock))
+    collar.rotation.z = lock * 1.2
+    jaws.forEach((jaw, i) => {
+      jaw.visible = !!state
+      jaw.position.set(x + (2 * i - 1) * (26 - 6 * lock), -p.y, p.z)
+    })
+    for (const [name, part] of cartridges) {
+      const seat = dock(name)
+      if (name === tool) {
+        part.position.set(x, -p.y, p.z)
+        part.rotation.z = name === 'blade' || name === 'brush' ? pi / 2 - p.heading : 0
+      } else {
+        part.position.set(seat.x, -seat.y, seat.z)
+        part.rotation.z = 0
+      }
+    }
+    nib.scale.setScalar(1)
+    marble.scale.setScalar(1)
+    rake.rotation.z = tool === 'rake' ? pi / 2 - p.heading : pi / 2
+    rake.scale.x = tool === 'rake' ? tineSpacing(p.r) / 20 : 1
+    for (let i = 1; i < rake.children.length; i++) {
+      const factor = tool === 'rake' ? tineRadius(p.r) / 2.8 : 1
+      rake.children[i].scale.set(factor / rake.scale.x, factor, 1)
+    }
+  }
   let previous: Material | undefined
 
   function move(p: Pivot, held: number, kind: Material) {
@@ -450,26 +543,11 @@ export function pivotArm() {
     gate.position.x = 12 * p.gate
     funnel.position.set(metered ? wheelOffset : -78, metered ? 0 : -17, 192)
     dot.visible = p.z < 1
-    nib.visible = p.tip === 'stylus'
-    marble.visible = p.tip === 'ball'
-    rake.visible = p.tip === 'rake'
-    const ratio = clamp(p.r / 7, 0.7, 1.65)
-    nib.scale.set(ratio, ratio, 1)
-    marble.scale.setScalar(clamp(p.r / 14, 0.87, 1.32))
-    rake.rotation.z = pi / 2 - p.heading
-    rake.scale.x = tineSpacing(p.r) / 20
-    for (let i = 1; i < rake.children.length; i++) {
-      const factor = tineRadius(p.r) / 2.8
-      rake.children[i].scale.set(factor / rake.scale.x, factor, 1)
-    }
+    mount(p)
     nozzle.visible = !metered
-    intake.visible = !!p.pickup
-    intake.position.z = 32 * (1 - (p.pickup ?? 0))
-    intake.scale.x = intake.scale.y = clamp(p.r / 18, 0.6, 1.7)
-    const retract = Math.max(metered ? 0 : p.nozzle, p.retract ?? 0, p.pickup ?? 0)
-    toolGroup.visible = retract < 1
-    toolGroup.position.z = 32 * retract
-    nozzle.position.z = 32 * (1 - p.nozzle)
+    // Leave room below the shutter for the removable cartridge.
+    nozzle.position.z = p.changer?.phase || p.changer?.mounted ? 34 : 32 * (1 - p.nozzle)
+    if (metered && p.changer && (p.changer.phase || p.changer.mounted)) chute.position.z = slide + 34
     if (previous !== kind) {
       contents.image = sandMaps[kind]
       contents.needsUpdate = true
