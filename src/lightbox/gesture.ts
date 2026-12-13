@@ -100,7 +100,7 @@ function travel(a: Contact, b: Contact) {
 
 // Only the contact path touches sand. Changing the timing or scrubbing
 // across a lift never causes a second push or a streak between marks.
-export const fallTime = 0.062
+export const fallTime = 0.09
 export function gestures(strokes: Stroke[]) {
   let dose = 0
   const samples: Contact[] = []

@@ -18,7 +18,7 @@ import { fallingSand } from './stream.ts'
 import { travel, views, type Move, type View } from './camera.ts'
 import { createSet } from './set.ts'
 import { loadScenery } from './stage/scenery.ts'
-import { defaults, pivotPath, pourHeight, type Elbow, type Pivot } from './pivot.ts'
+import { defaults, gateCloseTime, pivotPath, pourHeight, type Elbow, type Pivot } from './pivot.ts'
 import { flatArm } from './stage/pivot-flat.ts'
 import { framing, inspectView, rackView, type AutomaticView } from './framing.ts'
 
@@ -292,11 +292,14 @@ export async function replay(
         view,
         armLayout,
         pivot,
+        impact: visible && !preview.lift ? arm.impact(time) : undefined,
         trail:
           (pivot || (bare && visible)) && !preview.lift && time >= firstContact && motion.samples.length
             ? (age) => {
                 const t = time - age
-                if (t >= firstContact && t <= arm.lastContact) return arm.spindle(t)
+                if (t < firstContact || t > arm.lastContact + gateCloseTime) return
+                const p = arm.spindle(t)
+                if (t <= arm.lastContact || p.flow) return p
               }
             : undefined,
         trackFocus: !!(preview.inspect || settings.tracking),

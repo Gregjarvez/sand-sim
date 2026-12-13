@@ -1,5 +1,5 @@
 import { warmLight, type Backlight } from './backlight.ts'
-import { bareSeed } from './grains.ts'
+import { bareSeed, rollTime } from './grains.ts'
 import { clusters, type Clump } from './clumps.ts'
 import { createTray } from '../engine/tray.ts'
 import { fallTime, type gestures } from './gesture.ts'
@@ -33,6 +33,7 @@ export function flatBed(bare = false): Bed {
   const clumps = clusters()
   let samples: Samples = []
   const arrives = (s: Samples[number]) => s.t + (s.action === 'pour' ? fallTime : 0)
+  let previousTime = -Infinity
   let count = 0
   return {
     backend: '2d',
@@ -59,11 +60,15 @@ export function flatBed(bare = false): Bed {
       }
     },
     seek(time, frame, material = 'river', backlight = warmLight) {
-      if (count && arrives(samples[count - 1]) > time) {
+      const last = samples[count - 1]
+      // Rebuild expired rolls if a seek lands inside their motion.
+      const rewinding = time < previousTime && last?.action === 'pour'
+      if (last && (arrives(last) > time || (rewinding && time < arrives(last) + rollTime))) {
         bed.reset()
         clumps.reset()
         count = 0
       }
+      previousTime = time
       if (frame) motion(frame, field)
       bed.deposit(frame?.landed, frame && field)
       while (count < samples.length && arrives(samples[count]) <= time) {
@@ -72,7 +77,13 @@ export function flatBed(bare = false): Bed {
         if (s.clump && s.action === 'pour') clumps.add(s, Math.hypot(s.x - prev.x, s.y - prev.y), count)
         else if (clumps.pieces.length) clumps.disturb(s)
         if (s.action === 'pour') {
-          bed.sprinkle(s.x, s.y, s.r, Math.hypot(s.x - prev.x, s.y - prev.y), s.touch, s.attachment)
+          const impact = arrives(s)
+          bed.sprinkle(
+            s.x, s.y, s.r,
+            Math.hypot(s.x - prev.x, s.y - prev.y),
+            s.touch, s.attachment,
+            time - impact < rollTime ? impact : undefined,
+          )
         } else if (s.action === 'lift') {
           bed.push(s.x, s.y, s.r, 0, 0, 'finger', s.touch, true)
         } else if (s.tip === 'rake') {
@@ -83,7 +94,7 @@ export function flatBed(bare = false): Bed {
           }
         } else bed.push(s.x, s.y, s.r, s.x - prev.x, s.y - prev.y, s.tool, s.pressure)
       }
-      bed.paint(material, backlight)
+      bed.paint(material, backlight, time)
     },
     dispose: bed.dispose,
   }

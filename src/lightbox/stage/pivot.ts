@@ -4,7 +4,7 @@ import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { fallTime } from '../gesture.ts'
 import { left, top, type Material } from '../film.ts'
-import { clamp, links, shoulder, type Pivot, type Spindle } from '../pivot.ts'
+import { clamp, links, shoulder, type Pivot, type PivotPath, type Spindle } from '../pivot.ts'
 import { mineral } from '../mineral.ts'
 import { tineSpacing, tineRadius } from '../tips.ts'
 import { height, randomSource, surface, width } from '../sand.ts'
@@ -28,7 +28,7 @@ function material(color: string, metalness: number, roughness: number) {
 export type Trail = (age: number) => Spindle | undefined
 function scatter(parent: T.Group) {
   const random = randomSource(7124)
-  const grains = Array.from({ length: 280 }, (_, i) => ({
+  const grains = Array.from({ length: 560 }, (_, i) => ({
     phase: random(),
     angle: random() * tau,
     density: random(),
@@ -37,9 +37,15 @@ function scatter(parent: T.Group) {
     drift: random() - 0.5,
     height: 1 + random() * 4,
   }))
-  const positions = new T.BufferAttribute(new Float32Array(grains.length * 3), 3).setUsage(T.DynamicDrawUsage)
+  const hops = grains.slice(0, 96)
+  const capacity = grains.length + hops.length
+  const positions = new T.BufferAttribute(new Float32Array(capacity * 3), 3).setUsage(T.DynamicDrawUsage)
   const geometry = new T.BufferGeometry()
   geometry.setAttribute('position', positions)
+  // Backlit grains show a mix of dark silhouettes and glints. Keep
+  // each grain's shade stable when neighbours enter or leave the stream.
+  const colours = new T.BufferAttribute(new Float32Array(capacity * 3), 3).setUsage(T.DynamicDrawUsage)
+  geometry.setAttribute('color', colours)
   // The airborne specks are big enough to resolve in the macro lens.
   // Give them a lit face and a chipped silhouette instead of square points.
   const sprite = surface(32, 32)
@@ -54,7 +60,9 @@ function scatter(parent: T.Group) {
     map: texture(sprite.canvas),
     transparent: true,
     depthWrite: false,
-    opacity: 0.89,
+    opacity: 0.97,
+    vertexColors: true,
+    toneMapped: false,
   })
   const grainsInFlight = new T.Points(geometry, material)
   let pitch = 1
@@ -63,21 +71,32 @@ function scatter(parent: T.Group) {
   }
   grainsInFlight.frustumCulled = false
   parent.add(grainsInFlight)
-  return (time: number, kind: Material, trail?: Trail, metered = false) => {
+  return (
+    time: number, kind: Material, trail?: Trail, metered = false, impact?: ReturnType<PivotPath['impact']>,
+  ) => {
     grainsInFlight.visible = !!trail
     if (!trail) return
     material.color.set(grainTone[kind])
-    pitch = mineral[kind].pitch
+    pitch = mineral[kind].pitch * 1.24
     let count = 0
     for (const [i, grain] of grains.entries()) {
-      const age = (time / fallTime + grain.phase) % 1
-      const nozzle = trail(age * fallTime)
+      const shade = 0.1 + 0.95 * grain.phase ** 2
+      colours.setXYZ(count, shade, shade, shade)
+      // Follow the same release through free fall and a small rebound.
+      // Most lateral travel happens on the glass, beyond the narrow jet.
+      const hop = 0.026 + grain.height * 0.004
+      const elapsed = ((time / (fallTime + hop) + grain.phase) % 1) * (fallTime + hop)
+      const nozzle = trail(elapsed)
       if (nozzle?.flow) {
         if (grain.density > Math.sqrt(nozzle.flow)) continue
-        const d = (3 + age * nozzle.r * 0.85) * grain.run
+        const fall = Math.min(1, elapsed / fallTime)
+        const bounce = Math.max(0, (elapsed - fallTime) / hop)
+        const bore = Math.min(3, nozzle.r * 0.09)
+        const d = (bore + nozzle.r * (0.06 * fall + 0.22 * bounce)) * grain.run
+        const z = nozzle.z * (1 - fall * fall) + 4 * bounce * (1 - bounce) * grain.height
         const x = nozzle.x + (metered ? wheelOffset : 0) + d * Math.cos(grain.angle)
         const y = nozzle.y + d * Math.sin(grain.angle)
-        positions.setXYZ(count++, x, -y, nozzle.z * (1 - age * age))
+        if (x >= 0 && x <= width && y >= 0 && y <= height) positions.setXYZ(count++, x, -y, z)
         continue
       }
       if (i >= 56) continue
@@ -101,8 +120,26 @@ function scatter(parent: T.Group) {
       if (x < 0 || x > width || y < 0 || y > height) continue
       positions.setXYZ(count++, x, -y, 1 + 4 * f * (1 - f) * grain.height)
     }
+    // A single tap has no path to sample. Kick loose grains off the
+    // newly formed rim, including while the tip is already lifting.
+    if (impact?.rim && impact.age < 0.23) {
+      for (const grain of hops) {
+        if (grain.density > impact.strength) continue
+        const age = impact.age - 0.035 * grain.phase
+        const f = age / (0.065 + 0.12 * grain.run)
+        if (f <= 0 || f >= 1) continue
+        const radius = impact.rim + (3 + 36 * grain.run) * impact.strength * f * (2 - f)
+        const x = impact.x + radius * Math.cos(grain.angle)
+        const y = impact.y + radius * Math.sin(grain.angle)
+        if (x < 0 || x > width || y < 0 || y > height) continue
+        const shade = 0.22 + 0.9 * grain.phase
+        colours.setXYZ(count, shade, shade, shade)
+        positions.setXYZ(count++, x, -y, 1 + 12 * f * (1 - f) * grain.height * impact.strength)
+      }
+    }
     geometry.setDrawRange(0, count)
     positions.needsUpdate = true
+    colours.needsUpdate = true
   }
 }
 

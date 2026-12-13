@@ -76,6 +76,7 @@ export function hinges(x: number, y: number, elbow: Elbow) {
   return { base, joint, ex, ey, x: ex + fore * Math.cos(base + joint), y: ey - fore * Math.sin(base + joint) }
 }
 
+export const gateCloseTime = 0.045
 export const pourHeight = 0.5 * 9810 * scale * fallTime ** 2
 const outlet = (s: Contact) => (s.action === 'pour' ? 1 : 0)
 
@@ -103,7 +104,7 @@ function drawing(samples: Contact[], t: number, tail: number, rest: Spindle, lif
       y: mix(a.y, rest.y, u),
       z: mix(pourHeight * outlet(a), stow, ease(phase, 0, lifted)),
       dose: a.dose,
-      flow: outlet(a) * a.touch * (1 - ease(t - a.t, 0, 0.045)),
+      flow: outlet(a) * a.touch * (1 - ease(t - a.t, 0, gateCloseTime)),
       pickup: a.action === 'lift' ? 1 - ease(phase, 0, lifted) : 0,
       pressure: a.touch,
       r: a.r,
@@ -123,7 +124,7 @@ function drawing(samples: Contact[], t: number, tail: number, rest: Spindle, lif
     y: mix(a.y, b.y, f),
     z: z + nozzle * pourHeight,
     dose: mix(a.dose ?? 0, b.dose ?? 0, b.start ? 0 : f),
-    flow: b.start ? outlet(a) * a.touch * (1 - ease(t - a.t, 0, 0.045)) : nozzle * mix(a.touch, b.touch, f),
+    flow: b.start ? outlet(a) * a.touch * (1 - ease(t - a.t, 0, gateCloseTime)) : nozzle * mix(a.touch, b.touch, f),
     pickup: mix(Number(a.action === 'lift'), Number(b.action === 'lift'), f),
     pressure: mix(a.touch, b.touch, f),
     r: mix(a.r, b.r, f),
@@ -199,6 +200,21 @@ export function pivotPath(
   const lastContact = firstContact + (samples.at(-1)?.t ?? 0)
   const tail = duration - lastContact
   const pourTime = clock.pourTime ?? ((t: number) => t)
+  // Only the downstroke excites the tray. Pouring starts above the
+  // glass, so the much weaker impulse comes from the first grains.
+  const starts = samples.filter(s => s.start)
+  function impact(time: number) {
+    if (!vibration) return
+    const t = time - firstContact
+    const s = starts[nextContact(starts, t) - 1]
+    if (!s) return
+    const pour = s.action === 'pour'
+    const age = t - s.t - (pour ? fallTime : 0)
+    if (age < 0 || age >= 0.42) return
+    const strength = vibration * s.touch * (pour ? 0.32 : 1)
+    const rim = !s.action && s.tip !== 'rake' ? s.r : 0
+    return { x: s.x, y: s.y, age, strength, rim }
+  }
   function spindle(time: number) {
     if (lead && time < firstContact) {
       const p = prepare(
@@ -234,7 +250,7 @@ export function pivotPath(
       const s = pose.mounted === from?.attachment ? from : to
       const turn = from && s === from ? 1 - ease(t - start, 0.085, 0.31) : ease(t, end - 0.26, end)
       const heading = s?.heading ?? 0
-      const release = 1 - ease(t - start, 0, 0.045)
+      const release = 1 - ease(t - start, 0, gateCloseTime)
       return {
         ...pose,
         changer: pose,
@@ -286,6 +302,7 @@ export function pivotPath(
     head,
     pose,
     spindle,
+    impact,
     bounds,
     lastContact,
     lifted: toolPlan ? lastContact + 0.315 : lastContact + lifted * tail,

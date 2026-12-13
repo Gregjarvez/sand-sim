@@ -209,7 +209,7 @@ export function sand(seed?: ReturnType<typeof initialSand>) {
     reset: bed.reset,
     push: bed.push,
     deposit: bed.deposit,
-    paint,
+    paint: (material: Material, light: Backlight, time: number) => bed.expose(time, () => paint(material, light)),
     dispose: () => lighting?.dispose(),
   }
 }

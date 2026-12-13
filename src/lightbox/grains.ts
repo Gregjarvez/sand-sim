@@ -3,6 +3,8 @@ import type { Sweep } from '../engine/tray.ts'
 import { cell, unit, initialSand, parcelSize } from './pour.ts'
 export type Contact = Sweep['tool']
 
+export const rollTime = 0.24
+
 export const bareSeed = () => ({ packed: new Uint32Array(), state: 74823 })
 
 // One linked-list entry per physical grain. Coordinates are sixteenths of a
@@ -77,7 +79,9 @@ export function grains(width: number, height: number, seed = initialSand(width, 
   const previous = new Float32Array(Math.ceil(count / parcelSize) * 4)
   let pouring = false
   let landed = count
+  const rolling: { at: number; cx: number; cy: number; ids: number[] }[] = []
   function reset() {
+    rolling.length = 0
     used = active = count
     free = -1
     heads.fill(-1)
@@ -156,7 +160,52 @@ export function grains(width: number, height: number, seed = initialSand(width, 
     right = bottom = 0
     return area
   }
-  // A soft fan with a few long bounces. Dose is per distance travelled
+  // Reserve the final positions in the contact index so saturation and
+  // later edits are independent of frame rate. Move both optical depth and
+  // relief for the exposure, then restore the index's exact contributions.
+  function expose(time: number, paint: () => void) {
+    while (rolling.length && time - rolling[0].at >= rollTime) rolling.shift()
+    if (!rolling.length) return paint()
+    function project(sign: number) {
+      for (const { at, cx, cy, ids } of rolling) {
+        const age = (time - at) / rollTime
+        for (const id of ids) {
+          // Different grains lose momentum at different rates. Use a
+          // stable hash so playback never consumes the drawing's RNG.
+          const jitter = (Math.imul(id, 0x9e3779b1) >>> 0) / 4294967296
+          // A metered dose arrives over several frames, even for a tap.
+          const delay = 0.18 * jitter
+          const remaining = 1 - (age - delay) / (0.48 + 0.34 * jitter)
+          if (remaining <= 0) continue
+          const pull = 0.82 * remaining * remaining
+          const px = x[id]
+          const py = y[id]
+          if (age < delay) {
+            splat(px, py, -sign)
+            loads[bucket(px, py)] -= sign
+            dirty(px, py)
+            continue
+          }
+          const qx = Math.max(0, Math.min(xmax, Math.round(px + (cx - px) * pull)))
+          const qy = Math.max(0, Math.min(ymax, Math.round(py + (cy - py) * pull)))
+          if (qx === px && qy === py) continue
+          splat(px, py, -sign)
+          splat(qx, qy, sign)
+          loads[bucket(px, py)] -= sign
+          loads[bucket(qx, qy)] += sign
+          dirty(px, py)
+          dirty(qx, qy)
+        }
+      }
+    }
+    project(1)
+    try {
+      paint()
+    } finally {
+      project(-1)
+    }
+  }
+  // Dose is per distance travelled
   // so drawing slowly or exporting at another frame rate adds no extra mass.
   function sprinkle(
     cx: number,
@@ -165,12 +214,14 @@ export function grains(width: number, height: number, seed = initialSand(width, 
     distance: number,
     flow: number,
     attachment: Tool = 'diffuser',
+    impact?: number,
   ) {
     // Narrow bores constrain the spray and suppress long bounces. Keep
     // the metered dose independent of which cartridge distributes it.
     const spread =
       attachment === 'micro' ? 0.32 : attachment === 'precision' ? 0.395 : attachment === 'gravel' ? 0.36 : 0.44
     const stray = attachment === 'micro' ? 0.003 : attachment === 'precision' ? 0.012 : 0.025
+    const ids: number[] | undefined = impact === undefined ? undefined : []
     const dose = flow * 4.2 * r * (distance || r * 0.92)
     const n = Math.floor(dose + random())
     for (let i = 0; i < n; i++) {
@@ -181,9 +232,12 @@ export function grains(width: number, height: number, seed = initialSand(width, 
       if (qx < 0 || qy < 0 || qx > xmax || qy > ymax) continue
       // A saturated patch sheds excess back into the supply.
       if (loads[bucket(qx, qy)] >= cell * cell * 8) continue
-      link(allocate(), qx, qy)
+      const id = allocate()
+      ids?.push(id)
+      link(id, qx, qy)
       dirty(qx, qy)
     }
+    if (ids?.length && impact !== undefined) rolling.push({ at: impact, cx: cx * unit, cy: cy * unit, ids })
   }
   // Lift contacts out first, then let them roll. A grain pushed into another
   // bucket inside the search region must never be swept twice in one step.
@@ -197,6 +251,8 @@ export function grains(width: number, height: number, seed = initialSand(width, 
     pressure = 1,
     lift = false,
   ) {
+    // A new contact takes ownership of the grains and can recycle IDs.
+    rolling.length = 0
     const blend = tool === 'blend'
     const l = Math.max(0, Math.floor((cx - r) / cell)),
       h = Math.min(columns - 1, Math.floor((cx + r) / cell))
@@ -300,6 +356,7 @@ export function grains(width: number, height: number, seed = initialSand(width, 
   return {
     push,
     sprinkle,
+    expose,
     reset,
     deposit,
     coverage,
