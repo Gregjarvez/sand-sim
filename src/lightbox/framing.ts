@@ -1,10 +1,11 @@
-import { wheelOffset } from './dispenser.ts'
-import { travel, views, type Move, type View } from './camera.ts'
+import { cinematicTake, cinematicViews, type CameraSubject, type ShotCue } from './cinematic.ts'
+import { fitHead, required, travel, views, type Move, type View } from './camera.ts'
 import { scale } from './film.ts'
 import { clamp, ease, mix, type Clock, type Elbow, type PivotPath, type Spindle } from './pivot.ts'
 import { height, width } from './sand.ts'
 
-export const automaticViews = { film: 'Draw and reveal', follow: 'Follow the tip' }
+export const trackingViews = { film: 'Draw and reveal', follow: 'Follow the tip' }
+export const automaticViews = { ...trackingViews, ...cinematicViews }
 export type AutomaticView = keyof typeof automaticViews
 const cm = 10 * scale
 const frames = 1200
@@ -21,22 +22,6 @@ function averaged(values: number[], radius: number) {
   })
 }
 
-// The 36 mm gate is vertical. Project the foot and the cap of the
-// spindle onto the camera axes to find a safe distance for the lens.
-function required(v: View, x: number, y: number, z: number, margin: number) {
-  const dx = (x - width / 2) / cm - v.x,
-    dy = (height / 2 - y) / cm - v.y
-  const yaw = (v.orbit * Math.PI) / 180,
-    pitch = (v.tilt * Math.PI) / 180
-  const across = dx * Math.cos(yaw) + dy * Math.sin(yaw)
-  const depth = dx * Math.sin(yaw) - dy * Math.cos(yaw)
-  const cap = z / cm - v.z
-  const side = ((Math.abs(across) + margin) * v.lens) / (((18 * 9) / 16) * 0.94)
-  const high = ((Math.abs(-depth * Math.sin(pitch) + cap * Math.cos(pitch)) + margin) * v.lens) / (18 * 0.94)
-  const low = ((Math.abs(-depth * Math.sin(pitch) - v.z * Math.cos(pitch)) + margin) * v.lens) / (18 * 0.94)
-  return Math.max(side, high, low) + depth * Math.cos(pitch) + cap * Math.sin(pitch)
-}
-
 export function inspectView(p: Spindle): View {
   return {
     ...views.crane,
@@ -50,6 +35,8 @@ export function inspectView(p: Spindle): View {
   }
 }
 
+export type Take = ((progress: number) => View) & { shots?: ShotCue[] }
+
 export function framing(
   path: PivotPath,
   clock: Clock,
@@ -57,11 +44,28 @@ export function framing(
   elbow: Elbow,
   move: Move,
   seconds: number,
+  subject: CameraSubject = 'pivot',
+): Take {
+  const box = path.bounds()
+  if (mode === 'film' || mode === 'follow' || !box)
+    return trackingTake(path, clock, box, mode === 'follow', elbow, move, seconds)
+
+  // Keep the bowl pickup and preparation common to all the drawing films.
+  const opening = clock.lead ? trackingTake(path, clock, box, false, elbow, move, seconds) : undefined
+  return cinematicTake(path, clock, box, mode, elbow, move, seconds, subject, opening)
+}
+
+function trackingTake(
+  path: PivotPath,
+  clock: Clock,
+  box: ReturnType<PivotPath['bounds']>,
+  follow: boolean,
+  elbow: Elbow,
+  move: Move,
+  seconds: number,
 ) {
   const { duration, firstContact, lead } = clock
   const poses = Array.from({ length: frames + 1 }, (_, i) => path.spindle((duration * i) / frames))
-  const follow = mode === 'follow'
-  const box = path.bounds()
   const pourOnly = !box
   const span = path.lastContact - firstContact
   const bend = elbow === 'right' ? 1 : -1
@@ -109,10 +113,7 @@ export function framing(
       stop: mix(4, 6.3, ease(distance, 60, 146)),
     }
     const view = travel(raw, move, seconds * progress, progress)
-    let minimum = required(view, tip.x, tip.y, 200 + tip.z + 42 * tip.nozzle, 1.8)
-    const metered = path.head === 'wheel'
-    const hopperX = tip.x + (metered ? wheelOffset : -78)
-    minimum = Math.max(minimum, required(view, hopperX, tip.y + (metered ? 0 : 17), 246 + tip.z, 2))
+    let minimum = fitHead(view, tip, path.head)
     // A push or orbit can clip the finished drawing even with a perfectly
     // framed spindle. Leave room for all four corners as the tip parks.
     if (box && !follow && reveal > 0) {

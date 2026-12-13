@@ -13,6 +13,7 @@ export const shoulder = { x: width / 2, y: -185 }
 // Leave the far rim clear for the folded links.
 export const supplyOffset = { x: 116, y: -188 }
 const stow = 53
+const lifted = 0.105
 const fold = 0.464
 
 export type Spindle = {
@@ -81,19 +82,19 @@ function drawing(samples: Contact[], t: number, tail: number, rest: Spindle, lif
     // Clear the raised timber before returning to the pedestal. Hold the
     // unobstructed picture for the latter half of the tail.
     const phase = (t - a.t) / tail,
-      u = ease(phase, 0.105, fold)
+      u = ease(phase, lifted, fold)
     return {
       x: mix(a.x, rest.x, u),
       y: mix(a.y, rest.y, u),
-      z: mix(pourHeight * outlet(a), stow, ease(phase, 0, 0.105)),
+      z: mix(pourHeight * outlet(a), stow, ease(phase, 0, lifted)),
       dose: a.dose,
       flow: outlet(a) * a.touch * (1 - ease(t - a.t, 0, 0.045)),
-      pickup: a.action === 'lift' ? 1 - ease(phase, 0, 0.105) : 0,
+      pickup: a.action === 'lift' ? 1 - ease(phase, 0, lifted) : 0,
       pressure: a.touch,
       r: a.r,
       heading: a.heading,
       tip: a.tip,
-      nozzle: outlet(a) * (1 - ease(phase, 0, 0.105)),
+      nozzle: outlet(a) * (1 - ease(phase, 0, lifted)),
     }
   }
   const u = clamp((t - a.t) / Math.max(1e-8, b.t - a.t))
@@ -224,6 +225,14 @@ export function pivotPath(
     }
     return { x0: clamp(x0, 0, width), x1: clamp(x1, 0, width), y0: clamp(y0, 0, height), y1: clamp(y1, 0, height) }
   }
-  return { head, pose, spindle, bounds, lastContact, parked: lastContact + fold * tail }
+  return {
+    head,
+    pose,
+    spindle,
+    bounds,
+    lastContact,
+    lifted: lastContact + lifted * tail,
+    parked: lastContact + fold * tail,
+  }
 }
 export type PivotPath = ReturnType<typeof pivotPath>

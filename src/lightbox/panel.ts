@@ -25,7 +25,8 @@ import { sandLevel } from '../audio/track.ts'
 
 import { limits, moves, viewNames, type View } from './camera.ts'
 import { materials } from './film.ts'
-import { automaticViews } from './framing.ts'
+import { cinematicViews } from './cinematic.ts'
+import { trackingViews } from './framing.ts'
 import { defaults } from './pivot.ts'
 import { artifacts } from './stage.ts'
 
@@ -188,13 +189,18 @@ export function mountPanel() {
     <section class="setup">
       <h2>Camera</h2>
       <label for="camera">View
-        <select id="camera">
-          ${options(automaticViews)}
-          ${options(viewNames)}
-          <option value="custom" hidden>Custom</option>
-          <option value="flat">Flat plate</option>
+        <select id="camera" aria-describedby="camera-note">
+          <optgroup label="Cinematic">${options(cinematicViews)}</optgroup>
+          <optgroup label="Tracking">${options(trackingViews)}</optgroup>
+          <optgroup label="Fixed">
+            ${options(viewNames)}
+            <option value="custom" hidden>Custom</option>
+            <option value="flat">Flat plate</option>
+          </optgroup>
         </select>
       </label>
+      <p id="camera-note" hidden></p>
+      <div id="camera-shots" class="row" role="group" aria-label="Preview a shot" hidden></div>
       <div id="boom">
         <label for="move">Movement <select id="move">${options(moves)}</select></label>
         <div id="manual-camera">
