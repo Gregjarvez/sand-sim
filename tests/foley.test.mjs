@@ -4,7 +4,7 @@ import { pivotPath } from '../src/lightbox/pivot.ts'
 import { armAxes } from '../src/lightbox/servo.ts'
 import { lightboxAudio } from '../src/lightbox/foley.ts'
 import { sandLevel } from '../src/audio/track.ts'
-import { gestures } from '../src/lightbox/gesture.ts'
+import { fallTime, gestures } from '../src/lightbox/gesture.ts'
 import { supplyForFilm } from '../src/lightbox/deposition.ts'
 import { timeline } from '../src/lightbox/prelude.ts'
 import { soundtrack } from '../src/sound.ts'
@@ -371,4 +371,36 @@ test('a short recording follows the contact envelope and is silent over a lift',
   assert.equal(rms(range(track, 0, score.firstContact)), 0)
   assert.equal(rms(range(track, score.firstContact + score.samples.at(-1).t + 0.3, score.duration)), 0)
   assert.deepEqual(render(2048), track.subarray(0, track.length - 2048))
+})
+
+test('metered pours land after free fall, sound softer on sand and brighten again after suction', () => {
+  const pour = { ...tap, action: 'pour', radius: 70 }
+  const lift = { ...pour, action: 'lift', radius: 100 }
+  const score = film([pour, pour, lift, pour])
+  const sand = lightboxAudio(score, score.duration, 0, 1, { sand: 1, drawing: 0, joints: 0 }).pcm
+  const landings = score.samples.map(s => score.firstContact + s.t + fallTime)
+  const grain = landings.map(t => range(sand, t, t + 0.08))
+  assert.equal(rms(range(sand, 0, landings[0])), 0)
+  assert.equal(rms(grain[2]), 0)
+  assert.ok(brightness(grain[0]) > brightness(grain[1]))
+  assert.ok(brightness(grain[3]) > brightness(grain[1]))
+  const fine = play(film([pour], 'quartz'))
+  const coarse = play(film([pour], 'basalt'))
+  assert.ok(brightness(fine) > 1.3 * brightness(coarse))
+  assert.ok(brightness(play(film([{ ...pour, clump: true }]))) < brightness(play(film([pour]))))
+  assert.deepEqual(fine, play(film([pour], 'quartz')))
+})
+
+test('rack catches seat and release in a different order and decay while the arm rests', () => {
+  const score = film([])
+  score.duration = 2
+  score.axes = () => [0, 0, 0, 0]
+  score.clicks = [0.5, 1.3]
+  score.firstContact = 0
+  const track = play(score)
+  assert.ok(rms(range(track, 0.47, 0.5)) > 0)
+  assert.equal(rms(range(track, 0.56, 1.3)), 0)
+  assert.ok(rms(range(track, 1.325, 1.35)) > 0)
+  assert.equal(rms(range(track, 1.38, 2)), 0)
+  assert.deepEqual(track, play(score))
 })

@@ -4,10 +4,11 @@ export class AudioPreview {
   private context?: AudioContext
   private source?: { nodes: AudioBufferSourceNode[]; gain: AudioParam }
   private origin = 0
+  private rate = 1
   private level = 1
   get time() {
     if (this.context && this.source && this.context.state === 'running')
-      return this.context.currentTime - this.origin
+      return (this.context.currentTime - this.origin) * this.rate
   }
   wrap(duration: number) {
     this.origin += duration
@@ -48,6 +49,7 @@ export class AudioPreview {
     offset: number,
     loop: boolean,
     failed?: () => void,
+    rate = 1,
   ) {
     this.stop()
     const context = (this.context ??= new AudioContext())
@@ -62,6 +64,7 @@ export class AudioPreview {
       gains.push(channel.gain)
       node.buffer = buffer
       node.loop = loop
+      node.playbackRate.value = rate
       node.connect(channel).connect(volume)
       node.onended = () => {
         node.disconnect()
@@ -73,7 +76,8 @@ export class AudioPreview {
     const now = context.currentTime
     volume.gain.setValueAtTime(0, now)
     volume.gain.linearRampToValueAtTime(this.level, now + 0.005)
-    this.origin = now - offset
+    this.rate = rate
+    this.origin = now - offset / rate
     for (const node of nodes) node.start(now, offset)
     this.source = { nodes, gain: volume.gain }
     void context.resume().catch(() => {

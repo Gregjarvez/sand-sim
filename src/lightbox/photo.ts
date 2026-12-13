@@ -1,3 +1,4 @@
+import { toolFor } from './changer.ts'
 import { gestures } from './gesture.ts'
 import { grains, bareSeed } from './grains.ts'
 import { mineral } from './mineral.ts'
@@ -36,7 +37,7 @@ export function interpret(pixels: Uint8ClampedArray, options: PhotoOptions) {
         luma[y < rows - 1 ? i + cols : i]) /
       4
     edges[i] = Math.abs(v - neighbours)
-    // Preserve white margins when a portrait fits inside the wider pane.
+    // Keep pure highlights clear even at low contrast.
     if (v === 1) return 0
     const light = clamp(0.5 + (v - 0.5) * options.contrast + (v - neighbours) * options.texture) ** 1.35
     return -Math.log(0.025 + 0.975 * light) / extinction
@@ -61,7 +62,7 @@ export function interpret(pixels: Uint8ClampedArray, options: PhotoOptions) {
       lastY = 0
     for (const s of gestures(batch).samples) {
       if (s.action === 'lift') bed.push(s.x, s.y, s.r, 0, 0, 'finger', s.touch, true)
-      else bed.sprinkle(s.x, s.y, s.r, s.start ? 0 : Math.hypot(s.x - lastX, s.y - lastY), s.touch)
+      else bed.sprinkle(s.x, s.y, s.r, s.start ? 0 : Math.hypot(s.x - lastX, s.y - lastY), s.touch, s.attachment)
       lastX = s.x
       lastY = s.y
     }
@@ -160,7 +161,16 @@ export function interpret(pixels: Uint8ClampedArray, options: PhotoOptions) {
       .sort((a, b) => b.rank - a.rank)
       .slice(0, limit)
       .map((p) => p.stroke)
-    apply(route(selected, strokes.at(-1)))
+    // Finish a tool's work across the layer before visiting the rack.
+    const batches = new Map<string, Stroke[]>()
+    for (const stroke of selected) {
+      const tool = toolFor(stroke)
+      if (!batches.has(tool)) batches.set(tool, [])
+      batches.get(tool)!.push(stroke)
+    }
+    const batch: Stroke[] = []
+    for (const group of batches.values()) batch.push(...route(group, batch.at(-1) ?? strokes.at(-1)))
+    apply(batch)
   }
   for (let pass = 0; pass <= options.passes; pass++) layer(Math.max(1, 8 >> pass), pass)
   // Reserve relief for small bright flecks against dark textured material.

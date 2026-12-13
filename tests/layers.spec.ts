@@ -84,8 +84,14 @@ test('freehand passes add, lift, and restore actual grains on the same pane', as
 
 test('a layered film exports with the pivot and local pours', async ({ page }) => {
   await page.goto('/?lightbox')
-  await page.locator('#valley').click()
-  await page.locator('#duration').selectOption('10')
+  await page.locator('#bare').click()
+  const box = (await page.locator('.paper canvas').boundingBox())!
+  const mark = async () => page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
+  await mark()
+  await page.locator('#contact').selectOption('lift')
+  await mark()
+  await page.locator('#ink').click()
+  await page.locator('#speed').selectOption('4')
   const download = page.waitForEvent('download', { timeout: 75000 })
   await page.locator('#export').click()
   const file = await download

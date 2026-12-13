@@ -1,3 +1,5 @@
+import { resonance } from '../audio/grains.ts'
+import { randomSource } from './sand.ts'
 import { sampleRate } from '../audio/track.ts'
 import type { FilmScore } from './film.ts'
 import { drive } from './machine.ts'
@@ -8,9 +10,9 @@ import type { Pivot } from './pivot.ts'
 // axes as the renderer, including unloaded reaches and the final fold.
 export function armAxes(pose: (t: number) => Pivot) {
   return (t: number) => {
-    const { base, joint, z, nozzle, retract = 0, compression, rotor, gate, head } = pose(t)
+    const { base, joint, z, nozzle, retract = 0, compression, rotor, gate, head, changer } = pose(t)
     const feeder = head === 'wheel' ? rotor * 0.095 : gate * 0.035
-    return [base, joint, (z - compression) / 180, (nozzle + retract) * 0.26 + feeder]
+    return [base, joint, (z - compression) / 180, (nozzle + retract) * 0.26 + feeder + (changer?.lock ?? 0) * 0.18]
   }
 }
 
@@ -33,10 +35,10 @@ function motor(track: Float32Array, pitch: number, weight: number) {
       const load = Math.min(1, Math.abs(velocity - speed) * 0.32)
       level += (target + 0.32 * load - level) / (0.009 * sampleRate)
       const rate = Math.abs(speed)
-      phase += (2 * Math.PI * pitch * (1 + 3.2 * rate / (2 + rate))) / sampleRate
+      phase += (2 * Math.PI * pitch * (1 + 1.25 * rate / (2 + rate))) / sampleRate
       const hum = Math.sin(phase)
       const gear = Math.sin(phase * 3 + 0.24 * hum)
-      track[i] += weight * level * (hum + (0.28 + load * 0.24) * gear + 0.1 * Math.sin(phase * 6))
+      track[i] += weight * level * (0.35 * hum + (0.045 + 0.04 * load) * gear)
     }
   }
 }
@@ -54,4 +56,22 @@ export function servos(track: Float32Array, axes: NonNullable<FilmScore['axes']>
     }
     previous = next
   }
+}
+
+// The rack seats against a stop before the catch closes. On release the
+// spring moves first and the unloaded stop takes much less of the impact.
+export function latch(track: Float32Array, start: number, index: number) {
+  const random = randomSource(Math.imul(index + 1, 7919))
+  const lock = index % 2 === 0
+  const gap = Math.round(sampleRate * (0.015 + 0.012 * random()))
+  function strike(offset: number, gain: number, hz: number, decay: number) {
+    const body = resonance(sampleRate, hz * (0.92 + random() * 0.16), 2.2)
+    const edge = resonance(sampleRate, 3380, 1.15)
+    for (let j = 0; j < decay * sampleRate * 7 && offset + j < track.length; j++) {
+      const impulse = (random() - 0.5) * Math.exp(-j / (decay * sampleRate))
+      track[offset + j] += gain * (body(impulse) + 0.48 * edge(impulse))
+    }
+  }
+  strike(lock ? start - gap : start + gap, lock ? 0.26 : 0.12, 510, 0.006)
+  strike(start, lock ? 0.21 : 0.17, 1760, 0.003)
 }

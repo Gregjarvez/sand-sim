@@ -1,3 +1,4 @@
+import { toolFor, type Tool } from './changer.ts'
 import type { Tip } from './tips.ts'
 import { width, type Stroke } from './sand.ts'
 import { home, type Scoop } from './film.ts'
@@ -31,6 +32,7 @@ export interface Pose extends Point {
 }
 
 export type Contact = Point & {
+  attachment: Tool
   action?: Stroke['action']
   clump?: boolean
   dose?: number
@@ -108,7 +110,9 @@ export function gestures(strokes: Stroke[]) {
     const palm = Number(radius >= (tool === 'palm' ? 28 : 40))
     const [x, y, w = 1] = points[0]
     const start = samples.length
+    const attachment = toolFor({ action, clump, tool, tip, radius })
     const first: Contact = {
+      attachment,
       action,
       clump,
       x,
@@ -146,6 +150,7 @@ export function gestures(strokes: Stroke[]) {
           r = radius * mix(a, b, u)
         if (pending > 0 || i > 1)
           samples.push({
+            attachment,
             action,
             clump,
             x: mix(ax, bx, u),

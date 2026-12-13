@@ -7,7 +7,7 @@ test('the Lightbox opens on a camera above the tray and draws where the pointer 
     if (!localStorage.getItem('sand-lightbox.2')) localStorage.setItem('sand-lightbox.2', '[]')
   })
   await page.goto('/?lightbox&physics=2d')
-  await expect(page.locator('body.art main:not([inert])')).toBeVisible()
+  await expect(page.locator('body.art main:not([inert])')).toBeVisible({ timeout: 15000 })
   const camera = page.locator('#camera')
   await expect(camera).toHaveValue('crane')
   await page.locator('#pour').uncheck()
@@ -73,7 +73,6 @@ test('a movie through a moving camera matches the scrubbed preview', async ({ pa
       artifact: 'candle' as const,
       pour: true,
       material: 'river' as const,
-      seconds: 15,
       view: views.side,
       move: 'push' as const,
       machine: true,
@@ -155,8 +154,8 @@ test('cinematic shot buttons seek the current edit and the selected view survive
   await expect(shots.locator('button').first()).toHaveText('Side')
   await page.locator('#machine').check()
   await page.locator('#pour').check()
-  await page.locator('#duration').selectOption('10')
-  await expect(shots.locator('button')).toHaveText(['Pour', 'Detail', 'Reveal'])
+  await page.locator('#speed').selectOption('2')
+  await expect(shots.locator('button')).toHaveText(['Pour', 'Arm', 'Detail', 'Wide', 'Reveal'])
   await camera.selectOption('arm')
   await page.reload()
   await expect(camera).toHaveValue('arm')

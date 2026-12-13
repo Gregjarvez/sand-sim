@@ -1,3 +1,4 @@
+import { exchangeAt, park, type ToolPlan, type ChangePose } from './changer.ts'
 import { wheelAngle, wheelOffset, type Head } from './dispenser.ts'
 import { bowl, left, scale, top } from './film.ts'
 import { fallTime, type Contact } from './gesture.ts'
@@ -29,6 +30,7 @@ export type Spindle = {
   dose?: number
   retract?: number
   nozzle: number
+  changer?: Pick<ChangePose, 'lock' | 'mounted'> & { phase?: ChangePose['phase'] }
 }
 export type Pivot = Spindle &
   ReturnType<typeof hinges> & {
@@ -37,7 +39,13 @@ export type Pivot = Spindle &
     gate: number
     rotor: number
   }
-export type Clock = { duration: number; firstContact: number; lead: number; pourTime?: (t: number) => number }
+export type Clock = {
+  toolPlan?: ToolPlan
+  duration: number
+  firstContact: number
+  lead: number
+  pourTime?: (t: number) => number
+}
 export const clamp = (x: number, min = 0, max = 1) => Math.min(max, Math.max(min, x))
 export const mix = (a: number, b: number, t: number) => a + (b - a) * t
 export function ease(t: number, from = 0, to = 1) {
@@ -67,7 +75,7 @@ export function hinges(x: number, y: number, elbow: Elbow) {
 export const pourHeight = 0.5 * 9810 * scale * fallTime ** 2
 const outlet = (s: Contact) => (s.action === 'pour' ? 1 : 0)
 
-function drawing(samples: Contact[], t: number, tail: number, rest: Spindle, lift: number): Spindle {
+function nextContact(samples: Contact[], t: number) {
   let lo = 0,
     hi = samples.length
   while (lo < hi) {
@@ -75,6 +83,9 @@ function drawing(samples: Contact[], t: number, tail: number, rest: Spindle, lif
     if (samples[mid].t <= t) lo = mid + 1
     else hi = mid
   }
+  return lo
+}
+function drawing(samples: Contact[], t: number, tail: number, rest: Spindle, lift: number, lo: number): Spindle {
   const a = samples[lo - 1] ?? samples[0],
     b = samples[lo]
   if (!a) return rest
@@ -164,7 +175,7 @@ export function pivotPath(
   options: ArmSettings = defaults,
   offset = supplyOffset,
 ) {
-  const { firstContact, duration, lead } = clock
+  const { firstContact, duration, lead, toolPlan } = clock
   const lift = clamp(options.clearance, 4, 24) * scale
   const rest: Spindle = {
     x: width * (options.elbow === 'right' ? 0.515 : 0.485),
@@ -186,13 +197,45 @@ export function pivotPath(
   const pourTime = clock.pourTime ?? ((t: number) => t)
   function spindle(time: number) {
     if (lead && time < firstContact) {
-      const p = prepare(pourTime(time), pourTime(firstContact), rest, start, offset)
+      const p = prepare(
+        pourTime(time),
+        pourTime(firstContact),
+        rest,
+        toolPlan ? { ...rest, ...park } : start,
+        offset,
+      )
+      if (toolPlan) p.changer = { lock: 0 }
       // Keep the outlet above the planned release, then bring the tool
       // axis back onto the first contact as the feeder withdraws.
       if (head === 'wheel') p.x -= wheelOffset * p.nozzle
       return p
     }
-    const p = drawing(samples, Math.max(0, time - firstContact), tail, rest, lift)
+    const t = Math.max(0, time - firstContact)
+    const transfer = toolPlan && exchangeAt(toolPlan, t)
+    if (transfer) {
+      const {
+        pose,
+        event: { from, to, start, end },
+      } = transfer
+      const s = pose.mounted === from?.attachment ? from : to
+      const turn = from && s === from ? 1 - ease(t - start, 0.085, 0.31) : ease(t, end - 0.26, end)
+      const heading = s?.heading ?? 0
+      const release = 1 - ease(t - start, 0, 0.045)
+      return {
+        ...pose,
+        changer: pose,
+        heading: (heading - 2 * Math.PI * Math.round(heading / (2 * Math.PI))) * turn,
+        r: s?.r ?? 7,
+        tip: s?.tip ?? 'stylus',
+        dose: from?.dose ?? 0,
+        pressure: (from?.touch ?? 0) * release,
+        flow: from?.action === 'pour' ? from.touch * release : 0,
+        pickup: Number(pose.mounted === 'suction'),
+      } satisfies Spindle
+    }
+    const next = nextContact(samples, t)
+    const p = drawing(samples, t, tail, rest, lift, next)
+    if (toolPlan) p.changer = { mounted: samples[Math.max(0, next - 1)].attachment, lock: 1 }
     if (head === 'wheel') p.x -= wheelOffset * p.nozzle
     return p
   }
@@ -231,8 +274,8 @@ export function pivotPath(
     spindle,
     bounds,
     lastContact,
-    lifted: lastContact + lifted * tail,
-    parked: lastContact + fold * tail,
+    lifted: toolPlan ? lastContact + 0.315 : lastContact + lifted * tail,
+    parked: toolPlan ? firstContact + toolPlan.end : lastContact + fold * tail,
   }
 }
 export type PivotPath = ReturnType<typeof pivotPath>

@@ -474,3 +474,19 @@
 .kit .guide {
   flex-wrap: wrap;
 }
+
+.kit #attachment {
+  color: var(--muted);
+  font-size: 11px;
+}
+.kit #exchange-row {
+  gap: 6px;
+}
+.kit #runtime {
+  margin-top: 6px;
+}
+
+.kit #crescent {
+  width: 100%;
+  margin-top: 10px;
+}

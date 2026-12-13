@@ -27,7 +27,7 @@ export class FilmMonitor extends AudioPreview {
     this.setLevel(sandLevel)
   }
 
-  start(score: FilmScore, seconds: number, offset: number, failed: () => void) {
+  start(score: FilmScore, seconds: number, offset: number, failed: () => void, rate = 1) {
     let { take } = this
     if (
       !take ||
@@ -45,9 +45,9 @@ export class FilmMonitor extends AudioPreview {
       this.take = take
     }
     const { tracks } = take
-    const active = channels.filter(key => tracks[key])
-    const layers = active.map(key => ({ buffer: tracks[key]!, level: this.mix[key] }))
-    const gains = this.playTracks(layers, offset, false, failed)
+    const active = channels.filter((key) => tracks[key])
+    const layers = active.map((key) => ({ buffer: tracks[key]!, level: this.mix[key] }))
+    const gains = this.playTracks(layers, offset, false, failed, rate)
     this.gains.clear()
     active.forEach((key, i) => {
       this.gains.set(key, gains[i])
