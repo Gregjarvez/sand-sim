@@ -115,9 +115,11 @@ let overheadArm = false
 let stored: string | null = null
 const hue = input('light-hue')
 const tint = input('light-tint')
+const brightness = input('light-brightness')
 let lamp = warmLight
 const settings = (): FilmSettings => ({
   backlight: lamp,
+  brightness: brightness.valueAsNumber / 100,
   view,
   tracking,
   overheadArm,
@@ -154,7 +156,7 @@ try {
   else if (typeof saved.camera === 'string' && Object.hasOwn(automaticViews, saved.camera)) tracking = saved.camera
   else view = parseView(saved.camera) ?? view
   if (saved.elbow === 'left') elbow = 'left'
-  for (const id of ['clearance', 'feed', 'vibration', 'light-hue', 'light-tint'])
+  for (const id of ['clearance', 'feed', 'vibration', 'light-hue', 'light-tint', 'light-brightness'])
     if (Number.isFinite(saved[id])) input(id).valueAsNumber = saved[id]
   if (typeof saved.loop === 'boolean') toggle('loop', saved.loop)
   if (typeof saved.guides === 'boolean') toggle('guides', saved.guides)
@@ -185,10 +187,13 @@ function showLight() {
   dial.style.setProperty('--angle', angle + 'deg')
   dial.style.setProperty('--lamp', `rgb(${diffuser(lamp).join(' ')})`)
   get('hue-value').textContent = angle + '°'
-  get('tint-value').textContent = tint.value + '%'
   hue.setAttribute('aria-valuetext', angle + ' degrees')
-  tint.setAttribute('aria-valuetext', tint.value + '%')
-  updateRange(tint)
+  for (const [range, output] of [[tint, 'tint-value'], [brightness, 'brightness-value']] as const) {
+    const value = range.value + '%'
+    get(output).textContent = value
+    range.setAttribute('aria-valuetext', value)
+    updateRange(range)
+  }
 }
 showLight()
 prop.value = builtIn
@@ -803,6 +808,7 @@ function saveSettings() {
         tray: select('tray').value,
         'light-hue': hue.valueAsNumber,
         'light-tint': tint.valueAsNumber,
+        'light-brightness': brightness.valueAsNumber,
         artifact: builtIn,
         pour: input('pour').checked,
         sound: input('sound').checked,
@@ -855,8 +861,8 @@ function relight() {
   draw(position, position === 1 && !frame)
   if (photoDrawing === strokes && position === 1) art.copyDrawing(result)
 }
-hue.oninput = tint.oninput = relight
-hue.onchange = tint.onchange = saveSettings
+hue.oninput = tint.oninput = brightness.oninput = relight
+hue.onchange = tint.onchange = brightness.onchange = saveSettings
 // Use the native range for keyboard and assistive input. Pointer angles
 // follow the colour wheel clockwise from red at twelve o'clock.
 function turnDial(event: PointerEvent) {
@@ -882,6 +888,7 @@ hue.onlostpointercapture = saveSettings
 button('reset-light').onclick = () => {
   hue.value = hue.defaultValue
   tint.value = tint.defaultValue
+  brightness.value = brightness.defaultValue
   relight()
   saveSettings()
 }
