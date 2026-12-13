@@ -8,8 +8,6 @@ import { sandLevel } from '../src/audio/track.ts'
 import { fallTime, gestures } from '../src/lightbox/gesture.ts'
 import { supplyForFilm } from '../src/lightbox/deposition.ts'
 import { timeline } from '../src/lightbox/prelude.ts'
-import { soundtrack } from '../src/sound.ts'
-import { features, rake, studies } from '../src/shots.ts'
 
 // Exercise the same PCM renderers as the browser without a device, a clock or a codec.
 const rate = 48_000
@@ -246,27 +244,6 @@ test('tool, pressure, radius, actual speed and spatial position affect friction'
   assert.ok(rms(range(track, start + 0.11, start + 0.32)) > rms(range(track, start + 0.57, start + 0.74)) * 1.25)
 })
 
-test('rake follows tool travel, load and seed, including a fresh return pass', () => {
-  const shot = { ...rake, duration: 4 }
-  const forward = soundtrack(shot).pcm
-  const loop = soundtrack(shot, true).pcm
-  clean(forward)
-  clean(loop)
-  assert.equal(loop.length, 2 * forward.length)
-  assert.deepEqual(forward, soundtrack(shot).pcm)
-  assert.deepEqual(loop.subarray(0, forward.length - 320), forward.subarray(0, -320))
-  assert.ok(rms(range(forward, 0.1, 1.1)) > 1.12 * rms(range(forward, 2.9, 3.9)))
-  const back = loop.subarray(forward.length).slice().reverse()
-  assert.ok(rms(range(back, 0.1, 1.1)) > 1.12 * rms(range(back, 2.9, 3.9)))
-  assert.ok(Math.abs(correlation(forward, back)) < 0.05)
-  assert.equal(rms(soundtrack({ ...shot, depth: 0 }).pcm), 0)
-  assert.ok(rms(forward) > 1.5 * rms(soundtrack({ ...shot, depth: 0.2 }).pcm))
-  assert.ok(Math.abs(correlation(forward, soundtrack({ ...shot, seed: 789 }).pcm)) < 0.05)
-  const wave = soundtrack({ ...shot, motion: 'wave', teeth: 7 }).pcm
-  assert.ok(rms(wave) > 0.003 && rms(wave) < 0.024)
-  assert.ok(Math.abs(correlation(forward, wave)) < 0.1)
-})
-
 test('a slowly narrowing pad fades across a sparse segment and falls silent while stationary', () => {
   const score = film([tap])
   const first = score.samples[0]
@@ -288,42 +265,15 @@ test('dense repeated palm taps stay centred without clipping or dropping the imp
   assert.ok(Math.abs(track.reduce((sum, s) => sum + s, 0) / track.length) < 0.001)
 })
 
-test('long rake motion has no short audio loop even on a repeated orbit', () => {
-  const orbit = soundtrack({ ...rake, motion: 'orbit', duration: 24, turns: 6 }).pcm
-  const opening = range(orbit, 0.5, 3.5)
-  for (const delay of [4, 8, 11.5, 12, 16]) {
-    assert.ok(Math.abs(correlation(opening, range(orbit, 0.5 + delay, 3.5 + delay))) < 0.04)
-  }
-})
-
 test('ongoing motion renders the same way up to the AAC fade, including grains that cross the cut', () => {
   const score = film([])
   score.prelude = () => ({ scoop: 0.6, flow: 0.35, impact: 1 })
-  for (const get of [
-    (trim) => play(score, 4, trim),
-    (trim) => soundtrack({ ...rake, duration: 4, motion: 'orbit' }, false, trim).pcm,
-  ]) {
-    const full = get(0)
-    const cut = get(2048)
-    clean(cut)
-    assert.equal(cut.length, full.length - 2048)
-    const mismatch = cut.subarray(0, -320).findIndex((sample, i) => full[i] !== sample)
-    assert.equal(mismatch, -1, 'preview differs from export before fade')
-  }
-})
-
-test('coarseness affects the rake and every pour, while iris retains its chimes', () => {
-  for (const shot of [rake, ...Object.values(features).map((s) => s.shot)]) {
-    const render = (coarseness) => soundtrack({ ...shot, duration: 4, coarseness }).pcm
-    const fine = render(0)
-    const large = render(1)
-    clean(fine)
-    clean(large)
-    assert.ok(brightness(fine) > 1.12 * brightness(large), shot.scene ?? 'rake')
-    assert.ok(rms(large) > 0.004 && rms(large) < 0.024)
-  }
-  const iris = (coarseness) => soundtrack({ ...studies[0].shot, duration: 4, coarseness }).pcm
-  assert.deepEqual(iris(0), iris(1))
+  const full = play(score, 4, 0)
+  const cut = play(score, 4, 2048)
+  clean(cut)
+  assert.equal(cut.length, full.length - 2048)
+  const mismatch = cut.subarray(0, -320).findIndex((sample, i) => full[i] !== sample)
+  assert.equal(mismatch, -1, 'preview differs from export before fade')
 })
 
 test('the ball rolls more softly than the stylus and the rake has a distinct contact at the same width', () => {

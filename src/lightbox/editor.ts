@@ -27,8 +27,7 @@ import {
   type Format,
   type Quality,
 } from './delivery.ts'
-import type { CreateEngine } from '../contract.ts'
-import { rake } from '../shots.ts'
+import type { CreateEngine } from '../export/index.ts'
 import { replay, type FilmSettings } from './replay.ts'
 import { frameHeight, frameWidth, scale, type Material, type Setting, type Tray } from './film.ts'
 import { settlingTime } from './sweeps.ts'
@@ -135,9 +134,11 @@ let overheadArm = false
 let stored: string | null = null
 const hue = input('light-hue')
 const tint = input('light-tint')
+const brightness = input('light-brightness')
 let lamp = warmLight
 const settings = (): FilmSettings => ({
   backlight: lamp,
+  brightness: brightness.valueAsNumber / 100,
   view,
   tracking,
   story,
@@ -176,7 +177,7 @@ try {
   else if (typeof saved.camera === 'string' && Object.hasOwn(automaticViews, saved.camera)) tracking = saved.camera
   else view = parseView(saved.camera) ?? view
   if (saved.elbow === 'left') elbow = 'left'
-  for (const id of ['clearance', 'feed', 'vibration', 'light-hue', 'light-tint'])
+  for (const id of ['clearance', 'feed', 'vibration', 'light-hue', 'light-tint', 'light-brightness'])
     if (Number.isFinite(saved[id])) input(id).valueAsNumber = saved[id]
   if (typeof saved.loop === 'boolean') toggle('loop', saved.loop)
   if (typeof saved.guides === 'boolean') toggle('guides', saved.guides)
@@ -207,10 +208,13 @@ function showLight() {
   dial.style.setProperty('--angle', angle + 'deg')
   dial.style.setProperty('--lamp', `rgb(${diffuser(lamp).join(' ')})`)
   get('hue-value').textContent = angle + '°'
-  get('tint-value').textContent = tint.value + '%'
   hue.setAttribute('aria-valuetext', angle + ' degrees')
-  tint.setAttribute('aria-valuetext', tint.value + '%')
-  updateRange(tint)
+  for (const [range, output] of [[tint, 'tint-value'], [brightness, 'brightness-value']] as const) {
+    const value = range.value + '%'
+    get(output).textContent = value
+    range.setAttribute('aria-valuetext', value)
+    updateRange(range)
+  }
 }
 showLight()
 prop.value = builtIn
@@ -846,6 +850,8 @@ function applySettings(control: string) {
   function remap(progress: number) {
     const time = progress * before.duration
     const t = time - before.firstContact
+    // Adding or removing the pour shifts the pickup without stretching it.
+    if (t < 0 && control === 'pour') return Math.max(0, after.firstContact + t) / after.duration
     if (t < 0) return time / before.firstContact * after.firstContact / after.duration
     let lo = 0, hi = before.samples.length
     while (lo < hi) {
@@ -892,6 +898,7 @@ function saveSettings() {
         tray: select('tray').value,
         'light-hue': hue.valueAsNumber,
         'light-tint': tint.valueAsNumber,
+        'light-brightness': brightness.valueAsNumber,
         artifact: builtIn,
         pour: input('pour').checked,
         sound: input('sound').checked,
@@ -944,8 +951,8 @@ function relight() {
   draw(position, position === 1 && !frame)
   if (photoDrawing === strokes && position === 1) art.copyDrawing(result)
 }
-hue.oninput = tint.oninput = relight
-hue.onchange = tint.onchange = saveSettings
+hue.oninput = tint.oninput = brightness.oninput = relight
+hue.onchange = tint.onchange = brightness.onchange = saveSettings
 // Use the native range for keyboard and assistive input. Pointer angles
 // follow the colour wheel clockwise from red at twelve o'clock.
 function turnDial(event: PointerEvent) {
@@ -971,6 +978,7 @@ hue.onlostpointercapture = saveSettings
 button('reset-light').onclick = () => {
   hue.value = hue.defaultValue
   tint.value = tint.defaultValue
+  brightness.value = brightness.defaultValue
   relight()
   saveSettings()
 }
@@ -1427,7 +1435,7 @@ function createDrawing(proposal?: Answer) {
       return
     }
     if (current !== strokes || pointer !== undefined || controller || options.material !== settings().material) {
-      report.textContent = 'Studio changed. Create the drawing again when ready.'
+      report.textContent = 'Settings changed. Create the drawing again when ready.'
       return
     }
     if (!data.strokes.length) {
@@ -1878,10 +1886,9 @@ async function exportVideo() {
     playback.configure(setup)
     playback.reset(film, 'replace', emptyGlass)
     return {
-      name: 'Lightbox',
-      grains: playback.grainCount,
-      async render(shot, t) {
-        playback.draw(edit ? edit.sourceAt(t / shot.duration * edit.seconds) : t / shot.duration)
+      async render(t) {
+        const progress = t / seconds
+        playback.draw(edit ? edit.sourceAt(progress * edit.seconds) : progress)
         out?.drawImage(full, area.x, area.y, area.width, area.height, 0, 0, target.width, target.height)
       },
       dispose() {
@@ -1910,15 +1917,17 @@ async function exportVideo() {
   try {
     const { encode } = await import('../export/index.ts')
     const movie = await encode(
-      { ...rake, duration: seconds },
       {
+        duration: seconds,
         width: size.width,
         height: size.height,
         fps,
-        audio,
-        customAudio: (length, trim) => edit
-          ? edit.audio(lightboxAudio(score, score.duration, 0, level, exportMix, recordings), length, trim)
-          : lightboxAudio(score, length, trim, level, exportMix, recordings),
+        audio: audio
+          ? (length, trim) =>
+              edit
+                ? edit.audio(lightboxAudio(score, score.duration, 0, level, exportMix, recordings), length, trim)
+                : lightboxAudio(score, length, trim, level, exportMix, recordings)
+          : undefined,
       },
       create,
       (fraction) => {

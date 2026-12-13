@@ -104,11 +104,7 @@ export function mountPanel() {
     `<button class="card" id="${id}" aria-pressed="false"><canvas class="thumb" data-thumb="${id}" width="208" height="141"></canvas><span>${name}</span><small>${note}</small></button>`
   document.body.innerHTML = `
 <header class="appbar">
-  <a class="brand" href="?lightbox" title="Sand Studio"><img src="/mark.svg" width="26" height="26" alt=""><span>Sand Studio</span></a>
-  <nav class="apps" aria-label="Workspaces">
-    <a href="?lightbox" aria-current="page">Lightbox</a>
-    <a href="./">Studio</a>
-  </nav>
+  <a class="brand" href="./" title="Sand Studio"><img src="/mark.svg" width="26" height="26" alt=""><span>Sand Studio</span></a>
   <div class="doc">
     <h1 id="drawing-name">Lightbox</h1>
     <span id="saved" title="Your drawing and film settings are kept in this browser"></span>
@@ -307,7 +303,7 @@ export function mountPanel() {
       </div>
       <div class="group light-control" role="group" aria-labelledby="light-title">
         <div class="group-head"><h2 id="light-title">Table light</h2>
-          <button id="reset-light" class="link" aria-label="Reset table light" title="Restore warm white">Reset</button>
+          <button id="reset-light" class="link" aria-label="Reset table light" title="Restore warm white and default brightness">Reset</button>
         </div>
         <div class="light-controls">
           <div class="light-dial">
@@ -319,6 +315,8 @@ export function mountPanel() {
               <input type="range" id="light-tint" min="0" max="100" value="${defaultTint}"></div>
           </div>
         </div>
+        <div class="field slider"><label for="light-brightness">Brightness</label><output id="brightness-value"></output>
+          <input type="range" id="light-brightness" min="25" max="125" value="100"></div>
         <div class="field"><label for="light-cue">In the film</label><select id="light-cue">${options(cues)}</select></div>
         <p class="note" id="cue-note">The knobs on the lightbox hold this colour for the whole film.</p>
       </div>

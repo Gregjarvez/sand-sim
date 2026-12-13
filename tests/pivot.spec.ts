@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { exportFilm, exportSound, tab } from './lightbox-ui.ts'
 
 async function open(page: Page, planar = true) {
-  await page.goto('/?lightbox' + (planar ? '&physics=2d' : ''))
+  await page.goto('/' + (planar ? '?physics=2d' : ''))
   await expect(page.locator('body.art main:not([inert])')).toBeVisible({ timeout: 15000 })
 }
 

@@ -1,14 +1,12 @@
 # Sand Studio
 
-A local browser studio for short sand films. The default frame is vertical. Only the scene and its soundtrack appear in the exported video.
+A local browser tool for short sand-art films. A drawing machine works a backlit 58 × 39 cm tray filmed in portrait. Only the film and its soundtrack appear in the exported video.
 
-## Open the studio
+## Open Sand Studio
 
-Use a recent desktop Chrome with hardware acceleration and Node 22.13+ (or Node 24+). For a fresh checkout, run `npm ci`. Start with `npm run dev` or the **Sand Studio** action in T3. Open [the editor](http://127.0.0.1:5180/). Keep the same host and port to access your local scenes.
+Use a recent desktop Chrome with hardware acceleration and Node 22.13+ (or Node 24+). For a fresh checkout, run `npm ci`. Start with `npm run dev` or the **Sand Studio** action in T3. Open [the Lightbox](http://127.0.0.1:5180/). Keep the same host and port to access your local drawing.
 
 ## Draw on a lightbox
-
-Open [Lightbox](http://127.0.0.1:5180/?lightbox) for a backlit 58 × 39 cm tray filmed in portrait. Switch between **Lightbox** and **Studio** in the header.
 
 ### The workspace
 
@@ -75,7 +73,7 @@ The planner uses those maps on a 680 × 462 grid to steer pours and lifts, prior
 
 **Trace manually** places a temporary guide on the glass. Only your marks appear during replay and export. Choose **Use photo for AI drawing** to send the same guide to the local planner.
 
-Lightbox keeps one local drawing, separate from the studio draft. A drawing saved on the earlier upright tray keeps its coordinates, so marks below the new glass are lost. Choose a demonstration or **Fresh sand** to start again on the wide tray. Choosing another drawing replaces it. Undo is available until reload. The previous prototype's saved strokes can be reopened with **Replay previous drawing with grains**. They now move the sand, so their appearance changes. The original data stays in a separate storage key.
+Lightbox keeps one local drawing. A drawing saved on the earlier upright tray keeps its coordinates, so marks below the new glass are lost. Choose a demonstration or **Fresh sand** to start again on the wide tray. Choosing another drawing replaces it. Undo is available until reload. The previous prototype's saved strokes can be reopened with **Replay previous drawing with grains**. They now move the sand, so their appearance changes. The original data stays in a separate storage key.
 
 ### Make a Lightbox film
 
@@ -89,7 +87,7 @@ Lightbox keeps one local drawing, separate from the studio draft. A drawing save
 
 ### The drawing machine
 
-We chose **B · Pivot arm** from `prototypes/machine-drawing` for the default film. Its two rigid links turn at different speeds and fold away for the reveal. We set aside **A · Rail plotter** because its crossbar covered a strip of the picture. The studio’s earlier **Rail bridge** with a rotating blade and dipper is still available under **Machine**.
+We chose **B · Pivot arm** from `prototypes/machine-drawing` for the default film. Its two rigid links turn at different speeds and fold away for the reveal. We set aside **A · Rail plotter** because its crossbar covered a strip of the picture. The earlier **Rail bridge** with a rotating blade and dipper is still available under **Machine**.
 
 Both heads from `prototypes/arm-workshop` are available under **Pivot arm → Head**. **A · Sleeve gate** is the default. A sliding gate feeds a continuous stream down the tool axis and a single spring takes the drawing load. **B · Metering wheel** uses twin springs and six pockets to dispense batches beside the tip. The wrist compensates for the outlet offset. Both leave the same settled bed and follow the same marks.
 
@@ -101,7 +99,7 @@ Enable **Pour sand first** under **Machine** to reveal **Feed rate**. A faster s
 
 **Inspect** pauses on the current pour or a drawing contact. Switch the elbow between **Right** and **Left** to uncover a detail and set **Lift height** for travel between strokes. The readouts show shoulder angle, elbow angle and tip height. **Lift tip** unloads the tip without moving any sand. The close inspection view and this manual lift stay out of the MP4. The selected elbow and travel height carry through to export.
 
-Turn off **Show the machine on film** to film just the sand. The machine steps aside during **Draw a path**. **Flat plate** is an overhead view without the machine. If WebGL 2 is unavailable, the studio can still draw the pivot arm in a simplified overhead view.
+Turn off **Show the machine on film** to film just the sand. The machine steps aside during **Draw a path**. **Flat plate** is an overhead view without the machine. If WebGL 2 is unavailable, Lightbox can still draw the pivot arm in a simplified overhead view.
 
 Click an example film or press **Space** to play or pause. **←** and **→** step a frame, or a second with Shift. **Home** and **End** seek, **I** inspects, **G** shows the guides, **S** saves a still, **E** exports, **F** isolates the film and **Esc** goes back. Use **Cmd/Ctrl + Z** to undo and add Shift to redo. **Repeat** loops the preview. Export always renders one pass.
 
@@ -161,93 +159,28 @@ The lit sand is drawn in the plane of the glass and carried into the 3D set as t
 
 Light passes through the full column of sand above each point on the glass. The top grains catch highlights and ridges shade the side facing away from the key light. The [walnut tray](public/lightbox/credits.md) is bundled locally. The editor caches changes at settled stroke boundaries for faster seeks. MP4 export runs the same physical steps from the initial pour, independently of the preview cache.
 
-If hardware WebGPU is unavailable, Lightbox opens in **2D**. You can also [open the 2D version](http://127.0.0.1:5180/?lightbox&physics=2d) to compare. It uses planar grain motion for drawing and approximates banks with local crowding. WebGL 2 accelerates the backlighting when available, with a Canvas fallback. Both modes use the same saved strokes and starting pour. The resulting marks can differ. Export keeps the active simulation.
+If hardware WebGPU is unavailable, Lightbox opens in **2D**. You can also [open the 2D version](http://127.0.0.1:5180/?physics=2d) to compare. It uses planar grain motion for drawing and approximates banks with local crowding. WebGL 2 accelerates the backlighting when available, with a Canvas fallback. Both modes use the same saved strokes and starting pour. The resulting marks can differ. Export keeps the active simulation.
 
 The replay planner keeps contacts separate from the travel between them. It times each stroke, the lift at its end and the reach to the next mark. The pivot arm solves for its two joint angles directly from the tip position. The visible rake teeth and the three simultaneous sand contacts share one spacing and heading. Falling grains keep the travel of the spout they left, so they land under it. The pane lights the underside of the machine, more brightly as the sand is cleared.
 
-## Make a series
-
-Open [Ideas](http://127.0.0.1:5180/?ideas) for four moving previews. Each set combines one of twelve colour pairs with a motion, timing, lighting, framing and grain size. All previews use local procedural renderers.
-
-| Motion | What to watch | Controls to try |
-| --- | --- | --- |
-| [Sandfall](http://127.0.0.1:5180/?scene=sandfall) | Coloured layers spill down a mound | Change the ridges and colour cycles |
-| [Whirlpool](http://127.0.0.1:5180/?scene=whirlpool) | Spirals accelerate into a dark centre | Try two spiral arms and a deep funnel |
-| [Sand Loom](http://127.0.0.1:5180/?scene=sand-loom) | Ribbons of grains weave through one another | Increase twist on a pair of strands |
-| [Resonance](http://127.0.0.1:5180/?scene=resonance) | Petals rise out of a vibrating bed | Try seven petals and a slow pulse |
-
-1. **New set** changes the ideas. Use the motion menu to explore one family. **Keep colours** keeps the base, accent and mix. The back arrow returns to a previous set.
-2. Heart your favourites. **Remix** in the editor or on a card keeps the scene, palette and duration while varying the motion and lighting. **Edit** opens the full inspector. Heart the edited clip to save a second version.
-3. **Shortlist** stores snapshots in this browser across reloads. **Export shortlist** renders every pick in sequence at the editor's aspect ratio. Download one ZIP with a numbered MP4 and matching editable JSON for each pick. Use the folder beside **My scenes** to reopen a JSON file. Start with 540 for a proof, then 1080 at 60 fps for the final set. Large ZIPs need additional browser memory.
-
-The four motions use choreographed Three.js particles and procedural surfaces. They repeat without reversing playback. The rakes use a separate grain simulation. You can also heart a rake scene in the editor. It appears as a still in the shortlist.
-
-## Pouring sand
-
-Open [Sandfall](http://127.0.0.1:5180/?scene=sandfall) and press **M** for the sound of pouring sand. Watch a change of colour travel down the stream, over the ridges and off the rim. [Painted Desert](http://127.0.0.1:5180/?scene=painted-desert) has a closer camera and broader terracotta and cream rings. A fresh profile starts on Sandfall. Returning profiles resume their draft.
-
-- **Colour cycles** and **Duration** set the rhythm of the pour. **Ridges** and **Relief** shape the mound. Adjust the two colours, accent mix and grain size to change the material. Try setting Relief to zero for concentric rings.
-- The pour uses a continuous bed with particles following timed paths. Each grain carries its colour from the stream. Airborne grains follow ballistic arcs, while the packed bed and slide speeds are choreographed. This keeps the loop repeatable when scrubbing.
-- These scenes use Three.js and require WebGL 2. Export defaults to 60 fps with synthesised sand sound. Each frame combines four samples for motion blur. Leave **Forward + reverse loop** off for a continuous downward flow.
-
-## Raked sand
-
-Choose **Ember rings** for a two-colour experiment. Try five teeth, 80% depth and a 1.5× zoom. Switch on the speaker to hear the sand scrape. Coarseness, depth, tooth travel and rotation shape the friction and individual impacts. **Export video** renders the entire shot from the beginning at 30 or 60 fps. Select **Forward + reverse loop** to return the grains to their starting positions. This doubles the duration. Each end frame occurs once. Return strokes have fresh grain sounds.
-
-## Studio controls
-
-- Space pauses and plays. The left and right arrows step 1/30 second at a time. F hides the side panels. M toggles sound. The repeat button restarts preview playback only.
-- **Coarseness** changes the fraction of visible particles rendered as whole crystals. Lower it for finer sand with more small facets. Try **Zoom** between 2× and 4× for a close look at the grains. These controls preserve the rake path and simulation.
-- The camera button saves a preview PNG. The aspect menu sets the preview and export to 9:16, square or 16:9. WebGPU preview uses 1080 pixels on the short side. Relief preview uses 540. The export dialog offers 540, 720 and 1080.
-- The draft and **My scenes** live in this browser profile. **Save scene** keeps a named copy. Use **JSON** in the same dialog for a portable scene, then the folder beside **My scenes** to import it. A scene stores the shot settings and seed. Aspect ratio, export options and the current playback position are separate.
-- For raked sand the renderer label should show **WebGPU**. **Relief preview** uses a simpler height field for both preview and export if WebGPU fails. Use `?relief=1` to try it deliberately. Rake thumbnails use relief. Pour thumbnails share a Three.js renderer.
-- H.264 and optional AAC require browser codec support. If AAC is unavailable, uncheck sound. The MP4 stays in memory until download, so long 60 fps loops can use hundreds of megabytes. All rendering stays local.
-
-## Batch render
-
-The CLI starts its own temporary Vite instance and runs the same GPU renderer and MP4 encoder in installed Chrome. It requires WebGL 2 for pours and WebGPU for raked sand. Defaults are portrait 1080×1920, 60 fps, sound on. Existing outputs get a numeric suffix. The default output directory is `renders/`.
-
-```sh
-npm run render -- --list
-npm run render -- --ideas 8 --seed 73 --size 540 --fps 30 --out drafts
-npm run render -- --ideas 8 --seed 73 --out finals
-npm run render -- sandfall painted-desert
-npm run render -- golden-spiral porcelain-bloom
-npm run render -- ember-rings --loop
-npm run render -- ./scene.json --size 720 --fps 30 --silent --out drafts
-npm run render -- --all
-```
-
-Use the same idea count and seed to render the same series at another resolution. Generated clips get a matching scene JSON. Omit the seed for a new set. The command prints the seed for later reuse.
-
-Older [Iris Drop](http://127.0.0.1:5180/?scene=iris-drop) and [Coral Chime](http://127.0.0.1:5180/?scene=coral-chime) studies remain accessible through links and saved scenes. The gallery and shuffle button use sand presets only.
-
 ## Working in parallel
 
-The shared interface in [src/contract.ts](src/contract.ts) defines the shot, renderer and encoder. Each renderer owns its canvas and GPU resources. The editor and export each create a separate instance. Keep the interfaces in sync before changing multiple areas.
+The editor and MP4 export each create their own replay of the drawing. [src/export](src/export/index.ts) defines the frame renderer it drives. Keep that interface in sync before changing both sides.
 
 | Area | Files | Boundary |
 | --- | --- | --- |
-| Ideas and shortlist | [src/ideas](src/ideas), [batch.ts](src/export/batch.ts) | Seeded variations, preview pool, local picks and ZIP downloads. |
-| Three.js motions | [src/loom](src/loom), [src/vortex](src/vortex), [src/blossom](src/blossom) | Each motion supplies an engine with an absolute clock for preview, seeking and export. |
-| Sandfall | [src/sandfall](src/sandfall) | Particle paths, packed surface, material, camera and pouring sound. |
-| Shared 3D rendering and playback | [lens.ts](src/lens.ts), [sound.ts](src/sound.ts), [renderer.ts](src/renderer.ts) | Depth of field, shutter samples, audio clock and renderer selection. |
 | Sound | [audio](src/audio), [foley.ts](src/lightbox/foley.ts) | Seeded grain collisions, friction, tool contacts and preview playback. |
-| Kinetic sculpture | [src/iris](src/iris) | WebGL 2 rendering, camera, materials, animation and score. The vertical axis points up. One beat spans one landing. |
-| Grain physics and image | [src/engine](src/engine) | Shared grain contacts, circular rake bed, rectangular tray and GPU checkpoints. No editor dependencies. |
-| Lightbox | [src/lightbox](src/lightbox) | Stroke timing, tool sweeps, backlighting, drawing controls, fallback and MP4 replay. |
+| Grain physics | [src/engine](src/engine) | Grain contacts, runout, the rectangular tray and GPU checkpoints. No editor dependencies. |
+| Lightbox | [src/lightbox](src/lightbox), [style.css](src/style.css), [index.html](index.html) | Stroke timing, tool sweeps, backlighting, drawing controls, fallback, MP4 replay and local storage. |
 | Table and props | [stage.ts](src/lightbox/stage.ts), [stage](src/lightbox/stage), [model.ts](src/lightbox/model.ts) | Three.js lighting, glass registration, materials, animated objects and local GLB import. |
 | 3D set and camera | [set.ts](src/lightbox/set.ts), [camera.ts](src/lightbox/camera.ts), [focus.ts](src/lightbox/focus.ts), [room.ts](src/lightbox/stage/room.ts) | One scene for the table, pane, machine and stream, then depth of field and grain. World units are the flat plate's pixels with Z above the glass. Camera views are in degrees and centimetres. |
 | Pivot arm | [pivot.ts](src/lightbox/pivot.ts), [stage/pivot.ts](src/lightbox/stage/pivot.ts), [framing.ts](src/lightbox/framing.ts), [cinematic.ts](src/lightbox/cinematic.ts) | Joint angles, pickup and lifts, the Three.js model and automatic cameras. |
 | Drawing tools | [patterns.ts](src/lightbox/patterns.ts), [tips.ts](src/lightbox/tips.ts) | Editable examples, contact widths and rake geometry shared by both solvers. |
 | Rail bridge | [machine.ts](src/lightbox/machine.ts), [stage/machine.ts](src/lightbox/stage/machine.ts) | Kinematics and geometry of the rail-mounted blade and dipper. |
 | Table layout | [film.ts](src/lightbox/film.ts), [sand.ts](src/lightbox/sand.ts) | Glass size, its place on the 9:16 plate, the bowl and where the drawing tool waits off the tray. Everything else is placed from these. |
-| Choreography and presets | [motion.ts](src/motion.ts), [shots.ts](src/shots.ts) | Pure functions. Time is in seconds, coordinates are in tray radii, positive Y points down. |
-| Playback and editing | [player.ts](src/player.ts), [main.ts](src/main.ts), [view.ts](src/view.ts), [style.css](src/style.css), [index.html](index.html) | Preview clock, controls and local storage. |
-| Compatibility renderer | [relief.ts](src/relief.ts) | Canvas 2D height field and thumbnails. |
-| Recording | [src/export](src/export), [render.mjs](scripts/render.mjs) | Fixed frame timestamps, sound, cancellation, reverse replay and batch processing. |
+| Recording | [src/export](src/export) | Fixed frame timestamps, sound and cancellation. |
 
-The circular rake and Lightbox share [Kare’s position-based grain contacts and friction](src/engine/contacts.ts). The rake runs four layers of grains at 60 simulation steps per second, including a 0.75 s lead-in. Grain colour follows its initial half of the bed. Changing the seed or physical path and seeking backwards replay the bed. Changing the light, colour or zoom reuses the existing grain positions. A loop replays small runs forwards and writes them in reverse order to limit memory. There is no dependency on a Kare checkout.
+Lightbox uses [Kare’s position-based grain contacts and friction](src/engine/contacts.ts). There is no dependency on a Kare checkout.
 
 Run `npm run lint`, `npm run typecheck`, `npm test` and `npm run build`. The separate `npm run test:studio` exercises grain conservation, seeking, fallback, device loss, persistence, sound preview and decoded MP4 frames and audio in Chrome on port 5193. It needs WebGPU and H.264 support. The audio export checks also need an AAC encoder.
 

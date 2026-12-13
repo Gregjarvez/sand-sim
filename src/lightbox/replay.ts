@@ -24,6 +24,7 @@ import { framing, inspectView, rackView, type AutomaticView } from './framing.ts
 
 export type FilmSettings = {
   backlight?: Backlight
+  brightness?: number
   setting?: Setting
   tray?: Tray
   material: Material
@@ -204,6 +205,22 @@ export async function replay(
     }
     return travel(settings.view, move, seconds * progress, progress)
   }
+  // Match the 3D pane gain on the flat plate and drawing thumbnail.
+  function drawPane(context: CanvasRenderingContext2D, bed: Bed) {
+    const gain = settings.brightness ?? 1
+    context.drawImage(bed.canvas, 0, 0)
+    if (gain === 1) return
+    context.save()
+    context.globalAlpha = Math.abs(1 - gain)
+    if (gain < 1) {
+      context.fillStyle = '#000'
+      context.fillRect(0, 0, width, height)
+    } else {
+      context.globalCompositeOperation = 'lighter'
+      context.drawImage(bed.canvas, 0, 0)
+    }
+    context.restore()
+  }
   function draw(
     progress: number,
     guide?: HTMLImageElement,
@@ -290,6 +307,7 @@ export async function replay(
         setting: settings.setting,
         tray: settings.tray,
         backlight: lamp,
+        brightness: settings.brightness,
         dial,
         glass: glass.canvas,
         pieces: bed.pieces,
@@ -321,10 +339,10 @@ export async function replay(
     c.beginPath()
     c.rect(0, 0, width, height)
     c.clip()
-    c.drawImage(bed.canvas, 0, 0)
+    drawPane(c, bed)
     // Light from exposed glass blooms into neighbouring grains.
     c.save()
-    c.globalAlpha = 0.17
+    c.globalAlpha = 0.17 * (settings.brightness ?? 1)
     c.globalCompositeOperation = 'screen'
     c.imageSmoothingQuality = 'high'
     c.drawImage(bed.halo, 0, 0, width, height)
@@ -393,7 +411,7 @@ export async function replay(
       c.save()
       c.scale(target.width / width, target.height / height)
       c.imageSmoothingQuality = 'high'
-      c.drawImage(bed.canvas, 0, 0)
+      drawPane(c, bed)
       if (bed.pieces) drawClumps(c, bed.pieces, settings.material, false)
       c.restore()
     },

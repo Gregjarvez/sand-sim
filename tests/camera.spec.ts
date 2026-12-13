@@ -7,7 +7,7 @@ test('the Lightbox opens on a camera above the tray and draws where the pointer 
   await page.addInitScript(() => {
     if (!localStorage.getItem('sand-lightbox.2')) localStorage.setItem('sand-lightbox.2', '[]')
   })
-  await page.goto('/?lightbox&physics=2d')
+  await page.goto('/?physics=2d')
   await expect(page.locator('body.art main:not([inert])')).toBeVisible({ timeout: 15000 })
   const camera = page.locator('#camera')
   await expect(camera).toHaveValue('crane')
@@ -77,6 +77,7 @@ test('a movie through a moving camera matches the scrubbed preview', async ({ pa
     const { backlight }: typeof import('../src/lightbox/backlight.ts') = await import(root + 'backlight.ts')
     const settings = {
       backlight: backlight(205, 75),
+      brightness: 0.65,
       artifact: 'candle' as const,
       setting: 'rain' as const,
       tray: 'brass' as const,
@@ -124,6 +125,8 @@ test('a movie through a moving camera matches the scrubbed preview', async ({ pa
         .reverse()
       // The machine stands in the set and can be left out of the film.
       const drawing = preview.at(0.6)
+      preview.film.configure({ ...settings, brightness: 1 })
+      const brighter = preview.at(0.6)
       preview.film.configure({ ...settings, machine: false })
       const bare = preview.at(0.6)
       preview.film.configure({ ...settings, view: undefined })
@@ -133,6 +136,7 @@ test('a movie through a moving camera matches the scrubbed preview', async ({ pa
         reverse,
         moving: new Set(reference).size === times.length,
         flat: flat !== reference.at(-1),
+        relit: brighter !== drawing,
         machine: drawing === reference[4] && bare !== drawing,
         spatial: !!movie.film.camera && !preview.film.camera,
       }
@@ -142,11 +146,11 @@ test('a movie through a moving camera matches the scrubbed preview', async ({ pa
     }
   })
   expect(result.reverse).toEqual(result.reference)
-  expect(result).toMatchObject({ moving: true, flat: true, spatial: true, machine: true })
+  expect(result).toMatchObject({ moving: true, flat: true, spatial: true, machine: true, relit: true })
 })
 
 test('cinematic shot buttons seek the current edit and the selected view survives reload', async ({ page }) => {
-  await page.goto('/?lightbox&physics=2d')
+  await page.goto('/?physics=2d')
   await expect(page.locator('body.art main:not([inert])')).toBeVisible()
   const camera = page.locator('#camera')
   const shots = page.locator('#camera-shots')
@@ -235,7 +239,7 @@ test('a close camera resolves sand facets while clear glass stays smooth', async
 })
 
 test('story markers can be added, retimed, edited, restored, removed and regenerated', async ({ page }) => {
-  await page.goto('/?lightbox&physics=2d')
+  await page.goto('/?physics=2d')
   await tab(page, 'camera')
   await expect(page.locator('#camera')).toHaveValue('story')
   const track = page.locator('#shot-marks button')
@@ -278,7 +282,7 @@ test('story markers can be added, retimed, edited, restored, removed and regener
 })
 
 test('a slow pickup carries its edited timing into the MP4 with sound', async ({ page }) => {
-  await page.goto('/?lightbox&physics=2d')
+  await page.goto('/?physics=2d')
   await tab(page, 'camera')
   await page.locator('.story-effects summary').click()
   await page.locator('#marker-speed').selectOption('0.5')
@@ -316,7 +320,7 @@ test('a slow pickup carries its edited timing into the MP4 with sound', async ({
 })
 
 test('trying a different cut persists the edit and undo returns to the original', async ({ page }) => {
-  await page.goto('/?lightbox&physics=2d')
+  await page.goto('/?physics=2d')
   await tab(page, 'camera')
   const shots = () => page.locator('#shot-marks button').evaluateAll((items) => items.map((b) => b.getAttribute('title')))
   const first = await shots()

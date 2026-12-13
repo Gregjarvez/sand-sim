@@ -9,7 +9,7 @@ async function setup(page: Page) {
     if (!localStorage.getItem('sand-lightbox.film.1'))
       localStorage.setItem('sand-lightbox.film.1', JSON.stringify({ camera: 'flat' }))
   })
-  await page.goto('/?lightbox&physics=2d')
+  await page.goto('/?physics=2d')
   await expect(page.locator('body.art main:not([inert])')).toBeVisible()
 }
 
@@ -311,4 +311,34 @@ test('table light follows the dial, keyboard and tint independently of the room 
   await tint.fill('0')
   const white = await colour()
   expect(Math.max(...white) - Math.min(...white)).toBeLessThan(5)
+})
+
+test('table brightness changes the glass live, persists and resets', async ({ page }) => {
+  await setup(page)
+  const brightness = page.getByRole('slider', { name: 'Brightness' })
+  const level = () => page.locator('.paper canvas').evaluate((canvas: HTMLCanvasElement) => {
+    const pixels = canvas.getContext('2d')!.getImageData(450, 650, 100, 100).data
+    let total = 0
+    for (let i = 0; i < pixels.length; i += 4) total += pixels[i + 1]
+    return total
+  })
+  const initial = await table(page)
+  const normal = await level()
+  await tab(page, 'look')
+  await expect(brightness).toHaveValue('100')
+  await brightness.fill('125')
+  expect(await level()).toBeGreaterThan(normal)
+  await brightness.fill('50')
+  await expect(page.locator('#brightness-value')).toHaveText('50%')
+  expect(await level()).toBeLessThan(normal)
+  const dim = await table(page)
+  expect(dim.ledge).toBe(initial.ledge)
+  await page.reload()
+  await expect(page.locator('body.art main:not([inert])')).toBeVisible()
+  await tab(page, 'look')
+  await expect(brightness).toHaveValue('50')
+  expect(await table(page)).toEqual(dim)
+  await page.locator('#reset-light').click()
+  await expect(brightness).toHaveValue('100')
+  expect(await table(page)).toEqual(initial)
 })

@@ -9,7 +9,7 @@ test('chat shares only selected images, remembers follow-ups and waits for Apply
     requests.push(route.request().postDataJSON())
     return route.fulfill({ json: { message: 'Give this shot more room.', artist: null, shots: [shot] } })
   })
-  await page.goto('/?lightbox&physics=2d')
+  await page.goto('/?physics=2d')
   await page.locator('#tab-chat').click()
   const question = page.locator('#chat-question')
   await question.pressSequentially('edit story 1')
@@ -53,7 +53,7 @@ test('Ask Studio applies artist regions and a story to a fitted photo as one dra
       },
     })
   })
-  await page.goto('/?lightbox&physics=2d')
+  await page.goto('/?physics=2d')
   await page.locator('#tab-photo').click()
   const png = await page.evaluate(() => {
     const canvas = document.createElement('canvas')

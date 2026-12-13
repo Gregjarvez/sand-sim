@@ -58,6 +58,7 @@ export type Shot = {
   setting?: Setting
   tray?: Tray
   backlight?: Backlight
+  brightness?: number
   // The values on the lightbox's knobs.
   dial?: Light
   // Ambient seconds for the flame, steam and leaves.
@@ -293,7 +294,9 @@ export function createSet() {
     lit.needsUpdate = true
     const lamp = shot.backlight ?? warmLight
     const look = photographs.get(shot.setting ?? 'morning')?.look
-    grains.update(material, lamp, look?.sandLight, look?.pane)
+    const brightness = shot.brightness ?? 1
+    grains.update(material, lamp, look?.sandLight, (look?.pane ?? 1) * brightness)
+    halation.material.opacity = 0.3 * brightness
     // The bounce on the underside of the arm follows the glass. Keep
     // its deeper colour relative to the bright, exposed diffuser.
     const [r, g, b] = diffuser(lamp).map(value => Math.max(0, 1 - (268 - value) / 159))
@@ -322,7 +325,7 @@ export function createSet() {
     }
     meter.drawImage(shot.halo, 0, 0, 1, 1)
     const [red, green, blue] = meter.getImageData(0, 0, 1, 1).data
-    uplight.intensity = ((shot.armLayout ? 0.56 : 2.6) * (0.3 * red + 0.6 * green + 0.1 * blue)) / 255
+    uplight.intensity = (brightness * (shot.armLayout ? 0.56 : 2.6) * (0.3 * red + 0.6 * green + 0.1 * blue)) / 255
 
     const { rig, pivot } = shot
     arm.group.visible = receiver.visible = !!pivot
