@@ -288,7 +288,7 @@ test('a slow pickup carries its edited timing into the MP4 with sound', async ({
   await page.locator('#marker-speed').selectOption('0.5')
   await page.locator('#marker-volume').fill('65')
   await page.locator('#marker-hue').selectOption('35')
-  await expect(page.locator('#runtime')).toContainText('18.3s')
+  await expect(page.locator('#runtime')).toContainText('20.4s')
   await page.locator('#export').click()
   await page.locator('#quality').selectOption('draft')
   await page.locator('#sound').check()
@@ -316,7 +316,7 @@ test('a slow pickup carries its edited timing into the MP4 with sound', async ({
       URL.revokeObjectURL(url)
     }
   })
-  expect(seconds).toBeCloseTo(18.3, 1)
+  expect(seconds).toBeCloseTo(20.43, 1)
 })
 
 test('trying a different cut persists the edit and undo returns to the original', async ({ page }) => {

@@ -86,7 +86,8 @@ test('image emphasis changes shot choices and pacing while alternative cuts stay
     assert.equal(shots.at(-1).name, 'Reveal')
     assert.equal(shots.at(-1).start, 20 / 22)
     for (let i = 0; i < shots.length - 1; i++) {
-      const length = (shots[i + 1].start - shots[i].start) * 22
+      // As played: close-ups are slowed.
+      const length = ((shots[i + 1].start - shots[i].start) * 22) / (shots[i].speed ?? 1)
       assert.ok(length >= 1.14)
       if (shots[i].name === 'Detail') assert.ok(length <= 2.71)
     }

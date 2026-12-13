@@ -21,6 +21,15 @@ const compositions = {
   detail: { tilt: 18, z: 4, distance: 40, stop: 4, angles: [12, 32, 52, 64] },
   context: { tilt: 61, z: 2, distance: 100, stop: 8, angles: [12, 28] },
 }
+// A story close-up rides with the nozzle, trailing it by a third of a
+// second, low across the sand and near enough to resolve the crystals,
+// with the focus falling away either side. Sand detail holds for the
+// whole film and keeps the wider framing for context.
+const closeUp = { tilt: 30, distance: 28, lens: 50, stop: 5, z: 0.4, roll: 0 }
+// The fastest the close-up camera may travel, in cm per second, before
+// the sand streams past too quickly to read. Faster inserts keep the
+// ordinary Detail framing.
+const followLimit = 25
 type Shot = keyof typeof compositions
 type Bounds = NonNullable<ReturnType<PivotPath['bounds']>>
 const cm = 10 * scale
@@ -177,6 +186,47 @@ export function cinematicTake(
     }
   }
 
+  // Follow the tip through a close-up, which may play in slow motion.
+  function follow(start: number, end: number, speed: number): ((progress: number) => View) | undefined {
+    const length = end - start
+    const count = Math.max(2, Math.ceil((length * rate * panHz) / speed))
+    const poses = Array.from({ length: count + 1 }, (_, i) => path.pose(start + (length * i) / count))
+    // Keep the angle the Detail framing found clear of the arm.
+    const orbit = compose('detail', start, end, 'still')((start + end) / 2 / duration).orbit
+    const at = (u: number, keys: number[]) => {
+      const f = clamp(u) * (keys.length - 1)
+      const i = Math.min(keys.length - 2, Math.floor(f))
+      return mix(keys[i], keys[i + 1], f - i)
+    }
+    // Trail the tip by a third of a second of screen time so the camera
+    // eases through each loop instead of whipping round with it. Track
+    // tighter only when quick strokes would leave the frame.
+    for (const window of [10, 6, 3]) {
+      const xs = smooth(smooth(poses.map((p) => (p.x - width / 2) / cm), window), window)
+      const ys = smooth(smooth(poses.map((p) => (height / 2 - p.y) / cm), window), window)
+      // Judge the pace at the 90th percentile, so one quick hop between
+      // strokes does not rule out the shot.
+      const speeds = xs.slice(1).map((x, i) => Math.hypot(x - xs[i], ys[i + 1] - ys[i]) * panHz).sort((a, b) => a - b)
+      if ((speeds[Math.floor(0.9 * (speeds.length - 1))] ?? 0) > followLimit) return
+      const view = (u: number) => ({ ...views.crane, ...closeUp, z: pivot ? closeUp.z : 0, orbit, x: at(u, xs), y: at(u, ys) })
+      // One distance for the whole cut that keeps the tip and the sand it
+      // touches in frame.
+      let widen = 1
+      for (let i = 0; i <= count; i++) {
+        const v = view(i / count),
+          p = poses[i]
+        const margin = Math.max(p.r / cm, 1.2)
+        widen = Math.max(widen, required(v, p.x, p.y, 0, margin) / v.distance, required(v, p.x, p.y, 70 + p.z, 1) / v.distance)
+      }
+      if (widen > 1.6) continue
+      return (progress: number) => {
+        const v = view((progress * duration - start) / length)
+        v.distance *= widen
+        return v
+      }
+    }
+  }
+
   // Cut on the final lift and let the arm fold away in the wide view.
   const reveal = { ...views.crane, x: centreX, y: centreY, distance: 74, stop: 16 }
   for (const x of [box.x0, box.x1])
@@ -199,7 +249,7 @@ export function cinematicTake(
           { name: 'Reveal' as const, start: path.lifted / duration },
         ]
   const shots = cues(mode === 'story' && story?.markers ? story.markers : generated)
-  const cameras = shots.map(({ name, start, end, move: movement, tool, zoom, stop, orbit }) => {
+  const cameras = shots.map(({ name, start, end, move: movement, tool, zoom, stop, orbit, speed }) => {
     const motion = movement ?? move
     const a = start * duration,
       b = end * duration
@@ -228,7 +278,7 @@ export function cinematicTake(
       camera = (p) => travel(fixed, movement ?? 'still', seconds * p, p)
     } else {
       const kind = name === 'Detail' ? 'detail' : name === 'Wide' ? 'context' : name === 'Side' ? 'side' : 'arm'
-      camera = compose(kind, a, b, motion)
+      camera = (kind === 'detail' && mode === 'story' && follow(a, b, speed ?? 1)) || compose(kind, a, b, motion)
     }
     return (p: number) => {
       const view = camera(p)

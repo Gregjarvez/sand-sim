@@ -32,6 +32,9 @@ export type Marker = {
   hue?: number
   brightness?: number
 }
+// Close-ups play in slow motion. The camera rides with the nozzle, and
+// at full speed the sand streams past too fast to read.
+export const closeSpeed = 0.5
 export type Story = { variation?: number; markers?: Marker[]; attention?: number[] }
 export type Cue = Marker & { end: number }
 
@@ -163,8 +166,10 @@ function planPass(
       const spread = Math.min(1, Math.hypot(x1 - x0, y1 - y0))
       for (const name of angles) {
         const close = name === 'Detail'
-        if (close && (!i || length > 2.7 || working < 0.2)) continue
-        if (length < (close ? 1.15 : 1.65) && length < seconds) continue
+        // How long the cut plays, after a close-up's slow motion.
+        const shown = close ? length / closeSpeed : length
+        if (close && (!i || shown > 2.7 || working < 0.2)) continue
+        if (shown < (close ? 1.15 : 1.65) && length < seconds) continue
         if (!i && name === 'Side' && seconds >= 3) continue
         // A wide sweep needs space. Favour close coverage when the tip
         // lingers on an important feature, especially at the last contact.
@@ -178,7 +183,7 @@ function planPass(
         const hold = close ? 1.5 + subject : 4.3 - subject
         const score =
           value * length -
-          0.32 * (length - hold) ** 2 +
+          0.32 * (shown - hold) ** 2 +
           (close && j === count ? 0.65 : 0) +
           (variation ? (random() - 0.5) * 1.2 : 0)
         let previous: Cut | undefined
@@ -234,7 +239,7 @@ export function direct(
     const start = time / duration
     if (markers.at(-1)?.start === start) markers.pop()
     if (markers.at(-1)?.name === name && markers.at(-1)?.tool === tool) return
-    markers.push({ start, name, tool })
+    markers.push(name === 'Detail' ? { start, name, tool, speed: closeSpeed } : { start, name, tool })
   }
   if (lead) {
     markers.push(...openingShots(lead, duration, rate, pivot))
@@ -259,7 +264,8 @@ export function direct(
       const screen = interval * rate
       add(a, i || tool ? 'Wide' : pivot ? 'Arm' : 'Side', tool)
       if (screen < 2.5) continue
-      const length = Math.min(2.6 / rate, interval * 0.43)
+      // Source time of a close-up: 2.6 s on screen once slowed.
+      const length = Math.min((2.6 * closeSpeed) / rate, interval * 0.43)
       const last = i === groups - 1
       // Leave the rack, establish the work area, finish on the tool.
       if (last && screen < (tool ? 10 : 8)) add(b - length, 'Detail', tool)
@@ -272,7 +278,7 @@ export function direct(
         )
         add(cut, 'Detail', tool)
         add(cut + length, pivot && tool ? 'Arm' : 'Wide', tool)
-        if (last && screen >= 10 && tool) add(b - 1.6 / rate, 'Detail', tool)
+        if (last && screen >= 10 && tool) add(b - (1.6 * closeSpeed) / rate, 'Detail', tool)
       }
     }
   }

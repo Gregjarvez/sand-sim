@@ -37,19 +37,31 @@ test('story holds a few low compositions, cuts on the lift and stays still throu
   )
   const [arm, detail, wide, reveal] = at.shots
   assert.ok(at(arm.start).tilt < 35)
-  assert.ok(at(detail.start).tilt < 25)
+  assert.ok(at(detail.start).tilt < 35)
+  assert.ok(at(detail.start).distance < 45)
   assert.ok(at(detail.start).distance < at(wide.start).distance)
+  // Close-ups play in slow motion.
+  assert.equal(detail.speed, 0.5)
   assert.equal(reveal.start, path.lifted / clock.duration)
   assert.deepEqual(at(1), at(reveal.start))
-  for (const { start, end } of [arm, detail, wide]) {
-    assert.ok((end - start) * 15 > 2)
-    let prev = at(start)
-    for (let f = start + 1 / 900; f < end; f += 1 / 900) {
+  for (const { name, start, end, speed = 1 } of [arm, detail, wide]) {
+    assert.ok(((end - start) * 15) / speed > 2)
+    // Step one screen frame at 60 fps. The close-up trails the nozzle,
+    // gently and without jerks; the other shots barely drift.
+    const step = speed / 900
+    let prev = at(start),
+      moved = 0
+    for (let f = start + step; f < end; f += step) {
       const v = at(f)
       assert.equal(v.distance, prev.distance)
       assert.equal(v.orbit, prev.orbit)
       assert.equal(v.tilt, prev.tilt)
-      assert.ok(Math.hypot(v.x - prev.x, v.y - prev.y) < 0.2)
+      const travel = Math.hypot(v.x - prev.x, v.y - prev.y)
+      if (name === 'Detail') {
+        assert.ok(travel * 60 < 30)
+        assert.ok(Math.abs(travel - moved) < 0.1)
+      } else assert.ok(travel < 0.2)
+      moved = travel
       prev = v
     }
   }
@@ -78,8 +90,11 @@ test('framing protects the head, elbow and final marks across drawings, camera m
         const p = path.pose(t)
         aim(camera, at(f))
         visible(p.x, p.y, 0)
-        visible(p.x, p.y, p.z + 200)
-        visible(p.x + (head === 'wheel' ? wheelOffset : -78), p.y + (head === 'wheel' ? 0 : 17), p.z + 246)
+        // A story close-up rides with the nozzle and lets the hopper
+        // leave the top of the picture.
+        const close = mode === 'story' && at.shots.find((s) => f < s.end)?.name === 'Detail'
+        visible(p.x, p.y, p.z + (close ? 70 : 200))
+        if (!close) visible(p.x + (head === 'wheel' ? wheelOffset : -78), p.y + (head === 'wheel' ? 0 : 17), p.z + 246)
         if (at.shots[0].name === 'Arm' && f < at.shots[0].end) visible(p.ex, p.ey, 250)
       }
       const box = path.bounds()
