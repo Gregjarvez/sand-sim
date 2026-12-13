@@ -9,7 +9,7 @@ async function setup(page: Page) {
     if (!localStorage.getItem('sand-lightbox.film.1'))
       localStorage.setItem('sand-lightbox.film.1', JSON.stringify({ camera: 'flat' }))
   })
-  await page.goto('/?lightbox&physics=2d')
+  await page.goto('/?physics=2d')
   await expect(page.locator('body.art main:not([inert])')).toBeVisible()
 }
 

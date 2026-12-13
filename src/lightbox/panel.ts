@@ -100,11 +100,7 @@ export function mountPanel() {
     `<button class="card" id="${id}" aria-pressed="false"><canvas class="thumb" data-thumb="${id}" width="208" height="141"></canvas><span>${name}</span><small>${note}</small></button>`
   document.body.innerHTML = `
 <header class="appbar">
-  <a class="brand" href="?lightbox" title="Sand Studio"><img src="/mark.svg" width="26" height="26" alt=""><span>Sand Studio</span></a>
-  <nav class="apps" aria-label="Workspaces">
-    <a href="?lightbox" aria-current="page">Lightbox</a>
-    <a href="./">Studio</a>
-  </nav>
+  <a class="brand" href="./" title="Sand Studio"><img src="/mark.svg" width="26" height="26" alt=""><span>Sand Studio</span></a>
   <div class="doc">
     <h1 id="drawing-name">Lightbox</h1>
     <span id="saved" title="Your drawing and film settings are kept in this browser"></span>

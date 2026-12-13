@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test'
 import { tab } from './lightbox-ui.ts'
 
 test('the arm dials the table light in at the reveal and the film replays it exactly', async ({ page }) => {
-  await page.goto('/?lightbox&physics=2d')
+  await page.goto('/?physics=2d')
   await expect(page.locator('body.art main:not([inert])')).toBeVisible({ timeout: 15000 })
   const runtime = await page.locator('#runtime').textContent()
   await tab(page, 'look')

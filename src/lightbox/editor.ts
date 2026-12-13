@@ -20,8 +20,7 @@ import {
   type Format,
   type Quality,
 } from './delivery.ts'
-import type { CreateEngine } from '../contract.ts'
-import { rake } from '../shots.ts'
+import type { CreateEngine } from '../export/index.ts'
 import { replay, type FilmSettings } from './replay.ts'
 import { frameHeight, frameWidth, scale, type Material, type Setting, type Tray } from './film.ts'
 import { settlingTime } from './sweeps.ts'
@@ -1328,7 +1327,7 @@ convert.onclick = () => {
       return
     }
     if (current !== strokes || pointer !== undefined || controller || options.material !== settings().material) {
-      report.textContent = 'Studio changed. Create the drawing again when ready.'
+      report.textContent = 'Settings changed. Create the drawing again when ready.'
       return
     }
     if (!data.strokes.length) {
@@ -1716,10 +1715,8 @@ async function exportVideo() {
     playback.configure(setup)
     playback.reset(film, 'replace', emptyGlass)
     return {
-      name: 'Lightbox',
-      grains: playback.grainCount,
-      async render(shot, t) {
-        playback.draw(t / shot.duration)
+      async render(t) {
+        playback.draw(t / seconds)
         out?.drawImage(full, area.x, area.y, area.width, area.height, 0, 0, target.width, target.height)
       },
       dispose() {
@@ -1748,13 +1745,12 @@ async function exportVideo() {
   try {
     const { encode } = await import('../export/index.ts')
     const movie = await encode(
-      { ...rake, duration: seconds },
       {
+        duration: seconds,
         width: size.width,
         height: size.height,
         fps,
-        audio,
-        customAudio: (length, trim) => lightboxAudio(score, length, trim, level, exportMix, recordings),
+        audio: audio ? (length, trim) => lightboxAudio(score, length, trim, level, exportMix, recordings) : undefined,
       },
       create,
       (fraction) => {

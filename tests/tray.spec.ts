@@ -4,7 +4,8 @@ import { tab } from './lightbox-ui.ts'
 test('Kare tray conserves grains, banks and settles after lift, and resumes exactly from rest', async ({
   page,
 }) => {
-  await page.goto('/?relief=1')
+  await page.route('**/blank', (route) => route.fulfill({ contentType: 'text/html', body: '' }))
+  await page.goto('/blank')
   const result = await page.evaluate(async () => {
     const src = '/src/'
     const { createTray, wakeSteps }: typeof import('../src/engine/tray.ts') = await import(src + 'engine/tray.ts')
@@ -157,7 +158,7 @@ test('a saved Lightbox drawing can still be edited without WebGPU', async ({ pag
       ]),
     )
   })
-  await page.goto('/?lightbox')
+  await page.goto('/')
   await expect(page.locator('#solver')).toContainText('2D')
   const brightness = () =>
     page.locator('.paper canvas').evaluate((el: HTMLCanvasElement) => {
@@ -179,7 +180,7 @@ test('the default 3D Lightbox replays a live stroke and reopens the same settled
     if (!localStorage.getItem('sand-lightbox.film.1'))
       localStorage.setItem('sand-lightbox.film.1', JSON.stringify({ camera: 'flat' }))
   })
-  await page.goto('/?lightbox')
+  await page.goto('/')
   const solver = page.locator('#solver')
   await expect(solver).toContainText('3D')
   const canvas = page.locator('.paper canvas')

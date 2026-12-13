@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test'
 import { exportFilm, tab } from './lightbox-ui.ts'
 
 test('Valley builds from glass, restores after seeking, and survives reload', async ({ page }) => {
-  await page.goto('/?lightbox')
+  await page.goto('/')
   await tab(page, 'camera')
   await page.locator('#camera').selectOption('flat')
   await tab(page, 'draw')
@@ -39,7 +39,7 @@ test('Valley builds from glass, restores after seeking, and survives reload', as
 })
 
 test('freehand passes add, lift, and restore actual grains on the same pane', async ({ page }) => {
-  await page.goto('/?lightbox')
+  await page.goto('/')
   await tab(page, 'draw')
   await page.locator('#bare').click()
   await expect(page.locator('#contact')).toHaveValue('pour')
@@ -91,7 +91,7 @@ test('freehand passes add, lift, and restore actual grains on the same pane', as
 })
 
 test('a layered film exports with the pivot and local pours', async ({ page }) => {
-  await page.goto('/?lightbox')
+  await page.goto('/')
   await tab(page, 'draw')
   await page.locator('#bare').click()
   const box = (await page.locator('.paper canvas').boundingBox())!
