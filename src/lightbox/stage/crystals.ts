@@ -1,6 +1,7 @@
 import type { Backlight } from '../backlight.ts'
-import { type CanvasTexture, ShaderMaterial, Vector3 } from 'three'
+import { type CanvasTexture, ShaderMaterial, Vector3, Vector4 } from 'three'
 import type { Material } from '../film.ts'
+import type { PivotPath } from '../pivot.ts'
 import { mineral } from '../mineral.ts'
 import { height, width } from '../sand.ts'
 
@@ -17,6 +18,7 @@ const albedo: Record<Material, [number, number, number]> = {
 export function crystals(map: CanvasTexture) {
   const uniforms = {
     bed: { value: map },
+    impact: { value: new Vector4(0, 0, 0, 0) },
     tint: { value: new Vector3() },
     blue: { value: 1 },
     pitch: { value: 1 },
@@ -43,6 +45,7 @@ export function crystals(map: CanvasTexture) {
       varying vec2 st;
       uniform sampler2D bed;
       uniform vec3 tint;
+      uniform vec4 impact;
       uniform float pitch, sparkle, blue, gain;
       uniform vec3 ambient, albedo;
       const vec2 size = vec2(${width}., ${height}.);
@@ -55,8 +58,23 @@ export function crystals(map: CanvasTexture) {
       void main() {
         vec3 colour = texture2D(bed, st).rgb;
         vec2 xy = st * size;
+        // Loose patches slip a few grain widths as the impulse reaches
+        // them. Packed areas stay put. A short damped recoil follows.
+        vec2 slip = vec2(0.);
+        if (impact.w > 0.) {
+          vec3 loose = hash(floor(xy / (5. * pitch)));
+          vec2 delta = xy - impact.xy;
+          float radius = length(delta);
+          float t = impact.z - radius / 6500. - .025 * loose.y;
+          float phase = clamp(t / (.11 + .05 * loose.z), 0., 1.);
+          float kick = sin(phase * 6.283185) * (1. - phase) * (1. - phase);
+          float mobility = smoothstep(.63, .98, loose.x) * exp(-radius / 390.);
+          slip = delta / max(radius, 1.) * (9. * impact.w * kick * mobility);
+          colour = mix(colour, texture2D(bed, st - slip / size).rgb, .75);
+        }
         vec2 p = xy / pitch;
         vec2 span = vec2(length(dFdx(p)), length(dFdy(p)));
+        p -= slip / pitch;
         float footprint = mix(min(span.x, span.y), max(span.x, span.y), .68);
         // Fade to integrated transmission once the lens cannot resolve
         // a crystal. The rim also dims clear glass, independently of sand.
@@ -107,7 +125,12 @@ export function crystals(map: CanvasTexture) {
         gl_FragColor = vec4(colour, 1.);
       }`,
   })
-  function update(kind: Material, backlight: Backlight, room: [number, number, number] = [0, 0, 0], gain = 1) {
+  function update(
+    kind: Material, backlight: Backlight, room: [number, number, number] = [0, 0, 0],
+    gain = 1, impact?: ReturnType<PivotPath['impact']>,
+  ) {
+    if (impact) uniforms.impact.value.set(impact.x, height - impact.y, impact.age, impact.strength)
+    else uniforms.impact.value.w = 0
     uniforms.gain.value = gain
     uniforms.ambient.value.fromArray(room)
     uniforms.albedo.value.fromArray(albedo[kind])

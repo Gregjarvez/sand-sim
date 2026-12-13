@@ -34,7 +34,7 @@ import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUnifo
 import { aim, focus, type View } from './camera.ts'
 import { lens } from './focus.ts'
 import { reach, type Rig } from './machine.ts'
-import { ease, supplyOffset, type Pivot } from './pivot.ts'
+import { ease, supplyOffset, type Pivot, type PivotPath } from './pivot.ts'
 import { pivotArm, type Trail } from './stage/pivot.ts'
 import { bowl, shiftDown, type Material, type Setting, type Tray } from './film.ts'
 import type { TableModel } from './model.ts'
@@ -74,6 +74,7 @@ export type Shot = {
   // The drawing machine and the share of a dipper of sand it still holds.
   rig?: Rig
   pivot?: Pivot
+  impact?: ReturnType<PivotPath['impact']>
   trail?: Trail
   armLayout: boolean
   trackFocus: boolean
@@ -295,7 +296,7 @@ export function createSet() {
     const lamp = shot.backlight ?? warmLight
     const look = photographs.get(shot.setting ?? 'morning')?.look
     const brightness = shot.brightness ?? 1
-    grains.update(material, lamp, look?.sandLight, (look?.pane ?? 1) * brightness)
+    grains.update(material, lamp, look?.sandLight, (look?.pane ?? 1) * brightness, shot.impact)
     halation.material.opacity = 0.3 * brightness
     // The bounce on the underside of the arm follows the glass. Keep
     // its deeper colour relative to the bright, exposed diffuser.
@@ -331,7 +332,7 @@ export function createSet() {
     arm.group.visible = receiver.visible = !!pivot
     device.update(shot.dial)
     if (pivot) arm.move(pivot, shot.held, material, twist(pivot.knob, shot.dial))
-    arm.spray(time, material, shot.trail, pivot?.head === 'wheel')
+    arm.spray(time, material, shot.trail, pivot?.head === 'wheel', shot.impact)
     cast.visible = !!rig || !!pivot
     if (pivot) {
       // The large light casts the link shadows. Tighten the contact

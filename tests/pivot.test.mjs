@@ -239,3 +239,24 @@ test('metered batches delay release without changing the settled grain bed', () 
   assert.equal(supply.prelude(release + 0.024, true).flow, 0)
   assert.ok(supply.prelude(release + 0.024).flow > 0)
 })
+
+test('tray vibration starts on contact, decays, and waits for airborne sand', () => {
+  const tap = { tool: 'finger', radius: 20, points: [[680, 462]], pressure: 0.75 }
+  const { path, samples, clock } = plan([tap])
+  const t = clock.firstContact + samples[0].t
+  assert.equal(path.impact(t - 0.01), undefined)
+  const hit = path.impact(t + 0.05)
+  close(hit.age, 0.05)
+  close(hit.strength, 0.3)
+  assert.equal(hit.rim, 20)
+  assert.equal(path.impact(t + 0.45), undefined)
+  assert.deepEqual(path.impact(t + 0.05), hit)
+  const quiet = pivotPath(samples, clock, { elbow: 'right', clearance: 14, vibration: 0 })
+  assert.equal(quiet.impact(t + 0.05), undefined)
+  const pour = plan([{ ...tap, action: 'pour' }])
+  const release = pour.clock.firstContact + pour.samples[0].t
+  assert.equal(pour.path.impact(release + 0.04), undefined)
+  const landing = pour.path.impact(release + 0.12)
+  assert.ok(landing.strength < hit.strength)
+  assert.equal(landing.rim, 0)
+})

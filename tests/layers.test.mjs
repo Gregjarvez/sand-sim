@@ -91,3 +91,36 @@ test('clumped pours replay the same raised grains and respond to partial and ful
   bed.add(pour, 0, 1)
   assert.deepEqual(bed.pieces, first)
 })
+
+test('a drawing dose lands progressively and rolls outward without changing the settled print', () => {
+  const bed = grains(180, 160, { packed: new Uint32Array(), state: 1234 })
+  bed.sprinkle(90, 80, 48, 0, 0.8, 'diffuser', 1)
+  const settled = bed.coverage.slice()
+  const loads = bed.loads.slice()
+  function frame(time) {
+    let mass = 0, moment = 0
+    bed.expose(time, () => {
+      for (const [i, value] of bed.coverage.entries()) {
+        assert.ok(value >= 0)
+        mass += value
+        moment += value * ((i % 180 - 90) ** 2 + (Math.floor(i / 180) - 80) ** 2)
+      }
+      assert.equal(mass, bed.loads.reduce((sum, n) => sum + n, 0) * 256)
+    })
+    assert.deepEqual(bed.coverage, settled)
+    assert.deepEqual(bed.loads, loads)
+    return { mass, moment }
+  }
+  const early = frame(1.02)
+  const landing = frame(1.05)
+  const rolling = frame(1.12)
+  assert.deepEqual(frame(1.05), landing)
+  const rest = frame(1.25)
+  assert.ok(early.mass > 0 && early.mass < landing.mass)
+  assert.equal(landing.mass, bed.count * 256)
+  assert.equal(rolling.mass, rest.mass)
+  assert.ok(landing.moment < rolling.moment && rolling.moment < rest.moment)
+  bed.reset()
+  bed.sprinkle(90, 80, 48, 0, 0.8)
+  assert.deepEqual(bed.coverage, settled)
+})
