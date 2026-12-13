@@ -20,11 +20,13 @@ import { mineral } from './mineral.ts'
 import { width, height } from './sand.ts'
 import { impactScale, lastRebound, supplyForFilm, type PourFrame } from './deposition.ts'
 import { parcelSize } from './pour.ts'
+import { spoutAt } from './prelude.ts'
 
 const shadowDensity = 0.24
 const vertexShader = /* glsl */ `
 attribute vec4 grain;
 uniform bool shadow;
+uniform float zoom;
 varying vec2 trail;
 varying float size, radius, salt, light, bounce, opacity;
 void main() {
@@ -50,8 +52,16 @@ void main() {
   } else {
     size = 2. * (radius + length(trail) + .65);
   }
+#ifdef SPATIAL
+  // Glass pixels and height above the sand, seen through the scene camera.
+  // The same sprite covers fewer screen pixels as it recedes.
+  vec4 view = modelViewMatrix * vec4(p, altitude, 1.);
+  gl_PointSize = max(1.6, size * zoom / -view.z);
+  gl_Position = projectionMatrix * view;
+#else
   gl_PointSize = size;
   gl_Position = vec4(p / vec2(${width / 2}., -${height / 2}.) + vec2(-1., 1.), -altitude / 320., 1.);
+#endif
 }
 `
 
@@ -127,6 +137,9 @@ export function fallingSand() {
       const { x, y, z, start, fall, centre } = flights[i]
       const flight = Math.min(1, (time - start) / fall)
       const altitude = z * (1 - flight * flight)
+      // Each grain keeps the travel of the spout it left. It was released
+      // where the spout stood one fall earlier and lands under it now.
+      const spout = spoutAt(start)
       const span = Math.hypot(x - centre.x, y - centre.y)
       const nx = (y - centre.y) / span,
         ny = (centre.x - x) / span
@@ -143,8 +156,8 @@ export function fallingSand() {
           const grain = seed.packed[k]
           const h = Math.imul(k ^ 0xfba3, 0x9e3779b1)
           const hash = Math.imul(h ^ (h >>> 16), 0x85ebca6b) >>> 0
-          const px = x + ((hash & 255) + ((hash >>> 16) & 255) - 255) * 0.048 * pinch
-          const py = y + (((hash >>> 8) & 255) + (hash >>> 24) - 255) * 0.039 * pinch
+          const px = spout.x + ((hash & 255) + ((hash >>> 16) & 255) - 255) * 0.048 * pinch
+          const py = spout.y + (((hash >>> 8) & 255) + (hash >>> 24) - 255) * 0.039 * pinch
           const dx = tx + ((grain & 65535) + 8) * (impactScale / 16) - px
           const dy = ty + ((grain >>> 16) + 8) * (impactScale / 16) - py
           particles[cursor++] = px + dx * flight
@@ -173,11 +186,12 @@ export function fallingSand() {
   const tint = { value: new Vector3() }
   const base = { value: new Vector3() }
   const sparkle = { value: 1 }
-  function layer(shadow: boolean) {
+  function layer(shadow: boolean, spatial = false) {
     const material = new ShaderMaterial({
       vertexShader,
       fragmentShader,
-      uniforms: { tint, base, sparkle, shadow: { value: shadow } },
+      uniforms: { tint, base, sparkle, shadow: { value: shadow }, zoom: { value: 1 } },
+      defines: spatial ? { SPATIAL: '' } : {},
       depthTest: !shadow,
       depthWrite: !shadow,
       transparent: true,
@@ -185,10 +199,10 @@ export function fallingSand() {
     const points = new Points(geometry, material)
     points.frustumCulled = false
     points.renderOrder = shadow ? 0 : 1
-    scene.add(points)
-    return material
+    if (!spatial) scene.add(points)
+    return points
   }
-  const shadows = layer(true)
+  const shadows = layer(true).material
   // Even a dense stream can only block the key light. Limit the opacity
   // of the combined shadow so the illuminated glass still shines through.
   shadows.blending = CustomBlending
@@ -196,7 +210,12 @@ export function fallingSand() {
   shadows.blendSrcAlpha = ConstantAlphaFactor
   shadows.blendDst = shadows.blendDstAlpha = OneMinusSrcAlphaFactor
   shadows.blendAlpha = shadowDensity
-  const grains = layer(false)
+  const flat = layer(false)
+  const grains = flat.material
+  // The same grains for a scene with its own camera. Their shadows stay
+  // on the glass, so only the airborne layer needs the third dimension.
+  const airborne = layer(false, true)
+  airborne.visible = false
   // Allocate the GPU buffers before the release instead of interrupting
   // the first visible grains for context creation and shader compilation.
   geometry.setDrawRange(0, 0)
@@ -223,12 +242,38 @@ export function fallingSand() {
     gl.render(scene, camera)
     c.drawImage(canvas, 0, 0)
   }
+  // Draw the shadows on the glass and leave the grains to the caller's
+  // scene. Returns the points while any grains are in the air.
+  function cast(c: CanvasRenderingContext2D, range: PourFrame, field: Float32Array, material: Material) {
+    const count = update(range, field)
+    airborne.visible = count > 0
+    if (!count) return
+    const look = mineral[material]
+    tint.value.fromArray(look.facet)
+    base.value.fromArray(look.bed).multiplyScalar(1 / 255)
+    sparkle.value = look.sparkle
+    geometry.setDrawRange(0, count)
+    data.addUpdateRange(0, count * 7)
+    data.needsUpdate = true
+    if (gl && !context!.isContextLost()) {
+      flat.visible = false
+      gl.render(scene, camera)
+      flat.visible = true
+      c.drawImage(canvas, 0, 0)
+      // The first renderer consumed the range. Offer it to the next one
+      // as well, instead of uploading every grain of the pour.
+      data.addUpdateRange(0, count * 7)
+    }
+    return airborne
+  }
   function dispose() {
+    airborne.removeFromParent()
+    airborne.material.dispose()
     geometry.dispose()
     shadows.dispose()
     grains.dispose()
     gl?.dispose()
     if (context && !context.isContextLost()) gl?.forceContextLoss()
   }
-  return { draw, dispose }
+  return { draw, cast, dispose }
 }

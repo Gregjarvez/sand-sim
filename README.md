@@ -8,44 +8,77 @@ Use a recent desktop Chrome with hardware acceleration and Node 22.13+ (or Node 
 
 ## Draw on a lightbox
 
-Open [Lightbox](http://127.0.0.1:5180/?lightbox) to move the sand on a backlit tray. **Moon River** and **Paris** demonstrate the technique. Choose **Fresh sand** to start with a full bed. Use a mouse, finger or pressure-sensitive pen.
+Open [Lightbox](http://127.0.0.1:5180/?lightbox) for a backlit 58 × 39 cm tray filmed in portrait. A new session starts muted on **Bloom**. In 15 seconds a brass pivot arm traces thirteen petals in a single stroke and folds away. With reduced motion enabled, the film opens paused halfway through the drawing.
 
-- **Finger** clears a narrow track. The dislodged grains collect in darker banks on either side.
-- **Palm** makes broad sweeps with softer edges. Change the contact width for the heel or side of the hand.
-- **Blend** drags loose grains across a clearing. Start on a dark ridge and move into a light patch.
+Try **Stylus** for a fine cut, **Ball** for a round track or **Rake** for three parallel grooves. On **Bloom**, **Moon River** and **Paris**, changing the tip, width or pressure redraws the example at the current point in the film.
 
-Try **Palm** at 25% **Pressure** for a soft band of light. Use **Finger** at 100% to cut through to the glass. Lift and watch the ridges settle, then drag **Blend** across them. Pressure sets how deeply the pad meets the sand. Contact width and pen pressure set its size.
+Choose **Draw a path** to work straight down on the glass with a mouse, finger or pressure-sensitive pen. Lift between strokes and choose **Done drawing** to see the machine follow the path. When starting from an example, the first stroke replaces it. Press Escape before the first stroke to keep the example. **Fresh sand** clears the drawing.
+
+For your own drawing, the tip, **Contact width**, **Pressure** and **Stroke** apply to the next mark. Use **Clear** at full pressure to expose the glass, **Soft sweep** at 25% for a faint band of light or **Blend** to drag loose grains back across a clearing.
 
 **Trace a photo** places a temporary guide on the glass. Only the marks you draw appear during replay and export. The guide stays in the tab.
 
-Lightbox keeps one local drawing, separate from the studio draft. Choosing another drawing replaces it. Undo is available until reload. The previous prototype's saved strokes can be reopened with **Replay previous drawing with grains**. They now move the sand, so their appearance changes. The original data stays in a separate storage key.
+Lightbox keeps one local drawing, separate from the studio draft. A drawing saved on the earlier upright tray keeps its coordinates, so marks below the new glass are lost. Choose a demonstration or **Fresh sand** to start again on the wide tray. Choosing another drawing replaces it. Undo is available until reload. The previous prototype's saved strokes can be reopened with **Replay previous drawing with grains**. They now move the sand, so their appearance changes. The original data stays in a separate storage key.
 
 ### Make a Lightbox film
 
-1. Choose **Moon River** or **Paris**, or draw your own scene. With **Pour sand first** on, **Fresh sand** plays the artist gathering sand from the bowl and pouring it onto the glass. Start drawing at any time to skip to the full bed. With a tracing guide, reduced motion or the opening turned off, the bed is ready immediately. To make a film of just the pour, keep the opening on and export before adding any strokes.
+1. Choose an example or draw a path. Enable **Pour sand first** to start at the bowl. A telescoping column lifts the arm, a brass nozzle dips into the sand, and the stream sweeps across the glass. With the opening enabled, choose **Fresh sand** to play the preparation on its own. Start a stroke to skip to the prepared bed, or export the pour before adding any strokes.
 2. Under **Scene**, select **Fine quartz**, **River sand** or **Crushed basalt**. The material changes transmitted light, surface highlights, falling grains and sound. Switching materials preserves the strokes, pressure and grain positions.
 3. Set **Table object** to **Beeswax candle**, **Olive sprig**, **Steaming tea** or **Bare table**. The flame, leaves and steam move in real seconds even when you speed up the drawing.
-4. Use the triangle above the timeline to jump past the 7.6-second opening. The return button takes you to the first frame. **Natural** allows time for the reach, pour, grip changes, bends and taps. A fixed duration fits the whole sequence into that time. Dense drawings can move quickly in a short clip.
+4. Use the triangle above the timeline to jump past the 7.6-second opening. The return button takes you to the first frame. **Natural** allows time for the pour, the travel between marks, bends and taps. A fixed duration fits the whole sequence into that time. Dense drawings can move quickly in a short clip.
 5. Click the speaker or press **M** to hear the preview. **Sound level** starts at 35% and controls both playback and export. You can adjust it during playback. **Include sound in MP4** is independent of the preview speaker. The material, tool, pressure and travel speed shape the sound of each gesture.
 6. **Export MP4** renders the whole film at 1080 × 1920 and 60 fps, with optional 48 kHz stereo AAC. The encoder can mix down to mono on devices that only support mono AAC. The scene and film settings are saved separately from the drawing on this device.
 
+### The drawing machine
+
+We chose **B · Pivot arm** from `prototypes/machine-drawing` for the default film. Its two rigid links turn at different speeds and fold away for the reveal. We set aside **A · Rail plotter** because its crossbar covered a strip of the picture. The studio’s earlier **Rail bridge** with a rotating blade and dipper is still available under **Film → Machine**.
+
+**Inspect** pauses on a contact. Switch the elbow between **Right** and **Left** to uncover a detail and set **Lift height** for travel between strokes. The readouts show shoulder angle, elbow angle and tip height. **Lift tip** lets you see the spring compress without moving any sand. The close inspection view and this manual lift stay out of the MP4. The selected elbow and travel height carry through to export.
+
+Turn off **Show the drawing machine** to film just the sand. The machine steps aside during **Draw a path**. **Flat plate** is an overhead view without the machine. If WebGL 2 is unavailable, the studio can still draw the pivot arm in a simplified overhead view.
+
+Click an example film or press **Space** to play or pause. **←** and **→** step a frame, or a second with Shift. **Home** and **End** seek, **I** inspects, **F** isolates the film and **Esc** goes back. Use **Cmd/Ctrl + Z** to undo and add Shift to redo. **Repeat** loops the preview. Export always renders one pass.
+
+### Place the camera
+
+The table, lightbox, props and falling grains share one 3D set. **View** under **Camera** chooses where the film is shot from.
+
+| View | Framing |
+| --- | --- |
+| Draw and reveal | Starts close to the first cut, follows the action, then pulls back to show the finished drawing. This is the default for new films. |
+| Follow the tip | Tracks the spindle throughout the shot and widens ahead of long moves. |
+| Above the tray | Looks almost straight down, with the tray across the full width of the picture. |
+| From the near side | A lower camera at the long side of the tray, a little to the left. |
+| Three-quarter | From the near left corner, across the tray. |
+| Low across the sand | Close to the table, with the room behind. |
+| Overhead plate | Straight down through a long lens, framed like the flat plate. |
+| Flat plate | The original orthographic picture, without the 3D set. |
+
+Choose a fixed view to show the manual sliders. Each slider moves one camera setting. **Orbit** walks around the table and **Height angle** raises the camera until it looks straight down at 90°. **Distance** and **Lens** set how close the camera stands and how much it sees. **Slide right**, **Slide away** and **Aim above glass** move the point the camera looks at, in centimetres from the centre of the glass. **Roll** tips the horizon. **Aperture** sets the depth of field. The lens focuses on the point the camera looks at, so the near and far ends of the table soften at f/2.8 and everything is sharp at f/16. Moving any slider turns the view into **Custom**, which is saved on this device with the other film settings.
+
+Hold Option and drag the picture to orbit. Add Shift to slide the camera along the table. Hold Option and scroll to move in or out. On a custom drawing, the pointer meets the sand through the active camera.
+
+Every view through the 3D set has a fine film grain. **Movement** keeps the camera locked off, holds it by hand, pushes in slowly or arcs around the table over the length of the film. Preview and MP4 follow the same path.
+
 **Open GLB…** in the table object menu loads a local model. Use a self-contained, uncompressed binary glTF 2.0 file with embedded textures. Choose something that reads well from above. Lightbox fits the default pose on the upper-right corner of the table and lights it with the rest of the scene. The object appears in exported films and stays available in this tab until you replace it. Reloading restores the last built-in choice.
 
-Turn off **Show hand** for an unobstructed view. The hand and local GLB objects need WebGL 2. Without it, the built-in objects use simplified Canvas lighting and the pour, drawing controls, replay and export remain available.
+The 3D set and local GLB objects need WebGL 2. Without it, Lightbox uses an overhead Canvas view. The built-in objects use simplified Canvas lighting and the pour, drawing controls, replay and export remain available.
 
 ### How the lightbox works
 
-**3D · 1.48M grains** in the header means hardware WebGPU is running the Kare-derived solver. The shallow glass tray holds 1,482,835 grains. Each has a radius, three-dimensional position and momentum. A rounded contact patch follows the hand. The palm loads one edge as it rolls. Four contact passes resolve overlaps with friction. Gravity and the local slope let a bank settle after the hand moves on. The simulation uses spherical grains and an approximate contact patch, so the skin mesh itself never has to collide with every grain.
+**3D · 1.48M grains** in the header means hardware WebGPU is running the Kare-derived solver. The shallow glass tray holds 1,482,835 grains. Each has a radius, three-dimensional position and momentum. A rounded contact patch follows each stroke. A broad contact loads one edge as it rolls. Four contact passes resolve overlaps with friction. Gravity and the local slope let a bank settle after the contact moves on. The simulation uses spherical grains and an approximate contact patch.
 
-During pickup the fingers dig into the bowl and the sides of the hollow slide back in. The wrist follows overlapping arcs, and a changing grip releases a stream that splits, falls and bounces. On the glass, the opening simulates a shallow layer in groups of up to 24 grains. They exchange momentum on a grid 60 times a second. Each impact can move earlier grains, and steep banks spread until friction stops them. The sound follows the pickup, release, impacts and remaining motion of the sand.
+During pickup a hollow is dug into the bowl and its sides slide back in. The pour follows overlapping arcs and releases a stream that splits, falls and bounces. On the glass, the opening simulates a shallow layer in groups of up to 24 grains. They exchange momentum on a grid 60 times a second. Each impact can move earlier grains, and steep banks spread until friction stops them. The sound follows the pickup, release, impacts and remaining motion of the sand.
 
 Lightbox caches the paths of these groups at 30 Hz and interpolates between them for playback, seeking and 60 fps export. The settled positions seed the individual grains for drawing, including when you skip or disable the opening. A given drawing and its sound repeat exactly on replay.
 
-Light passes through the full column of sand above each point on the glass. The top grains catch highlights and ridges shade the side facing away from the key light. The [walnut tray and rigged hand](public/lightbox/credits.md) are bundled locally. The editor caches changes at settled stroke boundaries for faster seeks. MP4 export runs the same physical steps from the initial pour, independently of the preview cache.
+The lit sand is drawn in the plane of the glass and carried into the 3D set as the picture on the pane, together with the shadows of the stream. The grains in the air and the sand in the bowl are placed at their real heights, so the camera can look across them.
+
+Light passes through the full column of sand above each point on the glass. The top grains catch highlights and ridges shade the side facing away from the key light. The [walnut tray](public/lightbox/credits.md) is bundled locally. The editor caches changes at settled stroke boundaries for faster seeks. MP4 export runs the same physical steps from the initial pour, independently of the preview cache.
 
 If hardware WebGPU is unavailable, Lightbox opens in **2D**. You can also [open the 2D version](http://127.0.0.1:5180/?lightbox&physics=2d) to compare. It uses planar grain motion for drawing and approximates banks with local crowding. WebGL 2 accelerates the backlighting when available, with a Canvas fallback. Both modes use the same saved strokes and starting pour. The resulting marks can differ. Export keeps the active simulation.
 
-The replay planner keeps contacts separate from hand motion. The hand lifts between strokes. The fingers handle short movements, the elbow follows the broader path and the shoulder leans in on long reaches. The upper arm and forearm keep their lengths. Taps use a steeper index finger and broad strokes roll toward the side of the palm as they narrow. The live sand and candlelight illuminate the skin. MP4 export samples multiple poses during fast reaches for motion blur without moving the sand again.
+The replay planner keeps contacts separate from the travel between them. It times each stroke, the lift at its end and the reach to the next mark. The pivot arm solves for its two joint angles directly from the tip position. The visible rake teeth and the three simultaneous sand contacts share one spacing and heading. Falling grains keep the travel of the spout they left, so they land under it. The pane lights the underside of the machine, more brightly as the sand is cleared.
 
 ## Make a series
 
@@ -117,8 +150,13 @@ The shared interface in [src/contract.ts](src/contract.ts) defines the shot, ren
 | Sound | [audio](src/audio), [foley.ts](src/lightbox/foley.ts) | Seeded grain collisions, friction, tool contacts and preview playback. |
 | Kinetic sculpture | [src/iris](src/iris) | WebGL 2 rendering, camera, materials, animation and score. The vertical axis points up. One beat spans one landing. |
 | Grain physics and image | [src/engine](src/engine) | Shared grain contacts, circular rake bed, rectangular tray and GPU checkpoints. No editor dependencies. |
-| Lightbox | [src/lightbox](src/lightbox) | Hand gestures, tool sweeps, backlighting, drawing controls, fallback and MP4 replay. |
+| Lightbox | [src/lightbox](src/lightbox) | Stroke timing, tool sweeps, backlighting, drawing controls, fallback and MP4 replay. |
 | Table and props | [stage.ts](src/lightbox/stage.ts), [stage](src/lightbox/stage), [model.ts](src/lightbox/model.ts) | Three.js lighting, glass registration, materials, animated objects and local GLB import. |
+| 3D set and camera | [set.ts](src/lightbox/set.ts), [camera.ts](src/lightbox/camera.ts), [focus.ts](src/lightbox/focus.ts), [room.ts](src/lightbox/stage/room.ts) | One scene for the table, pane, machine and stream, then depth of field and grain. World units are the flat plate's pixels with Z above the glass. Camera views are in degrees and centimetres. |
+| Pivot arm | [pivot.ts](src/lightbox/pivot.ts), [stage/pivot.ts](src/lightbox/stage/pivot.ts), [framing.ts](src/lightbox/framing.ts) | Joint angles, pickup and lifts, the Three.js model and automatic cameras. |
+| Drawing tools | [patterns.ts](src/lightbox/patterns.ts), [tips.ts](src/lightbox/tips.ts) | Editable examples, contact widths and rake geometry shared by both solvers. |
+| Rail bridge | [machine.ts](src/lightbox/machine.ts), [stage/machine.ts](src/lightbox/stage/machine.ts) | Kinematics and geometry of the rail-mounted blade and dipper. |
+| Table layout | [film.ts](src/lightbox/film.ts), [sand.ts](src/lightbox/sand.ts) | Glass size, its place on the 9:16 plate, the bowl and where the drawing tool waits off the tray. Everything else is placed from these. |
 | Choreography and presets | [motion.ts](src/motion.ts), [shots.ts](src/shots.ts) | Pure functions. Time is in seconds, coordinates are in tray radii, positive Y points down. |
 | Playback and editing | [player.ts](src/player.ts), [main.ts](src/main.ts), [view.ts](src/view.ts), [style.css](src/style.css), [index.html](index.html) | Preview clock, controls and local storage. |
 | Compatibility renderer | [relief.ts](src/relief.ts) | Canvas 2D height field and thumbnails. |

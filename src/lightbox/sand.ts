@@ -1,17 +1,31 @@
+import type { Tip } from './tips.ts'
 import { grains, type Contact } from './grains.ts'
 import { cell, type initialSand } from './pour.ts'
 import type { Material } from './film.ts'
 import { mineral } from './mineral.ts'
 import { planarLight } from './planarLight.ts'
-export const width = 924,
-  height = 1360
+// The glass, wider than it is deep, seen from its long near side.
+export const width = 1360,
+  height = 924
 export type Point = [number, number, number?]
 export type Stroke = {
   points: Point[]
   radius: number
   tool: Contact
+  tip?: Tip
   speed?: number
   pressure?: number
+}
+// Move a drawing composed for another tray onto this one. Contacts keep
+// their proportions, down to the narrowest a fingertip can draw.
+export function place(strokes: Stroke[], scale: number, dx: number, dy: number): Stroke[] {
+  return strokes.map((stroke) => ({
+    ...stroke,
+    radius: Math.max(3.4, stroke.radius * scale),
+    points: stroke.points.map(([x, y, w]) =>
+      w === undefined ? [x * scale + dx, y * scale + dy] : [x * scale + dx, y * scale + dy, w],
+    ),
+  }))
 }
 export function randomSource(seed: number) {
   return () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296

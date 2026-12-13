@@ -8,11 +8,12 @@ import {
   TubeGeometry,
   Vector3,
 } from 'three'
+import { shiftDown, shiftRight } from '../film.ts'
 import { randomSource, surface } from '../sand.ts'
 import { contact, finish, texture, turn } from './model.ts'
 
-export const teaX = 856,
-  teaY = 91
+export const teaX = 856 + shiftRight,
+  teaY = 91 + shiftDown
 
 // Deep amber in the well, thinning to honey at the meniscus. Tiny groups
 // of bubbles stay pinned against the glaze where the tea was poured.

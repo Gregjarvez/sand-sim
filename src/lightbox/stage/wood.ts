@@ -1,10 +1,8 @@
-import { height, surface, width } from '../sand.ts'
+import { frameHeight, frameWidth, left, top } from '../film.ts'
+import { height, randomSource, surface, width } from '../sand.ts'
 
-export const left = 78,
-  top = 280,
-  frameWidth = width + 2 * left,
-  frameHeight = height + 2 * top,
-  railWidth = 51
+export { frameHeight, frameWidth, left, top }
+export const railWidth = 51
 
 export const walnut = new Image()
 walnut.src = import.meta.env.BASE_URL + 'lightbox/walnut.png'
@@ -52,43 +50,72 @@ function rail(x: number, y: number, w: number, h: number) {
   return c.canvas
 }
 
-function boards() {
-  const c = surface(frameWidth, frameHeight)
+// The one clean length of timber in the photograph, with the photograph's
+// own lighting divided out. Otherwise every copy would repeat its shading.
+function lumber(w: number, h: number) {
+  const c = surface(w, h)
+  c.drawImage(walnut, 0, 1352, 1052, 140, 0, 0, w, h)
+  const coarse = surface(10, 3)
+  coarse.imageSmoothingQuality = 'high'
+  coarse.drawImage(c.canvas, 0, 0, 10, 3)
+  const smooth = surface(w, h)
+  smooth.imageSmoothingQuality = 'high'
+  smooth.drawImage(coarse.canvas, 0, 0, w, h)
+  const image = c.getImageData(0, 0, w, h)
+  const d = image.data
+  const light = smooth.getImageData(0, 0, w, h).data
+  const mean = [0, 0, 0]
+  for (let i = 0; i < d.length; i += 4) for (let k = 0; k < 3; k++) mean[k] += (4 * light[i + k]) / d.length
+  for (let i = 0; i < d.length; i += 4) {
+    for (let k = 0; k < 3; k++) d[i + k] = (d[i + k] * mean[k]) / Math.max(6, light[i + k])
+  }
+  c.putImageData(image, 0, 0)
+  return c.canvas
+}
+const board = { length: 1052, width: 304 }
+const stock = lumber(board.length, board.width)
+
+// Boards for any part of the table, in table pixels. Each run takes a
+// different part of the timber, chosen by its row alone, so a close plate
+// and a wide table drawn at another scale still meet board for board.
+export function planks(x0: number, y0: number, w: number, h: number, scale = 1) {
+  const c = surface(Math.ceil(w * scale), Math.ceil(h * scale))
   c.fillStyle = '#140a05'
-  c.fillRect(0, 0, frameWidth, frameHeight)
-  // Side boards have their own cracks. The centre is hidden by the box.
-  c.globalAlpha = 0.48
-  c.drawImage(walnut, 0, 267, 36, 1024, 0, 0, 36, frameHeight)
-  c.drawImage(walnut, 1015, 267, 36, 1024, frameWidth - 36, 0, 36, frameHeight)
-  c.globalAlpha = 1
-  const head = surface(frameWidth, top)
-  head.drawImage(walnut, 0, 1380, 1052, 114, 0, 0, frameWidth, top)
-  const blend = head.createLinearGradient(0, top - 104, 0, top)
-  blend.addColorStop(0, '#000')
-  blend.addColorStop(1, '#0000')
-  head.globalCompositeOperation = 'destination-in'
-  head.fillStyle = blend
-  head.fillRect(0, 0, frameWidth, top)
-  c.drawImage(head.canvas, 0, 0)
-  const face = surface(510, top - railWidth)
-  face.drawImage(walnut, 409, 0, 325, 220, 0, 0, 510, face.canvas.height)
-  face.fillStyle = '#08040354'
-  face.fillRect(0, 0, 510, face.canvas.height)
-  const mask = face.createLinearGradient(0, 0, 510, 0)
-  mask.addColorStop(0, '#0000')
-  mask.addColorStop(0.17, '#000')
-  mask.addColorStop(0.81, '#000')
-  mask.addColorStop(1, '#0000')
-  face.globalCompositeOperation = 'destination-in'
-  face.fillStyle = mask
-  face.fillRect(0, 0, 510, face.canvas.height)
-  c.drawImage(face.canvas, 294, 0)
-  c.drawImage(walnut, 0, 1350, 1052, 145, 0, frameHeight - 238, frameWidth, 168)
-  c.save()
-  c.translate(frameWidth, frameHeight)
-  c.scale(-1, -1)
-  c.drawImage(walnut, 67, 1387, 923, 70, 0, 0, frameWidth, 68)
-  c.restore()
+  c.fillRect(0, 0, c.canvas.width, c.canvas.height)
+  c.scale(scale, scale)
+  c.translate(-x0, -y0)
+  for (let row = Math.floor(y0 / board.width); row * board.width < y0 + h; row++) {
+    const rand = randomSource(9127 + 7919 * (row + 64))
+    const y = row * board.width
+    c.save()
+    c.beginPath()
+    c.rect(x0, y + 1.5, w, board.width - 3)
+    c.clip()
+    c.globalAlpha = 0.62 + 0.14 * rand()
+    const flip = rand() < 0.5 ? -1 : 1
+    const odd = rand() < 0.5 ? 1 : 0
+    const shift = board.length * rand()
+    for (let k = Math.floor((x0 + shift) / board.length); k * board.length - shift < x0 + w; k++) {
+      const mirror = (((k + odd) % 2) + 2) % 2 === 1
+      c.save()
+      c.translate(k * board.length - shift + (mirror ? board.length : 0), y + (flip < 0 ? board.width : 0))
+      c.scale(mirror ? -1 : 1, flip)
+      c.drawImage(stock, 0, 0)
+      c.restore()
+    }
+    c.restore()
+    // Board ends are staggered along each run.
+    c.fillStyle = '#060302c8'
+    for (let x = -6000 + 1400 * rand(); x < x0 + w; x += 1800 + 1400 * rand()) {
+      if (x > x0) c.fillRect(x, y + 1.5, 3, board.width - 3)
+    }
+  }
+  return c
+}
+
+function boards() {
+  const c = planks(0, 0, frameWidth, frameHeight)
+  c.resetTransform()
   // Soft occlusion where the box sits on the bench, including the narrow
   // gap under the outer bevel. This stays fixed throughout a film.
   for (const [offset, blur, opacity] of [

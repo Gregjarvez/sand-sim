@@ -1,0 +1,392 @@
+import * as T from 'three'
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
+import { left, top, type Material } from '../film.ts'
+import { clamp, links, shoulder, type Pivot, type Spindle } from '../pivot.ts'
+import { tineSpacing, tineRadius } from '../tips.ts'
+import { height, randomSource, width } from '../sand.ts'
+import { contact, texture } from './model.ts'
+import { grainTone, sandMaps } from './supply.ts'
+
+const pi = Math.PI,
+  tau = 2 * pi
+function group(parent: T.Group, x = 0, y = 0, z = 0) {
+  const g = new T.Group()
+  g.position.set(x, y, z)
+  parent.add(g)
+  return g
+}
+function material(color: string, metalness: number, roughness: number) {
+  return new T.MeshStandardMaterial({ color, metalness, roughness })
+}
+
+// Sample short hops beside the moving contact. Each grain has a fixed
+// phase, so scrubbing and export give identical positions without a cache.
+export type Trail = (age: number) => Spindle | undefined
+function scatter(parent: T.Group) {
+  const random = randomSource(7124)
+  const grains = Array.from({ length: 56 }, (_, i) => ({
+    phase: random(),
+    side: i % 2 ? 1 : -1,
+    run: random(),
+    drift: random() - 0.5,
+    height: 1 + random() * 4,
+  }))
+  const positions = new T.BufferAttribute(new Float32Array(grains.length * 3), 3).setUsage(T.DynamicDrawUsage)
+  const geometry = new T.BufferGeometry()
+  geometry.setAttribute('position', positions)
+  const material = new T.PointsMaterial({ size: 2.8, transparent: true, depthWrite: false, opacity: 0.72 })
+  const grainsInFlight = new T.Points(geometry, material)
+  grainsInFlight.frustumCulled = false
+  parent.add(grainsInFlight)
+  return (time: number, kind: Material, trail?: Trail) => {
+    grainsInFlight.visible = !!trail
+    if (!trail) return
+    material.color.set(grainTone[kind])
+    let count = 0
+    for (const grain of grains) {
+      const f = (time * 8.5 + grain.phase) % 1
+      const p = trail(f / 8.5)
+      if (!p || p.z > 0.03) continue
+      const edge = p.tip === 'rake' ? tineSpacing(p.r) + tineRadius(p.r) : p.r
+      const offset = grain.side * (edge * 0.9 + f * (1 + 14 * grain.run))
+      const x = p.x - offset * Math.sin(p.heading) + f * grain.drift * 8
+      const y = p.y + offset * Math.cos(p.heading) + f * grain.drift * 8
+      if (x < 0 || x > width || y < 0 || y > height) continue
+      positions.setXYZ(count++, x, -y, 1 + 4 * f * (1 - f) * grain.height)
+    }
+    geometry.setDrawRange(0, count)
+    positions.needsUpdate = true
+  }
+}
+
+// All dimensions are in glass pixels. +Y points away from the camera.
+// Link lengths and the wrist transform come from the same inverse solution.
+export function pivotArm() {
+  const brass = material('#c99c62', 0.88, 0.255),
+    edge = material('#ffd294', 0.9, 0.21)
+  const copper = material('#bd8148', 0.77, 0.31),
+    steel = material('#dedee1', 0.93, 0.235)
+  const black = material('#111113', 0.56, 0.43),
+    slate = material('#242426', 0.64, 0.285)
+  const ceramic = material('#ffeacf', 0.26, 0.26),
+    rubber = material('#111113', 0.03, 0.77)
+  const hot = new T.MeshBasicMaterial({ color: '#ffdfb4', toneMapped: false })
+  const geoms = new Map<string, T.BufferGeometry>()
+  function geometry(key: string, create: () => T.BufferGeometry) {
+    if (!geoms.has(key)) geoms.set(key, create())
+    return geoms.get(key)!
+  }
+  function mesh(parent: T.Group, geom: T.BufferGeometry, mat: T.Material, x: number, y: number, z: number) {
+    const obj = new T.Mesh(geom, mat)
+    obj.position.set(x, y, z)
+    obj.castShadow = obj.receiveShadow = true
+    parent.add(obj)
+    return obj
+  }
+  function box(
+    g: T.Group,
+    x: number,
+    y: number,
+    z: number,
+    w: number,
+    d: number,
+    h: number,
+    mat: T.Material,
+    bevel = 0,
+  ) {
+    return mesh(
+      g,
+      geometry(['box', w, d, h, bevel].join(), () =>
+        bevel ? new RoundedBoxGeometry(w, d, h, 2, bevel) : new T.BoxGeometry(w, d, h),
+      ),
+      mat,
+      x,
+      y,
+      z,
+    )
+  }
+  function drum(
+    g: T.Group,
+    x: number,
+    y: number,
+    z: number,
+    r: number,
+    h: number,
+    mat: T.Material,
+    rTop = r,
+    n = 40,
+  ) {
+    const obj = mesh(
+      g,
+      geometry(['lathe', rTop, r, h, n].join(), () => new T.CylinderGeometry(rTop, r, h, n).rotateX(pi / 2)),
+      mat,
+      x,
+      y,
+      z,
+    )
+    return obj
+  }
+  function ball(g: T.Group, x: number, y: number, z: number, r: number, mat: T.Material) {
+    return mesh(
+      g,
+      geometry('ball' + r, () => new T.SphereGeometry(r, 36, 22)),
+      mat,
+      x,
+      y,
+      z,
+    )
+  }
+  function ring(g: T.Group, x: number, y: number, z: number, r: number, wire: number, mat: T.Material) {
+    return mesh(
+      g,
+      geometry(['ring', r, wire].join(), () => new T.TorusGeometry(r, wire, 8, 48)),
+      mat,
+      x,
+      y,
+      z,
+    )
+  }
+  function rod(
+    g: T.Group,
+    ax: number,
+    ay: number,
+    az: number,
+    bx: number,
+    by: number,
+    bz: number,
+    r: number,
+    mat: T.Material,
+  ) {
+    const v = new T.Vector3(bx - ax, by - ay, bz - az)
+    const o = drum(g, (ax + bx) / 2, (ay + by) / 2, (az + bz) / 2, r, v.length(), mat, r, 20)
+    o.quaternion.setFromUnitVectors(new T.Vector3(0, 0, 1), v.normalize())
+    return o
+  }
+  function screw(g: T.Group, x: number, y: number, z: number, r = 4.2) {
+    drum(g, x, y, z, r, 2.5, steel, r * 0.95, 16)
+    drum(g, x, y, z + 1.34, r * 0.52, 0.42, black, r * 0.52, 6)
+  }
+  function coil(
+    g: T.Group,
+    x: number,
+    y: number,
+    z: number,
+    r: number,
+    wire: number,
+    n: number,
+    h: number,
+    mat: T.Material,
+  ) {
+    const pts = []
+    for (let i = 0; i <= n * 18; i++) {
+      const angle = (tau * i) / 18
+      pts.push(new T.Vector3(r * Math.cos(angle), r * Math.sin(angle), (h * i) / (n * 18)))
+    }
+    return mesh(g, new T.TubeGeometry(new T.CatmullRomCurve3(pts), n * 18, wire, 6, false), mat, x, y, z)
+  }
+  // Group the ridges into one instanced draw. The spacing reads as fine
+  // knurling on the collet and as individual teeth on the exposed wheels.
+  function teeth(g: T.Group, r: number, z: number, w: number, d: number, h: number, n: number, mat: T.Material) {
+    const object = new T.InstancedMesh(new T.BoxGeometry(w, d, h), mat, n)
+    const transform = new T.Object3D()
+    for (let i = 0; i < n; i++) {
+      const t = (tau * i) / n
+      transform.position.set(Math.cos(t) * r, Math.sin(t) * r, z)
+      transform.rotation.z = t
+      transform.updateMatrix()
+      object.setMatrixAt(i, transform.matrix)
+    }
+    object.castShadow = object.receiveShadow = true
+    g.add(object)
+  }
+  function wheel(g: T.Group, x: number, y: number, z: number, r: number, n: number, mat = brass) {
+    const hub = group(g, x, y, z)
+    drum(hub, 0, 0, 0, r * 0.91, 9, mat)
+    teeth(hub, r * 0.94, 0, r * 0.135, (r * 2.95) / n, 8, n, mat)
+    ring(hub, 0, 0, 4.5, r * 0.775, 1.2, edge)
+    drum(hub, 0, 0, 4.8, r * 0.68, 0.65, black)
+    for (let i = 0; i < 3; i++) box(hub, 0, 0, 5.5, r * 1.4, r * 0.13, 2.3, mat, 1).rotation.z = (i * pi) / 3
+    drum(hub, 0, 0, 7, r * 0.32, 6, brass)
+    screw(hub, 0, 0, 10, r * 0.19)
+    return hub
+  }
+
+  const root = new T.Group()
+  root.position.set(left, -top, 0)
+  const spray = scatter(root)
+  const base = group(root, shoulder.x, -shoulder.y)
+  contact(base, 131, 0.86, 0.55)
+  const platform = group(root),
+    upper = group(platform, shoulder.x, -shoulder.y),
+    fore = group(platform)
+  // The column telescopes during pickup, taking the entire linkage up
+  // with the hopper. A shorter sprung slide handles drawing travel.
+  const column = drum(base, 0, 0, 181, 61, 1, steel)
+  drum(base, 0, 0, 9, 116, 18, black, 111)
+  drum(base, 0, 0, 23, 109, 11, brass, 102)
+  ring(base, 0, 0, 28, 94, 3, edge)
+  drum(base, 0, 0, 44, 88, 34, slate, 76)
+  drum(base, 0, 0, 93, 68, 71, copper, 65)
+  teeth(base, 66, 95, 5, 5, 60, 54, brass)
+  drum(base, 0, 0, 139, 78, 20, black, 83)
+  drum(base, 0, 0, 154, 83, 11, edge, 80)
+  drum(base, 0, 0, 175, 76, 33, slate)
+  for (let i = 0; i < 8; i++) screw(base, 97 * Math.cos((i * pi) / 4), 97 * Math.sin((i * pi) / 4), 28, 6)
+  function link(shaft: T.Group, len: number, z: number, w: number) {
+    // Flanged plates, kept apart by machined cross ties. A toothed belt
+    // links the drive wheels, leaving the sand visible through the slot.
+    for (const side of [-1, 1]) {
+      const y = w * side
+      box(shaft, len / 2, y, z, len - 35, 18, 32, brass, 6)
+      box(shaft, len / 2, y, z + 16, len - 78, 13, 4, edge, 1.5)
+      box(shaft, len / 2, y, z + 18, len - 140, 5, 2, copper)
+      box(shaft, len / 2, y * 0.62, z + 6, len - 96, 4, 12, rubber, 1)
+      rod(shaft, 47, y * 1.31, z + 3, len - 32, y * 1.31, z + 3, 3.8, steel)
+    }
+    for (const x of [67, len - 67]) {
+      box(shaft, x, 0, z, 39, w * 2 + 33, 39, slate, 5)
+      for (const y of [-w, w]) screw(shaft, x, y, z + 20, 5)
+    }
+    box(shaft, len * 0.45, 0, z - 9, 48, w * 2 + 17, 12, black, 4)
+    for (const y of [-w, w]) screw(shaft, len * 0.45, y, z + 20, 3.7)
+    rod(shaft, 66, 0, z - 5, len - 66, 0, z - 5, 5, brass)
+  }
+  link(upper, links.upper, 215, 36)
+  link(fore, links.fore, 142, 27)
+  drum(upper, 0, 0, 211, 80, 45, brass, 76)
+  drum(upper, 0, 0, 238, 72, 10, black)
+  const driver = wheel(upper, 0, 0, 250, 68, 46)
+  const idler = wheel(upper, 96, 0, 250, 29, 21, copper)
+  drum(upper, 96, 0, 233, 19, 26, steel)
+  const elbow = group(upper, links.upper)
+  drum(elbow, 0, 0, 178, 58, 83, black)
+  drum(elbow, 0, 0, 209, 62, 37, brass, 60)
+  ring(elbow, 0, 0, 192, 59, 3, edge)
+  drum(elbow, 0, 0, 232, 55, 10, slate)
+  const elbowWheel = wheel(elbow, 0, 0, 243, 49, 36)
+  drum(fore, 0, 0, 143, 52, 55, brass)
+  drum(fore, 0, 0, 173, 54, 5, edge)
+  ring(fore, 0, 0, 119, 50, 3, slate)
+  drum(fore, links.fore, 0, 140, 41, 37, brass)
+  ring(fore, links.fore, 0, 159, 39, 2, edge)
+
+  // The outer bearing is fixed to the carriage. The spring compresses
+  // between its lower edge and the moving collar.
+  const carriage = group(platform)
+  const piston = group(carriage)
+  const toolGroup = group(piston)
+  drum(carriage, 0, 0, 142, 35, 64, brass)
+  drum(carriage, 0, 0, 176, 37, 7, edge)
+  drum(carriage, 0, 0, 183, 31, 10, black, 28)
+  drum(carriage, 0, 0, 190, 25, 5, steel)
+  ring(carriage, 0, 0, 193, 21, 2, black)
+  drum(carriage, 0, 0, 194, 16, 4, brass)
+  drum(carriage, 0, 0, 197, 9, 4, slate, 8, 6)
+  drum(carriage, 0, 0, 113, 37, 9, steel, 36)
+  ring(carriage, 0, 0, 107, 30, 3, brass)
+  drum(carriage, 0, 0, 103, 26, 7, slate)
+  drum(carriage, 0, 0, 97, 25, 4, hot)
+  drum(piston, 0, 0, 82, 12, 77, steel)
+  drum(piston, 0, 0, 51, 23, 12, slate)
+  teeth(piston, 23, 51, 1.8, 1.5, 10, 42, edge)
+  ring(piston, 0, 0, 44, 20, 2, black)
+  drum(piston, 0, 0, 36, 13, 15, copper, 21)
+  drum(piston, 0, 0, 29, 14, 5, edge)
+  const spring = coil(carriage, 0, 0, 58, 17, 1.65, 4.5, 37, steel)
+  const bearing = group(platform)
+  drum(bearing, 0, 0, 149, 37.6, 16, copper)
+  ring(bearing, 0, 0, 157, 36.5, 1.45, edge)
+  ring(bearing, 0, 0, 141, 36.5, 1.45, steel)
+  const nib = group(toolGroup),
+    marble = group(toolGroup),
+    rake = group(toolGroup)
+  drum(nib, 0, 0, 15, 5, 26, brass, 12)
+  drum(nib, 0, 0, 3.5, 3, 7, ceramic, 6)
+  ball(marble, 0, 0, 16, 16, edge)
+  drum(marble, 0, 0, 26, 13, 8, slate, 12)
+  box(rake, 0, 0, 23, 54, 12, 11, brass, 3)
+  for (const i of [-1, 0, 1]) drum(rake, 20 * i, 0, 10, 2.8, 20, steel, 4.1)
+  const guide = group(bearing, 0, -37, 149)
+  box(guide, 0, 0, 0, 18, 4, 29, black, 2)
+  const dot = ball(guide, 0, -2.8, 0, 3, hot)
+
+  // A concentric brass sleeve drops around the nib during preparation.
+  // The upper cup empties according to the number of grains released.
+  const funnel = group(carriage, 0, 0, 192)
+  const shell = new T.LatheGeometry(
+    [
+      [0, 0],
+      [28, 0],
+      [44, 47],
+      [46, 49],
+      [46, 54],
+      [42, 54],
+      [40, 48],
+      [24, 6],
+      [0, 6],
+    ].map(([r, h]) => new T.Vector2(r, h)),
+    64,
+  ).rotateX(pi / 2)
+  mesh(funnel, shell, brass, 0, 0, 0)
+  ring(funnel, 0, 0, 52, 44, 2.4, edge)
+  ring(funnel, 0, 0, 8, 30, 2, copper)
+  const contents = texture(sandMaps.river)
+  const grain = new T.MeshStandardMaterial({ map: contents, roughness: 0.88 })
+  const load = mesh(funnel, new T.CircleGeometry(1, 48), grain, 0, 0, 0)
+  load.castShadow = false
+  const nozzle = group(piston)
+  drum(nozzle, 0, 0, 17, 12, 27, brass, 17)
+  drum(nozzle, 0, 0, 3, 14, 6, edge)
+  drum(nozzle, 0, 0, 0.2, 11, 1, black)
+  let previous: Material | undefined
+
+  function move(p: Pivot, held: number, kind: Material) {
+    upper.rotation.z = p.base
+    fore.position.set(p.ex, -p.ey, 0)
+    fore.rotation.z = p.base + p.joint
+    driver.rotation.z = -p.base
+    idler.rotation.z = (p.base * 46) / 21
+    elbowWheel.rotation.z = p.joint
+    const rise = Math.max(0, p.z - 42)
+    platform.position.z = rise
+    column.scale.z = rise + 48
+    column.position.z = 174 + rise / 2
+    const advance = p.z - rise,
+      slide = Math.min(advance, 20)
+    bearing.position.set(p.x, -p.y, 0)
+    carriage.position.set(p.x, -p.y, advance - slide)
+    piston.position.z = slide
+    spring.scale.z = (37 - slide) / 37
+    dot.visible = p.z < 1
+    nib.visible = p.tip === 'stylus'
+    marble.visible = p.tip === 'ball'
+    rake.visible = p.tip === 'rake'
+    const ratio = clamp(p.r / 7, 0.7, 1.65)
+    nib.scale.set(ratio, ratio, 1)
+    marble.scale.setScalar(clamp(p.r / 14, 0.87, 1.32))
+    rake.rotation.z = pi / 2 - p.heading
+    rake.scale.x = tineSpacing(p.r) / 20
+    for (let i = 1; i < rake.children.length; i++) {
+      const factor = tineRadius(p.r) / 2.8
+      rake.children[i].scale.set(factor / rake.scale.x, factor, 1)
+    }
+    nozzle.visible = funnel.visible = p.nozzle > 0
+    toolGroup.visible = p.nozzle < 1
+    toolGroup.position.z = 32 * p.nozzle
+    if (p.nozzle > 0) {
+      funnel.scale.z = p.nozzle
+      nozzle.position.z = 32 * (1 - p.nozzle)
+      if (previous !== kind) {
+        contents.image = sandMaps[kind]
+        contents.needsUpdate = true
+        grain.color.set(grainTone[kind]).multiplyScalar(0.9)
+        previous = kind
+      }
+      load.visible = held > 0.001
+      const fraction = Math.sqrt(clamp(held))
+      load.position.z = 7 + 42 * fraction
+      load.scale.setScalar(24 + 16 * fraction)
+    }
+  }
+  return { group: root, move, spray }
+}

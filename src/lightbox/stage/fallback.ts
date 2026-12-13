@@ -1,4 +1,4 @@
-import { bowl, type Material } from '../film.ts'
+import { bowl, shiftDown, type Material } from '../film.ts'
 import { mound, slide } from '../bowl.ts'
 import { surface } from '../sand.ts'
 import type { Artifact } from '../stage.ts'
@@ -134,7 +134,7 @@ function tea(c: Context, time: number) {
 // edges differently when the same path is filled on successive frames.
 let sprig: HTMLCanvasElement | undefined
 function olive() {
-  const c = surface(640, top + 24)
+  const c = surface(640, 304)
   c.translate(-480, 12)
   c.shadowColor = '#0904009c'
   c.shadowBlur = 11
@@ -183,11 +183,13 @@ export function fallback(c: Context, material: Material) {
   let previous = -1
   c.save()
   c.drawImage(timber.boards, 0, 0)
+  c.translate(0, shiftDown)
   const key = c.createRadialGradient(0, 122, 0, 0, 132, 365)
   key.addColorStop(0, '#ffbf7959')
   key.addColorStop(1, '#ffb64700')
   c.fillStyle = key
-  c.fillRect(0, 0, 365, 500)
+  c.fillRect(0, -240, 365, 740)
+  c.translate(0, -shiftDown)
   corners.forEach(([x, y, length], i) => {
     c.save()
     c.translate(x, y)
@@ -222,9 +224,9 @@ export function fallback(c: Context, material: Material) {
     if (artifact === 'tea') tea(c, t)
     if (artifact === 'foliage') {
       sprig ??= olive()
-      c.translate(frameWidth, 0)
+      c.translate(frameWidth, shiftDown)
       c.rotate(-sway(t))
-      c.drawImage(sprig, 480 - frameWidth, -12)
+      c.drawImage(sprig, 480 - 1080, -12)
     }
     c.restore()
   }

@@ -1,10 +1,11 @@
-import type { Stroke } from './sand.ts'
-import type { Scoop } from './film.ts'
+import type { Tip } from './tips.ts'
+import { width, type Stroke } from './sand.ts'
+import { home, type Scoop } from './film.ts'
 
 // Keep the direction of the grain contact independent of how much of
-// the drawing is known. The arm rig uses this bearing as its initial aim.
-export function armAngle(x: number, y: number) {
-  return Math.atan2(881 - x, Math.max(820, 1930 - y))
+// the drawing is known. The tool always points back towards its home.
+export function bearing(x: number, y: number) {
+  return Math.atan2(home.x - 276 - x, Math.max(820, home.y + 60 - y))
 }
 
 type Point = { x: number; y: number }
@@ -28,7 +29,9 @@ export interface Pose extends Point {
   scoop?: Scoop
 }
 
-type Contact = Point & {
+export type Contact = Point & {
+  tip: Tip
+  heading: number
   r: number
   tool: Stroke['tool']
   t: number
@@ -93,11 +96,9 @@ function travel(a: Contact, b: Contact) {
 // across a lift never causes a second push or a streak between marks.
 export function gestures(strokes: Stroke[]) {
   const samples: Contact[] = []
-  for (const { points, radius, tool, speed = 1, pressure = 1 } of strokes) {
+  for (const { points, radius, tool, tip = 'stylus', speed = 1, pressure = 1 } of strokes) {
     if (!points.length) continue
-    // Select a real patch of skin for the whole stroke. Interpolating
-    // between the index and heel while down puts a mark in empty space.
-    // A narrow palm wipe rests on the side of the hand.
+    // Keep the shape of the contact fixed for a whole stroke.
     const palm = Number(radius >= (tool === 'palm' ? 28 : 40))
     const [x, y, w = 1] = points[0]
     const start = samples.length
@@ -105,6 +106,8 @@ export function gestures(strokes: Stroke[]) {
       x,
       y,
       r: radius * w,
+      tip,
+      heading: 0,
       tool,
       pressure,
       palm,
@@ -133,6 +136,8 @@ export function gestures(strokes: Stroke[]) {
             x: mix(ax, bx, u),
             y: mix(ay, by, u),
             r,
+            tip,
+            heading: 0,
             tool,
             pressure: pickup,
             touch: pressure,
@@ -141,7 +146,7 @@ export function gestures(strokes: Stroke[]) {
             t: 0,
             start: false,
           })
-        pending += Math.max(1, r * spacing)
+        pending += Math.max(1, (tip === 'rake' ? Math.min(7, r) : r) * spacing)
       }
       pending -= len
     }
@@ -163,6 +168,13 @@ export function gestures(strokes: Stroke[]) {
     }
     for (let i = start; i < samples.length; i++) {
       const point = samples[i]
+      // Use the incoming tangent so extending a live stroke cannot change
+      // earlier pushes. For a symmetric rake the shortest turn is modulo pi.
+      const a = samples[Math.max(start, i - 1)]
+      const b = i === start && i < end ? samples[i + 1] : point
+      const angle = Math.atan2(b.y - a.y, b.x - a.x)
+      const turn = tip === 'rake' ? Math.PI : 2 * Math.PI
+      point.heading = i === start ? angle : angle + turn * Math.round((a.heading - angle) / turn)
       // Small taps and short hatching strokes need a steeper index.
       point.precision = (1 - palm) / (1 + (span / 0.32) ** 2)
       // Let the hand bear down in the middle of a line and release
@@ -185,8 +197,8 @@ export function gestures(strokes: Stroke[]) {
       const u = t < 0 ? -t / intro : Math.max(0, t - last.t - hold) / outro
       const f = smooth(Math.min(1, Math.max(0, u)))
       return {
-        x: mix(a.x, t < 0 ? a.x + 93 : 1300, f),
-        y: mix(a.y, t < 0 ? a.y + 136 : Math.min(1980, a.y + 1070), f),
+        x: mix(a.x, t < 0 ? a.x + 93 : width + 40, f),
+        y: mix(a.y, t < 0 ? a.y + 136 : Math.min(home.y + 110, a.y + 1070), f),
         palm: a.palm,
         precision: a.precision,
         radius: a.r,

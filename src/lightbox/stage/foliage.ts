@@ -9,6 +9,7 @@ import {
   TubeGeometry,
   Vector3,
 } from 'three'
+import { shiftDown } from '../film.ts'
 import { randomSource, surface } from '../sand.ts'
 import { finish, texture } from './model.ts'
 import { frameWidth } from './wood.ts'
@@ -123,12 +124,13 @@ export function sway(time: number) {
 
 export function foliage() {
   const group = new Group()
-  group.position.x = frameWidth
+  // The sprig reaches in from the right edge of the plate.
+  group.position.set(frameWidth, -shiftDown, 0)
   const rand = randomSource(881)
   const bark = finish('#9b7249', 0.83)
   const olive = finish('#5b5f27', 0.38)
   const map = veins()
-  const local = ([x, y, z]: number[]) => new Vector3(x - frameWidth, -y, z)
+  const local = ([x, y, z]: number[]) => new Vector3(x - 1080, -y, z)
   twigs.forEach((path, i) => {
     const curve = new CatmullRomCurve3(path.map(local))
     const stem = new Mesh(new TubeGeometry(curve, 40, i ? 1.23 : 2.3, 8), bark)

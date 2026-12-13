@@ -9,3 +9,5 @@ expo-env.d.ts
 *.webm
 test-results/
 /renders/
+
+prototypes/

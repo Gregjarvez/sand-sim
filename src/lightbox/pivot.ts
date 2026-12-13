@@ -1,0 +1,185 @@
+import { bowl, left, scale, top } from './film.ts'
+import type { Contact } from './gesture.ts'
+import { release, scooped, spoutAt, stream, streamDuration } from './prelude.ts'
+import { height, width } from './sand.ts'
+import type { Tip } from './tips.ts'
+
+export type Elbow = 'right' | 'left'
+export type ArmSettings = { elbow: Elbow; clearance: number }
+export const defaults: ArmSettings = { elbow: 'right', clearance: 14 }
+export const links = { upper: 670, fore: 696 }
+export const shoulder = { x: width / 2, y: -185 }
+// Leave the far rim clear for the folded links.
+export const supplyOffset = { x: 116, y: -188 }
+const stow = 53
+const fold = 0.464
+
+export type Spindle = {
+  x: number
+  y: number
+  z: number
+  r: number
+  heading: number
+  tip: Tip
+  nozzle: number
+}
+export type Pivot = Spindle & ReturnType<typeof hinges>
+export type Clock = { duration: number; firstContact: number; lead: number }
+export const clamp = (x: number, min = 0, max = 1) => Math.min(max, Math.max(min, x))
+export const mix = (a: number, b: number, t: number) => a + (b - a) * t
+export function ease(t: number, from = 0, to = 1) {
+  const f = clamp((t - from) / (to - from))
+  return f * f * f * (10 + f * (6 * f - 15))
+}
+
+// Intersect two circles in the table plane. Work in glass coordinates
+// (Y down) but report joint rotations around world Z (Y up). Choosing
+// the same intersection for the whole take prevents an elbow flip.
+export function hinges(x: number, y: number, elbow: Elbow) {
+  const dx = x - shoulder.x,
+    dy = y - shoulder.y
+  const { upper, fore } = links
+  const sign = elbow === 'right' ? 1 : -1
+  // Old upright drawings can extend well beyond this tray. Project those
+  // targets onto the reachable annulus without stretching either link.
+  const d = clamp(Math.hypot(dx, dy), Math.abs(upper - fore), upper + fore)
+  const aim = Math.atan2(dx, dy) - Math.PI / 2
+  const base = aim + sign * Math.acos(clamp((upper * upper + d * d - fore * fore) / (2 * upper * d), -1, 1))
+  const joint = -sign * Math.acos(clamp((d * d - upper * upper - fore * fore) / (2 * upper * fore), -1, 1))
+  const ex = shoulder.x + upper * Math.cos(base),
+    ey = shoulder.y - upper * Math.sin(base)
+  return { base, joint, ex, ey, x: ex + fore * Math.cos(base + joint), y: ey - fore * Math.sin(base + joint) }
+}
+
+function drawing(samples: Contact[], t: number, tail: number, rest: Spindle, lift: number): Spindle {
+  let lo = 0,
+    hi = samples.length
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1
+    if (samples[mid].t <= t) lo = mid + 1
+    else hi = mid
+  }
+  const a = samples[lo - 1] ?? samples[0],
+    b = samples[lo]
+  if (!a) return rest
+  if (!b) {
+    // Clear the raised timber before returning to the pedestal. Hold the
+    // unobstructed picture for the latter half of the tail.
+    const phase = (t - a.t) / tail,
+      u = ease(phase, 0.105, fold)
+    return {
+      x: mix(a.x, rest.x, u),
+      y: mix(a.y, rest.y, u),
+      z: stow * ease(phase, 0, 0.105),
+      r: a.r,
+      heading: a.heading,
+      tip: a.tip,
+      nozzle: 0,
+    }
+  }
+  const u = clamp((t - a.t) / Math.max(1e-8, b.t - a.t))
+  const f = b.start ? ease(u, 0.2, 0.8) : u
+  const z = b.start ? lift * ease(u, 0, 0.2) * (1 - ease(u, 0.8, 1)) : 0
+  const turn = b.heading - a.heading
+  const angle = b.start ? turn - Math.PI * Math.round(turn / Math.PI) : turn
+  return {
+    x: mix(a.x, b.x, f),
+    y: mix(a.y, b.y, f),
+    z,
+    r: mix(a.r, b.r, f),
+    heading: a.heading + f * angle,
+    tip: f < 0.5 ? a.tip : b.tip,
+    nozzle: 0,
+  }
+}
+
+const finish = release + streamDuration
+function prepare(t: number, end: number, rest: Spindle, target: Spindle, offset: typeof supplyOffset): Spindle {
+  const dishX = bowl.x - left + offset.x,
+    dishY = bowl.y - top + offset.y
+  if (t < release) {
+    // Reach sideways first, clear the pedestal, dip into the bank and
+    // lift above the bowl's rim before moving towards the glass.
+    const close = scooped(t),
+      leave = ease(t, 1.39, release)
+    const x = mix(rest.x, dishX - 46 + 51 * close, ease(t, 0.03, 0.87))
+    const y = mix(rest.y, dishY + 23, ease(t, 0.24, 0.92))
+    const dip = ease(t, 0.735, 1.025) * (1 - ease(t, 1.16, 1.5))
+    const altitude = mix(stow, 190, ease(t, 0, 0.45))
+    const first = spoutAt(release)
+    return {
+      ...target,
+      x: mix(x, first.x, leave),
+      y: mix(y, first.y, leave),
+      z: mix(mix(altitude, 46, dip), stream(0).z, leave),
+      nozzle: ease(t, 0, 0.4),
+    }
+  }
+  if (t <= finish) {
+    const { x, y } = spoutAt(t)
+    return { ...target, x, y, z: stream((t - release) / streamDuration).z, nozzle: 1 }
+  }
+  const from = spoutAt(finish),
+    travel = ease(t, finish, end - 0.25)
+  const z = mix(stream(1).z, stow, travel)
+  return {
+    ...target,
+    x: mix(from.x, target.x, travel),
+    y: mix(from.y, target.y, travel),
+    z: mix(z, target.z, ease(t, end - 0.25, end)),
+    nozzle: 1 - ease(t, finish + 0.08, end - 0.28),
+  }
+}
+
+export function pivotPath(
+  samples: Contact[],
+  clock: Clock,
+  options: ArmSettings = defaults,
+  offset = supplyOffset,
+) {
+  const { firstContact, duration, lead } = clock
+  const lift = clamp(options.clearance, 4, 24) * scale
+  const rest: Spindle = {
+    x: width * (options.elbow === 'right' ? 0.515 : 0.485),
+    y: -28,
+    z: stow,
+    heading: 0,
+    r: 7,
+    tip: 'stylus',
+    nozzle: 0,
+  }
+  const first = samples[0]
+  const start = first
+    ? { ...rest, x: first.x, y: first.y, r: first.r, tip: first.tip, heading: first.heading, z: 0 }
+    : rest
+  const lastContact = firstContact + (samples.at(-1)?.t ?? 0)
+  const tail = duration - lastContact
+  function spindle(time: number) {
+    if (lead && time < firstContact) return prepare(time, firstContact, rest, start, offset)
+    return drawing(samples, Math.max(0, time - firstContact), tail, rest, lift)
+  }
+  // Inspection only changes the current visual lift. It never advances
+  // or replays a contact and never changes the film's physical clock.
+  function pose(time: number, manualLift = 0): Pivot {
+    const p = spindle(time)
+    return { ...p, ...hinges(p.x, p.y, options.elbow), z: Math.max(p.z, lift * clamp(manualLift)) }
+  }
+  // Only an automatic take needs the envelope. Avoid rescanning a live
+  // freehand stroke on every pointer event while the camera is fixed.
+  function bounds() {
+    if (!samples.length) return
+    let x0 = width,
+      x1 = 0,
+      y0 = height,
+      y1 = 0
+    for (const s of samples) {
+      x0 = Math.min(x0, s.x - s.r)
+      x1 = Math.max(x1, s.x + s.r)
+      y0 = Math.min(y0, s.y - s.r)
+      y1 = Math.max(y1, s.y + s.r)
+    }
+    return { x0: clamp(x0, 0, width), x1: clamp(x1, 0, width), y0: clamp(y0, 0, height), y1: clamp(y1, 0, height) }
+  }
+  return { pose, spindle, bounds, lastContact, parked: lastContact + fold * tail }
+}
+export type PivotPath = ReturnType<typeof pivotPath>

@@ -1,9 +1,23 @@
 import type { gestures } from './gesture.ts'
+import { height, width } from './sand.ts'
 
-// The camera frames a 1080 × 1920 table. Pen and hand positions are local
-// to the inset glass, while the bowl is fixed to the table.
-export const bowl = { x: 172, y: 68, radius: 150 } as const
-// One scale for the arm bones and the gravitational drop, in pixels per mm.
+// The flat picture is a 9:16 plate of the table, in table pixels. The glass
+// is inset from its left and top. Pen and hand positions are local to the
+// glass, while the bowl and the other objects are fixed to the table.
+export const left = 76,
+  top = 620,
+  frameWidth = width + 2 * left,
+  frameHeight = (frameWidth * 16) / 9
+// Objects were first placed on a 1080 pixel plate with the glass 280 from
+// the top. They keep their places at the far corners of the tray.
+export const shiftRight = frameWidth - 1080,
+  shiftDown = top - 280
+export const bowl = { x: 172, y: 68 + shiftDown, radius: 150 } as const
+// Where the drawing tool waits off the tray, in glass pixels: beyond the
+// long near side, to the right of the middle. Every reach starts and ends
+// towards it.
+export const home = { x: width - 275, y: height + 420 } as const
+// One scale for lengths and the gravitational drop, in pixels per mm.
 export const scale = 2.36
 
 export const materials = {

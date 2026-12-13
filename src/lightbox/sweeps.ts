@@ -1,9 +1,18 @@
 import { wakeSteps, type Sweep } from '../engine/tray.ts'
-import { armAngle, type gestures } from './gesture.ts'
+import { bearing, type gestures } from './gesture.ts'
+import { teeth, tine } from './tips.ts'
 
 type Samples = ReturnType<typeof gestures>['samples']
 
 export const settlingTime = 0.24
+
+function interpolate(a: Sweep['a'], b: Sweep['b'], u: number) {
+  return { x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u, r: a.r + (b.r - a.r) * u }
+}
+
+function intervals(a: Sweep['a'], b: Sweep['b']) {
+  return Math.ceil(Math.max(1, Math.hypot(b.x - a.x, b.y - a.y) / 10, Math.abs(b.r - a.r) / 6))
+}
 
 // The physics path is sampled in space. Retiming a movie, changing the
 // preview frame rate or seeking over a pause runs the same sequence of
@@ -17,9 +26,31 @@ export function sweeps(samples: Samples, drawing = false) {
     while (end + 1 < samples.length && !samples[end + 1].start) end++
     const start = samples[first]
     const { tool, pressure } = start
-    steps.push({ a: start, b: start, tool, pressure, angle: armAngle(start.x, start.y) })
-    times.push(start.t)
     const live = drawing && end === samples.length - 1
+    if (live && start.tip === 'rake' && first === end) break
+    // Keep simultaneous teeth adjacent on the solver clock. Seek always
+    // commits a whole group, never a partially drawn rake.
+    const emit = (a: Sweep['a'], b: Sweep['b'], time: number) => {
+      steps.push({ a, b, tool, pressure, angle: bearing(b.x, b.y) })
+      times.push(time)
+    }
+    function advance(a: Samples[number], b: Samples[number]) {
+      // Most stylus moves already fit in one step. Keep the two original
+      // contacts in that case and avoid allocations while drawing.
+      if (a.tip !== 'rake' && intervals(a, b) === 1) return emit(a, b, b.t)
+      const traces = a.tip === 'rake' ? teeth.map((i) => ({ p: tine(a, i), q: tine(b, i) })) : [{ p: a, q: b }]
+      let count = 1
+      for (const { p, q } of traces) count = Math.max(count, intervals(p, q))
+      for (let j = 1; j <= count; j++) {
+        const u = j / count
+        for (const { p, q } of traces) {
+          const from = j === 1 ? p : interpolate(p, q, (j - 1) / count)
+          const to = j === count ? q : interpolate(p, q, u)
+          emit(from, to, a.t + (b.t - a.t) * u)
+        }
+      }
+    }
+    advance(start, start)
 
     // Keep sharp corners. Combine very close samples on a straight path,
     // and subdivide a large palm's travel to keep each push short.
@@ -28,28 +59,18 @@ export function sweeps(samples: Samples, drawing = false) {
       const b = samples[i]
       const d = Math.hypot(b.x - a.x, b.y - a.y)
       const spacing = Math.min(5, Math.max(1.8, 0.75 * b.r))
-      if (d < spacing && Math.abs(b.r - a.r) < 1 && (i < end || live)) {
+      if (
+        d < spacing &&
+        Math.abs(b.r - a.r) < 1 &&
+        (i < end || live) &&
+        (a.tip !== 'rake' || Math.abs(a.heading - b.heading) * a.r < 0.6)
+      ) {
         if (i === end) continue
         const c = samples[i + 1]
         const cross = (b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x)
         if (Math.abs(cross) < Math.hypot(c.x - a.x, c.y - a.y) * 0.6) continue
       }
-      const count = Math.ceil(Math.max(1, d / 10, Math.abs(b.r - a.r) / 6))
-      let previous: Sweep['a'] = a
-      for (let j = 1; j <= count; j++) {
-        const u = j / count
-        const next =
-          j === count
-            ? b
-            : {
-                x: a.x + (b.x - a.x) * u,
-                y: a.y + (b.y - a.y) * u,
-                r: a.r + (b.r - a.r) * u,
-              }
-        steps.push({ a: previous, b: next, tool, pressure, angle: armAngle(next.x, next.y) })
-        times.push(a.t + (b.t - a.t) * u)
-        previous = next
-      }
+      advance(a, b)
       a = b
     }
     // Let the last bank settle while the hand travels. An unfinished

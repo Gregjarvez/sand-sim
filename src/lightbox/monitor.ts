@@ -20,6 +20,7 @@ export class FilmMonitor extends AudioPreview {
       take.seconds !== seconds ||
       take.score.samples !== score.samples ||
       take.score.material !== score.material ||
+      take.score.duration !== score.duration ||
       take.score.firstContact !== score.firstContact
     ) {
       // Keep full-level PCM cached. Moving the level slider ramps the

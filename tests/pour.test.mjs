@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { supplyForFilm, transforms } from '../src/lightbox/deposition.ts'
 import { runout } from '../src/engine/runout.ts'
-import { bowl } from '../src/lightbox/film.ts'
+import { bowl, frameWidth, left, top } from '../src/lightbox/film.ts'
 import { mound, slide } from '../src/lightbox/bowl.ts'
 import { gestures } from '../src/lightbox/gesture.ts'
 import { grains } from '../src/lightbox/grains.ts'
@@ -28,7 +28,7 @@ test('the artist dips into the bowl, carries the sand, opens the hand and joins 
   assert.equal(film.duration, preparation + motion.duration)
   assert.equal(film.firstContact, preparation + motion.intro)
   const dip = film.pose(1.13)
-  assert.ok(Math.hypot(dip.x + (1080 - width) / 2 - bowl.x, dip.y + (1920 - height) / 2 - bowl.y) < 35)
+  assert.ok(Math.hypot(dip.x + left - bowl.x, dip.y + top - bowl.y) < 35)
   assert.ok(dip.lift < 0.1)
   assert.ok(film.pose(1.69).scoop.curl > 0.85)
   assert.ok(film.pose(1.69).lift > 0.9)
@@ -103,7 +103,7 @@ test('pickup, falling grains and impact have independent cues on the natural clo
   assert.ok(prelude(1.13).scoop > 0.8)
   assert.equal(prelude(1.13).flow, 0)
   assert.ok(prelude(1.67).roll > 0 && prelude(1.67).roll < 0.3)
-  assert.equal(prelude(1.67).position, bowl.x / 1080)
+  assert.equal(prelude(1.67).position, bowl.x / frameWidth)
   assert.ok(prelude(release + 0.1).flow > 0)
   assert.equal(prelude(release + 0.1).impact, 0)
   assert.ok(prelude(release + 0.3).impact > 0)
@@ -155,7 +155,8 @@ test('every grain leaves the advancing hand once and comes to rest before the fi
     const py = field[j + 1] + y * field[j + 2] + x * field[j + 3]
     if (py / 16 < height / 2) upper++
   }
-  assert.ok(upper > half.landed * 0.83)
+  // The passes overlap more on a tray that is wider than it is deep.
+  assert.ok(upper > half.landed * 0.75)
 })
 
 test('scrubbing partial pours restores exact coverage, mass, and subsequent contact order', () => {

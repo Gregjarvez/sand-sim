@@ -1,0 +1,103 @@
+import { shoulder, type Pivot } from '../pivot.ts'
+import { left, top } from '../film.ts'
+const C = {
+  wood: '#281b09',
+  brass: '#c99c62',
+  edge: '#ffd294',
+  copper: '#bd8148',
+  steel: '#dedee1',
+  graphite: '#242426',
+  black: '#111113',
+  cream: '#ffeacf',
+  key: '#ffdfb4',
+}
+const pi = Math.PI,
+  tau = 2 * pi
+// When WebGL 2 is unavailable the same joints drive an overhead drawing.
+export function flatArm(c: CanvasRenderingContext2D, p: Pivot) {
+  function finish(x: number, y: number, r: number, colors = [C.copper, C.edge, C.cream, C.brass, C.wood]) {
+    const g = c.createLinearGradient(x - r, y - r * 0.6, x + r, y + r * 0.6)
+    colors.forEach((color, i) => g.addColorStop(i / (colors.length - 1), color))
+    return g
+  }
+  function disk(x: number, y: number, r: number, fill?: string) {
+    c.beginPath()
+    c.arc(x, y, r, 0, tau)
+    c.fillStyle = fill || finish(x, y, r)
+    c.fill()
+  }
+  function bar(x: number, y: number, x1: number, y1: number, w: number, color: string) {
+    c.beginPath()
+    c.moveTo(x, y)
+    c.lineTo(x1, y1)
+    c.lineWidth = w
+    c.strokeStyle = color
+    c.stroke()
+  }
+  function hub(x: number, y: number, r: number, angle: number) {
+    c.save()
+    c.translate(x, y)
+    disk(0, 0, r + 4, C.black)
+    disk(0, 0, r)
+    disk(0, 0, r * 0.84, C.graphite)
+    disk(0, 0, r * 0.62)
+    disk(0, 0, r * 0.54, C.wood)
+    c.rotate(angle)
+    for (let i = 0; i < 6; i++) {
+      bar(0, 0, r * 0.55, 0, r * 0.09, C.brass)
+      c.rotate(pi / 3)
+    }
+    disk(0, 0, 0.26 * r)
+    disk(0, 0, 0.13 * r, C.graphite)
+    c.restore()
+  }
+  function link(x: number, y: number, xx: number, yy: number, width: number) {
+    const angle = Math.atan2(yy - y, xx - x)
+    const length = Math.hypot(xx - x, yy - y)
+    c.save()
+    c.translate(x, y)
+    c.rotate(angle)
+    c.shadowColor = '#0d0907aa'
+    c.shadowBlur = 13
+    c.shadowOffsetX = 7
+    c.shadowOffsetY = 13
+    bar(0, 0, length, 0, width, C.black)
+    c.shadowColor = 'transparent'
+    for (const s of [-1, 1]) {
+      const d = s * 0.37 * width
+      bar(0, d, length, d, width * 0.21, C.copper)
+      bar(0, d - 2, length, d - 2, width * 0.1, C.edge)
+      bar(0, d - 5, length, d - 5, 1.5, C.cream)
+      bar(0, d * 0.58, length, d * 0.58, 3, C.steel)
+    }
+    bar(0, 0, length, 0, 4, C.copper)
+    for (const x of [60, length - 60]) {
+      bar(x, -width / 2, x, width / 2, 18, C.graphite)
+      for (const s of [-1, 1]) disk(x, s * width * 0.36, 4, C.steel)
+    }
+    c.restore()
+  }
+
+  const { ex, ey, z } = p
+  c.save()
+  c.translate(left, top)
+  link(ex, ey, p.x, p.y, 61)
+  link(shoulder.x, shoulder.y, ex, ey, 88)
+  hub(shoulder.x, shoulder.y, 94, -p.base)
+  hub(ex, ey, 56, -p.joint)
+  const y = p.y - Math.min(26, z * 0.34)
+  c.save()
+  c.shadowBlur = 9 + z / 4
+  c.shadowColor = '#100604aa'
+  c.shadowOffsetX = 4 + z / 7
+  c.shadowOffsetY = 11 + z / 5
+  disk(p.x, y, 37, C.black)
+  c.restore()
+  disk(p.x, y, 33)
+  disk(p.x, y, 28, C.graphite)
+  disk(p.x, y, 20, C.steel)
+  disk(p.x, y, 17)
+  disk(p.x, y, 9, C.black)
+  if (z < 1) disk(p.x, y + 32, 4, C.key)
+  c.restore()
+}

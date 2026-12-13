@@ -134,21 +134,16 @@ const moulding = [
   [railWidth, 0],
 ]
 
-export function bench() {
-  const table = new Group()
-  const map = texture(timber.boards)
-  const wood = new MeshStandardMaterial({ map, bumpMap: map, bumpScale: 2.5, roughness: 0.78 })
-  wood.color.setRGB(1.95, 2.15, 2.45)
-  const desk = new Mesh(new PlaneGeometry(frameWidth, frameHeight), wood)
-  desk.position.set(frameWidth / 2, -frameHeight / 2, 0)
-  desk.receiveShadow = true
-  table.add(desk)
-  corners.forEach(([x, y, length], side) => {
+// The inside wall of the tray is hidden from directly overhead. A camera
+// at an angle looks under the lip and needs it.
+export function rails(wall = false) {
+  const profile = wall ? [[0, 0], ...moulding] : moulding
+  return corners.map(([x, y, length], side) => {
     const positions = [],
       uv = [],
       indices = []
     const span = length + 2 * railWidth
-    for (const [d, z] of moulding) {
+    for (const [d, z] of profile) {
       const i = positions.length / 3
       positions.push(-d, d, z, length + d, d, z)
       uv.push((railWidth - d) / span, d / railWidth, 1 - (railWidth - d) / span, d / railWidth)
@@ -167,7 +162,18 @@ export function bench() {
     rail.position.set(x, -y, 0)
     rail.rotation.z = (-side * Math.PI) / 2
     rail.receiveShadow = true
-    table.add(rail)
+    return rail
   })
+}
+
+export function bench() {
+  const table = new Group()
+  const map = texture(timber.boards)
+  const wood = new MeshStandardMaterial({ map, bumpMap: map, bumpScale: 2.5, roughness: 0.78 })
+  wood.color.setRGB(1.95, 2.15, 2.45)
+  const desk = new Mesh(new PlaneGeometry(frameWidth, frameHeight), wood)
+  desk.position.set(frameWidth / 2, -frameHeight / 2, 0)
+  desk.receiveShadow = true
+  table.add(desk, ...rails())
   return table
 }

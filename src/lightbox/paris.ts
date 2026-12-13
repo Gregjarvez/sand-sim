@@ -1,4 +1,4 @@
-import { randomSource, type Point, type Stroke } from './sand.ts'
+import { place, randomSource, width, type Point, type Stroke } from './sand.ts'
 
 // Coordinates are on the glass. The third value scales the fingertip contact.
 export function paris() {
@@ -306,5 +306,86 @@ export function paris() {
     ],
     'blend',
   )
-  return strokes
+  // The tower was composed on an upright tray. Set it in the middle of the
+  // wide one and continue the quay, the roofs and the night to both sides.
+  const tower = place(strokes, 0.76, width / 2 - 455 * 0.76, 6)
+  strokes.length = 0
+  line(5, [
+    [372, 566, 0.5],
+    [280, 567],
+    [150, 566],
+    [36, 570, 0.3],
+  ])
+  line(5, [
+    [988, 566, 0.5],
+    [1100, 568],
+    [1230, 565],
+    [1326, 569, 0.3],
+  ])
+  const roofs = (points: Point[]) =>
+    line(
+      5,
+      points.map(([x, y]) => [x + 3 * (rand() - 0.5), y + 3 * (rand() - 0.5), 0.8 + 0.3 * rand()]),
+    )
+  roofs([
+    [70, 560],
+    [70, 512],
+    [118, 512],
+    [118, 486],
+    [160, 486],
+    [160, 524],
+    [206, 524],
+    [206, 498],
+    [236, 470],
+    [266, 498],
+    [266, 536],
+    [322, 536],
+    [322, 560],
+  ])
+  roofs([
+    [1046, 560],
+    [1046, 520],
+    [1092, 520],
+    [1092, 478],
+    [1124, 452],
+    [1156, 478],
+    [1156, 530],
+    [1210, 530],
+    [1210, 496],
+    [1262, 496],
+    [1262, 540],
+    [1304, 540],
+    [1304, 560],
+  ])
+  for (const [x, y] of [
+    [120, 150],
+    [214, 82],
+    [300, 214],
+    [92, 304],
+    [1184, 112],
+    [1272, 232],
+    [1104, 262],
+  ]) {
+    line(4.5, [[x, y]])
+  }
+  for (const [x, y, r] of [
+    [166, 640, 84],
+    [262, 726, -64],
+    [124, 812, 58],
+    [1186, 648, -76],
+    [1098, 738, 66],
+    [1242, 820, -58],
+  ]) {
+    line(
+      4.5,
+      [
+        [x - r, y, 0.05],
+        [x, y - 3],
+        [x + r, y + 1, 0.05],
+      ],
+      'finger',
+      1.6,
+    )
+  }
+  return [...tower, ...strokes]
 }

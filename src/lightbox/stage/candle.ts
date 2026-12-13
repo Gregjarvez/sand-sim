@@ -12,11 +12,12 @@ import {
   TubeGeometry,
   Vector3,
 } from 'three'
+import { shiftDown, shiftRight } from '../film.ts'
 import { randomSource, surface } from '../sand.ts'
 import { contact, finish, texture, turn } from './model.ts'
 
-export const candleX = 892,
-  candleY = 90
+export const candleX = 892 + shiftRight,
+  candleY = 90 + shiftDown
 
 export function flameAt(t: number) {
   const breeze = Math.sin(t * 2.3) + 0.36 * Math.sin(t * 6.1)

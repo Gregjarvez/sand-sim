@@ -1,4 +1,4 @@
-import { bowl, scale, type FilmScore, type Material, type Scoop } from './film.ts'
+import { bowl, home, left, scale, top, type FilmScore, type Material, type Scoop } from './film.ts'
 import type { gestures, Pose } from './gesture.ts'
 import { width, height } from './sand.ts'
 
@@ -11,30 +11,30 @@ function ease(t: number, begin: number, end: number) {
   return u * u * u * (10 + u * (6 * u - 15))
 }
 
-// The artist carries one cupped handful down the tray in overlapping arcs.
+// The artist carries one cupped handful across the tray in overlapping arcs.
 // These are the centres of the fans on the glass, in actual glass pixels.
 // More knots at the turns keep the wrist moving while the forearm reverses.
 const path = [
-  [73, 109],
-  [404, 93],
-  [729, 116],
-  [804, 220],
-  [672, 340],
-  [355, 403],
-  [126, 369],
-  [68, 477],
-  [246, 609],
-  [531, 638],
-  [762, 610],
-  [826, 754],
-  [624, 868],
-  [320, 916],
-  [122, 909],
-  [82, 1046],
-  [264, 1188],
-  [565, 1211],
-  [790, 1199],
-  [865, 1260],
+  [107, 74],
+  [595, 63],
+  [1073, 79],
+  [1183, 149],
+  [989, 231],
+  [523, 274],
+  [185, 251],
+  [100, 324],
+  [362, 414],
+  [782, 433],
+  [1122, 414],
+  [1216, 512],
+  [918, 590],
+  [471, 622],
+  [180, 618],
+  [121, 711],
+  [389, 807],
+  [832, 823],
+  [1163, 815],
+  [1273, 856],
 ]
 export const pickupEnd = 1.36
 export const release = 1.91
@@ -84,7 +84,14 @@ export function stream(u: number) {
   return { x, y, z, centre, fall, flow }
 }
 
-const dish = { x: bowl.x - (1080 - width) / 2, y: bowl.y - (1920 - height) / 2 }
+// Where the spout stands as it releases the sand that will land in the
+// middle of the fan one fall later, at a time on the film's clock.
+export function spoutAt(t: number) {
+  const u = (t - release) / streamDuration
+  return stream(clamp(u - stream(clamp(u)).fall / streamDuration)).centre
+}
+
+const dish = { x: bowl.x - left, y: bowl.y - top }
 const here = stream(0)
 const end = stream(1)
 const startTangent = stream(0.001)
@@ -109,8 +116,8 @@ function handPath(t: number, target: Pose) {
     const u = ease(t, 0, 0.91)
     const arc = 4 * u * (1 - u)
     return {
-      x: mix(1200, dish.x - 46, u) - 128 * arc,
-      y: mix(1440, dish.y + 23, u) + 57 * arc,
+      x: mix(home.x + 43, dish.x - 46, u) - 128 * arc,
+      y: mix(height + 80, dish.y + 23, u) + 57 * arc,
     }
   }
   if (t < release) {
@@ -196,8 +203,8 @@ export function pickupLoad(t: number) {
 // A pour-only clip can be made from Fresh sand. Its hand lifts out of
 // frame where a drawing would otherwise make its first approach.
 const leave = {
-  x: 1250,
-  y: 1630,
+  x: home.x + 93,
+  y: height + 220,
   palm: 0,
   precision: 0,
   radius: 14,
@@ -210,15 +217,19 @@ const leave = {
   dy: 0,
   vx: 0,
   vy: 0,
-  elbowX: 1250,
-  elbowY: 1630,
+  elbowX: home.x + 93,
+  elbowY: height + 220,
 }
 
-export function timeline(motion: Motion, withPour: boolean) {
+export function timeline(motion: Motion, withPour: boolean, pivot = false) {
   const lead = withPour ? preparation : 0
-  const firstContact = lead + motion.intro
+  const firstContact = lead + (pivot ? 0 : motion.intro)
   const target = motion.pose(-motion.intro) ?? leave
-  const duration = lead + (motion.samples.length ? motion.duration : 1)
+  // An arm film opens on the cut and keeps a proportionate reveal even
+  // when a long, detailed drawing is compressed into a short movie.
+  const span = motion.samples.at(-1)?.t ?? 0
+  const drawing = pivot ? Math.max(span + 1.6, span / 0.864) : motion.duration
+  const duration = lead + (motion.samples.length ? drawing : 1)
   function pose(t: number): Pose | undefined {
     if (t < 0) return
     if (t < lead) return pickup(t, target)

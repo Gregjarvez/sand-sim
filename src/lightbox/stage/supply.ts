@@ -10,9 +10,9 @@ import {
 } from 'three'
 import { bowlSurface, mound, shapeBowl, slide } from '../bowl.ts'
 import { bowl, type Material } from '../film.ts'
-import { randomSource, surface } from '../sand.ts'
+import { height, randomSource, surface } from '../sand.ts'
 import { contact, finish, texture, turn } from './model.ts'
-import { corners, frameHeight, frameWidth, top, walnut } from './wood.ts'
+import { corners, frameWidth, top, walnut } from './wood.ts'
 
 // Separate the fine mineral texture from the old photo's illumination.
 // Sampling the high frequencies preserves the actual size and sharpness
@@ -193,12 +193,14 @@ function scatter() {
       sprinkle(x + u * Math.cos(a) + d * Math.sin(a), y + u * Math.sin(a) - d * Math.cos(a), 26 + d * 0.69)
     }
   }
+  // Grains brushed off the near rail, where the hand leaves the tray.
+  const foot = top + height
   for (let i = 0; i < 870; i++) {
     const t = rand() ** 2
-    const x = 220 + 550 * t + (rand() - rand()) * 170
-    const y = frameHeight - 182 + 115 * t - 81 * t * t + (rand() - rand()) * (18 + 129 * rand() ** 3)
-    if (y > frameHeight - top + 53) sprinkle(x, y)
-    if (i % 8 === 0) sprinkle(rand() * frameWidth, frameHeight - rand() * 220)
+    const x = (220 + 550 * t + (rand() - rand()) * 170) * (frameWidth / 1080)
+    const y = foot + 98 + 115 * t - 81 * t * t + (rand() - rand()) * (18 + 129 * rand() ** 3)
+    if (y > foot + 53) sprinkle(x, y)
+    if (i % 8 === 0) sprinkle(rand() * frameWidth, foot + 280 - rand() * 220)
   }
   return grains
 }

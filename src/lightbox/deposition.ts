@@ -1,6 +1,6 @@
 import { runout } from '../engine/runout.ts'
 import { parcelSize, supply, unit } from './pour.ts'
-import { bowl } from './film.ts'
+import { bowl, frameWidth } from './film.ts'
 import { bowlProgress, pickupEnd, pickupLoad, preparation, release, stream, streamDuration } from './prelude.ts'
 import { width, height, randomSource } from './sand.ts'
 
@@ -152,11 +152,11 @@ function makeSupply() {
   }
   function prelude(t: number) {
     const scoop = pickupLoad(t)
-    if (scoop > 0) return { scoop, flow: 0, impact: 0, position: bowl.x / 1080 }
+    if (scoop > 0) return { scoop, flow: 0, impact: 0, position: bowl.x / frameWidth }
     // A little of the bank crumbles back into the bowl behind the fingers.
     if (t >= pickupEnd && t < release) {
       const roll = 5 * (bowlProgress(t) - bowlProgress(Math.max(pickupEnd, t - 0.04)))
-      return { scoop, flow: 0, impact: 0, roll, position: bowl.x / 1080 }
+      return { scoop, flow: 0, impact: 0, roll, position: bowl.x / frameWidth }
     }
     if (t < release || t >= preparation) return { scoop, flow: 0, impact: 0 }
     const now = at(t),
@@ -175,7 +175,7 @@ function makeSupply() {
     const glass = flights[Math.min(bins - 1, now.first)].centre.x
     const weight = flow + 2 * impact + roll
     const x = weight ? (hand * flow + 2 * glass * impact + centre * roll) / weight : width / 2
-    return { scoop, flow, impact, roll, position: 0.5 + (x - width / 2) / 1080 }
+    return { scoop, flow, impact, roll, position: 0.5 + (x - width / 2) / frameWidth }
   }
   return { at, counts, flights, prelude, hit, final, seed, motion }
 }

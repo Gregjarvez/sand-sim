@@ -5,7 +5,7 @@ import { Box3, Vector3 } from 'three'
 import { readModel } from '../src/lightbox/model.ts'
 
 test('a local GLB is centred and set on the table without changing its proportions', async () => {
-  const bytes = await readFile(new URL('../public/lightbox/right.glb', import.meta.url))
+  const bytes = await readFile(new URL('./fixtures/model.glb', import.meta.url))
   const model = await readModel(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength))
   const box = new Box3().setFromObject(model.object, true)
   const size = box.getSize(new Vector3())

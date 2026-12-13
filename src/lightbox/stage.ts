@@ -13,7 +13,7 @@ import {
   WebGLRenderer,
 } from 'three'
 import { height, surface, width } from './sand.ts'
-import type { Material } from './film.ts'
+import { shiftDown, shiftRight, type Material } from './film.ts'
 import type { TableModel } from './model.ts'
 import { candle } from './stage/candle.ts'
 import { fallback } from './stage/fallback.ts'
@@ -64,10 +64,10 @@ function sceneRenderer() {
   camera.position.z = 1000
 
   const key = new DirectionalLight('#ffdfb4', 4.2)
-  key.target.position.set(540, -120, 0)
-  key.position.set(-420, 500, 800)
+  key.target.position.set(frameWidth / 2, -120 - shiftDown, 0)
+  key.position.set(frameWidth / 2 - 960, 500 - shiftDown, 800)
   key.castShadow = true
-  Object.assign(key.shadow.camera, { left: -540, right: 540, top: 490, bottom: -490, near: 300, far: 2300 })
+  Object.assign(key.shadow.camera, { left: -760, right: 760, top: 490, bottom: -490, near: 300, far: 2600 })
   key.shadow.camera.updateProjectionMatrix()
   key.shadow.mapSize.set(1024, 1024)
   key.shadow.radius = 9
@@ -75,8 +75,8 @@ function sceneRenderer() {
   key.shadow.bias = -0.0024
   key.shadow.normalBias = 2.6
   const windowLight = new SpotLight('#ffd39a', 1670000, 800, 0.76, 0.94)
-  windowLight.position.set(-198, 14, 192)
-  windowLight.target.position.set(9, -148, 0)
+  windowLight.position.set(-198, 14 - shiftDown, 192)
+  windowLight.target.position.set(9, -148 - shiftDown, 0)
   scene.add(windowLight, windowLight.target)
   const fill = new HemisphereLight('#ffe5ce', '#795365', 0.44)
   fill.position.set(0, 0, 1)
@@ -123,19 +123,21 @@ function sceneRenderer() {
     // independently, keeping the same raster coordinates even after a seek.
     const split = 468
     const animateOnly = !swap && !pickup
-    const x = pickup ? 0 : animateOnly && artifact !== 'foliage' ? 672 : split
+    const x = pickup ? 0 : animateOnly && artifact !== 'foliage' ? 672 + shiftRight : split
     const w = (motion ? frameWidth : split) - x
     // Steam never reaches the rim. Keep the loose grains on the ledge
     // cached below all three moving objects, out of the animation pass.
+    // The moving objects sit in a band just beyond the far rail.
+    const y0 = animateOnly ? shiftDown : 0
     const h = !animateOnly ? top : artifact === 'tea' ? 180 : 268
     scattered.visible = !animateOnly
     supply.group.visible = pickup
-    renderer.setScissor(x, top - h, w, h)
-    renderer.setScissorTest(w !== frameWidth)
+    renderer.setScissor(x, top - y0 - h, w, h)
+    renderer.setScissorTest(w !== frameWidth || h !== top)
     for (let y = 0; y < (previous ? top : frameHeight); y += top) {
       camera.position.y = -y
       renderer.render(scene, camera)
-      c.drawImage(canvas, x, 0, w, h, x, y, w, h)
+      c.drawImage(canvas, x, y0, w, h, x, y + y0, w, h)
     }
   }
 

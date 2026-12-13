@@ -1,6 +1,6 @@
 import { texture } from '../audio/grains.ts'
 import { master, sampleBuffer, sampleRate, sandLevel } from '../audio/track.ts'
-import type { FilmScore, Material } from './film.ts'
+import { frameWidth, type FilmScore, type Material } from './film.ts'
 import { width } from './sand.ts'
 
 const coarse: Record<Material, number> = { quartz: 0.02, river: 0.46, basalt: 0.98 }
@@ -10,9 +10,15 @@ const tools = {
   finger: { load: 1, edge: 0.46, grit: 0.82 },
   palm: { load: 1.12, edge: 0.29, grit: 0.73 },
   blend: { load: 0.65, edge: 0.4, grit: 0.39 },
+  ball: { load: 0.86, edge: 0.33, grit: 0.56 },
+  rake: { load: 0.91, edge: 0.48, grit: 0.87 },
 }
 
-// Friction in the bowl, the fine sift through fingers, then a denser
+function timbre(s:Contact) {
+  return s.tool==='finger' && (s.tip==='ball'||s.tip==='rake') ? tools[s.tip] : tools[s.tool]
+}
+
+// Friction in the bowl, the fine sift from the spout, then a denser
 // rustle at the glass. Leave room for the stream to swell at a turn.
 function prelude(track: Float32Array, score: FilmScore, scale: number, seed: number) {
   const grain = coarse[score.material]
@@ -38,7 +44,7 @@ function prelude(track: Float32Array, score: FilmScore, scale: number, seed: num
       const a = samples[current],
         b = samples[current + 1]
       const travel = b ? ((b.x - a.x) * (drawTime - a.t)) / (b.t - a.t) : 0
-      x = 0.5 + (a.x + travel - width / 2) / 1080
+      x = 0.5 + (a.x + travel - width / 2) / frameWidth
     }
     balance[i / step] = Math.max(-0.26, Math.min(0.26, 0.56 * (x - 0.5)))
   }
@@ -48,7 +54,7 @@ function prelude(track: Float32Array, score: FilmScore, scale: number, seed: num
 // Effective contact width and load follow tapered marks. A mic near the
 // lower edge hears the far corners a little softer and less bright.
 function contact(s: Contact) {
-  const tool = tools[s.tool]
+  const tool = timbre(s)
   const size = Math.min(1.35, Math.sqrt(s.r / 55))
   const distance = Math.hypot((s.x - 415) / 1050, (s.y - 1450) / 1650)
   const pressure = Math.sqrt(Math.sqrt(s.touch * s.pressure))
@@ -62,7 +68,7 @@ function stroke(track: Float32Array, score: FilmScore, first: number, scale: num
   const at = (s: Contact) => Math.round((firstContact + s.t) * scale)
   const a = samples[first]
   const start = at(a)
-  const tool = tools[a.tool]
+  const tool = timbre(a)
   const grain = coarse[score.material]
   // Even two identical taps at the same spot disturb different grains.
   const seed = Math.imul(first + 1, 0x9e3779b1) ^ Math.imul(Math.round(a.x * 16), 5101) ^ Math.round(a.y * 16)
@@ -120,7 +126,7 @@ export function lightboxAudio(score: FilmScore, seconds: number, trim = 0, level
   let first = 0
   while (first < score.samples.length) first = stroke(track, score, first, scale)
   // Keep the close microphone in the middle. A small level difference
-  // follows the hands, with two early reflections from the wooden frame.
+  // follows the tool, with two early reflections from the wooden frame.
   // Work backwards so both taps read the original, dry signal. Their side
   // components cancel when the film is played through one speaker.
   const right = audio.getChannelData(1)

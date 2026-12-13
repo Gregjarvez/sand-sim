@@ -139,6 +139,9 @@ test('Kare tray conserves grains, banks and settles after lift, and resumes exac
 test('a saved Lightbox drawing can still be edited without WebGPU', async ({ page }) => {
   await page.addInitScript(() => {
     Object.defineProperty(navigator, 'gpu', { value: undefined })
+    // These pixel regions belong to the flat overhead plate.
+    if (!localStorage.getItem('sand-lightbox.film.1'))
+      localStorage.setItem('sand-lightbox.film.1', JSON.stringify({ camera: 'flat' }))
     localStorage.setItem(
       'sand-lightbox.2',
       JSON.stringify([
@@ -157,7 +160,7 @@ test('a saved Lightbox drawing can still be edited without WebGPU', async ({ pag
   await expect(page.locator('#solver')).toContainText('2D')
   const brightness = () =>
     page.locator('.paper canvas').evaluate((el: HTMLCanvasElement) => {
-      const data = el.getContext('2d')!.getImageData(500, 515, 40, 10).data
+      const data = el.getContext('2d')!.getImageData(500, 609, 40, 10).data
       return data.reduce((sum, v, i) => sum + (i % 4 === 0 ? v : 0), 0) / 400
     })
   const lit = await brightness()
@@ -170,6 +173,9 @@ test('a saved Lightbox drawing can still be edited without WebGPU', async ({ pag
 test('the default 3D Lightbox replays a live stroke and reopens the same settled bed', async ({ page }) => {
   await page.addInitScript(() => {
     if (!localStorage.getItem('sand-lightbox.2')) localStorage.setItem('sand-lightbox.2', '[]')
+    // These pixel regions belong to the flat overhead plate.
+    if (!localStorage.getItem('sand-lightbox.film.1'))
+      localStorage.setItem('sand-lightbox.film.1', JSON.stringify({ camera: 'flat' }))
   })
   await page.goto('/?lightbox')
   const solver = page.locator('#solver')
@@ -177,7 +183,7 @@ test('the default 3D Lightbox replays a live stroke and reopens the same settled
   const canvas = page.locator('.paper canvas')
   const image = () =>
     canvas.evaluate((c: HTMLCanvasElement) => {
-      const pixels = c.getContext('2d')!.getImageData(150, 810, 770, 300).data
+      const pixels = c.getContext('2d')!.getImageData(150, 640, 770, 240).data
       let hash = 0
       for (let i = 0; i < pixels.length; i++) hash = Math.imul(hash ^ pixels[i], 16777619)
       return hash
@@ -188,13 +194,14 @@ test('the default 3D Lightbox replays a live stroke and reopens the same settled
   const box = (await canvas.boundingBox())!
   const drag = (x: number, y: number, steps = 1) =>
     page.mouse.move(box.x + x * box.width, box.y + y * box.height, { steps })
-  await drag(0.23, 0.47)
+  await drag(0.23, 0.38)
   await page.mouse.down()
-  await drag(0.46, 0.53, 8)
-  await drag(0.74, 0.46, 8)
+  await drag(0.46, 0.42, 8)
+  await drag(0.74, 0.37, 8)
   await page.mouse.up()
   await expect(page.locator('#status')).toContainText('saved')
-  await page.locator('#hand').uncheck()
+  // Jump past the last banks still settling after the lift.
+  await page.locator('#position').fill('1')
   const settled = await image()
   expect(settled).not.toBe(before)
   await page.locator('#position').fill('0')

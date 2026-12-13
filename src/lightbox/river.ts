@@ -1,4 +1,4 @@
-import { randomSource, type Stroke, type Point } from './sand.ts'
+import { place, randomSource, width, type Stroke, type Point } from './sand.ts'
 
 // One bed, no layers or image masks. Each gesture interacts with the piles
 // from earlier passes, including where the river crosses the horizon.
@@ -276,28 +276,105 @@ export function river(): Stroke[] {
   }
   // Break up long ruler-straight passes using small, coherent changes
   // in lateral motion and pressure. Keep taps and short detail intact.
-  for (const stroke of strokes) {
-    if (stroke.points.length > 15) continue
-    const path: Point[] = [stroke.points[0]]
-    for (let i = 1; i < stroke.points.length; i++) {
-      const [x, y, w = 1] = stroke.points[i - 1]
-      const [bx, by, bw = 1] = stroke.points[i]
-      const d = Math.hypot(bx - x, by - y)
-      const steps = Math.ceil(d / 11)
-      let bump = 0
-      for (let j = 1; j < steps; j++) {
-        const u = j / steps
-        bump = 0.72 * bump + (rng() - 0.5) * Math.min(5, d * 0.034)
-        const offset = (bump * Math.sin(Math.PI * u)) / d
-        path.push([
-          x + u * (bx - x) - (by - y) * offset,
-          y + u * (by - y) + (bx - x) * offset,
-          (w + (bw - w) * u) * (0.89 + 0.22 * rng()),
-        ])
+  const roughen = () => {
+    for (const stroke of strokes) {
+      if (stroke.points.length > 15) continue
+      const path: Point[] = [stroke.points[0]]
+      for (let i = 1; i < stroke.points.length; i++) {
+        const [x, y, w = 1] = stroke.points[i - 1]
+        const [bx, by, bw = 1] = stroke.points[i]
+        const d = Math.hypot(bx - x, by - y)
+        const steps = Math.ceil(d / 11)
+        let bump = 0
+        for (let j = 1; j < steps; j++) {
+          const u = j / steps
+          bump = 0.72 * bump + (rng() - 0.5) * Math.min(5, d * 0.034)
+          const offset = (bump * Math.sin(Math.PI * u)) / d
+          path.push([
+            x + u * (bx - x) - (by - y) * offset,
+            y + u * (by - y) + (bx - x) * offset,
+            (w + (bw - w) * u) * (0.89 + 0.22 * rng()),
+          ])
+        }
+        path.push(stroke.points[i])
       }
-      path.push(stroke.points[i])
+      stroke.points = path
     }
-    stroke.points = path
   }
-  return strokes
+  roughen()
+  // The valley was composed on an upright tray. Set it in the middle of
+  // the wide one and carry the country on to both sides.
+  const valley = place(strokes, 0.68, width / 2 - 462 * 0.68, 0)
+  strokes.length = 0
+  graze(62, [
+    [30, 150, 0.15],
+    [210, 176, 0.9],
+    [400, 160, 0.25],
+  ])
+  graze(58, [
+    [1330, 120, 0.15],
+    [1160, 150, 0.85],
+    [985, 138, 0.25],
+  ])
+  draw(6, [
+    [0, 436, 0.3],
+    [86, 372],
+    [152, 326, 0.8],
+    [214, 384],
+    [262, 424],
+    [318, 386, 0.8],
+    [372, 452],
+    [404, 484, 0.3],
+  ])
+  draw(6, [
+    [952, 470, 0.3],
+    [1004, 412],
+    [1046, 368, 0.8],
+    [1098, 410],
+    [1130, 430],
+    [1214, 338, 0.85],
+    [1290, 408],
+    [1360, 388, 0.3],
+  ])
+  graze(46, [
+    [70, 452, 0.2],
+    [180, 420, 0.8],
+    [330, 468, 0.3],
+  ])
+  graze(46, [
+    [1010, 470, 0.25],
+    [1200, 420, 0.8],
+    [1330, 450, 0.25],
+  ])
+  draw(5, [
+    [0, 514, 0.2],
+    [182, 509, 0.8],
+    [376, 506, 0.5],
+  ])
+  draw(5, [
+    [986, 493, 0.5],
+    [1176, 499, 0.8],
+    [1360, 495, 0.2],
+  ])
+  for (const [x, y, r] of [
+    [176, 602, 84],
+    [282, 700, -62],
+    [128, 806, 70],
+    [1182, 588, -78],
+    [1094, 694, 66],
+    [1238, 792, -72],
+  ]) {
+    draw(
+      4.5,
+      [
+        [x - r, y, 0.04],
+        [x, y - 3],
+        [x + r, y + 1, 0.05],
+      ],
+      'finger',
+      1.6,
+    )
+  }
+  roughen()
+  return [...valley, ...strokes]
 }

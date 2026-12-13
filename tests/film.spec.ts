@@ -2,6 +2,9 @@ import { expect, test, type Page } from '@playwright/test'
 
 async function loadDrawing(page: Page, flat = false) {
   await page.addInitScript(() => {
+    // These pixel regions belong to the flat overhead plate.
+    if (!localStorage.getItem('sand-lightbox.film.1'))
+      localStorage.setItem('sand-lightbox.film.1', JSON.stringify({ camera: 'flat' }))
     if (!localStorage.getItem('sand-lightbox.2'))
       localStorage.setItem(
         'sand-lightbox.2',
@@ -30,10 +33,10 @@ async function sample(page: Page) {
       for (let i = 0; i < data.length; i += 4) red += data[i]
       return (red * 4) / data.length
     }
-    const pixels = ctx.getImageData(108, 300, 864, 1320).data
+    const pixels = ctx.getImageData(108, 450, 864, 640).data
     let hash = 0
     for (let i = 0; i < pixels.length; i += 7) hash = Math.imul(hash ^ pixels[i], 16777619)
-    return { top: band(360), bottom: band(1420), hash }
+    return { top: band(470), bottom: band(980), hash }
   })
 }
 
@@ -42,7 +45,6 @@ for (const flat of [false, true]) {
     page,
   }) => {
     await loadDrawing(page, flat)
-    await page.locator('#hand').uncheck()
     await page.locator('#artifact').selectOption('none')
     await page.locator('#new').click()
     // Reduced motion leaves Fresh sand at the end, ready to edit.
@@ -54,7 +56,7 @@ for (const flat of [false, true]) {
       function glass(progress: number) {
         position.valueAsNumber = progress
         position.dispatchEvent(new Event('input'))
-        return ctx.getImageData(100, 1110, 880, 495).data
+        return ctx.getImageData(100, 860, 880, 235).data
       }
       // A pour-only take lasts 8.59 s. All airborne grains, including
       // rebounds, have landed by 6.8 s. Only the bed can move here.
@@ -81,7 +83,6 @@ for (const flat of [false, true]) {
     page,
   }) => {
     await loadDrawing(page, flat)
-    await page.locator('#hand').uncheck()
     const finished = await sample(page)
     await page.locator('#rewind').click()
     const empty = await sample(page)
@@ -113,7 +114,6 @@ for (const flat of [false, true]) {
     await page.reload()
     await expect(page.locator('body.art main:not([inert])')).toBeVisible()
     await expect(page.locator('#material')).toHaveValue('basalt')
-    await expect(page.locator('#hand')).not.toBeChecked()
     await expect(page.locator('#cut')).toBeHidden()
     expect(await sample(page)).toEqual(basalt)
     await page.locator('#material').selectOption('river')
@@ -200,7 +200,7 @@ test('a pour-only take can play without WebGL or WebGPU', async ({ page }) => {
   })
   await page.goto('/?lightbox')
   await expect(page.locator('#solver')).toContainText('2D')
-  await expect(page.locator('#hand')).toBeDisabled()
+  await expect(page.locator('#camera')).toBeDisabled()
   await expect(page.locator('#replay')).toBeEnabled()
   await expect(page.locator('#export')).toBeEnabled()
   await page.locator('#position').fill('0.45')
@@ -243,7 +243,10 @@ test('the preview speaker seeks and reuses each take independently of the MP4 au
       position.value = '0.356'
       position.dispatchEvent(new Event('input'))
       play()
-      click('hand')
+      // A change that leaves the soundtrack alone resumes the same buffer.
+      const move = document.querySelector<HTMLSelectElement>('#move')!
+      move.value = 'handheld'
+      move.dispatchEvent(new Event('change'))
       play()
       const select = document.querySelector<HTMLSelectElement>('#material')!
       select.value = 'basalt'
@@ -315,7 +318,6 @@ test('the editor encodes the measured pour, drawing contacts and final hold into
   })
   test.skip(!aac, 'This Chrome build has no AAC encoder')
   await page.locator('#duration').selectOption('10')
-  await page.locator('#hand').uncheck()
   await page.locator('#material').selectOption('basalt')
   await page.locator('#volume').fill('17')
   const download = page.waitForEvent('download', { timeout: 75000 })
@@ -348,7 +350,7 @@ test('the editor encodes the measured pour, drawing contacts and final hold into
         video.currentTime = t
       })
       ctx.drawImage(video, 0, 0)
-      const data = ctx.getImageData(435, 946, 210, 8).data
+      const data = ctx.getImageData(300, 918, 210, 8).data
       return (data.reduce((sum, value, i) => sum + (i % 4 === 0 ? value : 0), 0) * 4) / data.length
     }
     const bare = await at(0.15),
@@ -401,7 +403,6 @@ test('loss of the tray device mid-pour preserves the take and resumes on the sam
     }
   })
   await loadDrawing(page)
-  await page.locator('#hand').uncheck()
   await page.locator('#material').selectOption('quartz')
   await page.locator('#position').fill('0.39')
   await page.evaluate(() => window.dispatchEvent(new Event('lose-tray')))

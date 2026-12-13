@@ -14,10 +14,13 @@ for (const backend of ['WebGL2', 'Canvas']) {
       const { createStage, artifacts, left, top }: typeof import('../src/lightbox/stage.ts') = await import(
         path + 'stage.ts'
       )
-      const { bowl }: typeof import('../src/lightbox/film.ts') = await import(path + 'film.ts')
+      const { bowl, frameWidth, frameHeight }: typeof import('../src/lightbox/film.ts') = await import(
+        path + 'film.ts'
+      )
+      const { width, height }: typeof import('../src/lightbox/sand.ts') = await import(path + 'sand.ts')
       const canvas = document.querySelector('canvas')!
-      canvas.width = 1080
-      canvas.height = 1920
+      canvas.width = frameWidth
+      canvas.height = frameHeight
       const c = canvas.getContext('2d', { willReadFrequently: true })!
       const contexts: WebGL2RenderingContext[] = []
       const original = HTMLCanvasElement.prototype.getContext
@@ -43,10 +46,10 @@ for (const backend of ['WebGL2', 'Canvas']) {
         independent = true
       stage.draw(c, 0, 'none', 0)
       const supply = () => hash(bowl.x - 65, bowl.y - 60, 130, 125)
-      const object = () => hash(480, 0, 600, top)
+      const object = () => hash(frameWidth - 600, 0, 600, top)
       const full = supply()
-      const foot = hash(0, 1640, 1080, 280)
-      const glass = c.getImageData(left, top, 924, 1360).data
+      const foot = hash(0, frameHeight - 280, frameWidth, 280)
+      const glass = c.getImageData(left, top, width, height).data
       const clear = glass[3] === 255 && glass.every((v, i) => v === glass[i % 4])
       for (const prop of values) {
         stage.draw(c, 2.1, prop, 0)
@@ -61,13 +64,16 @@ for (const backend of ['WebGL2', 'Canvas']) {
         independent &&= object() === before && full !== supply()
         stage.draw(c, 4, prop === 'none' ? 'candle' : 'none', 0.5)
         stage.draw(c, 2.1, prop, 0)
-        repeatable &&= object() === before && full === supply() && foot === hash(0, 1640, 1080, 280)
+        repeatable &&=
+          object() === before && full === supply() && foot === hash(0, frameHeight - 280, frameWidth, 280)
       }
       c.save()
       c.scale(0.5, 0.5)
       stage.draw(c, 1, 'none', 0)
       c.restore()
-      const scaled = c.getImageData(39, 140, 462, 680).data.every((v, i) => v === glass[i % 4])
+      const scaled = c
+        .getImageData(left / 2, top / 2, width / 2, height / 2)
+        .data.every((v, i) => v === glass[i % 4])
       const context = contexts[0]
       const live = context && !context.isContextLost()
       context?.getExtension('WEBGL_lose_context')?.loseContext()
@@ -91,8 +97,8 @@ for (const backend of ['WebGL2', 'Canvas']) {
       }
     }, backend)
     expect(result).toEqual({
-      left: 78,
-      top: 280,
+      left: 76,
+      top: 620,
       live: backend === 'WebGL2',
       clear: true,
       scaled: true,

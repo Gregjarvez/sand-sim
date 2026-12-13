@@ -12,6 +12,7 @@ import {
 } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { clone } from 'three/addons/utils/SkeletonUtils.js'
+import { shiftDown, shiftRight } from './film.ts'
 
 // Imported objects are held in memory for the current tab. The preview
 // and encoder can each clone the scene and share its geometry and textures.
@@ -90,7 +91,7 @@ export async function readModel(data: ArrayBuffer) {
     instance.add(clone(object))
     // Binary glTF uses Y up. In the overhead frame Z faces the viewer.
     instance.rotation.x = Math.PI / 2
-    instance.position.set(899, -113, 0)
+    instance.position.set(899 + shiftRight, -113 - shiftDown, 0)
     instance.scale.setScalar(216)
     function detach() {
       instance.removeFromParent()

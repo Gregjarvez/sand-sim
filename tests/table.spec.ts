@@ -2,7 +2,12 @@ import { Buffer } from 'node:buffer'
 import { expect, test, type Page } from '@playwright/test'
 
 async function setup(page: Page) {
-  await page.addInitScript(() => localStorage.setItem('sand-lightbox.2', '[]'))
+  await page.addInitScript(() => {
+    localStorage.setItem('sand-lightbox.2', '[]')
+    // These pixel regions belong to the flat overhead plate.
+    if (!localStorage.getItem('sand-lightbox.film.1'))
+      localStorage.setItem('sand-lightbox.film.1', JSON.stringify({ camera: 'flat' }))
+  })
   await page.goto('/?lightbox&physics=2d')
   await expect(page.locator('body.art main:not([inert])')).toBeVisible()
 }
@@ -17,10 +22,10 @@ async function table(page: Page) {
       return result
     }
     return {
-      object: hash(510, 0, 570, 230),
-      bowl: hash(64, 0, 244, 176),
-      glass: hash(135, 340, 800, 1220),
-      ledge: hash(60, 1700, 900, 210),
+      object: hash(780, 250, 300, 165),
+      bowl: hash(20, 190, 220, 205),
+      glass: hash(110, 500, 860, 540),
+      ledge: hash(60, 1130, 900, 210),
     }
   })
 }
@@ -31,7 +36,6 @@ test('table objects animate on the film clock and can be swapped without editing
   await setup(page)
   const selector = page.locator('#artifact')
   await expect(selector).toHaveValue('candle')
-  await page.locator('#hand').uncheck()
   const gate = page.locator('#position')
   const end = await table(page)
   await gate.fill('0')
@@ -73,7 +77,7 @@ test('local GLB appears on the table, can be swapped out, and survives a failed 
   const empty = await table(page)
   const chooser = page.waitForEvent('filechooser')
   await select.selectOption('import')
-  await (await chooser).setFiles('public/lightbox/right.glb')
+  await (await chooser).setFiles('tests/fixtures/model.glb')
   await expect(select).toHaveValue('local')
   const loaded = await table(page)
   expect(loaded.object).not.toBe(empty.object)
@@ -135,7 +139,7 @@ test('an independent movie renderer matches a scrubbed preview and can release t
     const root = '/src/lightbox/'
     const { replay }: typeof import('../src/lightbox/replay.ts') = await import(root + 'replay.ts')
     const { readModel }: typeof import('../src/lightbox/model.ts') = await import(root + 'model.ts')
-    const model = await readModel(await (await fetch('/lightbox/right.glb')).arrayBuffer())
+    const model = await readModel(await (await fetch('/tests/fixtures/model.glb')).arrayBuffer())
     const settings = { artifact: model, pour: true, material: 'quartz' as const, seconds: 15 }
     async function renderer(frames: number) {
       const canvas = document.createElement('canvas')
@@ -149,8 +153,8 @@ test('an independent movie renderer matches a scrubbed preview and can release t
           tool: 'palm',
           radius: 56,
           points: [
-            [832, 78],
-            [65, 1050],
+            [1230, 78],
+            [65, 850],
           ],
         },
         {
@@ -162,9 +166,8 @@ test('an independent movie renderer matches a scrubbed preview and can release t
           ],
         },
       ])
-      function at(time: number, showHand = false) {
-        // Only the motion blur of a fast-moving hand is export-specific.
-        film.draw(time, showHand)
+      function at(time: number) {
+        film.draw(time)
         const pixels = ctx.getImageData(0, 0, 1080, 1920).data
         const words = new Uint32Array(pixels.buffer)
         let hash = 0
@@ -183,12 +186,12 @@ test('an independent movie renderer matches a scrubbed preview and can release t
         .reverse()
         .map((t) => preview.at(t))
         .reverse()
-      const cup = preview.at(0.12, true)
-      preview.at(0.81, true)
-      const again = preview.at(0.12, true)
+      const early = preview.at(0.12)
+      preview.at(0.81)
+      const again = preview.at(0.12)
       movie.dispose()
       const after = preview.at(1)
-      return { reference, reverse, after, cup, again }
+      return { reference, reverse, after, early, again }
     } finally {
       preview.dispose()
       model.dispose()
@@ -196,5 +199,5 @@ test('an independent movie renderer matches a scrubbed preview and can release t
   })
   expect(result.reverse).toEqual(result.reference)
   expect(result.after).toEqual(result.reference.at(-1))
-  expect(result.again).toEqual(result.cup)
+  expect(result.again).toEqual(result.early)
 })

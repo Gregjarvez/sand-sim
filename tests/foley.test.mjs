@@ -174,13 +174,13 @@ test('a stereo take follows the bowl, the moving stream and the drawing without 
       ...line,
       points: [
         [x, 60],
-        [x, 1220],
+        [x, 860],
       ],
     }
     const score = timeline(gestures([drawing]), true).score('river', supplyForFilm().prelude)
     return { score, mix: lightboxAudio(score, score.duration) }
   }
-  const { score, mix } = take(820)
+  const { score, mix } = take(1210)
   const [left, right] = mix.channels
   const ratio = (t, end) => rms(range(left, t, end)) / rms(range(right, t, end))
   assert.ok(ratio(0.96, 1.24) > 1.25)
@@ -318,4 +318,17 @@ test('coarseness affects the rake and every pour, while iris retains its chimes'
   }
   const iris = (coarseness) => soundtrack({ ...studies[0].shot, duration: 4, coarseness }).pcm
   assert.deepEqual(iris(0), iris(1))
+})
+
+test('the ball rolls more softly than the stylus and the rake has a distinct contact at the same width', () => {
+  const render = (tip) => play(film([{ ...line, tip }]))
+  const stylus = render('stylus'),
+    ball = render('ball'),
+    rake = render('rake')
+  for (const take of [stylus, ball, rake]) clean(take)
+  assert.ok(brightness(ball) < brightness(stylus))
+  assert.ok(rms(ball) < rms(stylus))
+  assert.ok(brightness(rake) > brightness(ball))
+  assert.notDeepEqual(rake, stylus)
+  assert.deepEqual(rake, render('rake'))
 })

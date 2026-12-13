@@ -4,6 +4,7 @@ import { supplyForFilm, transforms, type PourFrame } from './deposition.ts'
 import type { Material } from './film.ts'
 import { bloom, height, sand, width } from './sand.ts'
 import { sweeps } from './sweeps.ts'
+import { teeth, tine } from './tips.ts'
 import { transmission } from './transmission.ts'
 
 type Samples = ReturnType<typeof gestures>['samples']
@@ -34,7 +35,8 @@ export function flatBed(): Bed {
     halo: bed.halo,
     field,
     load(next, edit) {
-      samples = next
+      // A rake tap has no heading until the first segment arrives.
+      samples = edit === 'drag' && next.at(-1)?.tip === 'rake' && next.at(-1)?.start ? next.slice(0, -1) : next
       if (edit === 'replace' && count) {
         bed.reset()
         count = 0
@@ -50,7 +52,13 @@ export function flatBed(): Bed {
       while (count < samples.length && samples[count].t <= time) {
         const s = samples[count++]
         const prev = s.start ? s : samples[count - 2]
-        bed.push(s.x, s.y, s.r, s.x - prev.x, s.y - prev.y, s.tool, s.pressure)
+        if (s.tip === 'rake') {
+          for (const index of teeth) {
+            const a = tine(prev, index),
+              b = tine(s, index)
+            bed.push(b.x, b.y, b.r, b.x - a.x, b.y - a.y, s.tool, s.pressure)
+          }
+        } else bed.push(s.x, s.y, s.r, s.x - prev.x, s.y - prev.y, s.tool, s.pressure)
       }
       bed.paint(material)
     },

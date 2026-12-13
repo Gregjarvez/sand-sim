@@ -1,0 +1,182 @@
+import { PerspectiveCamera, Vector3 } from 'three'
+import { left, scale, top } from './film.ts'
+import { height, width } from './sand.ts'
+
+// A camera on a boom over the table. Angles are in degrees and lengths in
+// centimetres, measured from the centre of the glass as seen from its long
+// near side: x to the right, y away and z above the sand.
+export interface View {
+  // Around the table. Zero stands at the near side, positive to its right.
+  orbit: number
+  // Above the table. Ninety looks straight down.
+  tilt: number
+  distance: number
+  // Focal length on a full-frame sensor turned to portrait.
+  lens: number
+  x: number
+  y: number
+  z: number
+  roll: number
+  // Aperture as an f-number. The lens focuses on the point it aims at.
+  stop: number
+}
+
+export const views = {
+  // Looking almost straight down, as a rostrum camera would, with the tray
+  // across the full width of the picture.
+  crane: { orbit: 0, tilt: 84, distance: 160, lens: 50, x: 0, y: 2, z: 0, roll: 0, stop: 2.8 },
+  near: { orbit: -14, tilt: 56, distance: 122, lens: 40, x: 0, y: 1, z: 0, roll: 0, stop: 2.8 },
+  side: { orbit: -38, tilt: 36, distance: 120, lens: 40, x: 0, y: 0, z: 0, roll: 0, stop: 2.8 },
+  low: { orbit: -50, tilt: 17, distance: 95, lens: 50, x: -4, y: 0, z: 4, roll: 0, stop: 2.8 },
+  // The same framing as the flat plate, through a long lens.
+  overhead: { orbit: 0, tilt: 90, distance: 268.9, lens: 85, x: 0, y: -11.1, z: 0, roll: 0, stop: 2.8 },
+} satisfies Record<string, View>
+export type Preset = keyof typeof views
+
+export const viewNames: Record<Preset, string> = {
+  crane: 'Above the tray',
+  near: 'From the near side',
+  side: 'Three-quarter',
+  low: 'Low across the sand',
+  overhead: 'Overhead plate',
+}
+
+export const limits: Record<keyof View, [number, number]> = {
+  orbit: [-180, 180],
+  tilt: [4, 90],
+  distance: [25, 400],
+  lens: [18, 135],
+  x: [-90, 90],
+  y: [-90, 90],
+  z: [0, 60],
+  roll: [-45, 45],
+  stop: [1.4, 16],
+}
+
+export function clampView(view: View): View {
+  const next = { ...view }
+  for (const key of Object.keys(limits) as (keyof View)[]) {
+    const [lo, hi] = limits[key]
+    next[key] = Math.max(lo, Math.min(hi, Number.isFinite(next[key]) ? next[key] : views.crane[key]))
+  }
+  return next
+}
+
+export function parseView(saved: unknown): View | undefined {
+  if (typeof saved === 'string' && Object.hasOwn(views, saved)) return { ...views[saved as Preset] }
+  if (!saved || typeof saved !== 'object') return
+  const fields = saved as Record<string, unknown>
+  const view = { ...views.crane }
+  for (const key of Object.keys(limits) as (keyof View)[]) {
+    // A view saved before a control existed keeps that control's default.
+    if (fields[key] === undefined) continue
+    if (typeof fields[key] !== 'number') return
+    view[key] = fields[key]
+  }
+  return clampView(view)
+}
+
+export function presetOf(view: View) {
+  return (Object.keys(views) as Preset[]).find((name) =>
+    (Object.keys(limits) as (keyof View)[]).every((key) => views[name][key] === view[key]),
+  )
+}
+
+// How the operator carries the camera through the film.
+export const moves = {
+  still: 'Locked off',
+  handheld: 'Handheld',
+  push: 'Slow push in',
+  arc: 'Slow arc',
+} as const
+export type Move = keyof typeof moves
+
+// Breathing and small corrections of a held camera. A few incommensurate
+// periods never repeat within a film, and any frame can be found again.
+function sway(t: number, phase: number) {
+  return (
+    0.5 * Math.sin(0.83 * t + phase) +
+    0.3 * Math.sin(1.37 * t + 2.3 * phase) +
+    0.14 * Math.sin(2.91 * t + 0.7 * phase) +
+    0.06 * Math.sin(5.3 * t + 1.9 * phase)
+  )
+}
+
+// The view at one moment. Seconds are on the screen's clock and progress
+// runs from the first frame of the film to the last.
+export function travel(view: View, move: Move, seconds: number, progress: number): View {
+  if (move === 'still') return view
+  const hold = move === 'handheld' ? 1 : 0.45
+  const u = Math.max(0, Math.min(1, progress))
+  const ease = u * u * (3 - 2 * u)
+  // Hands shake the long end of a lens more than a wide one.
+  const shake = hold * Math.sqrt(view.lens / 35)
+  return {
+    ...view,
+    orbit: view.orbit + 0.34 * shake * sway(seconds, 0.4) + (move === 'arc' ? 16 * (ease - 0.5) : 0),
+    tilt: Math.min(90, view.tilt + 0.26 * shake * sway(seconds, 1.7)),
+    roll: view.roll + 0.2 * shake * sway(seconds, 3.1),
+    x: view.x + 0.22 * hold * sway(seconds * 0.7, 4.6),
+    y: view.y + 0.22 * hold * sway(seconds * 0.7, 5.9),
+    distance: view.distance * (1 + 0.004 * hold * sway(seconds * 0.6, 7.2) - (move === 'push' ? 0.16 * ease : 0)),
+  }
+}
+
+// World units are the table pixels of the flat plate: X to the right,
+// -Y towards the near side and Z above the glass.
+const cm = 10 * scale
+export const centre = { x: left + width / 2, y: -top - height / 2 }
+const radians = Math.PI / 180
+const target = new Vector3()
+
+export function aim(camera: PerspectiveCamera, view: View) {
+  const o = view.orbit * radians
+  const t = view.tilt * radians
+  const r = view.roll * radians
+  const d = view.distance * cm
+  target.set(centre.x + view.x * cm, centre.y + view.y * cm, view.z * cm)
+  camera.position.set(
+    target.x + d * Math.sin(o) * Math.cos(t),
+    target.y - d * Math.cos(o) * Math.cos(t),
+    target.z + d * Math.sin(t),
+  )
+  // Carry the top of the frame smoothly through the vertical, where a
+  // fixed up axis would spin the picture.
+  camera.up.set(
+    -Math.sin(o) * Math.sin(t) * Math.cos(r) + Math.cos(o) * Math.sin(r),
+    Math.cos(o) * Math.sin(t) * Math.cos(r) + Math.sin(o) * Math.sin(r),
+    Math.cos(t) * Math.cos(r),
+  )
+  camera.lookAt(target)
+  camera.fov = (2 * Math.atan(18 / view.lens)) / radians
+  camera.aspect = 9 / 16
+  camera.near = 60
+  camera.far = 16000
+  camera.updateProjectionMatrix()
+  camera.updateMatrixWorld()
+  return camera
+}
+
+// How far away the lens is focused, in world units, and the radius in
+// pixels of the disc that a point at infinity spreads into. The film gate
+// is 36 mm tall across the 1920 pixels of the picture.
+export function focus(view: View) {
+  const distance = view.distance * cm
+  const subject = view.distance * 10
+  const blur =
+    view.stop >= 16 ? 0 : ((view.lens * view.lens) / (view.stop * (subject - view.lens))) * (1920 / 36) * 0.5
+  return { distance, blur }
+}
+
+// Where a point in the picture meets the glass, in glass pixels. (u, v)
+// runs from the top left of the frame to the bottom right.
+const ray = new Vector3()
+export function onGlass(camera: PerspectiveCamera, u: number, v: number): [number, number] | undefined {
+  ray
+    .set(2 * u - 1, 1 - 2 * v, 0.5)
+    .unproject(camera)
+    .sub(camera.position)
+  if (ray.z > -1e-6) return
+  const k = -camera.position.z / ray.z
+  return [camera.position.x + k * ray.x - left, -(camera.position.y + k * ray.y) - top]
+}
