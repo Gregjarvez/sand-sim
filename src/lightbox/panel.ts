@@ -1,3 +1,5 @@
+import { heads } from './dispenser.ts'
+import { channels, defaultMix, type Channel } from './foley.ts'
 import {
   createIcons,
   Undo2,
@@ -20,11 +22,14 @@ import {
   Moon,
 } from 'lucide'
 import { sandLevel } from '../audio/track.ts'
+
 import { limits, moves, viewNames, type View } from './camera.ts'
 import { materials } from './film.ts'
 import { automaticViews } from './framing.ts'
 import { defaults } from './pivot.ts'
 import { artifacts } from './stage.ts'
+
+const labels: Record<Channel, string> = { sand: 'Sand pour', joints: 'Robot joints', drawing: 'Drawing' }
 
 // Each camera control with its name and unit.
 export const boom: Record<keyof View, [string, string]> = {
@@ -81,13 +86,14 @@ export function mountPanel() {
       <button id="redo" title="Redo" aria-label="Redo"><i data-lucide="redo-2"></i></button>
     </div>
     <div class="row examples" role="group" aria-label="Example drawings">
-      <button id="bloom">Bloom</button><button id="river">Moon River</button><button id="paris">Paris</button>
+      <button id="bloom">Bloom</button><button id="river">Moon River</button><button id="paris">Paris</button><button id="valley">Valley</button>
     </div>
     <div class="row paths">
       <button class="bordered" id="ink" aria-pressed="false">
         <i data-lucide="pencil-line"></i><i data-lucide="check"></i><span>Draw a path</span>
       </button>
       <button id="new">Fresh sand</button>
+      <button id="bare" title="Start with illuminated glass and pour along your path">Bare glass</button>
     </div>
     <button class="bordered" id="previous" hidden>Replay previous drawing with grains</button>
     <hr>
@@ -97,7 +103,16 @@ export function mountPanel() {
         <i data-lucide="scan-search"></i>Inspect<i data-lucide="chevron-down"></i>
       </button>
     </div>
+    <div id="head-controls">
+      <label for="head">Head <select id="head">${options(heads)}</select></label>
+      <div id="feed-control" hidden>
+        <label for="feed">Feed rate <output id="feed-value"></output></label>
+        <input type="range" id="feed" min="50" max="150" step="5" value="100">
+      </div>
+    </div>
     <div id="settings" hidden>
+      <button class="bordered" id="inspect-pour" hidden>Inspect pour</button>
+      <button class="bordered" id="lift" aria-pressed="false">Lift tip</button>
       <div class="row">
         <span id="elbow-label">Elbow</span><div class="spacer"></div>
         <div class="row" role="group" aria-labelledby="elbow-label">
@@ -107,21 +122,24 @@ export function mountPanel() {
       </div>
       <label for="clearance">Lift height <output id="zvalue"></output></label>
       <input id="clearance" type="range" min="4" max="24" step="1" value="${defaults.clearance}">
+      <label for="vibration">Vibration <output id="vibration-value"></output></label>
+      <input type="range" id="vibration" min="0" max="100" step="5" value="40">
       <div id="readings"><span id="read1"></span><span id="read2"></span><span id="read3"></span></div>
-      <button class="bordered" id="lift" aria-pressed="false">Lift tip</button>
+      <p id="compression"></p>
     </div>
-    <div class="brushes" role="group" aria-label="Drawing tool">
+    <div id="brushes" class="brushes" role="group" aria-label="Drawing tool">
       <button data-tool="stylus" title="One continuous groove"><i data-lucide="pen-tool"></i>Stylus</button>
       <button data-tool="ball" title="A broad, round track"><i data-lucide="circle"></i>Ball</button>
       <button data-tool="rake" title="Three parallel grooves"><i data-lucide="rows-3"></i>Rake</button>
     </div>
     <label for="contact" id="contact-label">Stroke
-      <select id="contact"><option value="finger">Clear</option><option value="palm">Soft sweep</option><option value="blend">Blend</option></select>
+      <select id="contact"><option value="pour" disabled>Pour sand</option><option value="lift" disabled>Lift sand</option><option value="finger" selected>Clear</option><option value="palm">Soft sweep</option><option value="blend">Blend</option></select>
     </label>
+    <label id="clump-option" hidden><input type="checkbox" id="clump">Clump sand</label>
     <label for="size">Contact width <output id="width"></output></label>
     <input id="size" type="range" min="4" max="220" step="2" value="14">
     <div id="pressure-control">
-      <label for="pressure">Pressure <output id="force"></output></label>
+      <label for="pressure"><span id="force-label">Pressure</span> <output id="force"></output></label>
       <input id="pressure" type="range" min="5" max="100" step="5" value="100">
     </div>
     <p id="hint" hidden>Drag on the glass. Lift between strokes, then select Done drawing to watch the machine.</p>
@@ -177,12 +195,26 @@ export function mountPanel() {
     <section class="setup">
       <h2>Film</h2>
       <label for="duration">Duration <select id="duration"><option value="0">Natural</option><option value="10">10 s</option><option value="15">15 s</option><option value="24">24 s</option><option value="30">30 s</option></select></label>
-      <label><input id="pour" type="checkbox" checked> Pour sand first</label>
+      <label id="opening"><input id="pour" type="checkbox" checked> Pour sand first</label>
       <label for="mechanism">Machine <select id="mechanism"><option value="pivot">Pivot arm</option><option value="bridge">Rail bridge</option></select></label>
       <label><input id="machine" type="checkbox" checked> Show the drawing machine</label>
-      <label><input id="sound" type="checkbox" checked> Include sound in MP4</label>
-      <label for="volume">Sound level <output id="level"></output></label>
+    </section>
+    <hr>
+    <section class="setup">
+      <h2>Sound</h2>
+      <p>Use the speaker button or press M to listen during playback.</p>
+      <label for="volume">Master <output id="level"></output></label>
       <input type="range" min="0" max="100" value="${sandLevel * 100}" id="volume" title="Preview and MP4 volume">
+      ${channels.map(key => `<label for="${key}-volume">${labels[key]} <output id="${key}-level"></output></label>
+      <input type="range" min="0" max="100" value="${Math.round(defaultMix[key] * 100)}" id="${key}-volume">`).join('')}
+      <details id="recordings">
+        <summary>Local recordings</summary>
+        <p>Use a short, steady sound for each action. Files stay in this tab and are mixed into MP4 exports.</p>
+        ${channels.map(key => `<label for="${key}-clip">${labels[key]}</label>
+        <input type="file" id="${key}-clip" accept="audio/*">
+        <button id="${key}-reset" hidden>Restore synthesized sound</button>`).join('')}
+      </details>
+      <label><input id="sound" type="checkbox" checked> Include sound in MP4</label>
     </section>
     <p id="status" role="status"></p>
   </aside>

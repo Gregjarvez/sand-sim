@@ -1,3 +1,4 @@
+import { wheelRelease } from './dispenser.ts'
 import {
   BufferGeometry,
   ConstantAlphaFactor,
@@ -20,7 +21,7 @@ import { mineral } from './mineral.ts'
 import { width, height } from './sand.ts'
 import { impactScale, lastRebound, supplyForFilm, type PourFrame } from './deposition.ts'
 import { parcelSize } from './pour.ts'
-import { spoutAt } from './prelude.ts'
+import { release, spoutAt, stream, streamDuration } from './prelude.ts'
 
 const shadowDensity = 0.24
 const vertexShader = /* glsl */ `
@@ -101,7 +102,7 @@ export function fallingSand() {
     capacity = Math.max(capacity, counts[i + 1] - counts[bouncing])
   }
   const particles = new Float32Array(capacity * 7)
-  function update({ time, first, last, bouncing }: PourFrame, field: Float32Array) {
+  function update({ time, first, last, bouncing, wheel }: PourFrame, field: Float32Array) {
     let cursor = 0
     // The backlight already sees the mass in these columns. The key light
     // also catches the upper grains as they skip over the spreading bank.
@@ -134,9 +135,14 @@ export function fallingSand() {
       }
     }
     for (let i = first; i < last; i++) {
-      const { x, y, z, start, fall, centre } = flights[i]
+      const { x, y, centre, land } = flights[i]
+      // A pocket gives its grains a downward launch. Preserve each
+      // simulated impact and solve the shorter arc from the moving lip.
+      const start = wheel ? wheelRelease(flights[i].start) : flights[i].start
+      const z = wheel ? stream((start - release) / streamDuration).z : flights[i].z
+      const fall = land - start
       const flight = Math.min(1, (time - start) / fall)
-      const altitude = z * (1 - flight * flight)
+      const altitude = (1 - flight) * (z + 0.5 * 9810 * scale * fall * fall * flight)
       // Each grain keeps the travel of the spout it left. It was released
       // where the spout stood one fall earlier and lands under it now.
       const spout = spoutAt(start)

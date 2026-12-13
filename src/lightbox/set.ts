@@ -1,3 +1,5 @@
+import { raisedSand } from './stage/clumps.ts'
+import type { Clump } from './clumps.ts'
 import {
   ACESFilmicToneMapping,
   AdditiveBlending,
@@ -55,6 +57,7 @@ export type Shot = {
   glass: HTMLCanvasElement
   halo: HTMLCanvasElement
   airborne?: Points
+  pieces?: Clump[]
   // The drawing machine and the share of a dipper of sand it still holds.
   rig?: Rig
   pivot?: Pivot
@@ -197,6 +200,7 @@ export function createSet() {
   receiver.position.copy(pane.position)
   receiver.position.z = 0.24
   receiver.receiveShadow = true
+  let clumps: ReturnType<typeof raisedSand> | undefined
   const arm = pivotArm()
   const plotter = machine()
   const corner = new Group()
@@ -236,6 +240,7 @@ export function createSet() {
     scattered,
     supply.group,
     arm.group,
+    arm.sprayGroup,
     corner,
     props.foliage.group,
   )
@@ -243,6 +248,11 @@ export function createSet() {
   let previous: Pick<Shot, 'artifact' | 'scooped' | 'armLayout' | 'pivot' | 'rig'> | undefined
   function render(c: CanvasRenderingContext2D, shot: Shot) {
     const { artifact, time, scooped, material } = shot
+    if (shot.pieces?.length && !clumps) {
+      clumps = raisedSand()
+      scene.add(clumps.group)
+    }
+    clumps?.update(shot.pieces ?? [], material)
     lightTable(shot.armLayout)
     aim(camera, shot.view)
     if (lit.image !== shot.glass) lit.image = shot.glass
@@ -275,10 +285,8 @@ export function createSet() {
 
     const { rig, pivot } = shot
     arm.group.visible = receiver.visible = !!pivot
-    if (pivot) {
-      arm.move(pivot, shot.held, material)
-      arm.spray(time, material, shot.trail)
-    }
+    if (pivot) arm.move(pivot, shot.held, material)
+    arm.spray(time, material, shot.trail, pivot?.head === 'wheel')
     cast.visible = !!rig || !!pivot
     if (pivot) {
       // The large light casts the link shadows. Tighten the contact
@@ -328,7 +336,7 @@ export function createSet() {
       shade.needsUpdate = true
     } else plotter.group.removeFromParent()
     const moved = previous?.armLayout !== shot.armLayout || !!pivot || !!rig || !!previous.pivot || !!previous.rig
-    renderer.shadowMap.needsUpdate = moved || swap || previous?.scooped !== scooped || artifact === 'foliage'
+    renderer.shadowMap.needsUpdate = !!clumps || moved || swap || previous?.scooped !== scooped || artifact === 'foliage'
     // A folded arm crosses the light from the candle. Reusing the first
     // shadow here would bake that frame's elbow position into later shots.
     flameLight.shadow.needsUpdate = (swap || moved) && artifact === 'candle'

@@ -27,9 +27,13 @@ export interface Pose extends Point {
   elbowY: number
   // At full blend (x, y) locates the mouth of the cup on the glass.
   scoop?: Scoop
+  outlet?: number
 }
 
 export type Contact = Point & {
+  action?: Stroke['action']
+  clump?: boolean
+  dose?: number
   tip: Tip
   heading: number
   r: number
@@ -94,15 +98,19 @@ function travel(a: Contact, b: Contact) {
 
 // Only the contact path touches sand. Changing the timing or scrubbing
 // across a lift never causes a second push or a streak between marks.
+export const fallTime = 0.062
 export function gestures(strokes: Stroke[]) {
+  let dose = 0
   const samples: Contact[] = []
-  for (const { points, radius, tool, tip = 'stylus', speed = 1, pressure = 1 } of strokes) {
+  for (const { points, radius, tool, action, clump, tip = 'stylus', speed = 1, pressure = 1 } of strokes) {
     if (!points.length) continue
     // Keep the shape of the contact fixed for a whole stroke.
     const palm = Number(radius >= (tool === 'palm' ? 28 : 40))
     const [x, y, w = 1] = points[0]
     const start = samples.length
     const first: Contact = {
+      action,
+      clump,
       x,
       y,
       r: radius * w,
@@ -117,12 +125,17 @@ export function gestures(strokes: Stroke[]) {
       touch: pressure,
     }
     const previous = samples.at(-1)
-    if (previous) first.t = previous.t + travel(previous, first) + (previous.start ? 0.095 : 0.018)
+    if (previous)
+      first.t =
+        previous.t +
+        travel(previous, first) +
+        (previous.start ? 0.095 : 0.018) +
+        (previous.action === 'pour' ? fallTime : 0)
     samples.push(first)
     // Retain the exact distance sampling of the editor, including
     // lighter touches that take twice as many passes over each patch.
-    const spacing = pressure < 0.55 ? 0.145 : 0.29
-    const pickup = pressure < 0.55 ? 1 - Math.sqrt(1 - pressure) : pressure
+    const spacing = action ? 0.24 : pressure < 0.55 ? 0.145 : 0.29
+    const pickup = !action && pressure < 0.55 ? 1 - Math.sqrt(1 - pressure) : pressure
     let pending = 0
     for (let i = 1; i < points.length; i++) {
       const [ax, ay, a = 1] = points[i - 1],
@@ -133,6 +146,8 @@ export function gestures(strokes: Stroke[]) {
           r = radius * mix(a, b, u)
         if (pending > 0 || i > 1)
           samples.push({
+            action,
+            clump,
             x: mix(ax, bx, u),
             y: mix(ay, by, u),
             r,
@@ -149,6 +164,12 @@ export function gestures(strokes: Stroke[]) {
         pending += Math.max(1, (tip === 'rake' ? Math.min(7, r) : r) * spacing)
       }
       pending -= len
+    }
+    if (action && points.length > 1) {
+      const [x, y, weight = 1] = points.at(-1)!
+      const prev = samples.at(-1)!
+      if (Math.hypot(prev.x - x, prev.y - y) > 0.01)
+        samples.push({ ...first, x, y, r: radius * weight, start: false })
     }
     timeStroke(samples, start, speed)
     const end = samples.length - 1
@@ -168,6 +189,12 @@ export function gestures(strokes: Stroke[]) {
     }
     for (let i = start; i < samples.length; i++) {
       const point = samples[i]
+      point.touch = pressure * (0.4 + 0.6 * Math.min(1, point.r / radius))
+      if (action === 'pour') {
+        const length = i === start ? point.r * 0.92 : dist(samples[i - 1], point)
+        dose += point.touch * point.r * length
+      }
+      if (dose) point.dose = dose
       // Use the incoming tangent so extending a live stroke cannot change
       // earlier pushes. For a symmetric rake the shortest turn is modulo pi.
       const a = samples[Math.max(start, i - 1)]
@@ -177,9 +204,6 @@ export function gestures(strokes: Stroke[]) {
       point.heading = i === start ? angle : angle + turn * Math.round((a.heading - angle) / turn)
       // Small taps and short hatching strokes need a steeper index.
       point.precision = (1 - palm) / (1 + (span / 0.32) ** 2)
-      // Let the hand bear down in the middle of a line and release
-      // towards the narrow tail. Pickup probability stays independent.
-      point.touch = pressure * (0.4 + 0.6 * Math.min(1, point.r / radius))
     }
   }
   const first = samples[0],
@@ -197,6 +221,7 @@ export function gestures(strokes: Stroke[]) {
       const u = t < 0 ? -t / intro : Math.max(0, t - last.t - hold) / outro
       const f = smooth(Math.min(1, Math.max(0, u)))
       return {
+        outlet: a.action === 'pour' ? 1 - f : 0,
         x: mix(a.x, t < 0 ? a.x + 93 : width + 40, f),
         y: mix(a.y, t < 0 ? a.y + 136 : Math.min(home.y + 110, a.y + 1070), f),
         palm: a.palm,
@@ -218,6 +243,7 @@ export function gestures(strokes: Stroke[]) {
     if (!b.start) {
       const f = (t - a.t) / (b.t - a.t)
       return {
+        outlet: Number(a.action === 'pour'),
         x: mix(a.x, b.x, f),
         y: mix(a.y, b.y, f),
         palm: a.palm,
@@ -238,6 +264,7 @@ export function gestures(strokes: Stroke[]) {
     const lead = bend * Math.min(38, 3 + 0.135 * d)
     const carry = (axis: 'x' | 'y') => lead * ((1 - u) * (a.tangent?.[axis] ?? 0) - u * (b.tangent?.[axis] ?? 0))
     return {
+      outlet: mix(Number(a.action === 'pour'), Number(b.action === 'pour'), f),
       x: mix(a.x, b.x, f) + bend * (b.y - a.y) * 0.076 + carry('x'),
       y: mix(a.y, b.y, f) - bend * (b.x - a.x) * 0.069 + carry('y'),
       palm: mix(a.palm, b.palm, f),

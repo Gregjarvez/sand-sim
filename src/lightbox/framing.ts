@@ -1,3 +1,4 @@
+import { wheelOffset } from './dispenser.ts'
 import { travel, views, type Move, type View } from './camera.ts'
 import { scale } from './film.ts'
 import { clamp, ease, mix, type Clock, type Elbow, type PivotPath, type Spindle } from './pivot.ts'
@@ -109,6 +110,9 @@ export function framing(
     }
     const view = travel(raw, move, seconds * progress, progress)
     let minimum = required(view, tip.x, tip.y, 200 + tip.z + 42 * tip.nozzle, 1.8)
+    const metered = path.head === 'wheel'
+    const hopperX = tip.x + (metered ? wheelOffset : -78)
+    minimum = Math.max(minimum, required(view, hopperX, tip.y + (metered ? 0 : 17), 246 + tip.z, 2))
     // A push or orbit can clip the finished drawing even with a perfectly
     // framed spindle. Leave room for all four corners as the tip parks.
     if (box && !follow && reveal > 0) {

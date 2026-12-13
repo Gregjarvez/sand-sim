@@ -1,3 +1,5 @@
+import { teeth, tine } from './tips.ts'
+import { servos } from './servo.ts'
 import { texture } from '../audio/grains.ts'
 import { master, sampleBuffer, sampleRate, sandLevel } from '../audio/track.ts'
 import { frameWidth, type FilmScore, type Material } from './film.ts'
@@ -7,6 +9,8 @@ const coarse: Record<Material, number> = { quartz: 0.02, river: 0.46, basalt: 0.
 type Contact = FilmScore['samples'][number]
 
 const tools = {
+  pour: { load: 0.86, edge: 0.92, grit: 1.18 },
+  lift: { load: 0.76, edge: 0.4, grit: 0.54 },
   finger: { load: 1, edge: 0.46, grit: 0.82 },
   palm: { load: 1.12, edge: 0.29, grit: 0.73 },
   blend: { load: 0.65, edge: 0.4, grit: 0.39 },
@@ -14,8 +18,9 @@ const tools = {
   rake: { load: 0.91, edge: 0.48, grit: 0.87 },
 }
 
-function timbre(s:Contact) {
-  return s.tool==='finger' && (s.tip==='ball'||s.tip==='rake') ? tools[s.tip] : tools[s.tool]
+function timbre(s: Contact) {
+  if (s.action) return tools[s.action]
+  return s.tool === 'finger' && (s.tip === 'ball' || s.tip === 'rake') ? tools[s.tip] : tools[s.tool]
 }
 
 // Friction in the bowl, the fine sift from the spout, then a denser
@@ -85,34 +90,73 @@ function stroke(track: Float32Array, score: FilmScore, first: number, scale: num
   tap(start + Math.round(sampleRate * (0.014 + 0.013 * size)), 0.74 * hit, edge, tool.grit)
   tap(start + Math.round(sampleRate * 0.11), 0, edge, tool.grit)
 
-  const drag = texture(track, sampleRate, seed ^ 0x3bc762ae, grain, start)
+  // Outside teeth travel farther around a bend. Give each tine its
+  // own grains and share the load across the uncorrelated contacts.
+  const rake = a.tip === 'rake' && a.tool === 'finger'
+  const drags = (rake ? teeth : [0]).map((index) => ({
+    index,
+    drag: texture(track, sampleRate, seed ^ 0x3bc762ae ^ (index * 7919), grain, start),
+  }))
+  const weight = 1.22 / Math.sqrt(drags.length)
   let next = first + 1
   for (; next < samples.length && !samples[next].start; next++) {
     const from = samples[next - 1]
     const to = samples[next]
     const begin = at(from)
     const span = at(to) - begin
-    // Velocity on screen, after mapping the entire film to the chosen length.
-    const speed = (Math.hypot(to.x - from.x, to.y - from.y) * sampleRate) / Math.max(1, (to.t - from.t) * scale)
-    const slide = Math.sqrt(speed / (550 + speed))
     const target = contact(to)
-    // A wide, slow palm can take many milliseconds between samples.
-    // Interpolate the changing contact patch through the whole interval.
     const steps = Math.ceil(span / (sampleRate * 0.008))
-    for (let j = 1; j <= steps; j++) {
-      const f = (j - 0.5) / steps
-      const load = pad.level + f * (target.level - pad.level)
-      const tone = pad.edge + f * (target.edge - pad.edge)
-      drag(begin + Math.round((j * span) / steps), load * 1.22 * slide, tone + 0.18 * slide, tool.grit)
+    for (const { index, drag } of drags) {
+      const p = index ? tine(from, index) : from
+      const q = index ? tine(to, index) : to
+      const speed = (Math.hypot(q.x - p.x, q.y - p.y) * sampleRate) / Math.max(1, (to.t - from.t) * scale)
+      const slide = Math.sqrt(speed / (550 + speed))
+      for (let j = 1; j <= steps; j++) {
+        const f = (j - 0.5) / steps
+        const load = pad.level + f * (target.level - pad.level)
+        const tone = pad.edge + f * (target.edge - pad.edge)
+        drag(begin + Math.round((j * span) / steps), load * weight * slide, tone + 0.18 * slide, tool.grit)
+      }
     }
     pad = target
   }
   // Release the bank in place. Never interpolate across an airborne reach.
-  drag(at(samples[next - 1]) + Math.round(sampleRate * 0.1), 0, pad.edge, tool.grit)
+  for (const { drag } of drags) drag(at(samples[next - 1]) + Math.round(sampleRate * 0.1), 0, pad.edge, tool.grit)
   return next
 }
 
-export function lightboxAudio(score: FilmScore, seconds: number, trim = 0, level = sandLevel): AudioBuffer {
+export const channels = ['sand', 'joints', 'drawing'] as const
+export type Channel = (typeof channels)[number]
+export type Mix = Record<Channel, number>
+export const defaultMix: Mix = { sand: 1, joints: 0.55, drawing: 1 }
+
+export type Recordings = Partial<Record<Channel, Float32Array>>
+
+// Follow the energy of the physical cue so an imported recording stops
+// during lifts and pauses. Crossfade the loop seam before spatialization.
+function replaceTexture(track: Float32Array, clip?: Float32Array) {
+  if (!clip?.length) return
+  const fade = Math.min(960, Math.floor(clip.length / 4))
+  const span = clip.length - fade
+  let energy = 0
+  for (const sample of clip) energy += sample * sample
+  const rms = Math.max(0.01, Math.sqrt(energy / clip.length))
+  let envelope = 0
+  let cursor = 0
+  for (let i = 0; i < track.length; i++) {
+    envelope += (track[i] ** 2 - envelope) / 240
+    if (envelope < 1e-10) {
+      track[i] = 0
+      continue
+    }
+    let sample = clip[cursor]
+    if (cursor < fade) sample += (clip[span + cursor] - sample) * (1 - cursor / fade)
+    track[i] = sample * Math.min(0.3, Math.sqrt(envelope) / rms)
+    cursor = (cursor + 1) % span
+  }
+}
+
+export function filmTracks(score: FilmScore, seconds: number, trim = 0, clips: Recordings = {}) {
   const audio = sampleBuffer(seconds, trim, 2)
   const track = audio.getChannelData(0)
   const scale = (sampleRate * seconds) / score.duration
@@ -123,8 +167,27 @@ export function lightboxAudio(score: FilmScore, seconds: number, trim = 0, level
     seed = Math.imul(seed ^ Math.round(s.x * 16), 16777619) ^ Math.round(s.y * 16)
   }
   const { balance, step } = prelude(track, score, scale, seed)
+  const drawing = sampleBuffer(seconds, trim, 2)
+  const marks = drawing.getChannelData(0)
   let first = 0
-  while (first < score.samples.length) first = stroke(track, score, first, scale)
+  while (first < score.samples.length)
+    first = stroke(score.samples[first].action === 'pour' ? track : marks, score, first, scale)
+  const joints = score.axes ? sampleBuffer(seconds, trim) : undefined
+  if (joints && score.axes) {
+    const motors = joints.getChannelData(0)
+    servos(motors, score.axes, scale)
+    replaceTexture(motors, clips.joints)
+    master(motors)
+  }
+  replaceTexture(track, clips.sand)
+  replaceTexture(marks, clips.drawing)
+  spatialize(audio, balance, step)
+  spatialize(drawing, balance, step)
+  return { sand: audio, drawing, joints }
+}
+
+function spatialize(audio: AudioBuffer, balance: Float32Array, step: number) {
+  const track = audio.getChannelData(0)
   // Keep the close microphone in the middle. A small level difference
   // follows the tool, with two early reflections from the wooden frame.
   // Work backwards so both taps read the original, dry signal. Their side
@@ -137,7 +200,27 @@ export function lightboxAudio(score: FilmScore, seconds: number, trim = 0, level
     right[i] = track[i] + side
     track[i] -= side
   }
-  master(track, 320, level)
-  master(right, 320, level)
-  return audio
+  master(track)
+  master(right)
+}
+
+export function lightboxAudio(
+  score: FilmScore,
+  seconds: number,
+  trim = 0,
+  level = sandLevel,
+  mix = defaultMix,
+  clips?: Recordings,
+) {
+  const { sand, drawing, joints } = filmTracks(score, seconds, trim, clips)
+  const motors = joints?.getChannelData(0)
+  // Reuse the sand buffer for export. Web Audio centres the mono motors
+  // in both speakers with the same gain during live playback.
+  for (let ch = 0; ch < 2; ch++) {
+    const out = sand.getChannelData(ch)
+    const marks = drawing.getChannelData(ch)
+    for (let i = 0; i < out.length; i++)
+      out[i] = level * (mix.sand * out[i] + mix.drawing * marks[i] + mix.joints * (motors?.[i] ?? 0))
+  }
+  return sand
 }

@@ -11,9 +11,35 @@ export function grains(width: number, height: number, seed = initialSand(width, 
   const heads = new Int32Array(columns * rows)
   const loads = new Uint32Array(heads.length)
   const count = seed.packed.length
-  const x = new Uint16Array(count),
+  let x = new Uint16Array(count),
     y = new Uint16Array(count),
     next = new Int32Array(count)
+  // A bare pane grows its own supply. Picked-up grains go back into
+  // the reservoir and are reused before allocating another block.
+  let used = count,
+    free = -1,
+    active = count
+  function allocate() {
+    active++
+    if (free !== -1) {
+      const id = free
+      free = next[id]
+      return id
+    }
+    if (used === x.length) {
+      const size = Math.max(16384, used * 2)
+      const xx = new Uint16Array(size),
+        yy = new Uint16Array(size),
+        links = new Int32Array(size)
+      xx.set(x)
+      yy.set(y)
+      links.set(next)
+      x = xx
+      y = yy
+      next = links
+    }
+    return used++
+  }
   // Fixed point splat. Removing a grain subtracts exactly what it contributed,
   // including after thousands of passes and at the lip of the tray.
   const coverage = new Int32Array(width * height)
@@ -49,6 +75,8 @@ export function grains(width: number, height: number, seed = initialSand(width, 
   let pouring = false
   let landed = count
   function reset() {
+    used = active = count
+    free = -1
     heads.fill(-1)
     loads.fill(0)
     coverage.fill(0)
@@ -125,9 +153,35 @@ export function grains(width: number, height: number, seed = initialSand(width, 
     right = bottom = 0
     return area
   }
+  // A soft fan with a few long bounces. Dose is per distance travelled
+  // so drawing slowly or exporting at another frame rate adds no extra mass.
+  function sprinkle(cx: number, cy: number, r: number, distance: number, flow: number) {
+    const dose = flow * 4.2 * r * (distance || r * 0.92)
+    const n = Math.floor(dose + random())
+    for (let i = 0; i < n; i++) {
+      const angle = 2 * Math.PI * random()
+      const reach = Math.sqrt(-2 * Math.log(1 - random())) * r * (random() < 0.975 ? 0.44 : 0.92)
+      const qx = Math.round((cx + reach * Math.cos(angle)) * unit)
+      const qy = Math.round((cy + reach * Math.sin(angle)) * unit)
+      if (qx < 0 || qy < 0 || qx > xmax || qy > ymax) continue
+      // A saturated patch sheds excess back into the supply.
+      if (loads[bucket(qx, qy)] >= cell * cell * 8) continue
+      link(allocate(), qx, qy)
+      dirty(qx, qy)
+    }
+  }
   // Lift contacts out first, then let them roll. A grain pushed into another
   // bucket inside the search region must never be swept twice in one step.
-  function push(cx: number, cy: number, r: number, dx: number, dy: number, tool: Contact, pressure = 1) {
+  function push(
+    cx: number,
+    cy: number,
+    r: number,
+    dx: number,
+    dy: number,
+    tool: Contact,
+    pressure = 1,
+    lift = false,
+  ) {
     const blend = tool === 'blend'
     const l = Math.max(0, Math.floor((cx - r) / cell)),
       h = Math.min(columns - 1, Math.floor((cx + r) / cell))
@@ -149,11 +203,13 @@ export function grains(width: number, height: number, seed = initialSand(width, 
           // A grazing contact catches only loose grains at the centre.
           // Interpolate into the full contact profile near firm pressure.
           const fade = Math.max(0, (pressure - 0.55) / 0.45)
-          const chance = blend
-            ? 0.32
-            : pressure === 1
-              ? firm
-              : pressure * (1 - fraction) ** 2 * (1 - fade) + fade * firm
+          const chance = lift
+            ? pressure * Math.min(1, 2.4 * (1 - fraction))
+            : blend
+              ? 0.32
+              : pressure === 1
+                ? firm
+                : pressure * (1 - fraction) ** 2 * (1 - fade) + fade * firm
           const touch = fraction < 1 && (chance >= 1 || random() < chance)
           if (touch) {
             if (prev === -1) heads[cellId] = after
@@ -172,6 +228,12 @@ export function grains(width: number, height: number, seed = initialSand(width, 
     while (moved !== -1) {
       const id = moved
       moved = next[id]
+      if (lift) {
+        next[id] = free
+        free = id
+        active--
+        continue
+      }
       const px = x[id] / unit,
         py = y[id] / unit
       let nx = px - cx + dx * drag * 0.46,
@@ -220,5 +282,22 @@ export function grains(width: number, height: number, seed = initialSand(width, 
     }
   }
   reset()
-  return { push, reset, deposit, coverage, loads, bounds, count, x, y }
+  return {
+    push,
+    sprinkle,
+    reset,
+    deposit,
+    coverage,
+    loads,
+    bounds,
+    get count() {
+      return active
+    },
+    get x() {
+      return x
+    },
+    get y() {
+      return y
+    },
+  }
 }

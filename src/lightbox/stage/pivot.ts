@@ -1,5 +1,7 @@
+import { wheelOffset } from '../dispenser.ts'
 import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
+import { fallTime } from '../gesture.ts'
 import { left, top, type Material } from '../film.ts'
 import { clamp, links, shoulder, type Pivot, type Spindle } from '../pivot.ts'
 import { tineSpacing, tineRadius } from '../tips.ts'
@@ -24,8 +26,10 @@ function material(color: string, metalness: number, roughness: number) {
 export type Trail = (age: number) => Spindle | undefined
 function scatter(parent: T.Group) {
   const random = randomSource(7124)
-  const grains = Array.from({ length: 56 }, (_, i) => ({
+  const grains = Array.from({ length: 280 }, (_, i) => ({
     phase: random(),
+    angle: random() * tau,
+    density: random(),
     side: i % 2 ? 1 : -1,
     run: random(),
     drift: random() - 0.5,
@@ -38,15 +42,31 @@ function scatter(parent: T.Group) {
   const grainsInFlight = new T.Points(geometry, material)
   grainsInFlight.frustumCulled = false
   parent.add(grainsInFlight)
-  return (time: number, kind: Material, trail?: Trail) => {
+  return (time: number, kind: Material, trail?: Trail, metered = false) => {
     grainsInFlight.visible = !!trail
     if (!trail) return
     material.color.set(grainTone[kind])
     let count = 0
-    for (const grain of grains) {
+    for (const [i, grain] of grains.entries()) {
+      const age = (time / fallTime + grain.phase) % 1
+      const nozzle = trail(age * fallTime)
+      if (nozzle?.flow) {
+        if (grain.density > Math.sqrt(nozzle.flow)) continue
+        const d = (3 + age * nozzle.r * 0.85) * grain.run
+        const x = nozzle.x + (metered ? wheelOffset : 0) + d * Math.cos(grain.angle)
+        const y = nozzle.y + d * Math.sin(grain.angle)
+        positions.setXYZ(count++, x, -y, nozzle.z * (1 - age * age))
+        continue
+      }
+      if (i >= 56) continue
       const f = (time * 8.5 + grain.phase) % 1
       const p = trail(f / 8.5)
       if (!p || p.z > 0.03) continue
+      if (p.pickup) {
+        const radius = p.r * grain.run * (1 - f)
+        positions.setXYZ(count++, p.x + radius * Math.cos(grain.angle), -p.y + radius * Math.sin(grain.angle), f * 9)
+        continue
+      }
       const edge = p.tip === 'rake' ? tineSpacing(p.r) + tineRadius(p.r) : p.r
       const offset = grain.side * (edge * 0.9 + f * (1 + 14 * grain.run))
       const x = p.x - offset * Math.sin(p.heading) + f * grain.drift * 8
@@ -213,7 +233,9 @@ export function pivotArm() {
 
   const root = new T.Group()
   root.position.set(left, -top, 0)
-  const spray = scatter(root)
+  const sprayGroup = new T.Group()
+  sprayGroup.position.copy(root.position)
+  const spray = scatter(sprayGroup)
   const base = group(root, shoulder.x, -shoulder.y)
   contact(base, 131, 0.86, 0.55)
   const platform = group(root),
@@ -293,6 +315,14 @@ export function pivotArm() {
   drum(piston, 0, 0, 36, 13, 15, copper, 21)
   drum(piston, 0, 0, 29, 14, 5, edge)
   const spring = coil(carriage, 0, 0, 58, 17, 1.65, 4.5, 37, steel)
+  const guides = group(carriage)
+  const twins = [-1, 1].map(side => {
+    const x = side * 22
+    drum(guides, x, 0, 79, 4, 54, steel)
+    drum(guides, x, 0, 96, 10, 6, brass)
+    return coil(guides, x, 0, 58, 7.5, 1.45, 5, 37, copper)
+  })
+  const yoke = box(piston, 0, 0, 56, 64, 19, 6, brass, 2)
   const bearing = group(platform)
   drum(bearing, 0, 0, 149, 37.6, 16, copper)
   ring(bearing, 0, 0, 157, 36.5, 1.45, edge)
@@ -338,6 +368,58 @@ export function pivotArm() {
   drum(nozzle, 0, 0, 17, 12, 27, brass, 17)
   drum(nozzle, 0, 0, 3, 14, 6, edge)
   drum(nozzle, 0, 0, 0.2, 11, 1, black)
+  // A captive shutter runs across the sleeve below the retracted nib.
+  const gate = group(nozzle)
+  box(gate, 0, -13, 8, 38, 7, 4, steel, 1)
+  box(gate, 17, -13, 9, 7, 9, 9, copper, 1)
+  screw(gate, 17, -13, 13, 3)
+  box(nozzle, -17, -10, 13, 8, 12, 7, brass, 1)
+
+  // Run a supply tube down the outside of the single spring. The lower
+  // section telescopes with the shutter as the nib takes the load.
+  const supply = group(carriage)
+  box(supply, -40, -17, 117, 82, 16, 10, slate, 2)
+  box(supply, -40, -17, 171, 82, 16, 10, slate, 2)
+  screw(supply, -48, -17, 176)
+  drum(supply, -78, -17, 143, 19, 100, brass, 26)
+  for (const z of [97, 181]) ring(supply, -78, -17, z, z === 97 ? 20 : 26, 2, edge)
+  drum(supply, -78, -17, 88, 10, 14, copper, 19)
+  const pipe = group(nozzle)
+  rod(pipe, -78, -17, 20, -78, -17, 87, 8, steel)
+  rod(pipe, -78, -17, 20, -10, -9, 10, 8, brass)
+  ball(pipe, -78, -17, 20, 10, copper)
+
+  // The second head keeps its feeder beside the spindle. A pair of
+  // brackets supports the reservoir while a sliding tube lifts the lip.
+  const feeder = group(carriage, wheelOffset)
+  for (const z of [110, 175]) {
+    box(feeder, -43, 0, z, 86, 23, 10, slate, 3)
+    screw(feeder, -39, 0, z + 5)
+  }
+  drum(feeder, 0, 0, 148, 20, 91, copper, 27)
+  for (const z of [110, 176, 191]) ring(feeder, 0, 0, z, z === 110 ? 21 : 27, 3, edge)
+  const chute = group(feeder)
+  drum(chute, 0, 0, 62, 12, 116, brass, 15)
+  drum(chute, 0, 0, 5, 14, 9, steel)
+  drum(chute, 0, 0, 0.4, 10, 1, black)
+  const housing = group(feeder, 0, -18, 88)
+  housing.rotation.x = pi / 2
+  drum(housing, 0, 0, -5, 34, 23, slate)
+  ring(housing, 0, 0, 8, 32, 2, edge)
+  const rotor = group(housing, 0, 0, 9)
+  drum(rotor, 0, 0, 0, 29, 5, brass)
+  for (let i = 0; i < 6; i++) {
+    const a = i * pi / 3
+    const x = 19 * Math.sin(a), y = -19 * Math.cos(a)
+    drum(rotor, x, y, 2.6, 7, 1, black)
+    ring(rotor, x, y, 3.3, 7, 1, copper)
+  }
+  screw(rotor, 0, 0, 3, 6)
+  // The intake extends over the nib for pickup passes.
+  const intake = group(piston)
+  drum(intake, 0, 0, 15, 11, 27, slate, 14)
+  ring(intake, 0, 0, 3, 11, 2.5, copper)
+  drum(intake, 0, 0, 1, 10, 1.6, black)
   let previous: Material | undefined
 
   function move(p: Pivot, held: number, kind: Material) {
@@ -352,11 +434,21 @@ export function pivotArm() {
     column.scale.z = rise + 48
     column.position.z = 174 + rise / 2
     const advance = p.z - rise,
-      slide = Math.min(advance, 20)
+      slide = Math.min(advance + p.compression, 20)
+    const metered = p.head === 'wheel'
     bearing.position.set(p.x, -p.y, 0)
     carriage.position.set(p.x, -p.y, advance - slide)
     piston.position.z = slide
-    spring.scale.z = (37 - slide) / 37
+    spring.visible = supply.visible = !metered
+    guides.visible = yoke.visible = feeder.visible = metered
+    for (const coil of [spring, ...twins]) {
+      coil.position.z = 58 + slide
+      coil.scale.z = (37 - slide) / 37
+    }
+    chute.position.z = slide + 42 * (1 - p.nozzle)
+    rotor.rotation.z = p.rotor
+    gate.position.x = 12 * p.gate
+    funnel.position.set(metered ? wheelOffset : -78, metered ? 0 : -17, 192)
     dot.visible = p.z < 1
     nib.visible = p.tip === 'stylus'
     marble.visible = p.tip === 'ball'
@@ -370,23 +462,24 @@ export function pivotArm() {
       const factor = tineRadius(p.r) / 2.8
       rake.children[i].scale.set(factor / rake.scale.x, factor, 1)
     }
-    nozzle.visible = funnel.visible = p.nozzle > 0
-    toolGroup.visible = p.nozzle < 1
-    toolGroup.position.z = 32 * p.nozzle
-    if (p.nozzle > 0) {
-      funnel.scale.z = p.nozzle
-      nozzle.position.z = 32 * (1 - p.nozzle)
-      if (previous !== kind) {
-        contents.image = sandMaps[kind]
-        contents.needsUpdate = true
-        grain.color.set(grainTone[kind]).multiplyScalar(0.9)
-        previous = kind
-      }
-      load.visible = held > 0.001
-      const fraction = Math.sqrt(clamp(held))
-      load.position.z = 7 + 42 * fraction
-      load.scale.setScalar(24 + 16 * fraction)
+    nozzle.visible = !metered
+    intake.visible = !!p.pickup
+    intake.position.z = 32 * (1 - (p.pickup ?? 0))
+    intake.scale.x = intake.scale.y = clamp(p.r / 18, 0.6, 1.7)
+    const retract = Math.max(metered ? 0 : p.nozzle, p.retract ?? 0, p.pickup ?? 0)
+    toolGroup.visible = retract < 1
+    toolGroup.position.z = 32 * retract
+    nozzle.position.z = 32 * (1 - p.nozzle)
+    if (previous !== kind) {
+      contents.image = sandMaps[kind]
+      contents.needsUpdate = true
+      grain.color.set(grainTone[kind]).multiplyScalar(0.9)
+      previous = kind
     }
+    load.visible = held > 0.001
+    const fraction = Math.sqrt(clamp(held))
+    load.position.z = 7 + 42 * fraction
+    load.scale.setScalar(24 + 16 * fraction)
   }
-  return { group: root, move, spray }
+  return { group: root, move, spray, sprayGroup }
 }

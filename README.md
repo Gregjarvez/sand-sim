@@ -12,9 +12,11 @@ Open [Lightbox](http://127.0.0.1:5180/?lightbox) for a backlit 58 × 39 cm tray 
 
 Try **Stylus** for a fine cut, **Ball** for a round track or **Rake** for three parallel grooves. On **Bloom**, **Moon River** and **Paris**, changing the tip, width or pressure redraws the example at the current point in the film.
 
-Choose **Draw a path** to work straight down on the glass with a mouse, finger or pressure-sensitive pen. Lift between strokes and choose **Done drawing** to see the machine follow the path. When starting from an example, the first stroke replaces it. Press Escape before the first stroke to keep the example. **Fresh sand** clears the drawing.
+Choose **Draw a path** to work straight down on the glass with a mouse, finger or pressure-sensitive pen. Lift between strokes and choose **Done drawing** to see the machine follow the path. When starting from Bloom, Moon River or Paris, the first stroke replaces it. Press Escape before the first stroke to keep the example. **Fresh sand** clears the drawing.
 
 For your own drawing, the tip, **Contact width**, **Pressure** and **Stroke** apply to the next mark. Use **Clear** at full pressure to expose the glass, **Soft sweep** at 25% for a faint band of light or **Blend** to drag loose grains back across a clearing.
+
+For layered sand art, choose **Bare glass**. Use **Stroke → Pour sand** to build dark areas with repeated passes. Try 10% flow for mist and 75% for a foreground ridge. Enable **Clump sand** for raised clusters and loose crumbs. Tap to place one cluster or drag to trace a bank. Switch to **Lift sand** to pick up grains and expose the light. **Clear** pushes grains into banks instead. **Valley** demonstrates the sequence and can be extended with **Draw a path**. These drawings skip the full-bed opening and use the planar grain solver with either camera. Export replays the same sequence of deposits and removals.
 
 **Trace a photo** places a temporary guide on the glass. Only the marks you draw appear during replay and export. The guide stays in the tab.
 
@@ -26,14 +28,18 @@ Lightbox keeps one local drawing, separate from the studio draft. A drawing save
 2. Under **Scene**, select **Fine quartz**, **River sand** or **Crushed basalt**. The material changes transmitted light, surface highlights, falling grains and sound. Switching materials preserves the strokes, pressure and grain positions.
 3. Set **Table object** to **Beeswax candle**, **Olive sprig**, **Steaming tea** or **Bare table**. The flame, leaves and steam move in real seconds even when you speed up the drawing.
 4. Use the triangle above the timeline to jump past the 7.6-second opening. The return button takes you to the first frame. **Natural** allows time for the pour, the travel between marks, bends and taps. A fixed duration fits the whole sequence into that time. Dense drawings can move quickly in a short clip.
-5. Click the speaker or press **M** to hear the preview. **Sound level** starts at 35% and controls both playback and export. You can adjust it during playback. **Include sound in MP4** is independent of the preview speaker. The material, tool, pressure and travel speed shape the sound of each gesture.
+5. Click the speaker or press **M** to hear the preview. Under **Sound**, adjust **Master** (initially 35%), **Sand pour**, **Robot joints** and **Drawing** during playback. Set a channel to zero to mute it. The mix is saved locally and applies to MP4 export. The pour channel includes pickup and settling. Under **Local recordings**, choose a short, steady sound for any channel. Each clip loops with the action and is included in exports until you reset it or reload the tab. Hiding the machine silences its motors. **Include sound in MP4** is independent of the preview speaker. The material, tool, pressure and travel speed shape the sound of each gesture.
 6. **Export MP4** renders the whole film at 1080 × 1920 and 60 fps, with optional 48 kHz stereo AAC. The encoder can mix down to mono on devices that only support mono AAC. The scene and film settings are saved separately from the drawing on this device.
 
 ### The drawing machine
 
 We chose **B · Pivot arm** from `prototypes/machine-drawing` for the default film. Its two rigid links turn at different speeds and fold away for the reveal. We set aside **A · Rail plotter** because its crossbar covered a strip of the picture. The studio’s earlier **Rail bridge** with a rotating blade and dipper is still available under **Film → Machine**.
 
-**Inspect** pauses on a contact. Switch the elbow between **Right** and **Left** to uncover a detail and set **Lift height** for travel between strokes. The readouts show shoulder angle, elbow angle and tip height. **Lift tip** lets you see the spring compress without moving any sand. The close inspection view and this manual lift stay out of the MP4. The selected elbow and travel height carry through to export.
+Both heads from `prototypes/arm-workshop` are available under **Pivot arm → Head**. **A · Sleeve gate** is the default. A sliding gate feeds a continuous stream down the tool axis and a single spring takes the drawing load. **B · Metering wheel** uses twin springs and six pockets to dispense batches beside the tip. The wrist compensates for the outlet offset. Both leave the same settled bed and follow the same marks.
+
+Enable **Pour sand first** under **Film** to reveal **Feed rate**. A faster sweep empties the same hopper sooner. **Inspect pour** jumps to the moving outlet. Adjust **Vibration** in **Inspect** to change the small spring movements under pressure. The head, feed rate and vibration are saved on this device and used for MP4 export.
+
+**Inspect** pauses on the current pour or a drawing contact. Switch the elbow between **Right** and **Left** to uncover a detail and set **Lift height** for travel between strokes. The readouts show shoulder angle, elbow angle and tip height. **Lift tip** unloads the tip without moving any sand. The close inspection view and this manual lift stay out of the MP4. The selected elbow and travel height carry through to export.
 
 Turn off **Show the drawing machine** to film just the sand. The machine steps aside during **Draw a path**. **Flat plate** is an overhead view without the machine. If WebGL 2 is unavailable, the studio can still draw the pivot arm in a simplified overhead view.
 

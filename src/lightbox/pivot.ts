@@ -1,12 +1,13 @@
+import { wheelAngle, wheelOffset, type Head } from './dispenser.ts'
 import { bowl, left, scale, top } from './film.ts'
-import type { Contact } from './gesture.ts'
+import { fallTime, type Contact } from './gesture.ts'
 import { release, scooped, spoutAt, stream, streamDuration } from './prelude.ts'
 import { height, width } from './sand.ts'
 import type { Tip } from './tips.ts'
 
 export type Elbow = 'right' | 'left'
-export type ArmSettings = { elbow: Elbow; clearance: number }
-export const defaults: ArmSettings = { elbow: 'right', clearance: 14 }
+export type ArmSettings = { elbow: Elbow; clearance: number; head?: Head; vibration?: number }
+export const defaults: ArmSettings = { elbow: 'right', clearance: 14, head: 'sleeve', vibration: 0.4 }
 export const links = { upper: 670, fore: 696 }
 export const shoulder = { x: width / 2, y: -185 }
 // Leave the far rim clear for the folded links.
@@ -21,10 +22,21 @@ export type Spindle = {
   r: number
   heading: number
   tip: Tip
+  pressure?: number
+  flow?: number
+  pickup?: number
+  dose?: number
+  retract?: number
   nozzle: number
 }
-export type Pivot = Spindle & ReturnType<typeof hinges>
-export type Clock = { duration: number; firstContact: number; lead: number }
+export type Pivot = Spindle &
+  ReturnType<typeof hinges> & {
+    head: Head
+    compression: number
+    gate: number
+    rotor: number
+  }
+export type Clock = { duration: number; firstContact: number; lead: number; pourTime?: (t: number) => number }
 export const clamp = (x: number, min = 0, max = 1) => Math.min(max, Math.max(min, x))
 export const mix = (a: number, b: number, t: number) => a + (b - a) * t
 export function ease(t: number, from = 0, to = 1) {
@@ -51,6 +63,9 @@ export function hinges(x: number, y: number, elbow: Elbow) {
   return { base, joint, ex, ey, x: ex + fore * Math.cos(base + joint), y: ey - fore * Math.sin(base + joint) }
 }
 
+export const pourHeight = 0.5 * 9810 * scale * fallTime ** 2
+const outlet = (s: Contact) => (s.action === 'pour' ? 1 : 0)
+
 function drawing(samples: Contact[], t: number, tail: number, rest: Spindle, lift: number): Spindle {
   let lo = 0,
     hi = samples.length
@@ -70,26 +85,37 @@ function drawing(samples: Contact[], t: number, tail: number, rest: Spindle, lif
     return {
       x: mix(a.x, rest.x, u),
       y: mix(a.y, rest.y, u),
-      z: stow * ease(phase, 0, 0.105),
+      z: mix(pourHeight * outlet(a), stow, ease(phase, 0, 0.105)),
+      dose: a.dose,
+      flow: outlet(a) * a.touch * (1 - ease(t - a.t, 0, 0.045)),
+      pickup: a.action === 'lift' ? 1 - ease(phase, 0, 0.105) : 0,
+      pressure: a.touch,
       r: a.r,
       heading: a.heading,
       tip: a.tip,
-      nozzle: 0,
+      nozzle: outlet(a) * (1 - ease(phase, 0, 0.105)),
     }
   }
   const u = clamp((t - a.t) / Math.max(1e-8, b.t - a.t))
   const f = b.start ? ease(u, 0.2, 0.8) : u
   const z = b.start ? lift * ease(u, 0, 0.2) * (1 - ease(u, 0.8, 1)) : 0
+  const nozzle = mix(outlet(a), outlet(b), f)
   const turn = b.heading - a.heading
   const angle = b.start ? turn - Math.PI * Math.round(turn / Math.PI) : turn
   return {
     x: mix(a.x, b.x, f),
     y: mix(a.y, b.y, f),
-    z,
+    z: z + nozzle * pourHeight,
+    dose: mix(a.dose ?? 0, b.dose ?? 0, b.start ? 0 : f),
+    flow: b.start ? outlet(a) * a.touch * (1 - ease(t - a.t, 0, 0.045)) : nozzle * mix(a.touch, b.touch, f),
+    pickup: mix(Number(a.action === 'lift'), Number(b.action === 'lift'), f),
+    pressure: mix(a.touch, b.touch, f),
     r: mix(a.r, b.r, f),
     heading: a.heading + f * angle,
     tip: f < 0.5 ? a.tip : b.tip,
-    nozzle: 0,
+    // Index a different tip inside the sleeve only while clear of the bed.
+    retract: a.tip === b.tip ? 0 : ease(u, 0.2, 0.46) * (1 - ease(u, 0.54, 0.8)),
+    nozzle,
   }
 }
 
@@ -148,21 +174,39 @@ export function pivotPath(
     tip: 'stylus',
     nozzle: 0,
   }
+  const head = options.head ?? 'sleeve'
+  const vibration = clamp(options.vibration ?? 0.4)
   const first = samples[0]
   const start = first
     ? { ...rest, x: first.x, y: first.y, r: first.r, tip: first.tip, heading: first.heading, z: 0 }
     : rest
   const lastContact = firstContact + (samples.at(-1)?.t ?? 0)
   const tail = duration - lastContact
+  const pourTime = clock.pourTime ?? ((t: number) => t)
   function spindle(time: number) {
-    if (lead && time < firstContact) return prepare(time, firstContact, rest, start, offset)
-    return drawing(samples, Math.max(0, time - firstContact), tail, rest, lift)
+    if (lead && time < firstContact) {
+      const p = prepare(pourTime(time), pourTime(firstContact), rest, start, offset)
+      // Keep the outlet above the planned release, then bring the tool
+      // axis back onto the first contact as the feeder withdraws.
+      if (head === 'wheel') p.x -= wheelOffset * p.nozzle
+      return p
+    }
+    const p = drawing(samples, Math.max(0, time - firstContact), tail, rest, lift)
+    if (head === 'wheel') p.x -= wheelOffset * p.nozzle
+    return p
   }
   // Inspection only changes the current visual lift. It never advances
   // or replays a contact and never changes the film's physical clock.
   function pose(time: number, manualLift = 0): Pivot {
     const p = spindle(time)
-    return { ...p, ...hinges(p.x, p.y, options.elbow), z: Math.max(p.z, lift * clamp(manualLift)) }
+    const z = Math.max(p.z, lift * clamp(manualLift))
+    const t = lead ? pourTime(time) : 0
+    const gate = t > release && t < finish ? clamp(stream((t - release) / streamDuration).flow) : (p.flow ?? 0)
+    const rotor = head === 'wheel' ? wheelAngle(t) + (p.dose ?? 0) / 3200 : 0
+    const load = (p.pressure ?? 0) * (1 - ease(z, 0, 5))
+    const ripple = vibration * (Math.sin(98 * time) + 0.38 * Math.sin(57 * time))
+    const compression = load * (head === 'wheel' ? 7 + 0.35 * ripple : 11 + 0.85 * ripple)
+    return { ...p, ...hinges(p.x, p.y, options.elbow), z, head, compression, gate, rotor }
   }
   // Only an automatic take needs the envelope. Avoid rescanning a live
   // freehand stroke on every pointer event while the camera is fixed.
@@ -180,6 +224,6 @@ export function pivotPath(
     }
     return { x0: clamp(x0, 0, width), x1: clamp(x1, 0, width), y0: clamp(y0, 0, height), y1: clamp(y1, 0, height) }
   }
-  return { pose, spindle, bounds, lastContact, parked: lastContact + fold * tail }
+  return { head, pose, spindle, bounds, lastContact, parked: lastContact + fold * tail }
 }
 export type PivotPath = ReturnType<typeof pivotPath>

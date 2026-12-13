@@ -256,8 +256,9 @@ test('the preview speaker seeks and reuses each take independently of the MP4 au
       play()
       return {
         offsets,
-        reused: buffers[0] === buffers[1] && buffers[1] === buffers[2],
-        changed: buffers[2] !== buffers[3] && buffers[3] !== buffers[4],
+        // Every start on the flat plate schedules sand and drawing together.
+        reused: [0, 1].every(i => buffers[i] === buffers[i + 2] && buffers[i + 2] === buffers[i + 4]),
+        changed: [0, 1].every(i => buffers[i + 4] !== buffers[i + 6] && buffers[i + 6] !== buffers[i + 8]),
         seconds: buffers[0].duration,
       }
     } finally {
@@ -265,7 +266,7 @@ test('the preview speaker seeks and reuses each take independently of the MP4 au
     }
   })
   expect(audio.seconds).toBe(10)
-  expect(audio.offsets.map((x) => Math.round(x * 1000))).toEqual([0, 3560, 3560, 3560, 0])
+  expect(audio.offsets.map((x) => Math.round(x * 1000))).toEqual([0, 3560, 3560, 3560, 0].flatMap(t => [t, t]))
   expect(audio.reused).toBe(true)
   expect(audio.changed).toBe(true)
   await expect(page.locator('#sound')).not.toBeChecked()
@@ -273,6 +274,8 @@ test('the preview speaker seeks and reuses each take independently of the MP4 au
 
 test('sound level ramps during playback without seeking and survives reload', async ({ page }) => {
   await loadDrawing(page, true)
+  await page.locator('#camera').selectOption('crane')
+  await expect(page.locator('#machine')).toBeChecked()
   const volume = page.locator('#volume')
   await expect(volume).toHaveValue('35')
   await page.locator('#listen').click()
@@ -297,15 +300,23 @@ test('sound level ramps during playback without seeking and survives reload', as
         slider.dispatchEvent(new Event('input'))
       }
       slider.dispatchEvent(new Event('change'))
+      for (const key of ['sand', 'drawing', 'joints']) {
+        const channel = document.querySelector<HTMLInputElement>('#' + key + '-volume')!
+        channel.valueAsNumber = key === 'joints' ? 0 : 28
+        channel.dispatchEvent(new Event('input'))
+        channel.dispatchEvent(new Event('change'))
+      }
       return { starts, levels }
     } finally {
       AudioParam.prototype.linearRampToValueAtTime = linearRampToValueAtTime
       AudioBufferSourceNode.prototype.start = start
     }
   })
-  expect(ramps).toEqual({ starts: 1, levels: [0.35, 0, 0.12] })
+  expect(ramps).toEqual({ starts: 3, levels: [0.35, 0, 0.12, 0.28, 0.28, 0] })
   await expect(page.locator('#level')).toHaveText('12%')
   await page.reload()
+  for (const key of ['sand', 'drawing', 'joints'])
+    await expect(page.locator('#' + key + '-volume')).toHaveValue(key === 'joints' ? '0' : '28')
   await expect(volume).toHaveValue('12')
   await expect(page.locator('#level')).toHaveText('12%')
 })
@@ -418,4 +429,27 @@ test('loss of the tray device mid-pour preserves the take and resumes on the sam
   await page.locator('#position').fill('0.39')
   expect(await sample(page)).toEqual(fallback)
   expect(errors).toEqual([])
+})
+
+test('a local drawing recording can be loaded and reset', async ({ page }) => {
+  await loadDrawing(page, true)
+  await page.locator('#recordings summary').click()
+  const wave = Buffer.alloc(44 + 9600)
+  wave.write('RIFF')
+  wave.writeUInt32LE(wave.length - 8, 4)
+  wave.write('WAVEfmt ', 8)
+  wave.writeUInt32LE(16, 16)
+  wave.writeUInt16LE(1, 20)
+  wave.writeUInt16LE(1, 22)
+  wave.writeUInt32LE(48000, 24)
+  wave.writeUInt32LE(96000, 28)
+  wave.writeUInt16LE(2, 32)
+  wave.writeUInt16LE(16, 34)
+  wave.write('data', 36)
+  wave.writeUInt32LE(9600, 40)
+  for (let i = 0; i < 4800; i++) wave.writeInt16LE(Math.sin(i * 0.1) * 20000, 44 + i * 2)
+  await page.locator('#drawing-clip').setInputFiles({ name: 'brush.wav', mimeType: 'audio/wav', buffer: wave })
+  await page.locator('#drawing-reset').click()
+  await expect(page.locator('#drawing-clip')).toHaveValue('')
+  await expect(page.locator('#drawing-reset')).toBeHidden()
 })

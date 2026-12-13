@@ -9,6 +9,8 @@ export const width = 1360,
   height = 924
 export type Point = [number, number, number?]
 export type Stroke = {
+  action?: 'pour' | 'lift'
+  clump?: boolean
   points: Point[]
   radius: number
   tool: Contact
@@ -199,7 +201,8 @@ export function sand(seed?: ReturnType<typeof initialSand>) {
   return {
     canvas: ctx.canvas,
     halo,
-    grainCount: bed.count,
+    get grainCount() { return bed.count },
+    sprinkle: bed.sprinkle,
     reset: bed.reset,
     push: bed.push,
     deposit: bed.deposit,

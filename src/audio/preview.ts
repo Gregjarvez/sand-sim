@@ -2,7 +2,7 @@
 // sources are single-use, so a seek starts a new source at the new offset.
 export class AudioPreview {
   private context?: AudioContext
-  private source?: { node: AudioBufferSourceNode; gain: AudioParam }
+  private source?: { nodes: AudioBufferSourceNode[]; gain: AudioParam }
   private origin = 0
   private level = 1
   get time() {
@@ -13,52 +13,74 @@ export class AudioPreview {
     this.origin += duration
   }
   setLoop(on: boolean) {
-    if (this.source) this.source.node.loop = on
+    for (const node of this.source?.nodes ?? []) node.loop = on
   }
   setLevel(level: number) {
     this.level = Math.max(0, Math.min(1, level))
     if (!this.context || !this.source) return
-    const { gain } = this.source
+    this.ramp(this.source.gain, this.level)
+  }
+  protected ramp(gain: AudioParam, level: number) {
+    if (!this.context) return
     const now = this.context.currentTime
     const value = gain.value
     gain.cancelScheduledValues(now)
     gain.setValueAtTime(value, now)
-    gain.linearRampToValueAtTime(this.level, now + 0.02)
+    gain.linearRampToValueAtTime(level, now + 0.02)
   }
   stop() {
     if (!this.context || !this.source) return
-    const { node, gain } = this.source
+    const { nodes, gain } = this.source
     const now = this.context.currentTime
     // Crossfade seeks and short edits without clicking at a nonzero sample.
     const value = gain.value
     gain.cancelScheduledValues(now)
     gain.setValueAtTime(value, now)
     gain.linearRampToValueAtTime(0, now + 0.005)
-    node.stop(now + 0.005)
+    for (const node of nodes) node.stop(now + 0.005)
     this.source = undefined
   }
   protected play(buffer: AudioBuffer, offset: number, loop: boolean, failed?: () => void) {
+    this.playTracks([{ buffer, level: 1 }], offset, loop, failed)
+  }
+  protected playTracks(
+    tracks: { buffer: AudioBuffer; level: number }[],
+    offset: number,
+    loop: boolean,
+    failed?: () => void,
+  ) {
     this.stop()
     const context = (this.context ??= new AudioContext())
-    const node = context.createBufferSource()
     const volume = context.createGain()
-    node.buffer = buffer
-    node.loop = loop
-    node.connect(volume).connect(context.destination)
-    node.onended = () => {
-      node.disconnect()
-      volume.disconnect()
-    }
+    volume.connect(context.destination)
+    let remaining = tracks.length
+    const gains: AudioParam[] = []
+    const nodes = tracks.map(({ buffer, level }) => {
+      const node = context.createBufferSource()
+      const channel = context.createGain()
+      channel.gain.value = level
+      gains.push(channel.gain)
+      node.buffer = buffer
+      node.loop = loop
+      node.connect(channel).connect(volume)
+      node.onended = () => {
+        node.disconnect()
+        channel.disconnect()
+        if (--remaining === 0) volume.disconnect()
+      }
+      return node
+    })
     const now = context.currentTime
     volume.gain.setValueAtTime(0, now)
     volume.gain.linearRampToValueAtTime(this.level, now + 0.005)
     this.origin = now - offset
-    node.start(now, offset)
-    this.source = { node, gain: volume.gain }
+    for (const node of nodes) node.start(now, offset)
+    this.source = { nodes, gain: volume.gain }
     void context.resume().catch(() => {
-      if (node !== this.source?.node) return
+      if (nodes !== this.source?.nodes) return
       this.stop()
       failed?.()
     })
+    return gains
   }
 }

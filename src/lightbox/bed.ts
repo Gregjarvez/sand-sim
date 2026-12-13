@@ -1,5 +1,6 @@
+import { clusters, type Clump } from './clumps.ts'
 import { createTray } from '../engine/tray.ts'
-import type { gestures } from './gesture.ts'
+import { fallTime, type gestures } from './gesture.ts'
 import { supplyForFilm, transforms, type PourFrame } from './deposition.ts'
 import type { Material } from './film.ts'
 import { bloom, height, sand, width } from './sand.ts'
@@ -14,6 +15,7 @@ export type Edit = 'replace' | 'drag' | 'lift'
 export type Bed = {
   backend: '3d' | '2d'
   grainCount: number
+  pieces?: Clump[]
   canvas: HTMLCanvasElement
   halo: HTMLCanvasElement
   field: Float32Array
@@ -22,37 +24,56 @@ export type Bed = {
   dispose(): void
 }
 
-export function flatBed(): Bed {
+export function flatBed(bare = false): Bed {
   const { seed, motion } = supplyForFilm()
   const field = transforms()
-  const bed = sand(seed)
+  const bed = sand(bare ? { packed: new Uint32Array(), state: 74823 } : seed)
+  const clumps = clusters()
   let samples: Samples = []
+  const arrives = (s: Samples[number]) => s.t + (s.action === 'pour' ? fallTime : 0)
   let count = 0
   return {
     backend: '2d',
-    grainCount: bed.grainCount,
+    pieces: clumps.pieces,
+    get grainCount() {
+      return bed.grainCount
+    },
     canvas: bed.canvas,
     halo: bed.halo,
     field,
     load(next, edit) {
       // A rake tap has no heading until the first segment arrives.
-      samples = edit === 'drag' && next.at(-1)?.tip === 'rake' && next.at(-1)?.start ? next.slice(0, -1) : next
+      // A live pour includes its exact endpoint. When the path grows,
+      // that last point becomes an interior sample, so defer it until lift.
+      const last = next.at(-1)
+      samples =
+        edit === 'drag' && last && ((last.tip === 'rake' && last.start) || (last.action && !last.start))
+          ? next.slice(0, -1)
+          : next
       if (edit === 'replace' && count) {
         bed.reset()
+        clumps.reset()
         count = 0
       }
     },
     seek(time, frame, material = 'river') {
-      if (count && samples[count - 1].t > time) {
+      if (count && arrives(samples[count - 1]) > time) {
         bed.reset()
+        clumps.reset()
         count = 0
       }
       if (frame) motion(frame, field)
       bed.deposit(frame?.landed, frame && field)
-      while (count < samples.length && samples[count].t <= time) {
+      while (count < samples.length && arrives(samples[count]) <= time) {
         const s = samples[count++]
         const prev = s.start ? s : samples[count - 2]
-        if (s.tip === 'rake') {
+        if (s.clump && s.action === 'pour') clumps.add(s, Math.hypot(s.x - prev.x, s.y - prev.y), count)
+        else if (clumps.pieces.length) clumps.disturb(s)
+        if (s.action === 'pour') {
+          bed.sprinkle(s.x, s.y, s.r, Math.hypot(s.x - prev.x, s.y - prev.y), s.touch)
+        } else if (s.action === 'lift') {
+          bed.push(s.x, s.y, s.r, 0, 0, 'finger', s.touch, true)
+        } else if (s.tip === 'rake') {
           for (const index of teeth) {
             const a = tine(prev, index),
               b = tine(s, index)

@@ -237,7 +237,8 @@
 }
 .kit .examples {
   display: grid;
-  grid-template-columns: 0.9fr 1.3fr 0.8fr;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
   margin: 10px 0;
 }
 .kit .paths button {
@@ -409,4 +410,34 @@
   .art button {
     transition: none;
   }
+}
+.kit #inspect-pour {
+  width: 100%;
+  margin-bottom: 8px;
+}
+.kit #compression {
+  margin: 8px 0;
+  font: 11px Plex;
+  color: var(--soft);
+}
+.kit #recordings {
+  margin-top: 14px;
+  font-size: 12px;
+}
+.kit #recordings summary {
+  cursor: pointer;
+}
+.kit #recordings input {
+  width: 100%;
+  margin-top: 6px;
+}
+
+.kit .paths {
+  flex-wrap: wrap;
+}
+.kit .paths #ink {
+  flex-basis: 100%;
+}
+.kit .paths button {
+  white-space: nowrap;
 }

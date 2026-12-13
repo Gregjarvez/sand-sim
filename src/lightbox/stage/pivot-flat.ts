@@ -1,3 +1,4 @@
+import { wheelOffset } from '../dispenser.ts'
 import { shoulder, type Pivot } from '../pivot.ts'
 import { left, top } from '../film.ts'
 const C = {
@@ -98,6 +99,17 @@ export function flatArm(c: CanvasRenderingContext2D, p: Pivot) {
   disk(p.x, y, 20, C.steel)
   disk(p.x, y, 17)
   disk(p.x, y, 9, C.black)
+  if (p.head === 'wheel') {
+    const x = p.x + wheelOffset
+    bar(p.x + 26, y, x, y, 18, C.graphite)
+    bar(p.x + 26, y, x, y, 7, C.copper)
+    hub(x, y, 32, -p.rotor)
+    for (const side of [-1, 1]) disk(p.x + side * 23, y, 5, C.copper)
+  } else if (p.nozzle) {
+    disk(p.x, y, 33 * p.nozzle)
+    disk(p.x, y, 21 * p.nozzle, C.wood)
+    bar(p.x - 21 + p.gate * 18, y, p.x + 7 + p.gate * 18, y, 8, C.steel)
+  }
   if (z < 1) disk(p.x, y + 32, 4, C.key)
   c.restore()
 }

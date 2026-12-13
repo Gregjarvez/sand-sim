@@ -1,3 +1,5 @@
+import { wheelOffset } from '../src/lightbox/dispenser.ts'
+import { supplyForFilm } from '../src/lightbox/deposition.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { PerspectiveCamera, Vector3 } from 'three'
@@ -179,4 +181,61 @@ test('the push-in reveal contains the entire path, including broad strokes on th
         assert.ok(Math.abs(corner.x) < 0.95 && Math.abs(corner.y) < 0.95)
       }
   }
+})
+
+test('tip changes happen inside the sleeve during lifted travel', () => {
+  const tap = { tool: 'finger', radius: 7, points: [[120, 250]] }
+  const { samples, path } = plan([tap, { ...tap, tip: 'rake', points: [[650, 300]] }])
+  const at = fraction => path.pose(samples[1].t * fraction)
+  for (const f of [0.48, 0.52]) {
+    close(at(f).retract, 1)
+    assert.ok(at(f).z > 0)
+  }
+  assert.equal(at(0.48).tip, 'stylus')
+  assert.equal(at(0.52).tip, 'rake')
+  close(at(0).retract, 0)
+  close(at(0.9).retract, 0)
+})
+
+test('both heads follow the outlet at every feed rate and return to the identical stroke', () => {
+  const motion = gestures([{ tool: 'finger', radius: 12, points: [[230, 500], [670, 210]] }])
+  for (const feed of [0.5, 1, 1.5]) {
+    const clock = timeline(motion, true, true, feed)
+    const a = pivotPath(motion.samples, clock)
+    const b = pivotPath(motion.samples, clock, { head: 'wheel', elbow: 'right', clearance: 14 })
+    for (let i = 0; i < 120; i++) {
+      const time = release + streamDuration * i / (feed * 120)
+      const target = spoutAt(clock.pourTime(time))
+      const sleeve = a.pose(time), wheel = b.pose(time)
+      assert.equal(sleeve.head, 'sleeve')
+      close(sleeve.x, target.x)
+      close(wheel.x + wheelOffset, target.x)
+      close(wheel.y, target.y)
+      close(wheel.rotor, (16 * Math.PI * i) / 120)
+    }
+    const time = clock.firstContact + 0.1
+    const sleeve = a.pose(time), wheel = b.pose(time)
+    close(sleeve.x, wheel.x)
+    close(sleeve.y, wheel.y)
+    close(wheel.z, 0)
+    assert.ok(sleeve.compression > wheel.compression && wheel.compression > 0)
+    close(a.pose(time, 1).compression, 0)
+    close(b.pose(clock.duration).compression, 0)
+  }
+})
+
+test('metered batches delay release without changing the settled grain bed', () => {
+  const supply = supplyForFilm()
+  let withheld = 0
+  for (let i = 0; i <= 1000; i++) {
+    const t = release + streamDuration * i / 1000
+    const a = supply.at(t), b = supply.at(t, true)
+    assert.equal(a.landed, b.landed)
+    assert.ok(b.first <= b.last && b.last <= a.last)
+    if (b.last < a.last) withheld++
+  }
+  assert.ok(withheld > 500)
+  assert.equal(supply.at(release + streamDuration, true).last, supply.flights.length)
+  assert.equal(supply.prelude(release + 0.024, true).flow, 0)
+  assert.ok(supply.prelude(release + 0.024).flow > 0)
 })

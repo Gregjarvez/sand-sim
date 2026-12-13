@@ -1,5 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { pivotPath } from '../src/lightbox/pivot.ts'
+import { armAxes } from '../src/lightbox/servo.ts'
 import { lightboxAudio } from '../src/lightbox/foley.ts'
 import { sandLevel } from '../src/audio/track.ts'
 import { gestures } from '../src/lightbox/gesture.ts'
@@ -331,4 +333,42 @@ test('the ball rolls more softly than the stylus and the rake has a distinct con
   assert.ok(brightness(rake) > brightness(ball))
   assert.notDeepEqual(rake, stylus)
   assert.deepEqual(rake, render('rake'))
+})
+
+test('motor, sand and drawing can be isolated and recombined on a retimed arm film', () => {
+  const motion = gestures([tap, { ...line, tip: 'rake' }])
+  const clock = timeline(motion, true, true)
+  const arm = pivotPath(motion.samples, clock)
+  const score = clock.score('river', supplyForFilm().prelude)
+  score.axes = armAxes(arm.pose)
+  const render = (sand, joints, drawing) =>
+    lightboxAudio(score, clock.duration / 2, 0, 1, { sand, joints, drawing }).pcm
+  const sand = render(1, 0, 0)
+  const motors = render(0, 1, 0)
+  const marks = render(0, 0, 1)
+  const start = clock.firstContact / 2
+  assert.ok(rms(range(sand, 1.5, 3)) > 0.005)
+  assert.equal(rms(range(sand, start, start + 0.5)), 0)
+  assert.equal(rms(range(marks, 0, start - 0.01)), 0)
+  assert.ok(rms(range(marks, start, start + 0.5)) > 0.002)
+  assert.ok(rms(range(motors, start + 0.06, start + motion.samples[1].t / 2)) > 0.001)
+  assert.equal(rms(range(motors, arm.parked / 2 + 0.3, clock.duration / 2)), 0)
+  const mix = render(0.3, 0.6, 0.8)
+  assert.ok(mix.every((v, i) => Math.abs(v - (0.3 * sand[i] + 0.6 * motors[i] + 0.8 * marks[i])) < 1e-6))
+  assert.equal(rms(render(0, 0, 0)), 0)
+  delete score.axes
+  assert.equal(rms(render(0, 1, 0)), 0)
+})
+
+test('a short recording follows the contact envelope and is silent over a lift', () => {
+  const score = film([line, tap])
+  const clip = Float32Array.from({ length: 4800 }, (_, i) => 0.6 * Math.sin(i * Math.PI / 40))
+  const mix = { sand: 0, joints: 0, drawing: 1 }
+  const render = trim => lightboxAudio(score, score.duration, trim, 1, mix, { drawing: clip }).pcm
+  const track = render(0)
+  clean(track)
+  assert.ok(rms(range(track, score.firstContact + 0.1, score.firstContact + 0.6)) > 0.002)
+  assert.equal(rms(range(track, 0, score.firstContact)), 0)
+  assert.equal(rms(range(track, score.firstContact + score.samples.at(-1).t + 0.3, score.duration)), 0)
+  assert.deepEqual(render(2048), track.subarray(0, track.length - 2048))
 })

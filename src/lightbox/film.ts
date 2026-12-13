@@ -43,6 +43,8 @@ export interface Scoop {
 // Times are in seconds on the natural timeline. A fixed length film maps
 // the complete timeline, including the pour and the final hold, to fit.
 export interface FilmScore {
+  metered?: boolean
+  axes?: (t: number) => number[]
   material: Material
   duration: number
   firstContact: number

@@ -1,3 +1,4 @@
+import { valley } from './valley.ts'
 import '../style.css'
 import './lightbox.css'
 import { boom, mountPanel } from './panel.ts'
@@ -13,7 +14,8 @@ import { automaticViews, type AutomaticView } from './framing.ts'
 import { tipWidth, type Tip } from './tips.ts'
 import { artifacts, type Artifact, left, top } from './stage.ts'
 import { readModel, type TableModel } from './model.ts'
-import { lightboxAudio } from './foley.ts'
+import { sampleRate } from '../audio/track.ts'
+import { channels, defaultMix, lightboxAudio, type Recordings } from './foley.ts'
 import { FilmMonitor } from './monitor.ts'
 import { clampView, onGlass, parseView, presetOf, views, type Move, type View } from './camera.ts'
 
@@ -48,6 +50,9 @@ const settings = (): FilmSettings => ({
   tracking,
   overheadArm,
   mechanism: select('mechanism').value as FilmSettings['mechanism'],
+  head: select('head').value as FilmSettings['head'],
+  feed: input('feed').valueAsNumber / 100,
+  vibration: input('vibration').valueAsNumber / 100,
   elbow,
   clearance: input('clearance').valueAsNumber,
   move: select('move').value as Move,
@@ -75,10 +80,11 @@ try {
   else if (saved.camera === 'film' || saved.camera === 'follow') tracking = saved.camera
   else view = parseView(saved.camera) ?? view
   if (saved.elbow === 'left') elbow = 'left'
-  if (Number.isFinite(saved.clearance)) input('clearance').valueAsNumber = saved.clearance
+  for (const id of ['clearance', 'feed', 'vibration'])
+    if (Number.isFinite(saved[id])) input(id).valueAsNumber = saved[id]
   if (typeof saved.loop === 'boolean') toggle('loop', saved.loop)
   theme(saved.light === true)
-  for (const key of ['material', 'duration', 'move', 'mechanism']) {
+  for (const key of ['material', 'duration', 'move', 'mechanism', 'head']) {
     if ([...select(key).options].some((option) => option.value === saved[key])) select(key).value = saved[key]
   }
   for (const key of ['pour', 'sound', 'machine']) {
@@ -86,6 +92,11 @@ try {
   }
   if (Number.isFinite(saved.volume) && saved.volume >= 0 && saved.volume <= 100)
     input('volume').valueAsNumber = saved.volume
+  for (const key of channels) {
+    const value = saved.mix?.[key]
+    if (Number.isFinite(value) && value >= 0 && value <= 1)
+      input(key + '-volume').valueAsNumber = Math.round(value * 100)
+  }
 } catch {
   if (!stored) newFilm()
 }
@@ -113,13 +124,20 @@ const art = await replay(canvas, 0, flat ? '2d' : 'auto', (error) => {
 })
 function showSolver() {
   const label = get('solver')
+  if (art.layered) {
+    label.textContent = 'Layers · ' + (art.grainCount / 1e6).toFixed(2) + 'M grains'
+    label.title = 'Planar grain simulation on bare glass'
+    return
+  }
   label.textContent = (art.backend === '3d' ? '3D' : '2D') + ' · ' + (art.grainCount / 1e6).toFixed(2) + 'M grains'
   label.title =
     art.backend === '3d' ? 'Kare grain physics on WebGPU' : label.dataset.reason || '2D grain simulation'
 }
 showSolver()
 art.configure(settings())
-type Drawing = { strokes: Stroke[]; recipe?: Recipe }
+type Drawing = { strokes: Stroke[]; recipe?: Recipe; bare?: boolean; landscape?: boolean }
+let bare = false,
+  landscape = false
 let recipe: Recipe | undefined = firstDrawing
 let strokes = pattern(firstDrawing)
 let restored = false
@@ -134,7 +152,10 @@ try {
     button('previous').onclick = () => replace({ strokes: old })
   }
   if (stored) {
-    const saved: (Stroke & { recipe?: Recipe })[] = JSON.parse(stored)
+    const data = JSON.parse(stored)
+    bare = data?.bare === true
+    landscape = bare && data.landscape === true
+    const saved: (Stroke & { recipe?: Recipe })[] = bare ? data.strokes : data
     if (!Array.isArray(saved)) throw Error('Invalid drawing')
     recipe = parseRecipe(saved[0]?.recipe)
     if (saved.length) delete saved[0].recipe
@@ -157,7 +178,7 @@ let position = 1,
 let pointer: number | undefined
 const past: Drawing[] = [],
   future: Drawing[] = []
-const snapshot = (): Drawing => ({ strokes, recipe })
+const snapshot = (): Drawing => ({ strokes, recipe, bare, landscape })
 function remember() {
   past.push(snapshot())
   if (past.length > 100) past.shift()
@@ -182,6 +203,7 @@ function draw(at: number, editing = false, elapsed?: number) {
     drawing: inking,
     fixed,
   })
+  if (bare) showSolver()
   if (view && !art.camera) {
     // Follow the flat table's original bowl position on this device.
     view = undefined
@@ -206,6 +228,7 @@ function draw(at: number, editing = false, elapsed?: number) {
   }
   if (inspecting && art.pivot) {
     const { base, joint, z } = art.pivot
+    get('compression').textContent = 'Spring travel ' + (art.pivot.compression / scale).toFixed(1) + ' mm'
     get('read1').textContent = Math.round(90 + (base * 180) / Math.PI) + '° base'
     get('read2').textContent = Math.round((Math.abs(joint) * 180) / Math.PI) + '° joint'
     get('read3').textContent = Math.round(z / scale) + ' mm lift'
@@ -216,15 +239,60 @@ function draw(at: number, editing = false, elapsed?: number) {
 }
 const preview = new FilmMonitor()
 const volume = input('volume')
-function setLevel() {
-  get('level').textContent = volume.value + '%'
-  volume.setAttribute('aria-valuetext', volume.value + '%')
-  updateRange(volume)
-  preview.setLevel(volume.valueAsNumber / 100)
+const mix = { ...defaultMix }
+for (const key of ['master', ...channels] as const) {
+  const master = key === 'master'
+  const slider = master ? volume : input(key + '-volume')
+  const output = get(master ? 'level' : key + '-level')
+  function setLevel() {
+    output.textContent = slider.value + '%'
+    slider.setAttribute('aria-valuetext', slider.value + '%')
+    updateRange(slider)
+    const value = slider.valueAsNumber / 100
+    if (key === 'master') preview.setLevel(value)
+    else {
+      mix[key] = value
+      preview.setChannel(key, value)
+    }
+  }
+  slider.oninput = setLevel
+  slider.onchange = saveSettings
+  setLevel()
 }
-volume.oninput = setLevel
-volume.onchange = saveSettings
-setLevel()
+let clips: Recordings = {}
+for (const key of channels) {
+  const picker = input(key + '-clip')
+  const reset = button(key + '-reset')
+  function setClip(clip?: Float32Array) {
+    clips = { ...clips, [key]: clip }
+    preview.useRecordings(clips)
+    reset.hidden = !clip
+    if (!clip) picker.value = ''
+    if (frame) syncPreview(position * duration())
+  }
+  reset.onclick = () => setClip()
+  picker.onchange = async () => {
+    const file = picker.files?.[0]
+    if (!file) return
+    picker.disabled = reset.disabled = true
+    try {
+      const decoder = new OfflineAudioContext(1, 1, sampleRate)
+      const audio = await decoder.decodeAudioData(await file.arrayBuffer())
+      const mono = new Float32Array(audio.length)
+      for (let i = 0; i < audio.numberOfChannels; i++) {
+        const samples = audio.getChannelData(i)
+        for (let j = 0; j < mono.length; j++) mono[j] += samples[j] / audio.numberOfChannels
+      }
+      setClip(mono)
+      get('status').textContent = ''
+    } catch {
+      setClip()
+      get('status').textContent = 'Could not read the recording. Using synthesized sound.'
+    } finally {
+      picker.disabled = reset.disabled = false
+    }
+  }
+}
 const speaker = button('listen')
 let origin = 0
 function audioUnavailable() {
@@ -348,8 +416,20 @@ function refresh() {
   const empty = !strokes.length && !art.lead
   for (const id of ['rewind', 'replay', 'listen', 'export']) button(id).disabled = empty
   input('position').disabled = empty
+  toggle('valley', landscape && !inking)
+  toggle('bare', bare && !landscape)
+  get('opening').hidden = bare
+  for (const option of select('contact').options)
+    if (option.value === 'pour' || option.value === 'lift') option.disabled = !bare
+  get('hint').textContent = bare
+    ? 'Pour to darken the glass. Lift sand to bring back the light. Repeat a pass to deepen the effect.'
+    : 'Drag on the glass. Lift between strokes, then select Done drawing to watch the machine.'
+  get('feed-control').hidden = !art.lead
+  button('inspect-pour').hidden = !art.lead && !(bare && strokes.some((s) => s.action === 'pour'))
+  if (empty && inspecting) inspect(false)
+  button('lift').hidden = !strokes.length
   button('inspect').disabled =
-    !strokes.length ||
+    empty ||
     !input('machine').checked ||
     (!view && !overheadArm) ||
     inking ||
@@ -360,7 +440,7 @@ function refresh() {
   toggle('ink', inking)
   get('hint').hidden = !inking
   get('contact-label').hidden = !inking && !!recipe
-  const filmMode = !inking && (inspecting || (!guide && !!recipe))
+  const filmMode = !inking && (inspecting || (!guide && (!!recipe || landscape)))
   canvas.classList.toggle('watch', filmMode)
   canvas.setAttribute(
     'aria-label',
@@ -373,7 +453,7 @@ function save() {
   refresh()
   try {
     const data = recipe && strokes.length ? [{ ...strokes[0], recipe }, ...strokes.slice(1)] : strokes
-    localStorage.setItem(storage, JSON.stringify(data))
+    localStorage.setItem(storage, JSON.stringify(bare ? { bare, landscape, strokes } : data))
     get('status').textContent = 'Drawing saved on this device.'
   } catch {
     get('status').textContent = 'Session only. Export before closing.'
@@ -388,9 +468,17 @@ function replace(next: Drawing, action: 'edit' | 'undo' | 'redo' | 'demo' = 'edi
   else remember()
   strokes = next.strokes
   recipe = next.recipe
+  bare = !!next.bare
+  landscape = !!next.landscape
+  if (bare && (action === 'demo' || action === 'edit')) {
+    select('contact').value = 'pour'
+    input('size').value = '82'
+    input('pressure').value = '45'
+  } else if (!bare && ['pour', 'lift'].includes(select('contact').value)) select('contact').value = 'finger'
   if (recipe || action === 'demo' || action === 'edit') inking = false
   showTool(recipe)
-  art.reset(strokes)
+  art.reset(strokes, 'replace', bare)
+  showSolver()
   const start = action === 'demo' && !reducedMotion.matches
   draw(start ? 0 : recipe ? 0.52 : 1, true)
   stop()
@@ -405,6 +493,19 @@ button('redo').onclick = () => {
 }
 button('new').onclick = () =>
   replace({ strokes: [] }, art.lead && !guide && !reducedMotion.matches ? 'demo' : 'edit')
+button('bare').onclick = () => {
+  if (pointer !== undefined) return
+  replace({ strokes: [], bare: true })
+  button('ink').click()
+}
+button('valley').onclick = () => {
+  if (pointer !== undefined) return
+  if (guide) showGuide()
+  select('duration').value = '30'
+  art.configure(settings())
+  saveSettings()
+  replace({ strokes: valley(), bare: true, landscape: true }, 'demo')
+}
 const examples: Pattern[] = ['bloom', 'river', 'paris']
 for (const name of examples)
   button(name).onclick = () => {
@@ -413,7 +514,7 @@ for (const name of examples)
     select('duration').value = name === 'bloom' ? '15' : '30'
     art.configure(settings())
     saveSettings()
-    const next = readRecipe(name)
+    const next = bare ? { ...firstDrawing, pattern: name } : readRecipe(name)
     replace({ strokes: pattern(next), recipe: next }, 'demo')
   }
 // A preset remains intact until the first new stroke. Backing out of
@@ -462,12 +563,13 @@ function applySettings(control: string) {
   // A camera-only edit can continue playing the same audio source.
   const after = art.score
   const changed = before.duration !== after.duration || before.firstContact !== after.firstContact
-  const restartSound = changed || control === 'material' || control === 'duration'
+  const restartSound =
+    changed || before.axes !== after.axes || ['clearance', 'material', 'duration', 'head'].includes(control)
   if (resume && restartSound) preview.stop()
   if (changed && position > 0 && position < 1) {
     const next =
       time < before.firstContact && control !== 'pour'
-        ? Math.min(time, after.firstContact)
+        ? (time / before.firstContact) * after.firstContact
         : Math.max(0, time - before.firstContact + after.firstContact)
     position = next / after.duration
   }
@@ -489,8 +591,12 @@ function saveSettings() {
         sound: input('sound').checked,
         machine: input('machine').checked,
         volume: volume.valueAsNumber,
+        mix,
         camera: tracking ?? view ?? (overheadArm ? views.crane : 'flat'),
         mechanism: select('mechanism').value,
+        head: select('head').value,
+        feed: input('feed').valueAsNumber,
+        vibration: input('vibration').valueAsNumber,
         elbow,
         clearance: input('clearance').valueAsNumber,
         loop: pressed('loop'),
@@ -502,7 +608,7 @@ function saveSettings() {
     get('status').textContent = 'Film settings are available for this session only.'
   }
 }
-for (const id of ['pour', 'machine', 'mechanism', 'sound', 'duration', 'material', 'move'])
+for (const id of ['pour', 'machine', 'mechanism', 'head', 'sound', 'duration', 'material', 'move'])
   get(id).onchange = () => {
     if (id === 'mechanism' || id === 'machine') showView()
     applySettings(id)
@@ -512,6 +618,7 @@ function showView() {
   select('camera').value = view ? (tracking ?? presetOf(view) ?? 'custom') : 'flat'
   get('manual-camera').hidden = !!tracking
   select('move').options[0].textContent = tracking ? 'No extra motion' : 'Locked off'
+  get('head-controls').hidden = select('mechanism').value !== 'pivot' || (!view && !overheadArm)
   get('machine-title').textContent = select('mechanism').value === 'pivot' ? 'Pivot arm' : 'Rail bridge'
   get('boom').hidden = !view
   // The machine stands in the 3D set. The flat plate has no room for it.
@@ -615,8 +722,26 @@ input('clearance').oninput = () => {
   art.configure(settings())
   draw(position)
 }
-input('clearance').onchange = saveSettings
+input('clearance').onchange = () => applySettings('clearance')
 showArm()
+for (const id of ['feed', 'vibration']) {
+  const slider = input(id)
+  const display = () => {
+    get(id + '-value').textContent = slider.value + '%'
+    updateRange(slider)
+  }
+  display()
+  slider.oninput = () => {
+    display()
+    if (!frame) applySettings(id)
+  }
+  slider.onchange = () => applySettings(id)
+}
+button('inspect-pour').onclick = () => {
+  const samples = art.score.samples
+  const pour = samples.find((s) => s.action === 'pour' && !s.start) ?? samples.find((s) => s.action === 'pour')
+  seek((pour?.t ?? art.lead * 0.52) / art.duration)
+}
 function resetLift() {
   cancelAnimationFrame(liftFrame)
   manualLift = 0
@@ -630,7 +755,9 @@ function inspect(on: boolean) {
   button('inspect').setAttribute('aria-expanded', String(on))
   get('settings').hidden = !on
   if (on) {
-    if (position === 1 || !art.pivot || art.pivot.z > 0) position = art.contactAt(position === 1 ? 0.52 : position)
+    if (!strokes.length) position = (0.52 * art.lead) / art.duration
+    else if (position === 1 || !art.pivot || (art.pivot.z > 0 && position * art.duration >= art.lead))
+      position = art.contactAt(position === 1 ? 0.52 : position)
     stop()
   }
 }
@@ -672,6 +799,10 @@ function showTool(preset?: Recipe) {
     select('contact').value = 'finger'
   }
   for (const b of brushes) b.setAttribute('aria-pressed', String(b.dataset.tool === tip))
+  const action = select('contact').value
+  get('force-label').textContent = action === 'pour' ? 'Flow' : action === 'lift' ? 'Pickup' : 'Pressure'
+  get('clump-option').hidden = action !== 'pour'
+  get('brushes').hidden = action === 'pour' || action === 'lift'
   get('pressure-control').hidden = select('contact').value === 'blend'
   get('width').textContent = input('size').value + ' px'
   get('force').textContent = input('pressure').value + '%'
@@ -719,7 +850,8 @@ for (const b of brushes)
   }
 select('contact').onchange = () => {
   const tool = select('contact').value
-  input('size').valueAsNumber = tool === 'blend' ? 130 : tool === 'palm' ? 160 : tipWidth[tip]
+  input('size').valueAsNumber =
+    tool === 'pour' ? 82 : tool === 'lift' ? 46 : tool === 'blend' ? 130 : tool === 'palm' ? 160 : tipWidth[tip]
   showTool()
 }
 for (const key of ['pressure', 'size']) {
@@ -727,9 +859,14 @@ for (const key of ['pressure', 'size']) {
   input(key).onchange = finishTuning
 }
 if (!recipe && lastStroke?.tip) {
-  select('contact').value = lastStroke.tool
+  input('clump').checked = !!lastStroke.clump
+  select('contact').value = lastStroke.action ?? lastStroke.tool
   input('size').valueAsNumber = lastStroke.radius * 2
   input('pressure').valueAsNumber = (lastStroke.pressure ?? 1) * 100
+} else if (bare) {
+  select('contact').value = 'pour'
+  input('size').value = '82'
+  input('pressure').value = '45'
 } else input('size').valueAsNumber = tipWidth[tip]
 showTool(recipe)
 function showGuide(image?: HTMLImageElement) {
@@ -820,7 +957,10 @@ canvas.onpointerdown = (e) => {
     canvas.setPointerCapture(e.pointerId)
     return
   }
-  if (!inking && (inspecting || (recipe && !guide) || pressed('focus') || (frame && strokes.length && tracking))) {
+  if (
+    !inking &&
+    (inspecting || ((recipe || landscape) && !guide) || pressed('focus') || (frame && strokes.length && tracking))
+  ) {
     if (!button('replay').disabled) play()
     return
   }
@@ -833,12 +973,17 @@ canvas.onpointerdown = (e) => {
   if (inking && recipe) strokes = []
   recipe = undefined
   fixed = tracking && !inking ? art.view : undefined
-  const tool = select('contact').value as Stroke['tool']
+  landscape = false
+  const choice = select('contact').value
+  const action = bare && (choice === 'pour' || choice === 'lift') ? choice : undefined
+  const tool = action ? 'finger' : (choice as Stroke['tool'])
   strokes = [
     ...strokes,
     {
       points: [p],
-      tip,
+      action,
+      clump: action === 'pour' && input('clump').checked,
+      tip: action ? 'stylus' : tip,
       tool,
       pressure: tool === 'blend' ? 1 : input('pressure').valueAsNumber / 100,
       radius: input('size').valueAsNumber / 2,
@@ -874,7 +1019,7 @@ canvas.onlostpointercapture = (e) => {
     pointer = undefined
     fixed = undefined
     save()
-    if (art.backend === '2d' && strokes.at(-1)?.tip === 'rake') {
+    if (art.backend === '2d' && (bare || strokes.at(-1)?.tip === 'rake')) {
       art.reset(strokes, 'lift')
       draw(1, true)
     }
@@ -903,17 +1048,20 @@ button('export').onclick = async () => {
   if (inspecting) inspect(false)
   draw(position)
   const film = strokes
+  const emptyGlass = bare
   const seconds = duration()
   const fps = 60
   const audio = input('sound').checked
   const level = volume.valueAsNumber / 100
+  const exportMix = { ...mix }
+  const recordings = clips
   const score = art.score
   const backend = art.backend
   const setup = settings()
   const create: CreateEngine = async (target) => {
     const playback = await replay(target, seconds * fps, backend)
     playback.configure(setup)
-    playback.reset(film)
+    playback.reset(film, 'replace', emptyGlass)
     return {
       name: 'Lightbox',
       grains: playback.grainCount,
@@ -938,7 +1086,7 @@ button('export').onclick = async () => {
         height: 1920,
         fps,
         audio,
-        customAudio: (length, trim) => lightboxAudio(score, length, trim, level),
+        customAudio: (length, trim) => lightboxAudio(score, length, trim, level, exportMix, recordings),
       },
       create,
       (fraction) => {
@@ -970,7 +1118,7 @@ button('export').onclick = async () => {
   }
 }
 const autoplay = !restored && !reducedMotion.matches
-art.reset(strokes)
+art.reset(strokes, 'replace', bare)
 draw(autoplay ? 0 : recipe ? 0.52 : 1)
 stop()
 refresh()

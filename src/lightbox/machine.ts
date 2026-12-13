@@ -1,5 +1,5 @@
 import { scale } from './film.ts'
-import { bearing, type Pose } from './gesture.ts'
+import { bearing, fallTime, type Pose } from './gesture.ts'
 import { release, spoutAt, streamDuration } from './prelude.ts'
 import { height, width } from './sand.ts'
 
@@ -55,12 +55,12 @@ export const parked: Rig = {
 export function drive(path: (t: number) => Pose | undefined, t: number): Rig {
   const pose = path(t)
   if (!pose) return parked
-  const pouring = clamp(pose.scoop?.blend ?? 0)
+  const pouring = clamp(pose.scoop?.blend ?? pose.outlet ?? 0)
   // During the pour the spout leads the sand that is landing, by as far
   // as it travels while a grain falls.
   let x = pose.x,
     y = pose.y
-  if (pouring) {
+  if (pouring && !pose.outlet) {
     const over = ease((t - release + 0.3) / 0.3) * (1 - ease((t - release - streamDuration) / 0.3))
     const spout = spoutAt(t)
     x += over * (spout.x - x)
@@ -97,7 +97,13 @@ export function drive(path: (t: number) => Pose | undefined, t: number): Rig {
     carriage: clamp(y, travel.far, travel.near),
     yaw: mix(yaw, along, ease(pouring)),
     lift: Math.max(hop * pose.lift, stow * ease(pouring)),
-    spout: mix(dipperRest, plunge((pose.scoop?.height ?? dipperRest / scale) * scale), pouring),
+    spout: mix(
+      dipperRest,
+      pose.outlet
+        ? 0.5 * 9810 * scale * fallTime ** 2
+        : plunge((pose.scoop?.height ?? dipperRest / scale) * scale),
+      pouring,
+    ),
     pouring,
   }
 }

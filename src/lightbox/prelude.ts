@@ -221,8 +221,16 @@ const leave = {
   elbowY: height + 220,
 }
 
-export function timeline(motion: Motion, withPour: boolean, pivot = false) {
-  const lead = withPour ? preparation : 0
+export function timeline(motion: Motion, withPour: boolean, pivot = false, feed = 1) {
+  // Change the length of the sweep while preserving pickup, settling,
+  // and the complete drawing. All pour consumers share the same clock.
+  const rate = pivot && withPour ? Math.max(0.5, Math.min(1.5, feed)) : 1
+  const shift = streamDuration / rate - streamDuration
+  const lead = withPour ? preparation + shift : 0
+  function pourTime(t: number) {
+    if (rate === 1 || t <= release) return t
+    return t < finish + shift ? release + (t - release) * rate : t - shift
+  }
   const firstContact = lead + (pivot ? 0 : motion.intro)
   const target = motion.pose(-motion.intro) ?? leave
   // An arm film opens on the cut and keeps a proportionate reveal even
@@ -241,8 +249,8 @@ export function timeline(motion: Motion, withPour: boolean, pivot = false) {
       duration,
       firstContact,
       samples: motion.samples,
-      prelude: withPour ? prelude : () => ({ scoop: 0, flow: 0, impact: 0 }),
+      prelude: withPour ? t => prelude(pourTime(t)) : () => ({ scoop: 0, flow: 0, impact: 0 }),
     }
   }
-  return { duration, firstContact, lead, pose, score }
+  return { duration, firstContact, lead, pourTime, pose, score }
 }

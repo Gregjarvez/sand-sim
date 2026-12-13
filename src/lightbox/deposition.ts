@@ -1,3 +1,4 @@
+import { wheelRelease } from './dispenser.ts'
 import { runout } from '../engine/runout.ts'
 import { parcelSize, supply, unit } from './pour.ts'
 import { bowl, frameWidth } from './film.ts'
@@ -110,10 +111,11 @@ function makeSupply() {
     return lo
   }
 
-  function at(t: number) {
+  function at(t: number, wheel = false) {
     const first = arrived(t)
-    const last = Math.max(first, Math.min(bins, Math.floor((t - release) / step + 0.5)))
-    return { first, last, bouncing: arrived(t - lastRebound), landed: counts[first], time: t }
+    let last = Math.max(first, Math.min(bins, Math.floor((t - release) / step + 0.5)))
+    while (wheel && last > first && wheelRelease(flights[last - 1].start) > t) last--
+    return { first, last, bouncing: arrived(t - lastRebound), landed: counts[first], time: t, wheel }
   }
 
   // Each transform reconstructs the current centre and the opening of
@@ -150,7 +152,7 @@ function makeSupply() {
     const n = counts[now] - counts[before]
     return Math.min(1, Math.sqrt((0.58 * n * bins) / (6 * total)))
   }
-  function prelude(t: number) {
+  function prelude(t: number, wheel = false) {
     const scoop = pickupLoad(t)
     if (scoop > 0) return { scoop, flow: 0, impact: 0, position: bowl.x / frameWidth }
     // A little of the bank crumbles back into the bowl behind the fingers.
@@ -159,8 +161,8 @@ function makeSupply() {
       return { scoop, flow: 0, impact: 0, roll, position: bowl.x / frameWidth }
     }
     if (t < release || t >= preparation) return { scoop, flow: 0, impact: 0 }
-    const now = at(t),
-      before = at(t - 6 * step)
+    const now = at(t, wheel),
+      before = at(t - 6 * step, wheel)
     const flow = level(now.last, before.last)
     const impact = level(now.first, before.first)
     // As the stream dies away, the sound follows the residual motion

@@ -1,3 +1,6 @@
+import { drawClumps } from './clumps.ts'
+import type { Head } from './dispenser.ts'
+import { armAxes, bridgeAxes } from './servo.ts'
 import { type Stroke, surface, width, height } from './sand.ts'
 import { flatBed, physicalBed, type Bed, type Edit } from './bed.ts'
 import { createStage, left, top, type Artifact } from './stage.ts'
@@ -26,6 +29,9 @@ export type FilmSettings = {
   // Show the drawing machine in the 3D set.
   machine?: boolean
   mechanism?: 'pivot' | 'bridge'
+  head?: Head
+  feed?: number
+  vibration?: number
   elbow?: Elbow
   clearance?: number
   tracking?: AutomaticView
@@ -51,23 +57,27 @@ export async function replay(
   let motion = gestures([])
   let film = timeline(motion, settings.pour)
   let arm = pivotPath(motion.samples, film)
+  let axes = bridgeAxes(film.pose)
   let take: ReturnType<typeof framing> | undefined
   let pivot: Pivot | undefined
   let view: View | undefined
-  let bed: Bed
+  let standard: Bed
+  let layers: Bed | undefined
+  let bare = false
+  const activeBed = () => (bare ? (layers ??= flatBed(true)) : standard)
   // Preview can recover the current drawing from saved contacts after a
   // device loss. An export must finish with the solver seen in the editor.
   function recover(error: Error) {
     if (mode !== 'auto') return
-    bed?.dispose()
-    bed = flatBed()
-    bed.load(motion.samples, 'replace')
+    standard?.dispose()
+    standard = flatBed()
+    if (!bare) standard.load(motion.samples, 'replace')
     fallback?.(error)
   }
-  if (mode === '2d') bed = flatBed()
+  if (mode === '2d') standard = flatBed()
   else {
     try {
-      bed = await physicalBed(recover, !filmFrames)
+      standard = await physicalBed(recover, !filmFrames)
     } catch (error) {
       if (mode === '3d') throw error
       recover(error instanceof Error ? error : Error('Unable to start WebGPU'))
@@ -97,22 +107,26 @@ export async function replay(
     return set
   }
   function plan() {
-    film = timeline(motion, settings.pour, usesPivot(settings))
+    film = timeline(motion, !bare && settings.pour, usesPivot(settings), settings.feed)
     arm = pivotPath(
       motion.samples,
       film,
       {
+        head: usesPivot(settings) ? settings.head : 'sleeve',
+        vibration: settings.vibration,
         elbow: settings.elbow ?? defaults.elbow,
         clearance: settings.clearance ?? defaults.clearance,
       },
       settings.overheadArm ? { x: 0, y: 0 } : undefined,
     )
+    axes = usesPivot(settings) ? armAxes(arm.pose) : bridgeAxes(film.pose)
     take = undefined
   }
-  function reset(strokes: Stroke[], edit: Edit = 'replace') {
+  function reset(strokes: Stroke[], edit: Edit = 'replace', emptyGlass = bare) {
+    bare = emptyGlass
     motion = gestures(strokes)
     plan()
-    bed.load(motion.samples, edit)
+    activeBed().load(motion.samples, edit)
   }
   function configure(next: FilmSettings) {
     const old = settings
@@ -121,6 +135,9 @@ export async function replay(
       next.pour !== old.pour ||
       usesPivot(next) !== usesPivot(old) ||
       next.overheadArm !== old.overheadArm ||
+      next.head !== old.head ||
+      next.feed !== old.feed ||
+      next.vibration !== old.vibration ||
       next.elbow !== old.elbow ||
       next.clearance !== old.clearance
     )
@@ -147,9 +164,11 @@ export async function replay(
     settling?: number,
     preview: Preview = {},
   ) {
+    const bed = activeBed()
     const { duration, firstContact, lead } = film
     const time = progress * duration
-    const range = time < lead ? supply.at(time) : undefined
+    const range =
+      time < lead ? supply.at(film.pourTime(time), usesPivot(settings) && settings.head === 'wheel') : undefined
     const contactTime = settling === undefined ? time - firstContact : (motion.samples.at(-1)?.t ?? 0) + settling
     bed.seek(contactTime, range, settings.material)
     c.save()
@@ -180,6 +199,7 @@ export async function replay(
       glass.drawImage(bed.halo, 0, 0, width, height)
       glass.globalAlpha = 1
       glass.globalCompositeOperation = 'source-over'
+      if (bed.pieces) drawClumps(glass, bed.pieces, settings.material, true)
       let airborne
       if (range) {
         falling ??= fallingSand()
@@ -193,14 +213,16 @@ export async function replay(
         glass.globalCompositeOperation = 'multiply'
         glass.drawImage(guide, (width - w) / 2, (height - h) / 2, w, h)
       }
+      const dose = motion.samples.at(-1)?.dose ?? 0
+      const spent = bare && dose ? ((pivot ?? arm.spindle(time)).dose ?? 0) / dose : 1
       scene.render(c, {
         view,
         armLayout,
         pivot,
         trail:
-          pivot && !preview.lift && time >= firstContact && motion.samples.length
+          (pivot || (bare && visible)) && !preview.lift && time >= firstContact && motion.samples.length
             ? (age) => {
-                const t = time - (age * duration) / seconds
+                const t = time - (bare ? age : (age * duration) / seconds)
                 if (t >= firstContact && t <= arm.lastContact) return arm.spindle(t)
               }
             : undefined,
@@ -210,11 +232,12 @@ export async function replay(
         scooped: lead ? bowlProgress(time) : 1,
         material: settings.material,
         glass: glass.canvas,
+        pieces: bed.pieces,
         halo: bed.halo,
         airborne,
         rig: visible && !armLayout ? drive(film.pose, time) : undefined,
         // The reservoir drains at the actual rate of release.
-        held: range ? scooped(time) * (1 - supply.counts[range.last] / supply.counts.at(-1)!) : 0,
+        held: range ? scooped(time) * (1 - supply.counts[range.last] / supply.counts.at(-1)!) : 1 - spent,
       })
       c.restore()
       return
@@ -238,6 +261,7 @@ export async function replay(
     c.imageSmoothingQuality = 'high'
     c.drawImage(bed.halo, 0, 0, width, height)
     c.restore()
+    if (bed.pieces) drawClumps(c, bed.pieces, settings.material, false)
     if (range) {
       falling ??= fallingSand()
       if (range.bouncing < range.last) falling.draw(c, range, bed.field, settings.material)
@@ -279,24 +303,32 @@ export async function replay(
       falling?.dispose()
       set?.dispose()
       if (glass) glass.canvas.width = 0
-      bed.dispose()
+      standard.dispose()
+      layers?.dispose()
     },
     // The camera of the 3D set while it is drawing the film.
     get camera() {
       return settings.view && !flatOnly ? set?.camera : undefined
     },
+    get layered() {
+      return bare
+    },
     get backend() {
-      return bed.backend
+      return activeBed().backend
     },
     get canImport() {
       if (settings.view && !flatOnly) return !!set && !set.lost()
       return (stage ??= createStage()).canImport
     },
     get grainCount() {
-      return bed.grainCount
+      return activeBed().grainCount
     },
     get score() {
-      return film.score(settings.material, supply.prelude)
+      const wheel = usesPivot(settings) && settings.head === 'wheel'
+      const score = film.score(settings.material, (t) => supply.prelude(t, wheel))
+      score.metered = wheel
+      if (settings.machine && (usesPivot(settings) || settings.view)) score.axes = axes
+      return score
     },
     get lead() {
       return film.lead
