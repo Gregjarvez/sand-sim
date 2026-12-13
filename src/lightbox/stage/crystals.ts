@@ -1,0 +1,101 @@
+import type { Backlight } from '../backlight.ts'
+import { type CanvasTexture, ShaderMaterial, Vector3 } from 'three'
+import type { Material } from '../film.ts'
+import { mineral } from '../mineral.ts'
+import { height, width } from '../sand.ts'
+
+// The solver integrates a whole column into one lit texel. Resolve its
+// surface at camera resolution, in glass coordinates so the facets stay
+// put through a pan. The same shader serves both grain solvers.
+export function crystals(map: CanvasTexture) {
+  const uniforms = {
+    bed: { value: map },
+    tint: { value: new Vector3() },
+    blue: { value: 1 },
+    pitch: { value: 1 },
+    sparkle: { value: 1 },
+  }
+  const material = new ShaderMaterial({
+    uniforms,
+    toneMapped: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
+    vertexShader: /* glsl */ `
+      varying vec2 st;
+      void main() {
+        st = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
+      }`,
+    fragmentShader: /* glsl */ `
+      varying vec2 st;
+      uniform sampler2D bed;
+      uniform vec3 tint;
+      uniform float pitch, sparkle, blue;
+      const vec2 size = vec2(${width}., ${height}.);
+
+      vec3 hash(vec2 cell) {
+        vec3 v = fract(cell.xyx * vec3(.1031, .1030, .0973));
+        v += dot(v, v.yxz + 33.33);
+        return fract((v.xxy + v.yzz) * v.zyx);
+      }
+      void main() {
+        vec3 colour = texture2D(bed, st).rgb;
+        vec2 xy = st * size;
+        vec2 p = xy / pitch;
+        vec2 span = vec2(length(dFdx(p)), length(dFdy(p)));
+        float footprint = mix(min(span.x, span.y), max(span.x, span.y), .68);
+        // Fade to integrated transmission once the lens cannot resolve
+        // a crystal. The rim also dims clear glass, independently of sand.
+        vec2 edge = min(xy, size - xy);
+        float gap = min(edge.x, edge.y);
+        float detail = (1. - smoothstep(.33, 1.05, footprint)) * smoothstep(0., 18., gap);
+        vec2 uv = vec2(st.x, 1. - st.y) - vec2(.46, .48);
+        float lamp = 1.016 - .27 * dot(uv,uv) - .61 * exp(-gap / 6.) - .1 * exp(-gap / 44.);
+        // Compare against the chosen lamp so amber light on clear
+        // glass isn't mistaken for a layer of sand.
+        float clearBlue = min(1., (blue + .034) * lamp);
+        float cover = smoothstep(.055, .34, (clearBlue - colour.b) * (.776 / blue));
+        if (detail * cover > .001) {
+          // Overlapping, unequally sized crystals. Choose the highest
+          // face, keeping the local coordinates of that particular grain.
+          float best = 4.;
+          vec2 face = vec2(0.);
+          vec3 seed = vec3(0.);
+          for (int y = -1; y <= 1; ++y) {
+            for (int x = -1; x <= 1; ++x) {
+              vec2 cell = floor(p) + vec2(x,y);
+              vec3 h = hash(cell);
+              vec2 q = (p - cell - .08 - .84 * h.xy) / (.37 + .38 * h.z);
+              q.x += .58 * (h.y - .5) * q.y;
+              vec2 cut = abs(q + vec2(q.y, -q.x) * (h.x - .5));
+              float d = .6 * dot(q,q) + .4 * max(cut.x * cut.x, cut.y * cut.y);
+              if (d < best) {
+                best = d;
+                face = q;
+                seed = h;
+              }
+            }
+          }
+          vec3 salt = fract(seed * vec3(23.4, 41.7, 17.1));
+          float rim = 1. - smoothstep(.55, 1.04, best);
+          float slope = dot(face, vec2(-.74,.67));
+          float cut = smoothstep(.08, .18, slope + .55 * (salt.y - .5));
+          float flash = smoothstep(.88, 1., salt.z) * cut * sparkle;
+          float light = .81 + .66 * (salt.x - .5) + .28 * slope + .21 * cut;
+          light += .17 * (hash(floor(xy * 8.)).x - .5);
+          vec3 grit = colour * light + tint * (.05 + .34 * flash);
+          vec3 crystal = mix(colour * .64, grit, rim);
+          colour = mix(colour, crystal, detail * cover);
+        }
+        gl_FragColor = vec4(colour, 1.);
+      }`,
+  })
+  function update(kind: Material, backlight: Backlight) {
+    uniforms.blue.value = backlight[2] / 255
+    uniforms.tint.value.fromArray(mineral[kind].facet)
+    uniforms.pitch.value = mineral[kind].pitch
+    uniforms.sparkle.value = mineral[kind].sparkle
+  }
+  return { material, update }
+}

@@ -5,8 +5,9 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { fallTime } from '../gesture.ts'
 import { left, top, type Material } from '../film.ts'
 import { clamp, links, shoulder, type Pivot, type Spindle } from '../pivot.ts'
+import { mineral } from '../mineral.ts'
 import { tineSpacing, tineRadius } from '../tips.ts'
-import { height, randomSource, width } from '../sand.ts'
+import { height, randomSource, surface, width } from '../sand.ts'
 import { contact, texture } from './model.ts'
 import { grainTone, sandMaps } from './supply.ts'
 
@@ -39,14 +40,34 @@ function scatter(parent: T.Group) {
   const positions = new T.BufferAttribute(new Float32Array(grains.length * 3), 3).setUsage(T.DynamicDrawUsage)
   const geometry = new T.BufferGeometry()
   geometry.setAttribute('position', positions)
-  const material = new T.PointsMaterial({ size: 2.8, transparent: true, depthWrite: false, opacity: 0.72 })
+  // The airborne specks are big enough to resolve in the macro lens.
+  // Give them a lit face and a chipped silhouette instead of square points.
+  const sprite = surface(32, 32)
+  const face = sprite.createLinearGradient(4, 4, 25, 30)
+  face.addColorStop(0, '#ffffff')
+  face.addColorStop(0.38, '#fff8e4')
+  face.addColorStop(0.42, '#c3b69d')
+  face.addColorStop(1, '#574c45')
+  sprite.fillStyle = face
+  sprite.fill(new Path2D('M2 14 L7 5 L19 1 L28 7 L31 19 L21 30 L10 29 Z'))
+  const material = new T.PointsMaterial({
+    map: texture(sprite.canvas),
+    transparent: true,
+    depthWrite: false,
+    opacity: 0.89,
+  })
   const grainsInFlight = new T.Points(geometry, material)
+  let pitch = 1
+  grainsInFlight.onBeforeRender = (_, __, camera) => {
+    material.size = pitch * camera.projectionMatrix.elements[5]
+  }
   grainsInFlight.frustumCulled = false
   parent.add(grainsInFlight)
   return (time: number, kind: Material, trail?: Trail, metered = false) => {
     grainsInFlight.visible = !!trail
     if (!trail) return
     material.color.set(grainTone[kind])
+    pitch = mineral[kind].pitch
     let count = 0
     for (const [i, grain] of grains.entries()) {
       const age = (time / fallTime + grain.phase) % 1

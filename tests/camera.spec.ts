@@ -69,8 +69,12 @@ test('a movie through a moving camera matches the scrubbed preview', async ({ pa
     const root = '/src/lightbox/'
     const { replay }: typeof import('../src/lightbox/replay.ts') = await import(root + 'replay.ts')
     const { views }: typeof import('../src/lightbox/camera.ts') = await import(root + 'camera.ts')
+    const { backlight }: typeof import('../src/lightbox/backlight.ts') = await import(root + 'backlight.ts')
     const settings = {
+      backlight: backlight(205, 75),
       artifact: 'candle' as const,
+      setting: 'rain' as const,
+      tray: 'brass' as const,
       pour: true,
       material: 'river' as const,
       view: views.side,
@@ -168,4 +172,37 @@ test('cinematic shot buttons seek the current edit and the selected view survive
   await camera.selectOption('side')
   await expect(shots).toBeHidden()
   await expect(page.locator('#manual-camera')).toBeVisible()
+})
+
+test('a close camera resolves sand facets while clear glass stays smooth', async ({ page }) => {
+  await page.route('**/grain-test', (route) => route.fulfill({ contentType: 'text/html', body: '<main></main>' }))
+  await page.goto('/grain-test')
+  const result = await page.evaluate(async () => {
+    const root = '/src/lightbox/'
+    const { replay }: typeof import('../src/lightbox/replay.ts') = await import(root + 'replay.ts')
+    const { views }: typeof import('../src/lightbox/camera.ts') = await import(root + 'camera.ts')
+    const canvas = document.createElement('canvas')
+    canvas.width = 1080
+    canvas.height = 1920
+    const c = canvas.getContext('2d', { alpha: false, willReadFrequently: true })!
+    const film = await replay(canvas, 0, '2d')
+    const view = { ...views.crane, distance: 25, lens: 135, stop: 16, tilt: 90 }
+    film.configure({ view, material: 'river', artifact: 'none', pour: false })
+    function contrast(bare: boolean) {
+      film.reset([], 'replace', bare)
+      film.draw(1)
+      const rgba = c.getImageData(440, 860, 200, 200).data
+      let sum = 0
+      for (let i = 4; i < rgba.length; i += 4) sum += Math.abs(rgba[i] - rgba[i - 4])
+      return (4 * sum) / rgba.length
+    }
+    try {
+      return { sand: contrast(false), clear: contrast(true), again: contrast(false) }
+    } finally {
+      film.dispose()
+    }
+  })
+  expect(result.clear).toBeLessThan(2)
+  expect(result.sand).toBeGreaterThan(5)
+  expect(result.again).toEqual(result.sand)
 })

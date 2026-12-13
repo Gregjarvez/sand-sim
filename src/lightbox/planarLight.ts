@@ -1,3 +1,4 @@
+import type { Backlight } from './backlight.ts'
 import {
   Camera,
   DataTexture,
@@ -24,7 +25,7 @@ const fragmentShader = /* glsl */ `
 precision highp isampler2D;
 uniform isampler2D mass;
 uniform sampler2D relief, grain, lamp;
-uniform vec3 base, facet, extinction;
+uniform vec3 base, facet, extinction, backlight;
 uniform float sparkle;
 out vec4 color;
 
@@ -64,7 +65,7 @@ void main() {
   float light = texelFetch(lamp,p,0).r * (1. - .13 * max(0.,-slope) + min(0.,ridge) * .004);
   vec3 sand = mix(vec3(24.,12.,7.), base, diffuse) + (texelFetch(grain,p,0).r + reflected) * facet;
   vec3 through = exp(-min(vec3(8191.), floor(d * extinction)) / 256.);
-  color = vec4((sand + vec3(244.,229.,198.) * light * through) / 255., 1.);
+  color = vec4((sand + backlight * light * through) / 255., 1.);
 }
 `
 
@@ -94,6 +95,7 @@ export function planarLight(
     relief: { value: relief },
     grain: { value: grain },
     lamp: { value: lamp },
+    backlight: { value: new Vector3() },
     base: { value: new Vector3() },
     facet: { value: new Vector3() },
     extinction: { value: new Vector3() },
@@ -113,9 +115,10 @@ export function planarLight(
   const scene = new Scene()
   const camera = new Camera()
   scene.add(mesh)
-  function draw(sand: Material) {
+  function draw(sand: Material, backlight: Backlight) {
     if (context!.isContextLost()) return false
     const look = mineral[sand]
+    uniforms.backlight.value.fromArray(backlight)
     uniforms.base.value.fromArray(look.bed)
     uniforms.facet.value.fromArray(look.facet)
     uniforms.extinction.value.fromArray(look.extinction)

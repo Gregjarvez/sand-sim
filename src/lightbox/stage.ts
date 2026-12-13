@@ -1,3 +1,6 @@
+import { deskProps } from './stage/desk.ts'
+import { illuminate } from './stage/lighting.ts'
+import { finishRails, tableFinish } from './stage/finishes.ts'
 import {
   ACESFilmicToneMapping,
   DirectionalLight,
@@ -13,7 +16,7 @@ import {
   WebGLRenderer,
 } from 'three'
 import { height, surface, width } from './sand.ts'
-import { shiftDown, shiftRight, type Material } from './film.ts'
+import { shiftDown, shiftRight, type Material, type Setting, type Tray } from './film.ts'
 import type { TableModel } from './model.ts'
 import { candle } from './stage/candle.ts'
 import { fallback } from './stage/fallback.ts'
@@ -21,7 +24,7 @@ import { foliage } from './stage/foliage.ts'
 import { bench, studio } from './stage/model.ts'
 import { grainTone, spills, supplyBowl } from './stage/supply.ts'
 import { tea } from './stage/tea.ts'
-import { frameWidth, frameHeight, left, top } from './stage/wood.ts'
+import { frameWidth, frameHeight, left, timber, top } from './stage/wood.ts'
 
 export { left, top }
 
@@ -29,11 +32,18 @@ export const artifacts = {
   candle: 'Beeswax candle',
   foliage: 'Olive sprig',
   tea: 'Steaming tea',
-  none: 'Bare table',
+  none: 'No extra object',
 } as const
 export type Artifact = keyof typeof artifacts
 
-type Frame = { time: number; artifact: Artifact | TableModel; scooped: number; material: Material }
+type Frame = {
+  time: number
+  artifact: Artifact | TableModel
+  scooped: number
+  material: Material
+  setting: Setting
+  tray: Tray
+}
 
 function animated(artifact: Frame['artifact']) {
   return typeof artifact === 'string' && artifact !== 'none'
@@ -50,27 +60,24 @@ function sceneRenderer() {
     throw Error('Unable to compile the lightbox shaders')
   }
   renderer.toneMapping = ACESFilmicToneMapping
-  renderer.toneMappingExposure = 1.1
   const scene = new Scene()
   // Three prefilters the reflection probe into a floating-point target.
   // The directional key and fill still work on devices without one.
   if (context.getExtension('EXT_color_buffer_float') || context.getExtension('EXT_color_buffer_half_float')) {
     scene.environment = studio()
   }
-  scene.environmentIntensity = 0.26
   // Match the hand's world coordinates. X goes right, -Y down, and Z
   // measures height above the table, all in full-frame pixels.
   const camera = new OrthographicCamera(0, frameWidth, 0, -top, 1, 2000)
   camera.position.z = 1000
 
-  const key = new DirectionalLight('#ffdfb4', 4.2)
+  const key = new DirectionalLight()
   key.target.position.set(frameWidth / 2, -120 - shiftDown, 0)
   key.position.set(frameWidth / 2 - 960, 500 - shiftDown, 800)
   key.castShadow = true
   Object.assign(key.shadow.camera, { left: -760, right: 760, top: 490, bottom: -490, near: 300, far: 2600 })
   key.shadow.camera.updateProjectionMatrix()
   key.shadow.mapSize.set(1024, 1024)
-  key.shadow.radius = 9
   key.shadow.intensity = 0.84
   key.shadow.bias = -0.0024
   key.shadow.normalBias = 2.6
@@ -78,7 +85,7 @@ function sceneRenderer() {
   windowLight.position.set(-198, 14 - shiftDown, 192)
   windowLight.target.position.set(9, -148 - shiftDown, 0)
   scene.add(windowLight, windowLight.target)
-  const fill = new HemisphereLight('#ffe5ce', '#795365', 0.44)
+  const fill = new HemisphereLight()
   fill.position.set(0, 0, 1)
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = PCFShadowMap
@@ -95,11 +102,29 @@ function sceneRenderer() {
   const supply = supplyBowl()
   const scattered = spills()
   let model: ReturnType<TableModel['mount']> | undefined
-  scene.add(key, key.target, fill, flameLight, bench(), scattered, supply.group)
+  const desk = bench()
+  const decor = deskProps()
+  scene.add(decor.morning, decor.rain)
+  let location: Setting | undefined
+  let finish: Tray | undefined
+  scene.add(key, key.target, fill, flameLight, desk.table, scattered, supply.group)
   for (const prop of Object.values(props)) scene.add(prop.group)
 
   function paint(c: CanvasRenderingContext2D, next: Frame, previous?: Frame) {
-    const { artifact, time, scooped, material } = next
+    const { artifact, time, scooped, material, setting, tray } = next
+    if (setting !== location) {
+      illuminate(setting, renderer, scene, key, fill)
+      windowLight.visible = setting !== 'morning'
+      desk.map.image = tableFinish(timber.boards, setting)
+      desk.map.needsUpdate = true
+      decor.morning.visible = setting === 'morning'
+      decor.rain.visible = setting === 'rain'
+      location = setting
+    }
+    if (finish !== tray) {
+      finishRails(desk.frame, tray)
+      finish = tray
+    }
     const prop = typeof artifact === 'string' && artifact !== 'none' ? props[artifact] : undefined
     for (const p of Object.values(props)) p.group.visible = p === prop
     flameLight.intensity = 0
@@ -179,6 +204,8 @@ export function createStage() {
     artifact: Frame['artifact'] = 'candle',
     scooped = 0,
     material: Material = 'river',
+    setting: Setting = 'morning',
+    tray: Tray = 'walnut',
   ) {
     const amount = Math.max(0, Math.min(scooped, 1))
     if (gpu?.lost()) {
@@ -188,7 +215,7 @@ export function createStage() {
     }
     // A new mineral also recolours grains on the lower ledge, so the
     // otherwise static frame needs a complete repaint.
-    if (previous?.material !== material) {
+    if (previous?.material !== material || previous.setting !== setting || previous.tray !== tray) {
       previous = undefined
       flat = undefined
     }
@@ -197,7 +224,7 @@ export function createStage() {
       amount !== previous.scooped ||
       (time !== previous.time && animated(artifact))
     ) {
-      const next = { time, artifact, scooped: amount, material }
+      const next = { time, artifact, scooped: amount, material, setting, tray }
       try {
         gpu?.paint(frame, next, previous)
       } catch (error) {
@@ -207,14 +234,14 @@ export function createStage() {
         previous = undefined
       }
       if (!gpu) {
-        flat ??= fallback(frame, material)
+        flat ??= fallback(frame, material, setting, tray)
         flat(time, typeof artifact === 'string' ? artifact : 'none', amount)
       }
       if (!previous) {
         const shade = frame.createLinearGradient(0, 1410, 0, frameHeight)
         shade.addColorStop(0, '#10060900')
-        shade.addColorStop(0.55, '#10060926')
-        shade.addColorStop(1, '#08050784')
+        shade.addColorStop(0.55, '#10060914')
+        shade.addColorStop(1, '#08050740')
         frame.fillStyle = shade
         frame.fillRect(0, 1410, frameWidth, frameHeight - 1410)
         frame.fillStyle = '#ffe7bc'

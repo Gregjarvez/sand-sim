@@ -1,3 +1,7 @@
+import { deskProps } from './desk.ts'
+import { windowView } from './window.ts'
+import type { Setting, Tray } from '../film.ts'
+import { finishRails, tableFinish } from './finishes.ts'
 import {
   BackSide,
   BoxGeometry,
@@ -103,14 +107,16 @@ export function room() {
   // Extend the boards in the wider shots without stretching the walnut
   // grain or allocating a second high-resolution photograph.
   const tileWidth = width + 1600,
-    tileHeight = height + 1120
-  const map = texture(planks(left - 800, top - 720, tileWidth, tileHeight, 0.5).canvas)
+    tileHeight = height + 2440
+  const origin = { x: (x0 + x1 - tileWidth) / 2, y: (y0 + y1 - tileHeight) / 2 }
+  const stock = planks(origin.x, origin.y, tileWidth, tileHeight, 0.5).canvas
+  const map = texture(stock)
   map.wrapT = map.wrapS = MirroredRepeatWrapping
   map.repeat.set(w / tileWidth, h / tileHeight)
   map.offset.set((1 - map.repeat.x) / 2, (1 - map.repeat.y) / 2)
   map.anisotropy = 8
   const wood = new MeshStandardMaterial({ map, bumpMap: map, bumpScale: 2.5, roughness: 0.78, vertexColors: true })
-  wood.color.setRGB(1.95, 2.15, 2.45)
+  wood.color.setRGB(1.15, 1.22, 1.35)
   const boardsTop = new PlaneGeometry(w, h, 64, 80)
   const { position } = boardsTop.attributes
   const shade: number[] = []
@@ -121,7 +127,7 @@ export function room() {
     // fall into the darkness of the room.
     const dx = Math.max(0, left - 80 - x, x - left - width - 80) / 760
     const dy = Math.max(0, top - 330 - y, y - top - height - 150) / 560
-    const light = 0.13 + 0.87 * Math.exp(-(dx * dx + dy * dy) * 1.4)
+    const light = 0.38 + 0.62 * Math.exp(-(dx * dx + dy * dy) * 1.4)
     shade.push(light, light, light)
   }
   boardsTop.setAttribute('color', new Float32BufferAttribute(shade, 3))
@@ -154,7 +160,8 @@ export function room() {
   const dark = new MeshStandardMaterial({ color: '#150c08', roughness: 0.82 })
   const slab = new Mesh(new BoxGeometry(w, h, thickness), dark)
   slab.position.set(desk.position.x, desk.position.y, -thickness / 2 - 0.5)
-  group.add(desk, slab, ...rails(true))
+  const frame = rails(true)
+  group.add(desk, slab, ...frame)
   for (const x of [x0 + 120, x1 - 120]) {
     for (const y of [y0 + 120, y1 - 120]) {
       const leg = new Mesh(new BoxGeometry(130, 130, tableHeight), dark)
@@ -175,6 +182,25 @@ export function room() {
   // The cylinder's axis is Y. Stand it on the floor.
   walls.rotation.x = Math.PI / 2
   walls.position.set(desk.position.x, desk.position.y, 3000 - thickness - tableHeight)
-  group.add(floor, walls)
-  return group
+  walls.material.color.setRGB(1.8, 1.8, 1.8)
+  const view = windowView()
+  const props = deskProps()
+  group.add(floor, walls, view.group, props.morning, props.rain)
+  let last: Setting | undefined
+  let finish: Tray | undefined
+  function update(setting: Setting, tray: Tray) {
+    if (tray !== finish) {
+      finishRails(frame, tray)
+      finish = tray
+    }
+    if (setting === last) return
+    last = setting
+    view.update(setting)
+    props.morning.visible = setting === 'morning'
+    props.rain.visible = setting === 'rain'
+    map.image = tableFinish(stock, setting, origin)
+    boards.image = tableFinish(timber.boards, setting)
+    map.needsUpdate = boards.needsUpdate = true
+  }
+  return { group, update }
 }

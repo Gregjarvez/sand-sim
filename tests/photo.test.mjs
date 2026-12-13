@@ -1,7 +1,9 @@
 import { extendEdges } from '../src/lightbox/edges.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { cols, rows, interpret } from '../src/lightbox/photo.ts'
+import { traceContours } from '../src/lightbox/contours.ts'
+import { toolFor } from '../src/lightbox/changer.ts'
+import { aiCols, aiRows, cols, rows, interpret } from '../src/lightbox/photo.ts'
 
 const options = { detail: 0.85, contrast: 1.1, texture: 0.6, relief: 0, passes: 3, material: 'river' }
 function image(value) {
@@ -63,8 +65,7 @@ test('the fitted image continues diagonal light into odd margins in either orien
     for (let y = 0; y < 41; y++) {
       assert.equal(result[index(0, y)], 30)
       assert.equal(result[index(79, y)], 210)
-      if (y >= 10 && y < 30)
-        for (let x = 0; x < 80; x++) assert.equal(result[index(x, y)], input[index(x, y)])
+      if (y >= 10 && y < 30) for (let x = 0; x < 80; x++) assert.equal(result[index(x, y)], input[index(x, y)])
     }
     assert.ok(result[index(26, 0)] > 120)
     assert.ok(result[index(53, 40)] < 120)
@@ -78,5 +79,37 @@ test('matching aspect ratios and white photographs need no correction', () => {
   assert.deepEqual(copy, pixels)
   const white = image(() => 255)
   extendEdges(white, cols, rows, 1, rows)
-  assert.ok(white.every(value => value === 255))
+  assert.ok(white.every((value) => value === 255))
+})
+
+test('the AI planner rejects misaligned maps and leaves white glass clear', () => {
+  const count = aiCols * aiRows
+  const pixels = new Uint8ClampedArray(count * 4).fill(255)
+  const focus = new Float32Array(count).fill(1)
+  const contour = new Float32Array(count)
+  assert.throws(() => interpret(pixels, options, { focus, contour: contour.subarray(1) }), /AI maps/)
+  assert.deepEqual(interpret(pixels, options, { focus, contour }).strokes, [])
+})
+
+test('the final detail pass prioritises the subject and separates dark and bright sides', () => {
+  const focus = new Float32Array(aiCols * aiRows)
+  const contour = new Float32Array(focus.length)
+  const luma = new Float32Array(focus.length)
+  for (const x of [100, 200]) {
+    for (let y = 80; y < 160; y++) {
+      const i = y * aiCols + x
+      focus[i] = Number(x === 200)
+      contour[i] = 0.9
+      luma[i + 2] = 1
+    }
+  }
+  const { dark, light } = traceContours({ focus, contour }, luma, 1 / 360, 0.6)
+  assert.equal(dark.length, 1)
+  assert.equal(light.length, 1)
+  assert.equal(toolFor(dark[0]), 'micro')
+  assert.equal(toolFor(light[0]), 'suction')
+  assert.equal(dark[0].points.length, 80)
+  assert.ok(dark[0].points.every(([x]) => x > 397 && x < 401))
+  assert.ok(light[0].points.every(([x]) => x > 401))
+  assert.ok(dark[0].points[0][2] < dark[0].points[1][2])
 })

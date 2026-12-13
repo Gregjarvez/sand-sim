@@ -170,10 +170,11 @@ export function bench() {
   const table = new Group()
   const map = texture(timber.boards)
   const wood = new MeshStandardMaterial({ map, bumpMap: map, bumpScale: 2.5, roughness: 0.78 })
-  wood.color.setRGB(1.95, 2.15, 2.45)
+  wood.color.setRGB(1.15, 1.22, 1.35)
   const desk = new Mesh(new PlaneGeometry(frameWidth, frameHeight), wood)
   desk.position.set(frameWidth / 2, -frameHeight / 2, 0)
   desk.receiveShadow = true
-  table.add(desk, ...rails())
-  return table
+  const frame = rails()
+  table.add(desk, ...frame)
+  return { table, frame, map }
 }

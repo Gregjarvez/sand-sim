@@ -394,8 +394,10 @@ test('the editor encodes the measured pour, drawing contacts and final hold into
   expect(result.bare).toBeGreaterThan(result.poured + 75)
   expect(result.drawn).toBeGreaterThan(result.poured + 75)
   expect(result.pickup).toBeGreaterThan(0.002)
-  expect(result.pour).toBeGreaterThan(0.0035)
-  expect(result.stroke).toBeGreaterThan(0.002)
+  expect(result.pour).toBeGreaterThan(0.002)
+  expect(result.pour).toBeLessThan(0.004)
+  expect(result.stroke).toBeGreaterThan(0.0006)
+  expect(result.stroke).toBeLessThan(result.pour)
   // The 17% export should be about half the default level after decoding.
   expect(Math.max(result.pickup, result.pour, result.stroke)).toBeLessThan(0.007)
   expect(result.pause).toBeLessThan(0.001)

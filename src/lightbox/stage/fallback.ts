@@ -1,4 +1,5 @@
-import { bowl, shiftDown, type Material } from '../film.ts'
+import { railFinish, tableFinish } from './finishes.ts'
+import { bowl, shiftDown, type Material, type Setting, type Tray } from '../film.ts'
 import { mound, slide } from '../bowl.ts'
 import { surface } from '../sand.ts'
 import type { Artifact } from '../stage.ts'
@@ -178,11 +179,11 @@ function olive() {
 
 // Also used if the GPU goes away mid-film. The crop, timer and pickup
 // point are identical, so losing the context never interrupts a replay.
-export function fallback(c: Context, material: Material) {
+export function fallback(c: Context, material: Material, setting: Setting, tray: Tray) {
   let sand: HTMLCanvasElement | undefined
   let previous = -1
   c.save()
-  c.drawImage(timber.boards, 0, 0)
+  c.drawImage(tableFinish(timber.boards, setting), 0, 0)
   c.translate(0, shiftDown)
   const key = c.createRadialGradient(0, 122, 0, 0, 132, 365)
   key.addColorStop(0, '#ffbf7959')
@@ -200,7 +201,7 @@ export function fallback(c: Context, material: Material) {
     c.lineTo(length + railWidth, -railWidth)
     c.lineTo(length, 0)
     c.clip()
-    c.drawImage(timber.rails[i], -railWidth, -railWidth)
+    c.drawImage(railFinish(tray, i), -railWidth, -railWidth)
     c.restore()
   })
   c.fillStyle = grainTone[material]

@@ -29,6 +29,7 @@
     "@zip.js/zip.js": "^2.25.1",
     "lucide": "^1.90.0",
     "mediabunny": "^1.66.7",
+    "onnxruntime-web": "^1.24.3",
     "three": "^0.187.0"
   },
   "engines": {

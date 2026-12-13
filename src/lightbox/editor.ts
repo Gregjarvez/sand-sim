@@ -1,7 +1,9 @@
+import { backlight, diffuser, warmLight } from './backlight.ts'
 import { extendEdges } from './edges.ts'
 import { crescent } from './crescent.ts'
 import { tools, toolFor } from './changer.ts'
-import { cols, rows, type interpret } from './photo.ts'
+import { cols, rows, aiCols, aiRows, type Guidance } from './photo.ts'
+import type { PhotoReply } from './photo.worker.ts'
 import { valley } from './valley.ts'
 import '../style.css'
 import './lightbox.css'
@@ -9,7 +11,7 @@ import { boom, mountPanel } from './panel.ts'
 import type { CreateEngine } from '../contract.ts'
 import { rake } from '../shots.ts'
 import { replay, type FilmSettings } from './replay.ts'
-import { frameHeight, frameWidth, scale, type Material } from './film.ts'
+import { frameHeight, frameWidth, scale, type Material, type Setting, type Tray } from './film.ts'
 import { settlingTime } from './sweeps.ts'
 import { width, height, type Stroke, type Point } from './sand.ts'
 import { pattern, parseRecipe, firstDrawing, type Recipe, type Pattern } from './patterns.ts'
@@ -50,7 +52,11 @@ let tracking: AutomaticView | undefined
 let elbow: Elbow = defaults.elbow
 let overheadArm = false
 let stored: string | null = null
+const hue = input('light-hue')
+const tint = input('light-tint')
+let lamp = warmLight
 const settings = (): FilmSettings => ({
+  backlight: lamp,
   view,
   tracking,
   overheadArm,
@@ -63,6 +69,8 @@ const settings = (): FilmSettings => ({
   move: select('move').value as Move,
   machine: input('machine').checked,
   material: select('material').value as Material,
+  setting: select('setting').value as Setting,
+  tray: select('tray').value as Tray,
   artifact: useModel && model ? model : builtIn,
   pour: input('pour').checked,
 })
@@ -83,11 +91,11 @@ try {
   else if (typeof saved.camera === 'string' && Object.hasOwn(automaticViews, saved.camera)) tracking = saved.camera
   else view = parseView(saved.camera) ?? view
   if (saved.elbow === 'left') elbow = 'left'
-  for (const id of ['clearance', 'feed', 'vibration'])
+  for (const id of ['clearance', 'feed', 'vibration', 'light-hue', 'light-tint'])
     if (Number.isFinite(saved[id])) input(id).valueAsNumber = saved[id]
   if (typeof saved.loop === 'boolean') toggle('loop', saved.loop)
   theme(saved.light === true)
-  for (const key of ['material', 'move', 'mechanism', 'head']) {
+  for (const key of ['setting', 'tray', 'material', 'move', 'mechanism', 'head']) {
     if ([...select(key).options].some((option) => option.value === saved[key])) select(key).value = saved[key]
   }
   for (const key of ['pour', 'sound', 'machine']) {
@@ -103,6 +111,19 @@ try {
 } catch {
   if (!stored) newFilm()
 }
+function showLight() {
+  const angle = hue.valueAsNumber
+  lamp = backlight(angle, tint.valueAsNumber)
+  const dial = hue.parentElement!
+  dial.style.setProperty('--angle', angle + 'deg')
+  dial.style.setProperty('--lamp', `rgb(${diffuser(lamp).join(' ')})`)
+  get('hue-value').textContent = angle + '°'
+  get('tint-value').textContent = tint.value + '%'
+  hue.setAttribute('aria-valuetext', angle + ' degrees')
+  tint.setAttribute('aria-valuetext', tint.value + '%')
+  updateRange(tint)
+}
+showLight()
 prop.value = builtIn
 const localOption = prop.querySelector<HTMLOptionElement>('[value="local"]')!
 const importOption = prop.querySelector<HTMLOptionElement>('[value="import"]')!
@@ -652,6 +673,10 @@ function saveSettings() {
       filmKey,
       JSON.stringify({
         material: select('material').value,
+        setting: select('setting').value,
+        tray: select('tray').value,
+        'light-hue': hue.valueAsNumber,
+        'light-tint': tint.valueAsNumber,
         artifact: builtIn,
         pour: input('pour').checked,
         sound: input('sound').checked,
@@ -674,11 +699,48 @@ function saveSettings() {
     get('status').textContent = 'Film settings are available for this session only.'
   }
 }
-for (const id of ['pour', 'machine', 'mechanism', 'head', 'sound', 'material', 'move'])
+for (const id of ['pour', 'machine', 'mechanism', 'head', 'sound', 'setting', 'tray', 'material', 'move'])
   get(id).onchange = () => {
     if (id === 'mechanism' || id === 'machine') showView()
     applySettings(id)
   }
+function relight() {
+  showLight()
+  art.configure(settings())
+  draw(position, position === 1 && !frame)
+  if (photoDrawing === strokes && position === 1) art.copyDrawing(result)
+}
+hue.oninput = tint.oninput = relight
+hue.onchange = tint.onchange = saveSettings
+// Use the native range for keyboard and assistive input. Pointer angles
+// follow the colour wheel clockwise from red at twelve o'clock.
+function turnDial(event: PointerEvent) {
+  if (!hue.hasPointerCapture(event.pointerId)) return
+  const rect = hue.getBoundingClientRect()
+  const x = event.clientX - rect.left - rect.width / 2
+  const y = event.clientY - rect.top - rect.height / 2
+  if (Math.hypot(x, y) < 5) return
+  const next = (Math.round(Math.atan2(x, -y) * 180 / Math.PI) + 360) % 360
+  if (next === hue.valueAsNumber) return
+  hue.valueAsNumber = next
+  relight()
+}
+hue.onpointerdown = (event) => {
+  if (!event.isPrimary || event.button !== 0) return
+  event.preventDefault()
+  hue.focus({ preventScroll: true })
+  hue.setPointerCapture(event.pointerId)
+  turnDial(event)
+}
+hue.onpointermove = turnDial
+hue.onlostpointercapture = saveSettings
+button('reset-light').onclick = () => {
+  hue.value = hue.defaultValue
+  tint.value = tint.defaultValue
+  relight()
+  saveSettings()
+}
+
 const keys = Object.keys(boom) as (keyof View)[]
 const cameraNotes: Record<AutomaticView, string> = {
   story:
@@ -973,7 +1035,7 @@ function showGuide(image?: HTMLImageElement) {
   if (inspecting) inspect(false)
   refresh()
   button('remove').hidden = get('guide-controls').hidden = !guide
-  button('trace').textContent = guide ? 'Change photo' : 'Trace a photo'
+  button('trace').textContent = guide ? 'Change photo' : 'Trace manually'
   updateRange(input('opacity'))
   draw(1, true)
   stop()
@@ -981,22 +1043,54 @@ function showGuide(image?: HTMLImageElement) {
 let tracing = false
 let original: HTMLImageElement | undefined
 let planner: Worker | undefined
+const method = select('image-mode')
+const analysis = get('image-analysis')
+let guidance: Guidance | undefined
 const source = get<HTMLCanvasElement>('source-image')
 const result = get<HTMLCanvasElement>('sand-image')
+let photoDrawing: Stroke[] | undefined
 const report = get('image-report')
 const convert = button('convert-image')
 const setting = (name: string) => input('image-' + name).valueAsNumber / 100
+function showAnalysis(maps: Guidance) {
+  guidance = maps
+  const canvas = get<HTMLCanvasElement>('image-map')
+  canvas.width = aiCols
+  canvas.height = aiRows
+  const c = canvas.getContext('2d')!
+  const image = c.createImageData(aiCols, aiRows)
+  for (let i = 0; i < maps.focus.length; i++) {
+    const edge = maps.contour[i], fill = maps.focus[i] * (1 - edge)
+    image.data[4 * i] = 20 + 165 * fill + 235 * edge
+    image.data[4 * i + 1] = 18 + 87 * fill + 237 * edge
+    image.data[4 * i + 2] = 17 + 23 * fill + 238 * edge
+    image.data[4 * i + 3] = 255
+  }
+  c.putImageData(image, 0, 0)
+  analysis.hidden = false
+}
+
 function prepareImage() {
   if (!original) return
+  guidance = undefined
+  analysis.hidden = true
+  const ai = method.value === 'ai'
+  get('image-method').textContent = ai
+    ? 'AI finds the subject and traces contours on this device. Your photo stays in this tab.'
+    : 'Match light and shade using the original converter.'
+  const wGrid = ai ? aiCols : cols
+  const hGrid = ai ? aiRows : rows
+  source.width = wGrid
+  source.height = hGrid
   const c = source.getContext('2d')!
   const trim = setting('crop')
   const w = original.naturalWidth,
     h = original.naturalHeight
-  const scale = Math.min(cols / w, rows / h)
+  const scale = Math.min(wGrid / w, hGrid / h)
   const fittedWidth = Math.max(1, Math.round(w * scale))
   const fittedHeight = Math.max(1, Math.round(h * scale))
   c.fillStyle = 'white'
-  c.fillRect(0, 0, cols, rows)
+  c.fillRect(0, 0, wGrid, hGrid)
   c.imageSmoothingQuality = 'high'
   c.drawImage(
     original,
@@ -1004,13 +1098,13 @@ function prepareImage() {
     h * trim,
     w * (1 - 2 * trim),
     h * (1 - 2 * trim),
-    Math.floor((cols - fittedWidth) / 2),
-    Math.floor((rows - fittedHeight) / 2),
+    Math.floor((wGrid - fittedWidth) / 2),
+    Math.floor((hGrid - fittedHeight) / 2),
     fittedWidth,
     fittedHeight,
   )
-  const image = c.getImageData(0, 0, cols, rows)
-  extendEdges(image.data, cols, rows, fittedWidth, fittedHeight)
+  const image = c.getImageData(0, 0, wGrid, hGrid)
+  extendEdges(image.data, wGrid, hGrid, fittedWidth, fittedHeight)
   c.putImageData(image, 0, 0)
 }
 function cancelPlan() {
@@ -1020,6 +1114,7 @@ function cancelPlan() {
 }
 function changed() {
   cancelPlan()
+  photoDrawing = undefined
   result.getContext('2d')!.clearRect(0, 0, cols, rows)
   report.textContent = 'Ready to convert locally.'
 }
@@ -1036,14 +1131,20 @@ for (const range of document.querySelectorAll<HTMLInputElement>('#image-tools in
     changed()
   }
 }
-select('image-passes').onchange = changed
-button('close-image').onclick = () => {
-  cancelPlan()
-  original = undefined
-  get('image-tools').hidden = true
-  source.getContext('2d')!.clearRect(0, 0, cols, rows)
+method.onchange = () => {
+  prepareImage()
   changed()
 }
+select('image-passes').onchange = changed
+function closePhoto() {
+  original = undefined
+  guidance = undefined
+  get<HTMLCanvasElement>('image-map').width = 0
+  get('image-tools').hidden = true
+  source.width = 0
+  changed()
+}
+button('close-image').onclick = closePhoto
 convert.onclick = () => {
   if (!original || pointer !== undefined) return
   stop()
@@ -1056,19 +1157,29 @@ convert.onclick = () => {
     texture: setting('texture'),
     relief: setting('relief'),
   }
-  const pixels = source.getContext('2d')!.getImageData(0, 0, cols, rows).data
+  const ai = method.value === 'ai'
+  const pixels = source.getContext('2d')!.getImageData(0, 0, source.width, source.height).data
   const worker = new Worker(new URL('./photo.worker.ts', import.meta.url), { type: 'module' })
   planner = worker
   convert.disabled = true
-  report.textContent = 'Testing pours and lifts…'
+  report.textContent = ai && !guidance ? 'Finding the subject and contours…' : 'Testing pours and lifts…'
   worker.onerror = () => {
     if (planner !== worker) return
     cancelPlan()
     report.textContent = 'Could not plan the drawing. Try fewer passes.'
   }
-  worker.onmessage = ({ data }: MessageEvent<ReturnType<typeof interpret>>) => {
+  worker.onmessage = ({ data }: MessageEvent<PhotoReply>) => {
     if (planner !== worker) return
+    if ('guidance' in data) {
+      showAnalysis(data.guidance)
+      report.textContent = 'Testing pours and lifts along the contours…'
+      return
+    }
     cancelPlan()
+    if ('error' in data) {
+      report.textContent = data.error
+      return
+    }
     if (current !== strokes || pointer !== undefined || controller || options.material !== settings().material) {
       report.textContent = 'Studio changed. Create the drawing again when ready.'
       return
@@ -1081,15 +1192,29 @@ convert.onclick = () => {
     art.configure(settings())
     saveSettings()
     replace({ strokes: data.strokes, bare: true })
+    photoDrawing = strokes
     art.copyDrawing(result)
     report.textContent =
+      (ai ? 'AI guided · ' : 'Classic · ') +
       data.strokes.length.toLocaleString() +
       ' strokes · ' +
       Math.ceil(art.duration / 60) +
       ' min at natural speed. Press Replay to watch.'
     get('image-tools').scrollIntoView({ block: 'nearest' })
   }
-  worker.postMessage({ pixels, options }, [pixels.buffer])
+  worker.postMessage({ pixels, options, ai, guidance }, [pixels.buffer])
+}
+function loadPhoto(image: HTMLImageElement) {
+  original = image
+  get('image-tools').hidden = false
+  prepareImage()
+  changed()
+}
+button('guide-to-image').onclick = () => {
+  if (!guide) return
+  method.value = 'ai'
+  loadPhoto(guide)
+  get('image-tools').scrollIntoView({ block: 'nearest' })
 }
 button('choose-image').onclick = () => {
   tracing = false
@@ -1110,13 +1235,10 @@ input('photo').onchange = async () => {
     const image = new Image()
     image.src = url
     await image.decode()
-    if (asGuide) showGuide(image)
-    else {
-      original = image
-      get('image-tools').hidden = false
-      prepareImage()
-      changed()
-    }
+    if (asGuide) {
+      closePhoto()
+      showGuide(image)
+    } else loadPhoto(image)
   } catch {
     get('status').textContent = 'Could not read this photo. Try a PNG or JPEG.'
   } finally {

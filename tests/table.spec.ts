@@ -22,7 +22,7 @@ async function table(page: Page) {
       return result
     }
     return {
-      object: hash(780, 250, 300, 165),
+      object: hash(780, 250, 300, 145),
       bowl: hash(20, 190, 220, 205),
       glass: hash(110, 500, 860, 540),
       ledge: hash(60, 1130, 900, 210),
@@ -127,6 +127,10 @@ for (const webgl of [true, false]) {
     }
     await material.selectOption('river')
     expect(await table(page)).toEqual(river)
+    await page.locator('#light-hue').fill('220')
+    expect((await table(page)).glass).not.toBe(river.glass)
+    await page.locator('#reset-light').click()
+    expect(await table(page)).toEqual(river)
   })
 }
 
@@ -140,7 +144,14 @@ test('an independent movie renderer matches a scrubbed preview and can release t
     const { replay }: typeof import('../src/lightbox/replay.ts') = await import(root + 'replay.ts')
     const { readModel }: typeof import('../src/lightbox/model.ts') = await import(root + 'model.ts')
     const model = await readModel(await (await fetch('/tests/fixtures/model.glb')).arrayBuffer())
-    const settings = { artifact: model, pour: true, material: 'quartz' as const, seconds: 15 }
+    const { backlight }: typeof import('../src/lightbox/backlight.ts') = await import(root + 'backlight.ts')
+    const settings = {
+      artifact: model,
+      pour: true,
+      material: 'quartz' as const,
+      seconds: 15,
+      backlight: backlight(200, 60),
+    }
     async function renderer(frames: number) {
       const canvas = document.createElement('canvas')
       canvas.width = 1080
@@ -200,4 +211,82 @@ test('an independent movie renderer matches a scrubbed preview and can release t
   expect(result.reverse).toEqual(result.reference)
   expect(result.after).toEqual(result.reference.at(-1))
   expect(result.again).toEqual(result.early)
+})
+
+test('tray finishes and settings persist independently of the sand and film position', async ({ page }) => {
+  await setup(page)
+  const tray = page.locator('#tray')
+  const setting = page.locator('#setting')
+  await expect(tray).toHaveValue('walnut')
+  await expect(setting).toHaveValue('morning')
+  const initial = await table(page)
+  const finishes = new Set([initial.ledge])
+  for (const option of ['oak', 'brass', 'ceramic']) {
+    await tray.selectOption(option)
+    const next = await table(page)
+    expect(next.glass).toBe(initial.glass)
+    expect(next.object).toBe(initial.object)
+    finishes.add(next.ledge)
+  }
+  expect(finishes.size).toBe(4)
+  await setting.selectOption('studio')
+  const lamp = await table(page)
+  await setting.selectOption('rain')
+  const rainy = await table(page)
+  expect(rainy.glass).toBe(initial.glass)
+  expect(lamp.glass).toBe(initial.glass)
+  expect(new Set([initial.object, lamp.object, rainy.object]).size).toBe(3)
+  await expect(page.locator('#position')).toHaveValue('1')
+  await page.reload()
+  await expect(page.locator('body.art main:not([inert])')).toBeVisible()
+  await expect(tray).toHaveValue('ceramic')
+  await expect(setting).toHaveValue('rain')
+  expect(await table(page)).toEqual(rainy)
+})
+
+test('table light follows the dial, keyboard and tint independently of the room and drawing', async ({ page }) => {
+  await setup(page)
+  const hue = page.locator('#light-hue')
+  const tint = page.locator('#light-tint')
+  const initial = await table(page)
+  await expect(hue).toHaveValue('35')
+  await tint.fill('85')
+  await hue.scrollIntoViewIfNeeded()
+  const box = (await hue.boundingBox())!
+  const x = box.x + box.width / 2
+  const y = box.y + box.height / 2
+  await page.mouse.move(x, y - 30)
+  await page.mouse.down()
+  await page.mouse.move(x - 30, y)
+  await expect(hue).toHaveValue('270')
+  await page.mouse.up()
+  await hue.press('ArrowRight')
+  await expect(hue).toHaveValue('271')
+  await expect(page.locator('#hue-value')).toHaveText('271°')
+  const violet = await table(page)
+  expect(violet.glass).not.toBe(initial.glass)
+  expect(violet.object).toBe(initial.object)
+  expect(violet.ledge).toBe(initial.ledge)
+  await expect(page.locator('#position')).toHaveValue('1')
+  await page.reload()
+  await expect(page.locator('body.art main:not([inert])')).toBeVisible()
+  await expect(hue).toHaveValue('271')
+  await expect(tint).toHaveValue('85')
+  expect(await table(page)).toEqual(violet)
+  await page.locator('#reset-light').click()
+  expect(await table(page)).toEqual(initial)
+  await page.locator('#bare').click()
+  const colour = () =>
+    page
+      .locator('.paper canvas')
+      .evaluate((canvas: HTMLCanvasElement) =>
+        Array.from(canvas.getContext('2d')!.getImageData(540, 750, 1, 1).data),
+      )
+  await tint.fill('100')
+  await hue.fill('240')
+  const blue = await colour()
+  expect(blue[2] - blue[0]).toBeGreaterThan(120)
+  await tint.fill('0')
+  const white = await colour()
+  expect(Math.max(...white) - Math.min(...white)).toBeLessThan(5)
 })
