@@ -1,6 +1,13 @@
 import { createElement, BookmarkPlus, Check, ExternalLink, type IconNode } from 'lucide'
 import type { PhotoCredit } from './library.ts'
-import { presetsFor, type ImageBank, type SourceItem, type SourceSearchResponse } from './sourceTypes.ts'
+import {
+  presetsFor,
+  stockBanks,
+  type BankStatus,
+  type ImageBank,
+  type SourceItem,
+  type SourceSearchResponse,
+} from './sourceTypes.ts'
 import { assessImage, type PhotoFit } from './suitability.ts'
 
 type ImportActions = {
@@ -34,11 +41,11 @@ function slugName(title: string, mime: string) {
   return (base || 'photo') + ext
 }
 
-async function fetchRemoteFile(url: string, titleHint: string, signal?: AbortSignal) {
+async function fetchRemoteFile(url: string, titleHint: string, signal?: AbortSignal, ping?: string) {
   const response = await fetch('/api/sources/fetch', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'X-Sand-Studio': 'sources' },
-    body: JSON.stringify({ url }),
+    body: JSON.stringify(ping ? { url, ping } : { url }),
     signal,
   })
   if (!response.ok) {
@@ -66,6 +73,7 @@ export function sourceFinder(actions: ImportActions) {
   const resultsWrap = document.getElementById('source-results')!
   const status = document.getElementById('source-status')!
   const moreButton = document.getElementById('source-more') as HTMLButtonElement
+  const keyHint = document.getElementById('source-keys')!
 
   let activePreset = ''
   const presets = presetsFor()
@@ -74,6 +82,28 @@ export function sourceFinder(actions: ImportActions) {
   let page = 1
   let searchAbort: AbortController | undefined
   let entries: RankedEntry[] = []
+  let keys: BankStatus = { pixabay: false, unsplash: false }
+
+  // Banks without a key stay listed but disabled, with a setup hint.
+  function applyKeys() {
+    const any = stockBanks.some((bank) => keys[bank])
+    for (const bank of stockBanks) {
+      const option = bankSelect.querySelector<HTMLOptionElement>(`option[value="${bank}"]`)
+      if (!option) continue
+      option.disabled = !keys[bank]
+      option.textContent = (bank === 'pixabay' ? 'Pixabay' : 'Unsplash') + (keys[bank] ? '' : ' (add key)')
+    }
+    keyHint.hidden = any
+  }
+
+  void fetch('/api/sources/banks')
+    .then((response) => (response.ok ? (response.json() as Promise<BankStatus>) : undefined))
+    .then((status) => {
+      if (!status) return
+      keys = { pixabay: !!status.pixabay, unsplash: !!status.unsplash }
+      applyKeys()
+    })
+    .catch(() => {})
 
   function renderPresetButtons() {
     presetsWrap.replaceChildren(
@@ -170,7 +200,7 @@ export function sourceFinder(actions: ImportActions) {
       openButton.disabled = true
       status.textContent = `Importing “${item.title}”…`
       try {
-        const file = await fetchRemoteFile(item.imageUrl, item.title)
+        const file = await fetchRemoteFile(item.imageUrl, item.title, undefined, item.downloadPing)
         if (openAfter) {
           await actions.openImported(file, credit)
           status.textContent = `Opened “${item.title}” and saved it to your library.`
@@ -234,7 +264,7 @@ export function sourceFinder(actions: ImportActions) {
       resultsWrap.replaceChildren()
     }
     status.textContent =
-      nextPage === 1 ? 'Searching free image banks…' : `Loading page ${nextPage}…`
+      nextPage === 1 ? 'Searching image banks…' : `Loading page ${nextPage}…`
     try {
       const response = await fetch('/api/sources/search', {
         method: 'POST',

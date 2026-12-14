@@ -88,6 +88,8 @@ The planner uses those maps on a 680 × 462 grid to steer pours and lifts, prior
 
 **Detail** controls how many corrections the robot makes, **Contrast** changes tonal separation and **Texture** emphasises edges. **Foreground relief** adds clumps near bright flecks on dark edges in the lower part of the image. Set it to zero for portraits or lettering. A detailed photo can take many minutes to draw. Reduce **Refinements** or **Detail** for a shorter film.
 
+**Or find a free photo** searches Pixabay and Unsplash for modern stock photos, with subject chips tuned for short video. It needs a free key from either: copy `.env.example` to `.env.local`, add a [Pixabay](https://pixabay.com/api/docs/) key or an [Unsplash](https://unsplash.com/oauth/applications) Access Key and restart `npm run dev`. Keys stay on the local server. **Space** searches NASA's public-domain images and needs no key. Results are cached for a day, which keeps Unsplash's demo limit of 50 searches an hour within reach.
+
 **Photo → Photo library** keeps imported originals in this browser, including dropped images and tracing guides. Select a thumbnail to reopen it, **Trace** to use it as a guide, or **Delete** to remove the saved copy. Clearing site data also clears the library. Keep your original files as a backup.
 
 **Trace manually** places a temporary guide on the glass. Only your marks appear during replay and export. Choose **Use photo for AI drawing** to open the same guide in Photo before generating.
