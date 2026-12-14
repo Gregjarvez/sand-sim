@@ -19,6 +19,7 @@ import type { PhotoReply } from './photo.worker.ts'
 import { sourceFinder } from './sources.ts'
 import { refineSandFit, type PhotoFit } from './suitability.ts'
 import { valley } from './valley.ts'
+import { sandGuide } from './mineral.ts'
 import '../style.css'
 import './lightbox.css'
 import { boom, mountPanel, tabs, type Tab } from './panel.ts'
@@ -1347,6 +1348,7 @@ const photoRecords = new WeakMap<
   Promise<{ id: string; plan?: PhotoPlan; fit?: PhotoFit } | undefined>
 >()
 let lastPlan: PhotoPlan | undefined
+let paletteChosen = false
 let directing: AbortController | undefined
 let reviewing: AbortController | undefined
 function showPlan(plan?: PhotoPlan) {
@@ -1406,7 +1408,10 @@ function prepareImage() {
   const director = method.value === 'director'
   const palette = select('image-palette')
   palette.querySelector<HTMLOptionElement>('[value=auto]')!.disabled = !director
-  if (!director && palette.value === 'auto') palette.value = 'natural'
+  // The director picks sands by default. The local methods keep one Look
+  // sand unless you chose a palette.
+  if (!director && palette.value === 'auto') palette.value = paletteChosen ? 'natural' : 'mono'
+  if (director && !paletteChosen) palette.value = 'auto'
   get('image-director').hidden = !director
   get('image-manual').hidden = director
   describeMethod()
@@ -1487,7 +1492,10 @@ method.onchange = () => {
   prepareImage()
   changed()
 }
-select('image-palette').onchange = changed
+select('image-palette').onchange = () => {
+  paletteChosen = true
+  changed()
+}
 select('image-passes').onchange = changed
 // Highlight the photo open in Photo to sand, or else the tracing guide.
 let marking = 0
@@ -1555,7 +1563,10 @@ async function generatePhoto() {
     const answer = await requestStudio({
       provider: plan.provider,
       model: plan.model,
-      question: 'Create a new sand drawing and camera story for this fitted photo. Return an artist plan with subject-specific regions and camera shots. Choose the order and pacing creatively for this image. Show tool context between brief close-ups and save a clear reveal. When Scout is visible, use acting to direct one or two brief Pip gestures with intentional gaze and ear movement that fit the subject unless the brief asks otherwise. Sand palette preference is ' + select('image-palette').value + '. ' + plan.direction,
+      question: 'Create a new sand drawing and camera story for this fitted photo. Return an artist plan with subject-specific regions and camera shots. Choose the order and pacing creatively for this image. Show tool context between brief close-ups and save a clear reveal. When Scout is visible, use acting to direct one or two brief Pip gestures with intentional gaze and ear movement that fit the subject unless the brief asks otherwise. ' +
+        (select('image-palette').value === 'auto'
+          ? 'Choose the palette and sands that make this subject look its best. '
+          : 'The user chose the ' + select('image-palette').value + ' palette. ') + plan.direction,
       scene: JSON.stringify(scene),
       history: [],
       attachment: 'photo',
@@ -1567,14 +1578,14 @@ async function generatePhoto() {
       throw Error('The scene changed. Generate again when ready.')
     if (!answer.artist || !answer.shots.length) throw Error('The provider returned an incomplete plan.')
     directing = undefined
-    createDrawing(answer, { ...plan, answer }, input('review-auto').checked)
+    createDrawing(answer, { ...plan, answer })
   } catch (error) {
     if (directing !== request) return
     cancelPlan()
     report.textContent = (error as Error).message + ' Retry or choose Local AI.'
   }
 }
-function createDrawing(proposal?: Answer, plan?: PhotoPlan, review = false) {
+function createDrawing(proposal?: Answer, plan?: PhotoPlan) {
   if (!original || pointer !== undefined || controller || planner || directing) return
   stop()
   const current = strokes, edit = story
@@ -1691,11 +1702,6 @@ function createDrawing(proposal?: Answer, plan?: PhotoPlan, review = false) {
       ' min at natural speed. Press Replay to watch.' +
       (proposal?.shots.length ? (applied ? ' Story edits applied.' : ' No matching camera interval.') : '')
     get('image-tools').scrollIntoView({ block: 'nearest' })
-    // The director watches its own plan before anyone presses Play.
-    if (review) {
-      const made = report.textContent ?? ''
-      setTimeout(() => void reviewCut(made))
-    }
   }
   worker.postMessage({ pixels, options, ai, guidance }, [pixels.buffer])
 }
@@ -1812,7 +1818,7 @@ async function shootRushes(signal: AbortSignal) {
   }
 }
 
-async function reviewCut(after = '') {
+async function reviewCut() {
   if (!strokes.length || controller || planner || directing || reviewing || pointer !== undefined) return
   if (provider.disabled) {
     report.textContent = 'Finish the current chat request first.'
@@ -1843,12 +1849,10 @@ async function reviewCut(after = '') {
     }, request.signal)
     if (reviewing !== request) return
     showReview(answer, rushes, session)
-    report.textContent = (after ? after + ' ' : '') +
-      (get('review-actions').hidden ? 'The director would keep this cut.' : 'The director proposes a revision below.')
+    report.textContent = get('review-actions').hidden ? 'The director would keep this cut.' : 'The director proposes a revision below.'
   } catch (error) {
     if (reviewing !== request) return
-    report.textContent = (after ? after + ' ' : '') + (request.signal.aborted ? 'Review cancelled.'
-      : 'Review unavailable: ' + (error as Error).message)
+    report.textContent = request.signal.aborted ? 'Review cancelled.' : 'Review unavailable: ' + (error as Error).message
   } finally {
     if (reviewing === request) {
       reviewing = undefined
@@ -1896,6 +1900,8 @@ function studioScene() {
     controls: panel(elbow, chosenFormat()),
     tools,
     photoPalette: select('image-palette').value,
+    // Grain colours, so the director can choose sands by appearance.
+    sands: sandGuide,
     drawingTool: {
       material: select('pour-material').value || null,
       contact: select('contact').value, tip, width: input('size').valueAsNumber,

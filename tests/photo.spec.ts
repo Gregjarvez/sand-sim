@@ -178,7 +178,6 @@ test('Photo directs one image, saves its plan and replays it offline after reloa
   await page.locator('#image-palette').selectOption('auto')
   await page.locator('#image-brief').fill('Highlight the stripe.')
   await page.locator('#image-crop').fill('3')
-  await page.locator('#review-auto').uncheck()
   expect(requests).toHaveLength(0)
   await page.locator('#convert-image').click()
   await expect(page.locator('#image-report')).toContainText('Story edits applied', { timeout: 20000 })
@@ -249,9 +248,18 @@ test('the director reviews rendered rushes of its plan and its revision applies 
   await page.goto('/?physics=2d')
   await loadLines(page)
   await page.locator('#image-brief').fill('Make Pip curious.')
+  // The director chooses the sands unless you pick a palette.
+  await expect(page.locator('#image-palette')).toHaveValue('auto')
   await page.locator('#convert-image').click()
+  await expect(page.locator('#image-report')).toContainText('Story edits applied', { timeout: 20000 })
+  expect(requests[0].question).toContain('Choose the palette and sands that make this subject look its best.')
+  expect(JSON.parse(requests[0].scene).sands.coral).toMatch(/^#dd8777 · salmon pink/)
+  // The review runs only on request.
+  await expect(page.locator('#image-review')).toBeHidden()
+  expect(requests).toHaveLength(1)
+  await page.locator('#review-cut').click()
   await expect(page.locator('#image-review')).toBeVisible({ timeout: 40000 })
-  await expect(page.locator('#image-report')).toContainText('Story edits applied. The director proposes a revision')
+  await expect(page.locator('#image-report')).toContainText('The director proposes a revision')
   expect(requests.map(r => r.attachment)).toEqual(['photo', 'review'])
   const review = requests[1]
   expect(review.history).toEqual([])
@@ -306,6 +314,8 @@ test('Photo cancels generation and keeps the drawing when the provider is unavai
   await expect(page.locator('#image-report')).toContainText('Provider offline.')
   await expect(page.locator('#drawing-name')).toHaveText('Bloom')
   await page.locator('#image-mode').selectOption('ai')
+  // Local conversion keeps one Look sand unless a palette was chosen.
+  await expect(page.locator('#image-palette')).toHaveValue('mono')
   await page.locator('#convert-image').click()
   await expect(page.locator('#image-report')).toContainText('Local AI ·', { timeout: 20000 })
   expect(requests).toBe(2)
