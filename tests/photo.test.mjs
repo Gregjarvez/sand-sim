@@ -133,6 +133,34 @@ test('the Director carves the early subject before finishing the wide pours', ()
   assert.ok(broad.strokes.every(s => toolFor(s) === 'diffuser'))
 })
 
+test('a late region is drawn through every pass after the rest of the picture', () => {
+  const count = aiCols * aiRows
+  const pixels = new Uint8ClampedArray(count * 4).fill(255)
+  const focus = new Float32Array(count)
+  const contour = new Float32Array(count)
+  for (let i = 0; i < count; i++) {
+    const x = i % aiCols, y = Math.floor(i / aiCols)
+    const dx = x - (x < 340 ? 170 : 510)
+    const r = Math.hypot(dx, y - 231)
+    if (r < 128 && Math.abs(dx) > 4) pixels.fill(42 + (x % 7) * 9, i * 4, i * 4 + 3)
+    focus[i] = Math.max(0, 1 - r / 120)
+    contour[i] = Number(Math.abs(r - 128) < 2)
+  }
+  const regions = [
+    { label: 'Left', x: 25, y: 50, radius: 15, order: 'early' },
+    { label: 'Right', x: 75, y: 50, radius: 15, order: 'late' },
+  ]
+  const plan = interpret(pixels, { ...options, passes: 3, detail: 0.5, regions }, { focus, contour })
+  // The late zone is within 184 px of the right region's centre.
+  const distances = s => s.points.map(([x, y]) => Math.hypot(x - 1020, y - 462))
+  const first = plan.strokes.findIndex(s => Math.min(...distances(s)) < 120)
+  const rest = plan.strokes.slice(first)
+  assert.ok(first > 0, 'the rest of the picture is drawn first')
+  assert.ok(rest.every(s => Math.max(...distances(s)) < 230), 'nothing returns outside after the late region starts')
+  assert.ok(rest.some(s => s.action === 'lift'), 'the late region is refined too')
+  assert.ok(plan.strokes.slice(0, first).every(s => Math.min(...distances(s)) > 150), 'the late zone stays empty until then')
+})
+
 test('the final detail pass prioritises the subject and separates dark and bright sides', () => {
   const focus = new Float32Array(aiCols * aiRows)
   const contour = new Float32Array(focus.length)
@@ -166,11 +194,39 @@ test('photo palettes select minerals by tone and refine the mixed transmission',
   }
 })
 
-test('colour match distinguishes mineral hues across all ten bowls', async () => {
+test('colour match distinguishes mineral hues and keeps gravel for clumps', async () => {
   const { layerOrder, pigment } = await import('../src/lightbox/mineral.ts')
   const input = image(() => 0)
   for (let i = 0; i < cols * rows; i++)
     input.set(pigment[layerOrder[Math.floor(i % cols * layerOrder.length / cols)]], 4 * i)
   const { strokes } = interpret(input, { ...options, palette: 'full' })
-  assert.deepEqual(new Set(strokes.filter(s => s.action === 'pour').map(s => s.material)), new Set(layerOrder))
+  const used = new Set(strokes.filter(s => s.action === 'pour').map(s => s.material))
+  assert.deepEqual(used, new Set(layerOrder.filter(kind => kind !== 'gravel')))
 })
+
+test('colour match leaves out a sand that would cover only a sliver', async () => {
+  const { pigment } = await import('../src/lightbox/mineral.ts')
+  const input = image(() => 0)
+  // Desert everywhere, with a starry stripe across 2% of the width.
+  for (let i = 0; i < cols * rows; i++) input.set(pigment[i % cols < cols * 0.02 ? 'starry' : 'desert'], 4 * i)
+  const { strokes } = interpret(input, { ...options, palette: 'full' })
+  const used = new Set(strokes.filter(s => s.action === 'pour').map(s => s.material))
+  assert.ok(used.has('desert'))
+  assert.ok(!used.has('starry'))
+})
+
+test('a region can pin a sand for mixed palettes and mono ignores it', () => {
+  const input = image(x => (x % 40 < 20 ? 60 : 150))
+  const regions = [{ label: 'Rose', x: 75, y: 50, radius: 20, order: 'natural', material: 'garnet' }]
+  const pours = interpret(input, { ...options, palette: 'natural', regions }).strokes.filter(s => s.action === 'pour')
+  const centre = s => s.points.reduce(([u, v], [x, y]) => [u + x / s.points.length, v + y / s.points.length], [0, 0])
+  // The region sits at 75% across, half way down, with a 272 px radius.
+  const distance = s => Math.hypot(centre(s)[0] - 1020, centre(s)[1] - 462)
+  const inside = pours.filter(s => distance(s) < 200)
+  assert.ok(inside.length > 0)
+  assert.ok(inside.every(s => s.material === 'garnet'))
+  assert.ok(pours.filter(s => distance(s) > 272).every(s => s.material !== 'garnet'))
+  const mono = interpret(input, { ...options, regions }).strokes
+  assert.ok(mono.every(s => !s.material))
+})
+

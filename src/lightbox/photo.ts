@@ -45,33 +45,42 @@ export function interpret(pixels: Uint8ClampedArray, options: PhotoOptions, guid
   const mixed = options.palette !== undefined && options.palette !== 'mono'
   const extinction = mineral[mixed ? 'river' : options.material].extinction[1]
   const weights = layerOrder.map(kind => mineral[kind].extinction[1] / extinction)
+  const palette = options.palette === 'full' ? sandsFor(pixels, luma) : []
+  const pinned = mixed && options.regions?.some(region => region.material)
   // Keep each continuous path on one supply. Match its optical dose to
   // the planner's reference sand before measuring the actual deposits.
   function colour(stroke: Stroke) {
     if (!mixed || stroke.action !== 'pour') return
-    let tone = 0
+    let tone = 0,
+      cx = 0,
+      cy = 0
     const rgb = [0, 0, 0]
     for (const [x, y] of stroke.points) {
       const u = Math.min(cols - 1, Math.max(0, x >> shift))
       const v = Math.min(rows - 1, Math.max(0, y >> shift))
       const index = v * cols + u
       tone += luma[index]
+      cx += x / stroke.points.length
+      cy += y / stroke.points.length
       if (options.palette === 'full')
         for (let c = 0; c < 3; c++) rgb[c] += pixels[4 * index + c] / stroke.points.length
     }
     tone /= stroke.points.length
     let kind: Material = options.palette === 'duo' ? (tone < 0.46 ? 'basalt' : 'quartz')
       : tone < 0.3 ? 'basalt' : tone < 0.64 ? 'river' : 'quartz'
-    if (options.palette === 'full') {
-      let best = Infinity
-      for (const candidate of layerOrder) {
-        const [r, g, b] = pigment[candidate]
-        const error = (r - rgb[0]) ** 2 + (g - rgb[1]) ** 2 + (b - rgb[2]) ** 2
-        if (error < best) {
-          best = error
-          kind = candidate
+    if (options.palette === 'full') kind = nearest(rgb, palette)
+    // A director's pinned sand wins where its region is the strongest.
+    if (pinned) {
+      let strongest = 0.2,
+        choice: Material | null | undefined
+      for (const region of options.regions!) {
+        const weight = emphasis(cx, cy, region)
+        if (weight > strongest) {
+          strongest = weight
+          choice = region.material
         }
       }
+      if (choice) kind = choice
     }
     stroke.material = kind
     stroke.pressure = clamp((stroke.pressure ?? 1) * extinction / mineral[kind].extinction[1])
@@ -157,13 +166,16 @@ export function interpret(pixels: Uint8ClampedArray, options: PhotoOptions, guid
     strokes.push(...batch)
     measure(record)
   }
+  // Late regions are held back until the rest of the picture is done, so
+  // their colour or feature arrives last instead of in every pass.
+  const late = directed ? lateZone(options.regions!, cols, rows, scale) : undefined
   const budget = (pass: number) => {
     const extra = guidance ? [400, 520, 610, 830, 480][pass] : pass === 3 ? 880 : 400
     return Math.round(120 + options.detail * extra)
   }
   // Walk neighbouring patches of similar required flow. Keep following
   // the same heading until a contour turns or the correction changes sign.
-  function layer(pass: number, limit = budget(pass), before?: Float32Array) {
+  function layer(pass: number, limit = budget(pass), before?: Float32Array, zone?: number) {
     const step = Math.max(1, (32 / scale) >> pass)
     const w = Math.ceil(cols / step),
       h = Math.ceil(rows / step)
@@ -177,6 +189,10 @@ export function interpret(pixels: Uint8ClampedArray, options: PhotoOptions, guid
     for (let i = 0; i < need.length; i++) {
       const x = (i % w) * step,
         y = Math.floor(i / w) * step
+      if (late && zone !== undefined) {
+        const centre = Math.min(rows - 1, y + (step >> 1)) * cols + Math.min(cols - 1, x + (step >> 1))
+        if (late.mask[centre] !== zone) continue
+      }
       let want = 0,
         have = 0,
         previous = 0,
@@ -313,39 +329,63 @@ export function interpret(pixels: Uint8ClampedArray, options: PhotoOptions, guid
       batch.push(...route(group, batch.at(-1) ?? strokes.at(-1), options.regions, start))
     return batch
   }
-  const base = layer(0)
-  const refinements = budget(1)
-  let earlyLifts = 0
-  if (directed) {
-    // Time actual moves, including taps and travel. Shape the first feature
-    // promptly, then allow longer sweeps to avoid constant rack changes.
-    const starts = gestures(base).samples.filter((s) => s.start)
-    // Borrow a few marks from the first refinement for each visit. Keep
-    // most of that pass for balancing the picture once the base is down.
-    const perVisit = Math.round(refinements / 30)
-    let from = 0
-    for (let i = 1; i < starts.length; i++) {
-      if (starts[i].t - starts[from].t < (earlyLifts ? 22 : 4)) continue
-      if (starts.at(-1)!.t - starts[i].t < 6) break
-      const before = measured.slice()
-      apply(base.slice(from, i), false)
-      const lifts = layer(1, perVisit, before)
-      if (lifts.length) apply(lifts, false)
-      earlyLifts += lifts.length
-      from = i
-      if (earlyLifts >= refinements / 4) break
+  function stage(zone?: number, share = 1) {
+    const limit = (pass: number) => Math.max(1, Math.round(budget(pass) * share))
+    const base = layer(0, limit(0), undefined, zone)
+    const refinements = limit(1)
+    let earlyLifts = 0
+    if (directed) {
+      // Time actual moves, including taps and travel. Shape the first feature
+      // promptly, then allow longer sweeps to avoid constant rack changes.
+      const starts = gestures(base).samples.filter((s) => s.start)
+      // Borrow a few marks from the first refinement for each visit. Keep
+      // most of that pass for balancing the picture once the base is down.
+      const perVisit = Math.round(refinements / 30)
+      let from = 0
+      for (let i = 1; i < starts.length; i++) {
+        if (starts[i].t - starts[from].t < (earlyLifts ? 22 : 4)) continue
+        if (starts.at(-1)!.t - starts[i].t < 6) break
+        const before = measured.slice()
+        apply(base.slice(from, i), false)
+        const lifts = layer(1, perVisit, before, zone)
+        if (lifts.length) apply(lifts, false)
+        earlyLifts += lifts.length
+        from = i
+        if (earlyLifts >= refinements / 4) break
+      }
+      apply(base.slice(from))
+    } else apply(base)
+    if (options.passes > 0) apply(layer(1, refinements - earlyLifts, undefined, zone))
+    for (let pass = 2; pass <= options.passes; pass++) apply(layer(pass, limit(pass), undefined, zone))
+    // Each stage finishes its own fine detail, so a late reveal stays last.
+    if (contours) {
+      apply(layer(4, limit(4), undefined, zone))
+      const within = (stroke: Stroke) => zone === undefined || zoneOf(stroke) === zone
+      const dark = contours.dark.filter(within),
+        light = contours.light.filter(within)
+      dark.forEach(colour)
+      const ink = route(dark, strokes.at(-1), options.regions)
+      apply(ink.concat(route(light, ink.at(-1) ?? strokes.at(-1), options.regions)))
     }
-    apply(base.slice(from))
-  } else apply(base)
-  if (options.passes > 0) apply(layer(1, refinements - earlyLifts))
-  for (let pass = 2; pass <= options.passes; pass++) apply(layer(pass))
-  if (guidance && options.passes === 3 && options.detail > 0) {
-    apply(layer(4))
-    const { dark, light } = traceContours(guidance, luma, options.detail, options.texture)
-    dark.forEach(colour)
-    const ink = route(dark, strokes.at(-1), options.regions)
-    apply(ink.concat(route(light, ink.at(-1) ?? strokes.at(-1), options.regions)))
   }
+  const contours =
+    guidance && options.passes === 3 && options.detail > 0
+      ? traceContours(guidance, luma, options.detail, options.texture)
+      : undefined
+  // A contour belongs to the zone holding most of its points.
+  function zoneOf(stroke: Stroke) {
+    let inside = 0
+    for (const [x, y] of stroke.points) {
+      const u = Math.min(cols - 1, Math.max(0, x >> shift))
+      const v = Math.min(rows - 1, Math.max(0, y >> shift))
+      inside += late!.mask[v * cols + u]
+    }
+    return inside * 2 > stroke.points.length ? 1 : 0
+  }
+  if (late) {
+    stage(0, 1 - late.share)
+    stage(1, late.share)
+  } else stage()
   // Reserve relief for small bright flecks against dark textured material.
   // Space the deposits so a continuous light edge cannot turn into a wall.
   const accents: Stroke[] = []
@@ -396,6 +436,66 @@ export function interpret(pixels: Uint8ClampedArray, options: PhotoOptions, guid
     return stroke
   })
   return { strokes: strokes.concat(route(accents, strokes.at(-1), options.regions), marks), errors }
+}
+
+// Gravel is coarse and lumpy. Keep it for clumps and pinned regions rather
+// than matching it to a smooth colour.
+const matchable = layerOrder.filter(kind => kind !== 'gravel')
+
+function nearest(rgb: number[], candidates: readonly Material[]) {
+  let best = Infinity,
+    kind = candidates[0]
+  for (const candidate of candidates) {
+    const [r, g, b] = pigment[candidate]
+    const error = (r - rgb[0]) ** 2 + (g - rgb[1]) ** 2 + (b - rgb[2]) ** 2
+    if (error < best) {
+      best = error
+      kind = candidate
+    }
+  }
+  return kind
+}
+
+// The sands a colour match needs, by share of the shaded picture. A sand
+// that would cover only a sliver costs a trip to the carousel for little colour, so its paths
+// go to the nearest sand that stays.
+export function sandsFor(pixels: Uint8ClampedArray, luma: Float32Array, minimum = 0.04): Material[] {
+  const share = new Map<Material, number>(matchable.map(kind => [kind, 0]))
+  let total = 0
+  for (let i = 0; i < luma.length; i += 3) {
+    // Clear highlights receive no sand.
+    if (luma[i] > 0.92) continue
+    const kind = nearest([pixels[4 * i], pixels[4 * i + 1], pixels[4 * i + 2]], matchable)
+    share.set(kind, share.get(kind)! + 1)
+    total++
+  }
+  const kept = matchable.filter(kind => share.get(kind)! >= minimum * total)
+  return kept.length ? kept : matchable
+}
+
+// Cells closer to a late region than to any other, within nine tenths of
+// its radius. Returns nothing when no late region covers the picture.
+export function lateZone(regions: Region[], cols: number, rows: number, scale: number) {
+  if (!regions.some(region => region.order === 'late')) return
+  const mask = new Uint8Array(cols * rows)
+  let count = 0
+  for (let k = 0; k < mask.length; k++) {
+    const x = ((k % cols) + 0.5) * scale,
+      y = (Math.floor(k / cols) + 0.5) * scale
+    let later = 0,
+      other = 0
+    for (const region of regions) {
+      const weight = emphasis(x, y, region)
+      if (region.order === 'late') later = Math.max(later, weight)
+      else other = Math.max(other, weight)
+    }
+    if (later > 0.1 && later > other) {
+      mask[k] = 1
+      count++
+    }
+  }
+  if (!count || count === mask.length) return
+  return { mask, share: Math.min(0.85, Math.max(0.15, count / mask.length)) }
 }
 
 // Route each pass before simulating it so the preview and replay use the
