@@ -4,6 +4,7 @@ import { wheelAngle, wheelOffset, type Head } from './dispenser.ts'
 import { bowl, left, scale, top } from './film.ts'
 import { fallTime, type Contact } from './gesture.ts'
 import { release, scooped, spoutAt, stream, streamDuration } from './prelude.ts'
+import { drain, flight, gap, gateTime, longMove, stroke, strokeTime } from './quill.ts'
 import { height, width } from './sand.ts'
 import type { Tip } from './tips.ts'
 
@@ -31,6 +32,8 @@ export type Spindle = {
   service?: number
   dose?: number
   retract?: number
+  // Extra extension below the wrist, measured downwards.
+  extension?: number
   nozzle: number
   changer?: Pick<ChangePose, 'lock' | 'mounted'> & { phase?: ChangePose['phase'] }
   // The lightbox knob held in the open chuck.
@@ -53,7 +56,8 @@ const slideLimit = 20
 // Telescope against normal spring travel and short pen lifts. Beyond
 // that stroke the head rises with the carriage to clear the tool rack.
 export function visorZ(p: Pivot, lift = p.scout?.lift ?? 0) {
-  const carriage = p.z - Math.min(p.z + p.compression, slideLimit)
+  const wrist = p.z + (p.extension ?? 0)
+  const carriage = wrist - Math.min(wrist + p.compression, slideLimit)
   return Math.max(p.headHeight ?? visorHeight, carriage + compressedHeight) + lift
 }
 
@@ -91,8 +95,11 @@ export function hinges(x: number, y: number, elbow: Elbow) {
   return { base, joint, ex, ey, x: ex + fore * Math.cos(base + joint), y: ey - fore * Math.sin(base + joint) }
 }
 
-export const gateCloseTime = 0.045
+export const gateCloseTime = gateTime
 export const pourHeight = 0.5 * 9810 * scale * fallTime ** 2
+function guidedGate(t: number, { open, close }: NonNullable<Contact['guided']>) {
+  return ease(t - open, 0, gateTime) * (1 - ease(t - close, 0, gateTime))
+}
 const outlet = (s: Contact) => (s.action === 'pour' ? 1 : 0)
 
 function nextContact(samples: Contact[], t: number) {
@@ -109,6 +116,13 @@ function drawing(samples: Contact[], t: number, tail: number, rest: Spindle, lif
   const a = samples[lo - 1] ?? samples[0],
     b = samples[lo]
   if (!a) return rest
+  // The last sample belongs to the drawing, including the exact frame
+  // where a rack exchange takes over on the following tick.
+  if (a.guided && (!b || !b.guided)) return {
+    x: a.x, y: a.y, z: gap, extension: stroke, nozzle: 1,
+    dose: a.dose, pressure: a.touch, r: a.r, heading: a.heading, tip: a.tip,
+    flow: a.touch * guidedGate(t, a.guided),
+  }
   if (!b) {
     // Clear the raised timber before returning to the pedestal. Hold the
     // unobstructed picture for the latter half of the tail.
@@ -129,6 +143,19 @@ function drawing(samples: Contact[], t: number, tail: number, rest: Spindle, lif
     }
   }
   const begin = b.resume ?? a.t
+  if (a.guided && b.guided && b.start) {
+    const raise = Math.hypot(b.x - a.x, b.y - a.y) > longMove
+    const duration = raise ? strokeTime : 0
+    const depart = a.guided.close + drain
+    const f = ease(t, depart + duration, b.t - duration)
+    const travel = raise ? stroke * ease(t, depart, depart + duration) * (1 - ease(t, b.t - duration, b.t)) : 0
+    return {
+      x: mix(a.x, b.x, f), y: mix(a.y, b.y, f),
+      z: gap + travel, extension: stroke - travel, nozzle: 1,
+      flow: a.touch * guidedGate(t, a.guided),
+      dose: a.dose, pressure: a.touch, r: mix(a.r, b.r, f), heading: a.heading, tip: a.tip,
+    }
+  }
   const u = clamp((t - begin) / Math.max(1e-8, b.t - begin))
   const f = b.start ? ease(u, 0.2, 0.8) : u
   const z = b.start ? lift * ease(u, 0, 0.2) * (1 - ease(u, 0.8, 1)) : 0
@@ -138,9 +165,11 @@ function drawing(samples: Contact[], t: number, tail: number, rest: Spindle, lif
   return {
     x: mix(a.x, b.x, f),
     y: mix(a.y, b.y, f),
-    z: z + nozzle * pourHeight,
+    z: a.guided ? gap : z + nozzle * pourHeight,
+    extension: a.guided ? stroke : undefined,
     dose: mix(a.dose ?? 0, b.dose ?? 0, b.start ? 0 : f),
-    flow: b.start ? outlet(a) * a.touch * (1 - ease(t - a.t, 0, gateCloseTime)) : nozzle * mix(a.touch, b.touch, f),
+    flow: b.start ? outlet(a) * a.touch * (1 - ease(t - a.t, 0, gateCloseTime))
+      : nozzle * mix(a.touch, b.touch, f) * (a.guided ? ease(t - (b.resume ?? a.guided.open), 0, gateTime) : 1),
     pickup: mix(Number(a.action === 'lift'), Number(b.action === 'lift'), f),
     pressure: mix(a.touch, b.touch, f),
     r: mix(a.r, b.r, f),
@@ -219,13 +248,22 @@ export function pivotPath(
   // Only the downstroke excites the tray. Pouring starts above the
   // glass, so the much weaker impulse comes from the first grains.
   const starts = samples.filter(s => s.start)
+  // At these exact instants the last grain has landed and the quill
+  // has not started retracting. A Story hold can safely study the mark.
+  const rests: number[] = []
+  if (options.scout) {
+    for (let i = 1; i < samples.length; i++) {
+      const gate = samples[i - 1].guided
+      if (gate && samples[i].start) rests.push(firstContact + gate.close + drain)
+    }
+  }
   function impact(time: number) {
     if (!vibration) return
     const t = time - firstContact
     const s = starts[nextContact(starts, t) - 1]
     if (!s) return
     const pour = s.action === 'pour'
-    const age = t - s.t - (pour ? fallTime : 0)
+    const age = t - s.t - (s.guided ? flight : pour ? fallTime : 0)
     if (age < 0 || age >= 0.42) return
     const strength = vibration * s.touch * (pour ? 0.32 : 1)
     const rim = !s.action && s.tip !== 'rake' ? s.r : 0
@@ -262,7 +300,7 @@ export function pivotPath(
     if (transfer) {
       const {
         pose,
-        event: { from, to, start, end },
+        event: { from, to, start, cleared, end },
       } = transfer
       // Pip sights along the first stroke from just short of its start,
       // correcting sideways while the tip is still above the surface.
@@ -274,9 +312,15 @@ export function pivotPath(
       const s = pose.mounted === from?.attachment && t < end - 0.26 ? from : to
       const turn = from && s === from ? 1 - ease(t - start, 0.085, 0.31) : ease(t, end - 0.26, end)
       const heading = s?.heading ?? 0
-      const release = 1 - ease(t - start, 0, gateCloseTime)
+      const release = from?.guided
+        ? guidedGate(t, from.guided)
+        : 1 - ease(t - start, 0, gateCloseTime)
       return {
         ...pose,
+        // Extend only on the drawing side of a transfer. The chuck is
+        // fully home at the rack, even when seated below the working gap.
+        extension: (from?.guided && t < cleared) || (to?.guided && t > end - 0.26)
+          ? clamp(gap + stroke - pose.z, 0, stroke) : undefined,
         x: pose.x - adjust * (to?.tangent?.x ?? 0),
         y: pose.y - adjust * (to?.tangent?.y ?? 0),
         changer: pose,
@@ -304,8 +348,10 @@ export function pivotPath(
     const hz = 20
     if (!heights) {
       const count = Math.ceil(duration * hz) + 1
-      const floor = Float32Array.from({ length: count }, (_, i) =>
-        Math.max(visorHeight, spindle(Math.min(i / hz, duration)).z - slideLimit + compressedHeight))
+      const floor = Float32Array.from({ length: count }, (_, i) => {
+        const p = spindle(Math.min(i / hz, duration))
+        return Math.max(visorHeight, p.z + (p.extension ?? 0) - slideLimit + compressedHeight)
+      })
       const peaks = floor.map((z, i) => {
         for (let j = Math.max(0, i - 6); j <= Math.min(count - 1, i + 6); j++) z = Math.max(z, floor[j])
         return z
@@ -324,7 +370,9 @@ export function pivotPath(
   // or replays a contact and never changes the film's physical clock.
   function pose(time: number, manualLift = 0): Pivot {
     const p = spindle(time)
-    const z = Math.max(p.z, lift * clamp(manualLift))
+    const extension = p.extension === undefined ? undefined : p.extension * (1 - clamp(manualLift))
+    const z = extension === undefined ? Math.max(p.z, lift * clamp(manualLift))
+      : p.z + (p.extension ?? 0) - extension
     const t = lead ? pourTime(time) : 0
     const gate = t > release && t < finish ? clamp(stream((t - release) / streamDuration).flow) : (p.flow ?? 0)
     const rotor = head === 'wheel' ? wheelAngle(t) + (p.dose ?? 0) / 3200 : 0
@@ -332,7 +380,7 @@ export function pivotPath(
     const ripple = vibration * (Math.sin(98 * time) + 0.38 * Math.sin(57 * time))
     const compression = load * (head === 'wheel' ? 7 + 0.35 * ripple : 11 + 0.85 * ripple)
     return {
-      ...p, ...hinges(p.x, p.y, options.elbow), z, head, compression, gate, rotor,
+      ...p, ...hinges(p.x, p.y, options.elbow), z, extension, head, compression, gate: manualLift && extension !== undefined ? 0 : gate, rotor,
       headHeight: options.scout ? headHeight(time) : undefined,
     }
   }
@@ -352,9 +400,10 @@ export function pivotPath(
     }
     return { x0: clamp(x0, 0, width), x1: clamp(x1, 0, width), y0: clamp(y0, 0, height), y1: clamp(y1, 0, height) }
   }
-  const liftTime = toolPlan ? lastContact + 0.315 : lastContact + lifted * tail
+  const finalExchange = toolPlan?.exchanges.at(-1)
+  const liftTime = finalExchange ? firstContact + finalExchange.cleared : lastContact + lifted * tail
   // Stop partway back to the rack, before the tool is set down.
-  const approach = toolPlan?.exchanges.at(-1)?.stops.find(s => s.phase === 'Approach')
+  const approach = finalExchange?.stops.find(s => s.phase === 'Approach')
   const retreatEnd = approach ? firstContact + approach.t : lastContact + fold * tail
   return {
     head,
@@ -362,6 +411,7 @@ export function pivotPath(
     pose,
     spindle,
     impact,
+    rests,
     bounds,
     lastContact,
     lifted: liftTime,

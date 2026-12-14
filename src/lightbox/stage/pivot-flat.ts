@@ -80,7 +80,8 @@ export function flatArm(c: CanvasRenderingContext2D, p: Pivot) {
     c.restore()
   }
 
-  const { ex, ey, z } = p
+  const { ex, ey } = p
+  const z = p.z + (p.extension ?? 0)
   c.save()
   c.translate(left, top)
   if (p.changer) {

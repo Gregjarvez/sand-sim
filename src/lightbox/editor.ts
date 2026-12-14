@@ -43,6 +43,7 @@ import { settlingTime } from './sweeps.ts'
 import { width, height, type Stroke, type Point } from './sand.ts'
 import { pattern, parseRecipe, firstDrawing, type Recipe, type Pattern } from './patterns.ts'
 import { paintThumb } from './thumbs.ts'
+import { stroke as quillStroke } from './quill.ts'
 import { defaults, ease, type Elbow } from './pivot.ts'
 import { automaticViews, type AutomaticView } from './framing.ts'
 import { tipWidth, type Tip } from './tips.ts'
@@ -141,7 +142,9 @@ function updateTiming() {
   timedMarkers = next
   timedDuration = duration()
   timing = storyTime(next, timedDuration, scout)
-  playhead = screenTime(position)
+  // Rebuilding an unchanged cut during inspection must not rewind Pip
+  // to the start of a hold that shares this exact source position.
+  if (!timing?.holds || playhead > timing.seconds || timing.sourceAt(playhead) !== position) playhead = screenTime(position)
 }
 const runtime = () => timing?.seconds ?? duration()
 const screenTime = (at: number) => timing?.screenAt(at) ?? at * duration()
@@ -453,10 +456,14 @@ function draw(at: number, editing = false, elapsed?: number, clock?: number) {
   }
   if (inspecting && art.pivot) {
     const { base, joint, z } = art.pivot
-    get('compression').textContent = 'Spring travel ' + (art.pivot.compression / scale).toFixed(1) + ' mm'
+    const extension = art.pivot.extension
+    get('compression').textContent = extension === undefined
+      ? 'Spring travel ' + (art.pivot.compression / scale).toFixed(1) + ' mm'
+      : 'Quill retraction ' + ((quillStroke - extension) / scale).toFixed(1) + ' mm · Gate ' + Math.round(100 * art.pivot.gate) + '%'
+
     get('read1').textContent = Math.round(90 + (base * 180) / Math.PI) + '° base'
     get('read2').textContent = Math.round((Math.abs(joint) * 180) / Math.PI) + '° joint'
-    get('read3').textContent = Math.round(z / scale) + ' mm lift'
+    get('read3').textContent = Math.round(z / scale) + (extension === undefined ? ' mm lift' : ' mm gap')
   }
   showShots()
   input('position').value = String(timing?.holds ? playhead / runtime() : position)
@@ -1245,7 +1252,7 @@ function inspect(on: boolean) {
   get('settings').hidden = !on
   if (on) {
     if (!strokes.length) position = (0.52 * art.lead) / art.duration
-    else if (position === 1 || !art.pivot || (art.pivot.z > 0 && position * art.duration >= art.lead))
+    else if (position === 1 || !art.pivot || (art.pivot.extension === undefined && art.pivot.z > 0 && position * art.duration >= art.lead))
       position = art.contactAt(position === 1 ? 0.52 : position)
     stop()
   }
@@ -1262,7 +1269,7 @@ button('inspect').onclick = () => {
 }
 button('lift').onclick = () => {
   stop()
-  if (!pressed('lift') && art.pivot && art.pivot.z > 0) position = art.contactAt(position)
+  if (!pressed('lift') && art.pivot && art.pivot.extension === undefined && art.pivot.z > 0) position = art.contactAt(position)
   cancelAnimationFrame(liftFrame)
   const from = manualLift,
     to = pressed('lift') ? 0 : 1

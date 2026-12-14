@@ -1,6 +1,6 @@
 import { release, streamDuration } from './prelude.ts'
 
-export const heads = { sleeve: 'Sleeve gate', wheel: 'Metering wheel' }
+export const heads = { sleeve: 'Guided quill', wheel: 'Metering wheel' }
 export type Head = keyof typeof heads
 // Reservoir brackets reach past the visor. The metering outlet stays
 // on its original axis for tool pickup and deposition.

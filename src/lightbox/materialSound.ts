@@ -1,5 +1,6 @@
 import { resonance } from '../audio/grains.ts'
 import { sampleRate } from '../audio/track.ts'
+import { flight } from './quill.ts'
 import { fallTime, type Contact } from './gesture.ts'
 import { height, randomSource, width } from './sand.ts'
 import { teeth, tine } from './tips.ts'
@@ -92,7 +93,7 @@ export function materialSound(score: FilmScore, scale: number) {
     const glass = resonance(sampleRate, 4850 * size, 1.28)
     const grit = resonance(sampleRate, 2110 * size, 0.88)
     const air = resonance(sampleRate, 840, 0.72)
-    const at = (t: number) => Math.round((score.firstContact + t + (vacuum ? 0 : fallTime)) * scale)
+    const at = (t: number) => Math.round((score.firstContact + t + (vacuum ? 0 : a.guided ? flight : fallTime)) * scale)
     let i = at(a.t)
     let flow = 0, cover = 0, flutter = 0
     let seal: ReturnType<typeof glassContact> | undefined

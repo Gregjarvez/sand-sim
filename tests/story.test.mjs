@@ -170,3 +170,26 @@ test('Pip and the hopper have separate silhouettes in automatic close-ups on bot
     }
   }
 })
+
+test('Pip studies finished deposits at varied intervals after the stream clears', () => {
+  const motion = gestures(Array.from({ length: 90 }, (_, i) => ({
+    action: 'pour', tool: 'finger', radius: 8, points: [[i % 2 ? 300 : 810, 350 + i]],
+  })))
+  const rack = schedule(motion.samples, 'sleeve', pourHeight)
+  const clock = timeline(motion, false, true, 1, rack)
+  const path = pivotPath(motion.samples, clock, { head: 'sleeve', scout: true, elbow: 'right', clearance: 14 })
+  const cuts = direct(path, clock, clock.duration, true)
+  assert.deepEqual(direct(path, clock, clock.duration, true), cuts)
+  assert.deepEqual(readStory({ markers: cuts }).markers, cuts)
+  const edit = storyTime(cuts, clock.duration)
+  const pauses = edit.beats.slice(1, -1)
+  assert.ok(pauses.length >= 4)
+  assert.ok(new Set(pauses.map(e => e.beat.reaction)).size >= 3)
+  for (const { from, beat } of pauses) {
+    const time = edit.sourceAt(from) * clock.duration
+    assert.ok(path.rests.some(t => Math.abs(t - time) < 1e-6))
+    assert.equal(path.pose(time).gate, 0)
+    assert.equal(edit.sourceAt(from), edit.sourceAt(from + beat.pause * 0.9))
+    assert.ok(beat.pause >= 0.8)
+  }
+})

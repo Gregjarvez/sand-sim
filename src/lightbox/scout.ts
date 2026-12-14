@@ -1,6 +1,7 @@
 import type { ToolPlan } from './changer.ts'
 import type { Contact } from './gesture.ts'
-import { width } from './sand.ts'
+import { randomSource, width } from './sand.ts'
+import { gap } from './quill.ts'
 import { clamp, ease, mix, pourHeight, type Spindle } from './pivot.ts'
 
 export const reactions = {
@@ -15,31 +16,36 @@ export const reactions = {
 } as const
 export type Reaction = keyof typeof reactions
 
-export type Glance = { time: number; side: number; kind: 'supply' | 'survey' | 'check' }
+export type Glance = { time: number; side: number; kind: 'supply' | 'survey' | 'check' | 'wonder' }
 
 // Use the same decisions for the head and the soundtrack. Prefer a real
 // lift, allowing a continuous stroke to get a look back on a long run.
-export function planGlances(samples: Contact[], firstContact: number, wheel: boolean) {
+export function planGlances(samples: Contact[], firstContact: number, wheel: boolean, tools?: ToolPlan) {
   const looks: Glance[] = []
   const end = samples.at(-1)?.t ?? 0
+  const random = randomSource(389 + Math.round(end * 10))
+  const kinds = ['wonder', 'survey', 'check'] as const
   let due = 6
   for (let i = 1; i < samples.length; i++) {
     const p = samples[i]
     if (p.t < due || p.t > end - 2) continue
+    // The entire rack visit already has its own look, including the
+    // return to the glass. Leave breathing room on both sides of it.
+    if (tools && (tools.at(p.t - 0.75) || tools.at(p.t + 1.1))) continue
     const last = samples[i - 1]
     const supply = p.attachment !== last.attachment || p.resume !== undefined
     if (!supply && !p.start && p.t < due + 2) continue
-    const kind = supply ? 'supply' : looks.length % 3 === 1 ? 'survey' : 'check'
+    const choices = kinds.filter(kind => kind !== looks.at(-1)?.kind)
+    const kind = supply ? 'supply' : !looks.length ? 'wonder' : choices[Math.floor(random() * choices.length)]
     const target = kind === 'survey' ? width / 2 : samples[Math.max(0, i - 24)].x
     const side = supply ? (wheel ? 1 : -1) : Math.sign(target - p.x) || (wheel ? 1 : -1)
     looks.push({ time: firstContact + p.t - 0.35, side, kind })
-    due = p.t + 8 + Math.abs(Math.round(p.x + p.y)) % 7
+    due = p.t + 7 + 5 * random()
   }
   return looks
 }
 
-type Reach = { start: number; end: number; yaw: number }
-type Point = { x: number; y: number; t: number }
+type Reach = { start: number; end: number; yaw: number; rack?: boolean }
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
 const lead = 0.74
 const release = 0.42
@@ -47,25 +53,48 @@ const linkedGap = lead + release
 
 // Only deliberate traverses get a full swivel. Plan on the source clock
 // after scheduling tool changes so a seek can see the same upcoming target.
-export function planTravel(samples: Contact[], first: number, tools?: ToolPlan) {
+export function planTravel(samples: Contact[], first: number, tools?: ToolPlan, looks: Glance[] = []) {
   const moves: Reach[] = []
-  function add(a: Point, b: Point, minimum: number) {
-    const dx = b.x - a.x, dy = b.y - a.y
-    if (Math.hypot(dx, dy) < minimum) return
-    moves.push({ start: first + a.t, end: first + b.t, yaw: Math.atan2(dx, dy) })
-  }
+  const random = randomSource(721 + Math.round((samples[0]?.x ?? 0) * 31 + (samples[0]?.y ?? 0)))
   const transfers = new Set<Contact>()
   for (const { stops, to } of tools?.exchanges ?? []) {
     if (!to) continue
     transfers.add(to)
-    for (let i = 1; i < stops.length; i++) {
-      const b = stops[i]
-      if (b.phase === 'Traverse' || b.phase === 'Approach') add(stops[i - 1], b, 48)
-    }
+    // Aim once at the rack and stay interested through the lock. The
+    // eyes can follow the short move between sockets without a second bow.
+    const i = stops.findIndex(s => s.phase === 'Approach')
+    if (i < 1) continue
+    const a = stops[i - 1], b = stops[i]
+    const lock = stops.find(s => s.phase === 'Lock')
+    if (Math.hypot(b.x - a.x, b.y - a.y) < 48) continue
+    moves.push({
+      start: first + a.t, end: first + (lock ?? b).t,
+      yaw: Math.atan2(b.x - a.x, b.y - a.y) * (0.38 + 0.22 * random()), rack: true,
+    })
   }
+  let ready = -Infinity, glance = 0
+  let previous: Reach | undefined
   for (let i = 1; i < samples.length; i++) {
-    const b = samples[i]
-    if (b.start && !transfers.has(b)) add(samples[i - 1], b, 190)
+    const a = samples[i - 1], b = samples[i]
+    if (!b.start || transfers.has(b)) continue
+    const dx = b.x - a.x, dy = b.y - a.y
+    const distance = Math.hypot(dx, dy)
+    if (distance < 190) continue
+    const yaw = Math.atan2(dx, dy)
+    while (looks[glance] && looks[glance].time + 1.35 < first + a.t - lead) glance++
+    const occupied = looks[glance]?.time < first + b.t + release
+    const continuing: boolean = !!previous && first + a.t - previous.end < linkedGap
+      && Math.abs(wrap(yaw - previous.yaw)) < 0.55
+    // Most changes need only the eyes. Keep a continuous look through a
+    // broad arc, but give the neck a rest between independent turns.
+    const skip = a.t < ready || (moves.length > 0 && random() > clamp(distance / 850, 0.24, 0.7))
+    if (occupied || (!continuing && skip)) {
+      previous = undefined
+      continue
+    }
+    previous = { start: first + a.t, end: first + b.t, yaw }
+    moves.push(previous)
+    ready = b.t + 2.2 + 2.6 * random()
   }
   moves.sort((a, b) => a.start - b.start)
   // Chain nearby waypoints along the shortest arc, including across ±π.
@@ -99,6 +128,7 @@ function destination(reaches: Reach[], time: number) {
   // Never switch the return direction mid-turn when a waypoint passes π.
   const yaw = linked ? mix(prev.yaw, move.yaw, turn) : move.yaw
   return {
+    rack: move.rack,
     yaw: settle < 1 ? wrap(move.yaw) : yaw,
     weight: (linked ? 1 : turn) * settle,
     eyes: (linked ? 1 : eyes) * settle,
@@ -134,21 +164,24 @@ function attention(time: number, { spindle, duration }: Drawing) {
   const turn = 0.26 * ahead.x + 0.22 * lean.x
   const away = ease(-ahead.y, 0.1, 0.95)
   // A pouring tool is working even though its outlet rides above the bed.
-  const contact = (p: Spindle) => 1 - ease(p.z - pourHeight * p.nozzle, 0, 24)
+  const contact = (p: Spindle) => 1 - ease(p.z - (p.extension !== undefined ? gap : pourHeight) * p.nozzle, 0, 24)
   const work = (contact(back) + 2 * contact(now) + contact(near)) / 4
   const inspect = contact(back) * (1 - contact(now))
   const detail = work * (1 - speed)
+  // Keep the eyes responsive on fast hops while the neck follows through
+  // more gently. Seated drawing strokes retain their full expression.
+  const follow = (0.24 + 0.76 * work) * (now.extension !== undefined ? 0.56 : 1)
   return {
     // In table coordinates, zero yaw faces the near edge. The eyes
     // anticipate the next sweep while the neck follows its broad arc.
-    yaw: mix(turn + 0.16 * away * Math.tanh(3 * turn), -0.2 * incoming.x, inspect),
+    yaw: follow * mix(turn + 0.16 * away * Math.tanh(3 * turn), -0.2 * incoming.x, inspect),
     viewer: 0,
     gaze: mix(11 * ahead.x, -8 * incoming.x, inspect),
     down: 2 + 5 * work + 1.5 * ahead.y,
     pitch: -0.21 - 0.08 * work - 0.09 * detail,
-    forward: 6 * work + 5 * lean.y,
-    sway: 7 * lean.x + 2 * bend,
-    tilt: 0.18 * lean.x + 0.22 * bend - 0.2 * inspect,
+    forward: 6 * work + follow * 5 * lean.y,
+    sway: follow * (7 * lean.x + 2 * bend),
+    tilt: follow * (0.18 * lean.x + 0.22 * bend - 0.2 * inspect),
     lift: 0,
     ears: 0.32 + 0.48 * work + 0.18 * detail,
     asymmetry: 0.27 * incoming.x - 0.22 * bend + 0.23 * inspect,
@@ -173,7 +206,10 @@ export function scoutAt(time: number, finish: number, clicks: number[], firstCon
     else hi = mid
   }
   const distance = Math.min(t - (clicks[lo - 1] ?? -Infinity), (clicks[lo] ?? Infinity) - t)
-  const click = pulse(distance, 0.14) * (1 - happy)
+  const nearest = t - (clicks[lo - 1] ?? -Infinity) < (clicks[lo] ?? Infinity) - t ? lo - 1 : lo
+  // Locks and releases alternate. A release gets a tiny ear response,
+  // reserving the perk for the new tool seating.
+  const click = pulse(distance, 0.14) * (1 - happy) * (drawing ? (nearest % 2 ? 0.1 : 0.48) : 1)
   // Uneven blink spacing keeps long takes from ticking like a metronome.
   const cycle = time % 13.7
   const blink = Math.max(...[0.71, 4.36, 6.85, 7.11, 11.63].map(at => pulse(cycle - at, 0.064)))
@@ -208,13 +244,18 @@ export function scoutAt(time: number, finish: number, clicks: number[], firstCon
     const eyes = ease(t, 0, 0.12) * (1 - ease(t, 0.65, 0.94))
     const turn = ease(t, 0.09, 0.47) * (1 - ease(t, 0.78, 1.35))
     const survey = glance.kind === 'survey'
+    const wonder = glance.kind === 'wonder'
     face.gaze = mix(face.gaze, 10 * glance.side, eyes)
-    face.yaw = mix(face.yaw, glance.side * (survey ? 0.38 : 1.08), turn)
+    face.yaw = mix(face.yaw, glance.side * (wonder ? 0.19 : survey ? 0.38 : 1.08), turn)
     if (survey) face.viewer = turn
-    face.forward = mix(face.forward, survey ? 0 : 6, turn)
-    face.pitch = mix(face.pitch, survey ? 0.16 : glance.kind === 'supply' ? 0.18 : -0.36, turn)
-    face.sway = mix(face.sway, 12 * glance.side, turn)
+    face.forward = mix(face.forward, survey || wonder ? 0 : 6, turn)
+    face.pitch = mix(face.pitch, wonder ? 0.09 : survey ? 0.16 : glance.kind === 'supply' ? 0.18 : -0.36, turn)
+    face.sway = mix(face.sway, (wonder ? 2 : 12) * glance.side, turn)
     face.tilt = mix(face.tilt, -0.22 * glance.side, turn)
+    if (wonder) {
+      face.down = mix(face.down, -6, eyes)
+      face.asymmetry = mix(face.asymmetry, 0.52 * glance.side, turn)
+    }
     face.open += 0.19 * eyes
     face.ears -= 0.31 * turn
     face.asymmetry += 0.19 * glance.side * turn
@@ -223,14 +264,15 @@ export function scoutAt(time: number, finish: number, clicks: number[], firstCon
   // the neck keeps turning through the rear instead of resetting to front.
   const travel = drawing?.reaches && destination(drawing.reaches, time)
   if (travel) {
-    const { weight, yaw, eyes, side } = travel
+    const { weight, yaw, eyes, side, rack } = travel
+    const reach = rack ? 5 : 14
     face.yaw = mix(face.yaw, yaw, weight)
     face.viewer *= 1 - weight
-    face.pitch = mix(face.pitch, 0.2, weight)
-    face.down = mix(face.down, -5, eyes)
-    face.gaze = mix(face.gaze, 10 * side, eyes)
-    face.forward = mix(face.forward, 14 * Math.cos(yaw), weight)
-    face.sway = mix(face.sway, 14 * Math.sin(yaw), weight)
+    face.pitch = mix(face.pitch, rack ? -0.14 : 0.2, weight)
+    face.down = mix(face.down, rack ? 4 : -5, eyes)
+    face.gaze = mix(face.gaze, 10 * side, rack ? 0.42 * eyes : eyes)
+    face.forward = mix(face.forward, reach * Math.cos(yaw), weight)
+    face.sway = mix(face.sway, reach * Math.sin(yaw), weight)
     face.tilt = mix(face.tilt, 0.09 * side, weight)
     face.ears = mix(face.ears, 0.27, weight)
     face.open = mix(face.open, 1.04, eyes)

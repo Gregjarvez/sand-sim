@@ -1,3 +1,4 @@
+import { drain, gap, gateTime, longMove, strokeTime } from './quill.ts'
 import type { Material } from './film.ts'
 import { capacity, reservoir, pickup } from './reservoir.ts'
 import type { Contact } from './gesture.ts'
@@ -38,7 +39,7 @@ export type ChangePose = Point & {
   phase: 'Approach' | 'Seat' | 'Release' | 'Lock' | 'Turn' | 'Lift' | 'Traverse' | 'Lower' | 'Park' | 'Dip' | 'Rotate' | 'Refill' | 'Return'
 }
 type Stop = ChangePose & { t: number }
-export type Exchange = { start: number; end: number; stops: Stop[]; from?: Contact; to?: Contact }
+export type Exchange = { start: number; cleared: number; end: number; stops: Stop[]; from?: Contact; to?: Contact }
 export const park = { x: 680, y: -28, z: 53 }
 const clear = 96
 const flight = (a: Point, b: Point) => 0.22 + Math.hypot(a.x - b.x, a.y - b.y) / 1350
@@ -53,7 +54,7 @@ export function schedule(samples: Contact[], head: Head, pourHeight: number, fal
   const contact = (s: Contact) => ({
     x: s.x - offset(s.attachment),
     y: s.y,
-    z: s.action === 'pour' ? pourHeight : 0,
+    z: s.action !== 'pour' ? 0 : head === 'sleeve' && !bridge ? gap : pourHeight,
   })
   function transfer(from?: Contact, to?: Contact, refill?: Material) {
     const start = from?.t ?? 0
@@ -99,8 +100,9 @@ export function schedule(samples: Contact[], head: Head, pourHeight: number, fal
     }
     const origin = from ? contact(from) : park
     stop(origin, 0, 'Lift')
-    if (from) stop(origin, 0.085, 'Lift')
+    if (from) stop(origin, from.guided ? from.guided.close - start + drain : 0.085, 'Lift')
     stop({ ...origin, z: clear }, 0.23, 'Lift')
+    const cleared = t
     if (!bridge && from?.attachment !== to?.attachment) {
       if (from) visit(from.attachment, false)
       if (to) visit(to.attachment, true)
@@ -125,13 +127,14 @@ export function schedule(samples: Contact[], head: Head, pourHeight: number, fal
     if (!to) nozzle = 0
     stop({ ...dest, z: clear }, flight(stops.at(-1)!, dest), 'Traverse')
     stop(dest, 0.26, to ? 'Lower' : 'Park')
-    exchanges.push({ start, end: t, from, to, stops })
+    exchanges.push({ start, cleared, end: t, from, to, stops })
     return t
   }
   let shift = 0
   for (let i = 0; i < samples.length; i++) {
     const s = samples[i],
       prev = samples[i - 1]
+    const guided = !bridge && head === 'sleeve' && s.action === 'pour'
     const dose = (s.dose ?? 0) - (prev?.dose ?? 0)
     const kind = s.material ?? fallback
     const refill = s.action === 'pour' && (tank.material !== kind || dose > tank.held)
@@ -142,8 +145,16 @@ export function schedule(samples: Contact[], head: Head, pourHeight: number, fal
         s.resume = end
         shift += end - prev.t
       } else shift = end - s.t
+    } else if (prev?.guided && guided && s.start && Math.hypot(s.x - prev.x, s.y - prev.y) > longMove) {
+      // Reserve both vertical strokes without stealing time from the traverse.
+      shift += 2 * strokeTime
     }
     s.t += shift
+    if (guided) {
+      // A dot needs time to open even though it has a single sample.
+      const open = s.start || !prev?.guided ? s.t : (s.resume ?? prev.guided.open)
+      s.guided = { open, close: Math.max(s.t, open + gateTime) }
+    }
     tank.dispense(dose)
   }
   const end = bridge ? (samples.at(-1)?.t ?? 0) + 1.2 : samples.length ? transfer(samples.at(-1)) : 0

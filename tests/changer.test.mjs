@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { scale } from '../src/lightbox/film.ts'
 import { dock, schedule, slots, pours } from '../src/lightbox/changer.ts'
 import { wheelOffset } from '../src/lightbox/dispenser.ts'
 import { gestures } from '../src/lightbox/gesture.ts'
@@ -45,7 +46,7 @@ for (const head of ['wheel', 'sleeve'])
       assert.equal(p.changer.mounted, s.attachment)
       close(p.x + offset(s.attachment), s.x)
       close(p.y, s.y)
-      close(p.z, s.action === 'pour' ? pourHeight : 0)
+      close(p.z, s.action === 'pour' ? (head === 'sleeve' ? 9 * scale : pourHeight) : 0)
     }
     for (const event of plan.exchanges) {
       const stops = event.stops
@@ -96,4 +97,41 @@ test('smaller bores tighten the footprint at the same metered dose', () => {
     wide = spread('diffuser')
   assert.equal(wide.count, micro.count)
   assert.ok(micro.moment < fine.moment && fine.moment < wide.moment)
+})
+
+test('guided deposits hold the wrist level and drain before a separate 14 mm stroke', () => {
+  const motion = gestures([300, 300 + 25 * scale, 560].map(x => ({
+    action: 'pour', tool: 'finger', radius: 10, points: [[x, 400]],
+  })))
+  const tools = schedule(motion.samples, 'sleeve', pourHeight)
+  const clock = timeline(motion, false, true, 1, tools)
+  const arm = pivotPath(motion.samples, clock, { head: 'sleeve', elbow: 'right', clearance: 24, scout: true })
+  const [a, b, c] = motion.samples
+  const depart = b.t + 0.09 + Math.sqrt(18 / 9810)
+  close(arm.pose(a.t).gate, 0)
+  close(arm.pose(a.t + 0.045).gate, 1)
+  close(arm.pose(a.t + 0.09).gate, 0)
+  const inspect = arm.pose(a.t + 0.045, 1)
+  close(inspect.gate, 0)
+  close(inspect.extension, 0)
+  close(inspect.z, 23 * scale)
+  close(arm.pose(a.t + 0.045).gate, 1)
+  close(arm.pose(depart).z, 9 * scale)
+  close(arm.pose(depart + 0.12).z, 16 * scale)
+  close(arm.pose(depart + 0.24).z, 23 * scale)
+  close(arm.pose(c.t - 0.12).z, 16 * scale)
+  const saved = arm.pose(depart + 0.12)
+  for (let t = a.t; t < c.t; t += 0.002) {
+    const p = arm.pose(t)
+    close(p.z + p.extension, 23 * scale)
+    if (t <= depart) close(p.z, 9 * scale)
+    if (t > b.t && t <= depart + 0.24) close(p.x, b.x)
+    if (t > depart + 0.24 && t < c.t - 0.24) close(p.z, 23 * scale)
+    if (t > c.t - 0.24) close(p.x, c.x)
+    if (t > b.t + 0.09) close(p.gate, 0)
+  }
+  assert.deepEqual(arm.pose(depart + 0.12), saved)
+  close(arm.pose(c.t + 0.045).gate, 1)
+  close(arm.pose(c.t + 0.1).z, 9 * scale)
+  close(arm.pose(c.t + 0.4).extension ?? 0, 0)
 })

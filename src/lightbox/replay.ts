@@ -163,8 +163,8 @@ export async function replay(
       },
       settings.overheadArm ? { x: 0, y: 0 } : undefined,
     )
-    reaches = arm.scout ? planTravel(motion.samples, film.firstContact, film.toolPlan) : []
-    looks = arm.scout ? planGlances(motion.samples, film.firstContact, arm.head === 'wheel') : []
+    looks = arm.scout ? planGlances(motion.samples, film.firstContact, arm.head === 'wheel', film.toolPlan) : []
+    reaches = arm.scout ? planTravel(motion.samples, film.firstContact, film.toolPlan, looks) : []
     const drives = usesPivot(settings) ? armAxes(arm.pose) : bridgeAxes(film.pose)
     const first = film.firstContact
     axes = tools?.tank.rotations.length ? t => [...drives(t), tools.tank.angleAt(t - first)] : drives
@@ -199,11 +199,8 @@ export async function replay(
     if (!settings.view) return
     if (preview.drawing) return { ...views.crane, tilt: 90, distance: 164, y: 0 }
     if (preview.fixed) return preview.fixed
-    if (film.toolPlan && (preview.inspect || settings.tracking === 'film')) {
-      const rack = rackView(film, progress * seconds)
-      if (rack) return rack
-    }
-    if (preview.inspect && pivot) return inspectView(pivot)
+    // Inspection overrides the camera only. Rebuild the underlying story
+    // after a machine edit so the playhead retains its timed holds.
     const move = settings.move ?? 'still'
     if (settings.tracking && (motion.samples.length || film.lead)) {
       take ??= framing(
@@ -216,8 +213,13 @@ export async function replay(
         settings.machine ? (usesPivot(settings) ? 'pivot' : 'bridge') : 'sand',
         settings.story,
       )
-      return take(progress)
     }
+    if (film.toolPlan && (preview.inspect || settings.tracking === 'film')) {
+      const rack = rackView(film, progress * seconds)
+      if (rack) return rack
+    }
+    if (preview.inspect && pivot) return inspectView(pivot)
+    if (take) return take(progress)
     return travel(settings.view, move, seconds * progress, progress)
   }
   // Match the 3D pane gain on the flat plate and drawing thumbnail.
@@ -327,7 +329,7 @@ export async function replay(
           (pivot || (bare && visible)) && !preview.lift && time >= firstContact && motion.samples.length
             ? (age) => {
                 const t = time - age
-                if (t < firstContact || t > arm.lastContact + gateCloseTime) return
+                if (t < firstContact || t > arm.lastContact + 2 * gateCloseTime) return
                 const p = arm.spindle(t)
                 if (t <= arm.lastContact || p.flow) return p
               }

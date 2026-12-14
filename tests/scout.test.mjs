@@ -157,3 +157,40 @@ test('the telescoping mount absorbs repeated nozzle hops without changing the to
   assert.ok(Math.max(...head) - Math.min(...head) < 0.01)
   assert.equal(visorZ(path.pose(1)), head[0])
 })
+
+test('a rack swap gets a single look through release and lock, including the refill detour', async () => {
+  const { planTravel } = await import('../src/lightbox/scout.ts')
+  const { crescent } = await import('../src/lightbox/crescent.ts')
+  const { gestures } = await import('../src/lightbox/gesture.ts')
+  const { schedule } = await import('../src/lightbox/changer.ts')
+  const { pourHeight } = await import('../src/lightbox/pivot.ts')
+  const { samples } = gestures(crescent())
+  const tools = schedule(samples, 'sleeve', pourHeight)
+  const reaches = planTravel(samples, 0, tools)
+  for (const event of tools.exchanges.filter(e => e.from && e.to)) {
+    const looks = reaches.filter(r => r.start >= event.start && r.start < event.end)
+    assert.equal(looks.length, 1)
+    const release = event.stops.find(s => s.phase === 'Release')
+    const lock = event.stops.find(s => s.phase === 'Lock')
+    assert.ok(looks[0].start < release.t && looks[0].end === lock.t)
+    const drawing = { spindle: () => ({ x: 0, y: 0, z: 90, nozzle: 0 }), duration: tools.end, reaches }
+    const at = t => scoutAt(t, tools.end, tools.clicks, 0, drawing)
+    assert.ok(Math.abs(at(release.t).yaw - at(lock.t - 0.2).yaw) < 0.01)
+    assert.ok(Math.abs(at(release.t).sway) <= 5)
+  }
+})
+
+test('repeated reversals leave room for small glances and do not retrigger a swivel each time', async () => {
+  const { planTravel, planGlances } = await import('../src/lightbox/scout.ts')
+  const samples = Array.from({ length: 90 }, (_, i) => ({
+    t: i, x: i % 2 ? 300 : 810, y: 350 + i, start: true, attachment: 'precision',
+  }))
+  const looks = planGlances(samples, 0, false)
+  const reaches = planTravel(samples, 0, undefined, looks)
+  assert.deepEqual(reaches, planTravel(samples, 0, undefined, looks))
+  assert.ok(reaches.length >= 3 && reaches.length < samples.length / 3)
+  assert.ok(looks.some(g => g.kind === 'wonder'))
+  for (const g of looks) {
+    assert.ok(reaches.every(r => r.start - 0.74 > g.time + 1.35 || r.end + 0.42 < g.time))
+  }
+})
