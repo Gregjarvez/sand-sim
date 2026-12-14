@@ -1,11 +1,13 @@
 import { railFinish, tableFinish } from './finishes.ts'
-import { bowl, shiftDown, type Material, type Setting, type Tray } from '../film.ts'
+import { dishRadius, bowlAt, turntable, type Bowls } from '../reservoir.ts'
+import { layerOrder } from '../mineral.ts'
+import { bowl, left, shiftDown, type Material, type Setting, type Tray } from '../film.ts'
 import { mound, slide } from '../bowl.ts'
 import { surface } from '../sand.ts'
 import type { Artifact } from '../stage.ts'
 import { candleX, candleY, flameAt, waxMap } from './candle.ts'
 import { blades, greens, olives, sway, twigs } from './foliage.ts'
-import { grains, grainTone, sandMaps } from './supply.ts'
+import { dial, grains, grainTone, sandMaps } from './supply.ts'
 import { teaMap, teaX, teaY } from './tea.ts'
 import { corners, frameWidth, railWidth, timber, top } from './wood.ts'
 
@@ -182,6 +184,7 @@ function olive() {
 export function fallback(c: Context, material: Material, setting: Setting, tray: Tray) {
   let sand: HTMLCanvasElement | undefined
   let previous = -1
+  const dishes = new Map<Material, { amount: number; image: HTMLCanvasElement }>()
   c.save()
   c.drawImage(tableFinish(timber.boards, setting), 0, 0)
   c.translate(0, shiftDown)
@@ -210,17 +213,54 @@ export function fallback(c: Context, material: Material, setting: Setting, tray:
     c.fillRect(x, y, r, r)
   }
   c.restore()
+  let face: HTMLCanvasElement | undefined
   const header = surface(frameWidth, top)
   header.drawImage(c.canvas, 0, 0)
-  return (t: number, artifact: Artifact, amount: number) => {
+  return (t: number, artifact: Artifact, amount: number, bowls?: Bowls) => {
     c.save()
     c.beginPath()
     c.rect(0, 0, frameWidth, top)
     c.clip()
     c.drawImage(header.canvas, 0, 0)
-    if (!sand || previous !== amount) sand = sandLight(amount, material)
-    previous = amount
-    supply(c, sand)
+    if (bowls) {
+      const { levels, angle } = bowls
+      const r = turntable.radius
+      c.save()
+      c.translate(left + turntable.x, top + turntable.y)
+      c.save()
+      c.rotate(-angle)
+      disk(c, r, '#a97646')
+      c.clip()
+      c.drawImage(face ??= dial(), -r, -r, 2 * r, 2 * r)
+      c.restore()
+      disk(c, 44, '#c59a58')
+      disk(c, 37, '#302522')
+      disk(c, 17, '#d4a05c')
+      c.beginPath()
+      c.moveTo(-14, r + 16)
+      c.lineTo(14, r + 16)
+      c.lineTo(0, r - 12)
+      c.fill()
+      c.restore()
+      for (const kind of layerOrder) {
+        const { x, y } = bowlAt(kind, angle)
+        let dish = dishes.get(kind)
+        if (dish?.amount !== levels[kind]) {
+          dish = { amount: levels[kind], image: sandLight(levels[kind], kind) }
+          dishes.set(kind, dish)
+        }
+        c.save()
+        c.translate(left + x, top + y)
+        c.scale(dishRadius / bowl.radius, dishRadius / bowl.radius)
+        c.translate(-bowl.x, -bowl.y)
+        supply(c, dish.image)
+        c.restore()
+      }
+    } else {
+      if (!sand || previous !== amount) sand = sandLight(amount, material)
+      previous = amount
+      supply(c, sand)
+    }
     if (artifact === 'candle') candle(c, t)
     if (artifact === 'tea') tea(c, t)
     if (artifact === 'foliage') {

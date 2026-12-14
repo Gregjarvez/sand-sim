@@ -87,6 +87,17 @@ function scatter(parent: T.Group) {
       const hop = 0.026 + grain.height * 0.004
       const elapsed = ((time / (fallTime + hop) + grain.phase) % 1) * (fallTime + hop)
       const nozzle = trail(elapsed)
+      if (nozzle?.service) {
+        if (i >= 168) continue
+        const returnSand = nozzle.service < 0
+        const u = elapsed / (fallTime + hop)
+        const spread = (returnSand ? 3 + 7 * u : 25 * (1 - u)) * grain.run
+        const x = nozzle.x + (metered ? wheelOffset : 0) + spread * Math.cos(grain.angle)
+        const y = nozzle.y + spread * Math.sin(grain.angle)
+        const z = returnSand ? nozzle.z - 37 * u * u : 32 + 13 * Math.sin(Math.PI * u)
+        positions.setXYZ(count++, x, -y, z)
+        continue
+      }
       if (nozzle?.flow) {
         if (grain.density > Math.sqrt(nozzle.flow)) continue
         const fall = Math.min(1, elapsed / fallTime)
@@ -601,7 +612,7 @@ export function pivotArm() {
     }
     chute.position.z = slide + 42 * (1 - p.nozzle)
     rotor.rotation.z = p.rotor
-    gate.position.x = 12 * p.gate
+    gate.position.x = 12 * (p.service === -1 ? 1 : p.gate)
     funnel.position.set(metered ? wheelOffset : -78, metered ? 0 : -17, 192)
     dot.visible = p.z < 1
     mount(p, twist)

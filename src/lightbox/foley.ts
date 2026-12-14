@@ -1,12 +1,12 @@
+import { capacity, pickup as inlet } from './reservoir.ts'
 import { teeth, tine } from './tips.ts'
-import { glassContact, landingGain, materialSound } from './materialSound.ts'
+import { coarse, glassContact, landingGain, materialSound } from './materialSound.ts'
 import { latch, servos } from './servo.ts'
 import { texture } from '../audio/grains.ts'
 import { master, sampleBuffer, sampleRate, sandLevel } from '../audio/track.ts'
-import { frameWidth, type FilmScore, type Material } from './film.ts'
+import { frameWidth, type FilmScore } from './film.ts'
 import { width } from './sand.ts'
 
-const coarse: Record<Material, number> = { quartz: 0.02, river: 0.46, basalt: 0.98 }
 type Contact = FilmScore['samples'][number]
 
 const tools = {
@@ -50,6 +50,22 @@ function prelude(track: Float32Array, score: FilmScore, scale: number, seed: num
       x = 0.5 + (a.x + travel - width / 2) / frameWidth
     }
     balance[i / step] = Math.max(-0.26, Math.min(0.26, 0.56 * (x - 0.5)))
+  }
+  // The inlet scrapes a short furrow during pickup. A return falls freely
+  // into the dish, with a brighter attack and a brief settling tail.
+  for (const [index, visit] of (score.refills ?? []).entries()) {
+    const begin = Math.round((score.firstContact + visit.start) * scale)
+    const end = Math.round((score.firstContact + visit.end) * scale)
+    const pouring = visit.amount < 0
+    const sound = texture(track, sampleRate, seed ^ Math.imul(index + 1, 673), coarse[visit.material], begin)
+    const gain = Math.sqrt(Math.abs(visit.amount) / capacity)
+    const pan = 0.56 * (inlet.x - width / 2) / frameWidth
+    for (let i = begin; i < end && i < track.length; i += step) {
+      const pulse = Math.sin(Math.PI * (i - begin) / (end - begin))
+      sound(Math.min(i + step, end), 0.72 * gain * pulse, pouring ? 0.86 : 0.22, pouring ? 1.2 : 0.65)
+      balance[Math.floor(i / step)] = pan
+    }
+    sound(end + Math.round(0.12 * sampleRate), 0, 0, 0)
   }
   return { balance, step }
 }
@@ -184,7 +200,7 @@ export function filmTracks(score: FilmScore, seconds: number, trim = 0, clips: R
   const drawing = sampleBuffer(seconds, trim, 2)
   const marks = drawing.getChannelData(0)
   let first = 0
-  const material = materialSound(score, scale, coarse[score.material])
+  const material = materialSound(score, scale)
   while (first < score.samples.length) {
     const a = score.samples[first]
     // Even two identical taps at the same spot disturb different grains.

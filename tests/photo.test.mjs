@@ -113,3 +113,22 @@ test('the final detail pass prioritises the subject and separates dark and brigh
   assert.ok(light[0].points.every(([x]) => x > 401))
   assert.ok(dark[0].points[0][2] < dark[0].points[1][2])
 })
+
+test('photo palettes select minerals by tone and refine the mixed transmission', () => {
+  const input = image(x => x < 110 ? 45 : x < 224 ? 125 : 182)
+  for (const [palette, expected] of [['duo', ['basalt', 'quartz']], ['natural', ['basalt', 'quartz', 'river']]]) {
+    const { strokes, errors } = interpret(input, { ...options, palette })
+    assert.deepEqual([...new Set(strokes.filter(s => s.action === 'pour').map(s => s.material))].sort(), expected)
+    assert.ok(strokes.every(s => s.action === 'pour' || !s.material))
+    assert.ok(errors.at(-1) < errors[0])
+  }
+})
+
+test('colour match distinguishes mineral hues across all ten bowls', async () => {
+  const { layerOrder, pigment } = await import('../src/lightbox/mineral.ts')
+  const input = image(() => 0)
+  for (let i = 0; i < cols * rows; i++)
+    input.set(pigment[layerOrder[Math.floor(i % cols * layerOrder.length / cols)]], 4 * i)
+  const { strokes } = interpret(input, { ...options, palette: 'full' })
+  assert.deepEqual(new Set(strokes.filter(s => s.action === 'pour').map(s => s.material)), new Set(layerOrder))
+})

@@ -1,8 +1,9 @@
 import type { Backlight } from '../backlight.ts'
-import { type CanvasTexture, ShaderMaterial, Vector3, Vector4 } from 'three'
+import { DataTexture, FloatType, RGBAFormat, type CanvasTexture, ShaderMaterial, Vector3, Vector4 } from 'three'
 import type { Material } from '../film.ts'
 import type { PivotPath } from '../pivot.ts'
-import { mineral } from '../mineral.ts'
+import { cell } from '../pour.ts'
+import { banks, layerOrder, mineral } from '../mineral.ts'
 import { height, width } from '../sand.ts'
 
 // The solver integrates a whole column into one lit texel. Resolve its
@@ -13,10 +14,20 @@ const albedo: Record<Material, [number, number, number]> = {
   quartz: [0.78, 0.7, 0.58],
   river: [0.62, 0.47, 0.33],
   basalt: [0.3, 0.29, 0.3],
+  ivory: [0.9, 0.82, 0.67], marble: [0.94, 0.93, 0.91], desert: [0.82, 0.49, 0.31],
+  coral: [0.9, 0.59, 0.53], garnet: [0.55, 0.21, 0.19], gravel: [0.53, 0.46, 0.42],
+  starry: [0.18, 0.19, 0.29],
 }
 
 export function crystals(map: CanvasTexture) {
+  const counts = new DataTexture(null, width / cell, banks * height / cell, RGBAFormat, FloatType)
   const uniforms = {
+    counts: { value: counts },
+    mixed: { value: false },
+    pitches: { value: layerOrder.map(k => mineral[k].pitch) },
+    glints: { value: layerOrder.map(k => mineral[k].sparkle) },
+    tints: { value: layerOrder.map(k => new Vector3(...mineral[k].facet)) },
+    colours: { value: layerOrder.map(k => new Vector3(...albedo[k])) },
     bed: { value: map },
     impact: { value: new Vector4(0, 0, 0, 0) },
     tint: { value: new Vector3() },
@@ -44,6 +55,10 @@ export function crystals(map: CanvasTexture) {
     fragmentShader: /* glsl */ `
       varying vec2 st;
       uniform sampler2D bed;
+      uniform sampler2D counts;
+      uniform bool mixed;
+      uniform float pitches[${layerOrder.length}], glints[${layerOrder.length}];
+      uniform vec3 tints[${layerOrder.length}], colours[${layerOrder.length}];
       uniform vec3 tint;
       uniform vec4 impact;
       uniform float pitch, sparkle, blue, gain;
@@ -65,11 +80,28 @@ export function crystals(map: CanvasTexture) {
       void main() {
         vec3 colour = texture2D(bed, st).rgb;
         vec2 xy = st * size;
+        vec3 localTint = tint, localAlbedo = albedo;
+        float localPitch = pitch, localSparkle = sparkle;
+        if (mixed) {
+          vec4 mass[${banks}];
+          float total = 0.;
+          for (int j = 0; j < ${banks}; j++) {
+            mass[j] = texture2D(counts, vec2(st.x, (float(j) + 1. - st.y) / ${banks}.));
+            total += dot(mass[j], vec4(1.));
+          }
+          for (int i = 0; i < ${layerOrder.length}; i++) {
+            float weight = mass[(i+1)/4][(i+1)%4] / max(1., total);
+            localTint += weight * (tints[i] - tint);
+            localAlbedo += weight * (colours[i] - albedo);
+            localPitch += weight * (pitches[i] - pitch);
+            localSparkle += weight * (glints[i] - sparkle);
+          }
+        }
         // Loose patches slip a few grain widths as the impulse reaches
         // them. Packed areas stay put. A short damped recoil follows.
         vec2 slip = vec2(0.);
         if (impact.w > 0.) {
-          vec3 loose = hash(floor(xy / (5. * pitch)));
+          vec3 loose = hash(floor(xy / (5. * localPitch)));
           vec2 delta = xy - impact.xy;
           float radius = length(delta);
           float t = impact.z - radius / 6500. - .025 * loose.y;
@@ -79,9 +111,9 @@ export function crystals(map: CanvasTexture) {
           slip = delta / max(radius, 1.) * (9. * impact.w * kick * mobility);
           colour = mix(colour, texture2D(bed, st - slip / size).rgb, .75);
         }
-        vec2 p = xy / pitch;
+        vec2 p = xy / localPitch;
         vec2 span = vec2(length(dFdx(p)), length(dFdy(p)));
-        p -= slip / pitch;
+        p -= slip / localPitch;
         float footprint = mix(min(span.x, span.y), max(span.x, span.y), .68);
         // Fade to integrated transmission once the lens cannot resolve
         // a crystal. The rim also dims clear glass, independently of sand.
@@ -119,10 +151,10 @@ export function crystals(map: CanvasTexture) {
           float rim = 1. - smoothstep(.55, 1.04, best);
           float slope = dot(face, vec2(-.74,.67));
           float cut = smoothstep(.08, .18, slope + .55 * (salt.y - .5));
-          float flash = smoothstep(.88, 1., salt.z) * cut * sparkle;
+          float flash = smoothstep(.88, 1., salt.z) * cut * localSparkle;
           float light = .81 + .66 * (salt.x - .5) + .28 * slope + .21 * cut;
           light += .17 * (hash(floor(xy * 8.)).x - .5);
-          vec3 grit = colour * light + tint * (.05 + .34 * flash);
+          vec3 grit = colour * light + localTint * (.05 + .34 * flash);
           vec3 crystal = mix(colour * .64, grit, rim);
           colour = mix(colour, crystal, detail * cover);
         }
@@ -134,25 +166,30 @@ export function crystals(map: CanvasTexture) {
         // them most, where the lamp silhouettes the grains.
         if (cover > .001) {
           vec2 g = xy - slip;
-          float across = footprint * pitch;
+          float across = footprint * localPitch;
           float thin = 4. * cover * (1. - cover);
           float clumps = smoothstep(.6, 1.3, 2.6 / across) * (1. - .5 * detail);
           float clump = noise(g / 2.6) - .5;
           float mottle = .65 * noise(g / 9.) + .35 * noise(g / 23. + 17.) - .5;
-          float fleck = smoothstep(.95, .995, hash(floor(g / 2.6) + 71.).z) * sparkle * clumps;
+          float fleck = smoothstep(.95, .995, hash(floor(g / 2.6) + 71.).z) * localSparkle * clumps;
           colour *= 1. + cover * (clumps * clump * (.6 + .3 * thin) + mottle * (.4 + .3 * thin));
-          colour += cover * fleck * (.08 * colour + .12 * tint);
+          colour += cover * fleck * (.08 * colour + .12 * localTint);
         }
         // The room lights the top of the sand as well as the lamp below.
         // Clear glass shows only the lamp.
-        colour = colour * gain + cover * albedo * ambient;
+        colour = colour * gain + cover * localAlbedo * ambient;
         gl_FragColor = vec4(colour, 1.);
       }`,
   })
   function update(
     kind: Material, backlight: Backlight, room: [number, number, number] = [0, 0, 0],
-    gain = 1, impact?: ReturnType<PivotPath['impact']>,
+    gain = 1, impact?: ReturnType<PivotPath['impact']>, composition?: Float32Array,
   ) {
+    uniforms.mixed.value = !!composition
+    if (composition) {
+      counts.image.data = composition
+      counts.needsUpdate = true
+    }
     if (impact) uniforms.impact.value.set(impact.x, height - impact.y, impact.age, impact.strength)
     else uniforms.impact.value.w = 0
     uniforms.gain.value = gain
@@ -163,5 +200,5 @@ export function crystals(map: CanvasTexture) {
     uniforms.pitch.value = mineral[kind].pitch
     uniforms.sparkle.value = mineral[kind].sparkle
   }
-  return { material, update }
+  return { material, update, dispose: () => counts.dispose() }
 }

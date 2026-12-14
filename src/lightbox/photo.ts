@@ -4,7 +4,7 @@ import { traceContours } from './contours.ts'
 import { toolFor } from './changer.ts'
 import { gestures } from './gesture.ts'
 import { grains, bareSeed } from './grains.ts'
-import { mineral } from './mineral.ts'
+import { layerOrder, mineral, pigment } from './mineral.ts'
 import { height, width, randomSource, type Stroke, type Point } from './sand.ts'
 import type { Material } from './film.ts'
 
@@ -15,6 +15,8 @@ export const aiCols = width / 2,
 export type Guidance = { focus: Float32Array; contour: Float32Array }
 
 export type PhotoOptions = {
+  marks?: Stroke[]
+  palette?: 'mono' | 'duo' | 'natural' | 'full'
   regions?: Region[]
   detail: number
   contrast: number
@@ -40,7 +42,40 @@ export function interpret(pixels: Uint8ClampedArray, options: PhotoOptions, guid
     { length: cols * rows },
     (_, i) => (0.2126 * pixels[i * 4] + 0.7152 * pixels[i * 4 + 1] + 0.0722 * pixels[i * 4 + 2]) / 255,
   )
-  const extinction = mineral[options.material].extinction[1]
+  const mixed = options.palette !== undefined && options.palette !== 'mono'
+  const extinction = mineral[mixed ? 'river' : options.material].extinction[1]
+  const weights = layerOrder.map(kind => mineral[kind].extinction[1] / extinction)
+  // Keep each continuous path on one supply. Match its optical dose to
+  // the planner's reference sand before measuring the actual deposits.
+  function colour(stroke: Stroke) {
+    if (!mixed || stroke.action !== 'pour') return
+    let tone = 0
+    const rgb = [0, 0, 0]
+    for (const [x, y] of stroke.points) {
+      const u = Math.min(cols - 1, Math.max(0, x >> shift))
+      const v = Math.min(rows - 1, Math.max(0, y >> shift))
+      const index = v * cols + u
+      tone += luma[index]
+      if (options.palette === 'full')
+        for (let c = 0; c < 3; c++) rgb[c] += pixels[4 * index + c] / stroke.points.length
+    }
+    tone /= stroke.points.length
+    let kind: Material = options.palette === 'duo' ? (tone < 0.46 ? 'basalt' : 'quartz')
+      : tone < 0.3 ? 'basalt' : tone < 0.64 ? 'river' : 'quartz'
+    if (options.palette === 'full') {
+      let best = Infinity
+      for (const candidate of layerOrder) {
+        const [r, g, b] = pigment[candidate]
+        const error = (r - rgb[0]) ** 2 + (g - rgb[1]) ** 2 + (b - rgb[2]) ** 2
+        if (error < best) {
+          best = error
+          kind = candidate
+        }
+      }
+    }
+    stroke.material = kind
+    stroke.pressure = clamp((stroke.pressure ?? 1) * extinction / mineral[kind].extinction[1])
+  }
   const edges = new Float32Array(luma.length)
   // Edge normals steer the tip along boundaries. Use a wider baseline than
   // the final nozzle so the directions survive grain-scale texture.
@@ -91,10 +126,15 @@ export function interpret(pixels: Uint8ClampedArray, options: PhotoOptions, guid
   const errors: number[] = []
   function measure() {
     measured.fill(0)
+    const channels = bed.layers.flatMap((data, n) => [{ data, weight: weights[n] }])
     for (let y = 0; y < height; y++) {
       const row = (y >> shift) * cols
-      for (let x = 0; x < width; x++)
-        measured[row + (x >> shift)] += bed.coverage[y * width + x] / (256 * scale * scale)
+      for (let x = 0; x < width; x++) {
+        const i = y * width + x
+        let mass = channels.length ? 0 : bed.coverage[i]
+        for (const channel of channels) mass += channel.data[i] * channel.weight
+        measured[row + (x >> shift)] += mass / (256 * scale * scale)
+      }
     }
     let error = 0
     for (let i = 0; i < target.length; i++)
@@ -106,7 +146,7 @@ export function interpret(pixels: Uint8ClampedArray, options: PhotoOptions, guid
       lastY = 0
     for (const s of gestures(batch).samples) {
       if (s.action === 'lift') bed.push(s.x, s.y, s.r, 0, 0, 'finger', s.touch, true)
-      else bed.sprinkle(s.x, s.y, s.r, s.start ? 0 : Math.hypot(s.x - lastX, s.y - lastY), s.touch, s.attachment)
+      else bed.sprinkle(s.x, s.y, s.r, s.start ? 0 : Math.hypot(s.x - lastX, s.y - lastY), s.touch, s.attachment, undefined, s.material)
       lastX = s.x
       lastY = s.y
     }
@@ -229,6 +269,7 @@ export function interpret(pixels: Uint8ClampedArray, options: PhotoOptions, guid
     // Finish a tool's work across the layer before visiting the rack.
     const batches = new Map<string, Stroke[]>()
     for (const stroke of selected) {
+      colour(stroke)
       const tool = toolFor(stroke)
       if (!batches.has(tool)) batches.set(tool, [])
       batches.get(tool)!.push(stroke)
@@ -241,6 +282,7 @@ export function interpret(pixels: Uint8ClampedArray, options: PhotoOptions, guid
   if (guidance && options.passes === 3 && options.detail > 0) {
     layer(1, 4)
     const { dark, light } = traceContours(guidance, luma, options.detail, options.texture)
+    dark.forEach(colour)
     const ink = route(dark, strokes.at(-1), options.regions)
     apply(ink.concat(route(light, ink.at(-1) ?? strokes.at(-1), options.regions)))
   }
@@ -286,7 +328,14 @@ export function interpret(pixels: Uint8ClampedArray, options: PhotoOptions, guid
       if (accents.length >= Math.ceil(options.relief * 115)) break
     }
   }
-  return { strokes: strokes.concat(route(accents, strokes.at(-1), options.regions)), errors }
+  accents.forEach(colour)
+  const marks = (options.marks ?? []).map(mark => {
+    const stroke = { ...mark }
+    if (!mixed) delete stroke.material
+    else if (!stroke.material || (options.palette === 'duo' && stroke.material === 'river')) colour(stroke)
+    return stroke
+  })
+  return { strokes: strokes.concat(route(accents, strokes.at(-1), options.regions), marks), errors }
 }
 
 // Route each pass before simulating it so the preview and replay use the
@@ -322,7 +371,11 @@ function route(remaining: Stroke[], previous?: Stroke, regions?: Region[]) {
       const { points, action } = remaining[j]
       for (let side = 0; side < 2; side++) {
         const [u, v] = points[side ? points.length - 1 : 0]
+        // Finish the current mineral before crossing to another bowl.
+        // A tray diagonal exceeds every possible saving in travel distance.
+        const reload = previous?.material && previous.material !== remaining[j].material
         const cost = (x - u) ** 2 + (y - v) ** 2 + (action === previous?.action ? 0 : 120 ** 2)
+          + (reload ? width ** 2 + height ** 2 : 0)
         if (cost < best) {
           best = cost
           index = j

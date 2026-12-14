@@ -15,7 +15,7 @@ import {
   WebGLRenderer,
 } from 'three'
 import type { Material } from './film.ts'
-import { mineral } from './mineral.ts'
+import { layerOrder, mineral } from './mineral.ts'
 import { cell } from './pour.ts'
 
 // The planar solver also runs on browsers that have WebGL 2 but no
@@ -23,7 +23,10 @@ import { cell } from './pour.ts'
 // Evaluate the same transmission and bank lighting as sand.ts in parallel.
 const fragmentShader = /* glsl */ `
 precision highp isampler2D;
-uniform isampler2D mass;
+uniform isampler2D mass, layers[${layerOrder.length}];
+uniform bool mixed, enabledLayers[${layerOrder.length}];
+uniform vec3 beds[${layerOrder.length}], facets[${layerOrder.length}], depths[${layerOrder.length}];
+uniform float glints[${layerOrder.length}];
 uniform sampler2D relief, grain, lamp;
 uniform vec3 base, facet, extinction, backlight;
 uniform float sparkle;
@@ -43,6 +46,16 @@ float bank(ivec2 p) {
   return mix(left, right, f.x);
 }
 
+float density(isampler2D layer, ivec2 p, ivec2 lo, ivec2 hi, ivec2 dx, ivec2 dy) {
+  float near = float(texelFetch(layer,ivec2(lo.x,p.y),0).r + texelFetch(layer,ivec2(hi.x,p.y),0).r +
+    texelFetch(layer,ivec2(p.x,lo.y),0).r + texelFetch(layer,ivec2(p.x,hi.y),0).r);
+  float corners = float(texelFetch(layer,lo,0).r + texelFetch(layer,hi,0).r +
+    texelFetch(layer,ivec2(hi.x,lo.y),0).r + texelFetch(layer,ivec2(lo.x,hi.y),0).r);
+  float farMass = float(texelFetch(layer,p-dx,0).r + texelFetch(layer,p-dy,0).r +
+    texelFetch(layer,p+dx,0).r + texelFetch(layer,p+dy,0).r);
+  return .246 * float(texelFetch(layer,p,0).r) + .086 * near + .059 * corners + .0435 * farMass;
+}
+
 void main() {
   ivec2 last = textureSize(mass, 0) - 1;
   ivec2 p = ivec2(gl_FragCoord.xy);
@@ -60,11 +73,22 @@ void main() {
   float diffuse = min(1., d / 440.);
   float highlight = max(0., slope * .48 + fleck * .9);
   float ridge = bank(p);
-  float glint = sparkle * 113. * highlight * highlight * highlight;
+  vec3 bedColor = base, reflection = facet, depth = extinction;
+  float shine = sparkle;
+  if (mixed && d > 0.) {
+    ${layerOrder.map((_, i) => `if (enabledLayers[${i}]) {
+      float w = density(layers[${i}],p,lo,hi,dx,dy) / d;
+      bedColor += w * (beds[${i}] - base);
+      reflection += w * (facets[${i}] - facet);
+      depth += w * (depths[${i}] - extinction);
+      shine += w * (glints[${i}] - sparkle);
+    }`).join('\n')}
+  }
+  float glint = shine * 113. * highlight * highlight * highlight;
   float reflected = diffuse * (12. + ridge + 17. * slope + 15. * fleck + glint);
   float light = texelFetch(lamp,p,0).r * (1. - .13 * max(0.,-slope) + min(0.,ridge) * .004);
-  vec3 sand = mix(vec3(24.,12.,7.), base, diffuse) + (texelFetch(grain,p,0).r + reflected) * facet;
-  vec3 through = exp(-min(vec3(8191.), floor(d * extinction)) / 256.);
+  vec3 sand = mix(vec3(24.,12.,7.), bedColor, diffuse) + (texelFetch(grain,p,0).r + reflected) * reflection;
+  vec3 through = exp(-min(vec3(8191.), floor(d * depth)) / 256.);
   color = vec4((sand + backlight * light * through) / 255., 1.);
 }
 `
@@ -90,7 +114,15 @@ export function planarLight(
   const grain = new DataTexture(noise, width, height, RedFormat, FloatType)
   const lamp = new DataTexture(back, width, height, RedFormat, FloatType)
   grain.needsUpdate = lamp.needsUpdate = true
+  const looks = layerOrder.map(kind => mineral[kind])
   const uniforms = {
+    mixed: { value: false },
+    layers: { value: layerOrder.map(() => mass) },
+    enabledLayers: { value: layerOrder.map(() => false) },
+    beds: { value: looks.map(m => new Vector3(...m.bed)) },
+    facets: { value: looks.map(m => new Vector3(...m.facet)) },
+    depths: { value: looks.map(m => new Vector3(...m.extinction)) },
+    glints: { value: looks.map(m => m.sparkle) },
     mass: { value: mass },
     relief: { value: relief },
     grain: { value: grain },
@@ -115,8 +147,16 @@ export function planarLight(
   const scene = new Scene()
   const camera = new Camera()
   scene.add(mesh)
-  function draw(sand: Material, backlight: Backlight) {
+  function draw(sand: Material, backlight: Backlight, channels: Int32Array[]) {
     if (context!.isContextLost()) return false
+    uniforms.mixed.value = !!channels.length
+    channels.forEach((data, i) => {
+      if (!uniforms.enabledLayers.value[i]) {
+        uniforms.layers.value[i] = new DataTexture(data, width, height, RedIntegerFormat, IntType)
+        uniforms.enabledLayers.value[i] = true
+      }
+      uniforms.layers.value[i].needsUpdate = true
+    })
     const look = mineral[sand]
     uniforms.backlight.value.fromArray(backlight)
     uniforms.base.value.fromArray(look.bed)
@@ -129,7 +169,7 @@ export function planarLight(
     return true
   }
   function dispose() {
-    for (const texture of [mass, relief, grain, lamp]) texture.dispose()
+    for (const texture of new Set([mass, relief, grain, lamp, ...uniforms.layers.value])) texture.dispose()
     material.dispose()
     geometry.dispose()
     renderer.dispose()

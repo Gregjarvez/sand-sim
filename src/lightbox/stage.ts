@@ -22,7 +22,9 @@ import { candle } from './stage/candle.ts'
 import { fallback } from './stage/fallback.ts'
 import { foliage } from './stage/foliage.ts'
 import { bench, studio } from './stage/model.ts'
-import { grainTone, spills, supplyBowl } from './stage/supply.ts'
+import type { Bowls } from './reservoir.ts'
+import { layerOrder } from './mineral.ts'
+import { grainTone, spills, supplyBowl, supplyTurntable } from './stage/supply.ts'
 import { tea } from './stage/tea.ts'
 import { frameWidth, frameHeight, left, timber, top } from './stage/wood.ts'
 
@@ -39,10 +41,15 @@ export type Artifact = keyof typeof artifacts
 type Frame = {
   time: number
   artifact: Artifact | TableModel
+  bowls?: Bowls
   scooped: number
   material: Material
   setting: Setting
   tray: Tray
+}
+
+function bowlsChanged(a?: Bowls, b?: Bowls) {
+  return a?.angle !== b?.angle || layerOrder.some(kind => a?.levels[kind] !== b?.levels[kind])
 }
 
 function animated(artifact: Frame['artifact']) {
@@ -100,6 +107,7 @@ function sceneRenderer() {
   flameLight.shadow.autoUpdate = false
   const props = { candle: candle(flameLight), foliage: foliage(), tea: tea() }
   const supply = supplyBowl()
+  let row: ReturnType<typeof supplyTurntable> | undefined
   const scattered = spills()
   let model: ReturnType<TableModel['mount']> | undefined
   const desk = bench()
@@ -129,10 +137,15 @@ function sceneRenderer() {
     for (const p of Object.values(props)) p.group.visible = p === prop
     flameLight.intensity = 0
     prop?.move(time)
-    supply.scoop(scooped, material)
+    if (next.bowls && !row) {
+      row = supplyTurntable()
+      scene.add(row.group)
+    }
+    row?.update(next.bowls)
+    if (!next.bowls) supply.scoop(scooped, material)
     scattered.material.color.set(grainTone[material])
 
-    const pickup = previous?.scooped !== scooped
+    const pickup = previous?.scooped !== scooped || bowlsChanged(previous?.bowls, next.bowls)
     const swap = previous?.artifact !== artifact
     if (swap) {
       model?.detach()
@@ -146,7 +159,7 @@ function sceneRenderer() {
     // Reuse a single shallow framebuffer. Only the first frame needs the
     // strips below the header. Later draws touch the bowl or prop region
     // independently, keeping the same raster coordinates even after a seek.
-    const split = 468
+    const split = next.bowls || previous?.bowls ? 790 : 468
     const animateOnly = !swap && !pickup
     const x = pickup ? 0 : animateOnly && artifact !== 'foliage' ? 672 + shiftRight : split
     const w = (motion ? frameWidth : split) - x
@@ -156,7 +169,7 @@ function sceneRenderer() {
     const y0 = animateOnly ? shiftDown : 0
     const h = !animateOnly ? top : artifact === 'tea' ? 180 : 268
     scattered.visible = !animateOnly
-    supply.group.visible = pickup
+    supply.group.visible = pickup && !next.bowls
     renderer.setScissor(x, top - y0 - h, w, h)
     renderer.setScissorTest(w !== frameWidth || h !== top)
     for (let y = 0; y < (previous ? top : frameHeight); y += top) {
@@ -206,6 +219,7 @@ export function createStage() {
     material: Material = 'river',
     setting: Setting = 'morning',
     tray: Tray = 'walnut',
+    bowls?: Bowls,
   ) {
     const amount = Math.max(0, Math.min(scooped, 1))
     if (gpu?.lost()) {
@@ -222,9 +236,10 @@ export function createStage() {
     if (
       artifact !== previous?.artifact ||
       amount !== previous.scooped ||
+      bowlsChanged(previous.bowls, bowls) ||
       (time !== previous.time && animated(artifact))
     ) {
-      const next = { time, artifact, scooped: amount, material, setting, tray }
+      const next = { time, artifact, scooped: amount, material, setting, tray, bowls }
       try {
         gpu?.paint(frame, next, previous)
       } catch (error) {
@@ -235,7 +250,7 @@ export function createStage() {
       }
       if (!gpu) {
         flat ??= fallback(frame, material, setting, tray)
-        flat(time, typeof artifact === 'string' ? artifact : 'none', amount)
+        flat(time, typeof artifact === 'string' ? artifact : 'none', amount, bowls)
       }
       if (!previous) {
         const shade = frame.createLinearGradient(0, 1410, 0, frameHeight)

@@ -1,3 +1,4 @@
+import { schedule } from '../src/lightbox/changer.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { pivotPath } from '../src/lightbox/pivot.ts'
@@ -450,4 +451,19 @@ test('retimed Story audio lands on the same cut as the image and applies the sho
   assert.equal(result.length, 3 * rate)
   assert.equal(result.getChannelData(0)[rate], 1)
   assert.ok(Math.abs(result.getChannelData(1)[rate * 2.5] - 0.4) < 0.0001)
+})
+
+test('supply visits sound at the bowls while travel between them stays quiet', () => {
+  const motion = gestures(['quartz', 'basalt'].map(material => ({ ...tap, material, action: 'pour' })))
+  const tools = schedule(motion.samples, 'sleeve', 94)
+  const clock = timeline(motion, false, true, 1, tools)
+  const score = clock.score('river', () => ({}))
+  const { sand } = filmTracks(score, score.duration / 2)
+  const track = sand.pcm
+  assert.equal(score.refills.length, 3)
+  for (const visit of score.refills) {
+    const start = visit.start / 2, end = visit.end / 2
+    assert.ok(rms(range(track, start, end)) > 0.001)
+    assert.equal(rms(range(track, start - 0.1, start - 0.04)), 0)
+  }
 })

@@ -1,3 +1,4 @@
+import { fullBowls } from './reservoir.ts'
 import type { Story } from './story.ts'
 import { backlight, type Backlight } from './backlight.ts'
 import { park, schedule } from './changer.ts'
@@ -78,6 +79,7 @@ export async function replay(
   let axes = bridgeAxes(film.pose)
   let take: ReturnType<typeof framing> | undefined
   let pivot: Pivot | undefined
+  let loading: Material | undefined
   let view: View | undefined
   let standard: Bed
   let layers: Bed | undefined
@@ -127,16 +129,17 @@ export async function replay(
   }
   function plan(edit: Edit = 'replace') {
     motion = gestures(strokes)
+    const bridge = !!settings.view && settings.mechanism === 'bridge'
     const tools =
-      usesPivot(settings) && settings.machine && motion.samples.length
-        ? schedule(motion.samples, settings.head ?? 'sleeve', pourHeight)
+      settings.machine && motion.samples.length && (usesPivot(settings) || (bridge && bare))
+        ? schedule(motion.samples, bridge ? 'sleeve' : settings.head ?? 'sleeve', pourHeight, settings.material, bridge)
         : undefined
     // After the last tool goes back, the arm dials in the table light. A
     // hidden or rail machine leaves the knobs to turn on their own.
     let dial: DialPlan | undefined
     let extra = 0
     if (settings.cue === 'reveal' && motion.samples.length) {
-      const robot = !!tools
+      const robot = !!tools && !bridge
       const span = motion.samples.at(-1)!.t
       dial = dialVisit(tools ? tools.end + 0.45 : span + 1.2, park, robot)
       extra = dial.end - dial.start + 0.6
@@ -154,7 +157,9 @@ export async function replay(
       },
       settings.overheadArm ? { x: 0, y: 0 } : undefined,
     )
-    axes = usesPivot(settings) ? armAxes(arm.pose) : bridgeAxes(film.pose)
+    const drives = usesPivot(settings) ? armAxes(arm.pose) : bridgeAxes(film.pose)
+    const first = film.firstContact
+    axes = tools?.tank.rotations.length ? t => [...drives(t), tools.tank.angleAt(t - first)] : drives
     take = undefined
   }
   function reset(next: Stroke[], edit: Edit = 'replace', emptyGlass = bare) {
@@ -167,6 +172,7 @@ export async function replay(
     settings = { ...next }
     if (
       next.pour !== old.pour ||
+      (bare && (next.material !== old.material || !!next.view !== !!old.view)) ||
       next.machine !== old.machine ||
       usesPivot(next) !== usesPivot(old) ||
       next.overheadArm !== old.overheadArm ||
@@ -184,7 +190,7 @@ export async function replay(
     if (!settings.view) return
     if (preview.drawing) return { ...views.crane, tilt: 90, distance: 164, y: 0 }
     if (preview.fixed) return preview.fixed
-    if (pivot && (preview.inspect || settings.tracking === 'film')) {
+    if (film.toolPlan && (preview.inspect || settings.tracking === 'film')) {
       const rack = rackView(film, progress * seconds)
       if (rack) return rack
     }
@@ -254,6 +260,11 @@ export async function replay(
     const visible = settings.machine && !preview.drawing
     pivot = armLayout && visible ? arm.pose(time, preview.lift) : undefined
     view = cameraAt(progress, seconds, preview)
+    const inventory = bare && film.toolPlan
+      ? film.toolPlan.tank.at(contactTime, (pivot ?? arm.spindle(time)).dose ?? 0)
+      : undefined
+    loading = pivot?.service ? inventory?.material : undefined
+    const bowls = bare ? inventory ?? { levels: fullBowls(), angle: 0 } : undefined
     const scene = settings.view && space()
     if (settings.view && !scene && filmFrames) {
       c.restore()
@@ -286,8 +297,6 @@ export async function replay(
         glass.globalCompositeOperation = 'multiply'
         glass.drawImage(guide, (width - w) / 2, (height - h) / 2, w, h)
       }
-      const dose = motion.samples.at(-1)?.dose ?? 0
-      const spent = bare && dose ? ((pivot ?? arm.spindle(time)).dose ?? 0) / dose : 1
       scene.render(c, {
         view,
         armLayout,
@@ -307,6 +316,8 @@ export async function replay(
         artifact: settings.artifact,
         scooped: lead ? bowlProgress(time) : 1,
         material: settings.material,
+        bowls,
+        supplyMaterial: inventory?.material ?? settings.material,
         setting: settings.setting,
         tray: settings.tray,
         backlight: lamp,
@@ -314,11 +325,12 @@ export async function replay(
         dial,
         glass: glass.canvas,
         pieces: bed.pieces,
+        composition: bed.composition,
         halo: bed.halo,
         airborne,
         rig: visible && !armLayout ? drive(film.pose, time) : undefined,
         // The reservoir drains at the actual rate of release.
-        held: range ? scooped(time) * (1 - supply.counts[range.last] / supply.counts.at(-1)!) : 1 - spent,
+        held: range ? scooped(time) * (1 - supply.counts[range.last] / supply.counts.at(-1)!) : inventory?.held ?? 0,
       })
       c.restore()
       return
@@ -332,6 +344,7 @@ export async function replay(
       settings.material,
       settings.setting,
       settings.tray,
+      bowls,
     )
     if (filmFrames && typeof settings.artifact !== 'string' && !stage.canImport) {
       c.restore()
@@ -372,6 +385,7 @@ export async function replay(
     get exchanges() {
       return film.toolPlan?.exchanges ?? []
     },
+    get loading() { return loading },
     get pivot() {
       return pivot
     },

@@ -43,10 +43,10 @@ function mound(shape: number) {
   return geometry
 }
 
-export function raisedSand() {
+function mineralBatch(kind: Material) {
   const group = new Group()
   group.position.set(left, -top, 0)
-  const map = texture(sandMaps.river)
+  const map = texture(sandMaps[kind])
   const material = new MeshStandardMaterial({ map, vertexColors: true, roughness: 1, metalness: 0 })
   const transform = new Matrix4()
   const batches = Array.from({ length: variants }, (_, shape) => {
@@ -77,13 +77,25 @@ export function raisedSand() {
       },
     }
   })
-  function update(pieces: Clump[], kind: Material) {
-    if (map.image !== sandMaps[kind]) {
-      map.image = sandMaps[kind]
-      map.needsUpdate = true
-    }
-    for (const p of pieces) batches[p.shape].items.push(p)
+  function update(pieces: Clump[], fallback: Material) {
+    for (const p of pieces) if ((p.material ?? fallback) === kind) batches[p.shape].items.push(p)
     for (const batch of batches) batch.update()
+  }
+  return { group, update }
+}
+
+export function raisedSand() {
+  const group = new Group()
+  const batches = new Map<Material, ReturnType<typeof mineralBatch>>()
+  function update(pieces: Clump[], fallback: Material) {
+    for (const piece of pieces) {
+      const kind = piece.material ?? fallback
+      if (batches.has(kind)) continue
+      const batch = mineralBatch(kind)
+      batches.set(kind, batch)
+      group.add(batch.group)
+    }
+    for (const batch of batches.values()) batch.update(pieces, fallback)
   }
   return { group, update }
 }

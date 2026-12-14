@@ -1,3 +1,4 @@
+import { pigment } from './mineral.ts'
 import { wheelRelease } from './dispenser.ts'
 import {
   BufferGeometry,
@@ -236,7 +237,7 @@ export function fallingSand() {
       // Keep the falling stream in browsers without a WebGL context.
       c.save()
       c.globalAlpha = 0.72
-      c.fillStyle = material === 'basalt' ? '#26232a' : material === 'river' ? '#74411b' : '#ab7947'
+      c.fillStyle = `rgb(${pigment[material].join(',')})`
       for (let i = 0; i < count * 7; i += 21) c.fillRect(particles[i], particles[i + 1], 1.8, 1.8)
       c.restore()
       return

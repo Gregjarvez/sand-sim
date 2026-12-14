@@ -82,6 +82,18 @@ for (const backend of ['WebGL2', 'Canvas']) {
       const newSetting = foot !== hash(0, frameHeight - 280, frameWidth, 280)
       stage.draw(c, 1, 'none', 0)
       repeatable &&= rim() === walnut && foot === hash(0, frameHeight - 280, frameWidth, 280)
+      const { bowlAt, order, fullBowls }: typeof import('../src/lightbox/reservoir.ts') = await import(path + 'reservoir.ts')
+      const dishes = (river: number, angle = 0) => {
+        stage.draw(c, 1, 'none', 0, 'river', 'morning', 'walnut', { levels: { ...fullBowls(), river }, angle })
+        return order.map(k => bowlAt(k)).map(({ x, y }) => hash(left + x - 42, top + y - 42, 84, 84))
+      }
+      const filled = dishes(0), used = dishes(0.7)
+      const separate = new Set(filled).size === 10 &&
+        filled.every((value, i) => (value !== used[i]) === (order[i] === 'river')) &&
+        dishes(0, Math.PI / 5).every((value, i) => value !== filled[i])
+      repeatable &&= dishes(0).every((value, i) => value === filled[i])
+      stage.draw(c, 1, 'none', 0)
+      repeatable &&= supply() === full
       const context = contexts[0]
       const live = context && !context.isContextLost()
       context?.getExtension('WEBGL_lose_context')?.loseContext()
@@ -94,6 +106,7 @@ for (const backend of ['WebGL2', 'Canvas']) {
       return {
         left,
         top,
+        separate,
         live: !!live,
         newSetting,
         newTray,
@@ -109,6 +122,7 @@ for (const backend of ['WebGL2', 'Canvas']) {
     expect(result).toEqual({
       left: 76,
       top: 620,
+      separate: true,
       live: backend === 'WebGL2',
       newSetting: true,
       newTray: true,

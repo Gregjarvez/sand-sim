@@ -217,6 +217,10 @@ export function mountPanel() {
         <div class="field" id="nozzle-control" hidden><label for="nozzle">Pour tool</label>
           <select id="nozzle"><option value="diffuser">Wide diffuser</option><option value="precision">Fine nozzle</option><option value="micro">Micro nozzle</option></select>
         </div>
+        <div class="field" id="pour-material-field" hidden>
+          <label for="pour-material">Sand type</label>
+          <select id="pour-material"><option value="">Follow Look</option>${options(materials)}</select>
+        </div>
         <label class="check" id="clump-option" hidden><input type="checkbox" id="clump"><span>Clump sand</span></label>
         <div class="field slider"><label for="size">Contact width</label><output id="width"></output>
           <input id="size" type="range" min="4" max="220" step="2" value="14"></div>
@@ -254,6 +258,15 @@ export function mountPanel() {
             <option value="director">AI Director</option>
             <option value="ai">Local AI</option>
             <option value="classic">Classic</option>
+          </select>
+        </div>
+        <div class="field"><label for="image-palette">Sand palette</label>
+          <select id="image-palette">
+            <option value="mono">Monochrome · Look</option>
+            <option value="duo">Duotone · Quartz &amp; basalt</option>
+            <option value="natural">Natural · Three sands</option>
+            <option value="full">Colour match · All ten</option>
+            <option value="auto">AI selection</option>
           </select>
         </div>
         <div id="image-director">

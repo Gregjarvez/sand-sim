@@ -101,11 +101,12 @@ export function directShots(score: FilmScore, shots: Cue[], edits: Answer['shots
 // strokes. The same nozzle thresholds apply to the hand and the AI.
 export function drawMarks(marks: Answer['marks'] = [], bare: boolean): Stroke[] {
   let length = 0
-  return marks.map(({ tool, width: size, pressure, points }) => {
+  return marks.map(({ tool, width: size, pressure, points, material }) => {
     const action = pours(tool) ? 'pour' : tool === 'suction' ? 'lift' : undefined
     if (action && !bare) throw Error('Pour and suction require a layered drawing on bare glass.')
     const stroke: Stroke = {
       action,
+      ...(action === 'pour' && material && { material }),
       clump: tool === 'gravel',
       tool: tool === 'brush' ? 'blend' : tool === 'blade' ? 'palm' : 'finger',
       tip: tool === 'ball' || tool === 'rake' ? tool : 'stylus',

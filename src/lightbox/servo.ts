@@ -66,6 +66,7 @@ export function servos(track: Float32Array, axes: NonNullable<FilmScore['axes']>
   ]
   const step = sampleRate / 200
   let previous = axes(0)
+  if (previous.length > 4) drives.push(motor(track, 74, 0.014))
   for (let i = 0; i < track.length; i += step) {
     const end = Math.min(i + step, track.length)
     const next = axes(end / scale)
