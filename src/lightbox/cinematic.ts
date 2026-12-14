@@ -189,7 +189,7 @@ export function cinematicTake(
       for (const candidate of candidates) {
         const v = at(u, candidate.orbit)
         let distance = required(v, p.x, p.y, 0, margin)
-        if (pivot) distance = Math.max(distance, fitHead(v, p, path.head))
+        if (pivot) distance = Math.max(distance, fitHead(v, p, path.head, path.scout))
         if (arm) distance = Math.max(distance, required(v, p.ex, p.ey, 258 + p.z, 3))
         candidate.widen = Math.max(candidate.widen, distance / v.distance)
       }

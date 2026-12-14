@@ -8,6 +8,7 @@ export const chatPanel = `
     <div id="chat-ideas">
       <button class="idea">Plan a drawing from this photo</button>
       <button class="idea">Give this story a stronger opening</button>
+      <button class="idea">Give Pip a curious tilt in the opening shot</button>
       <button class="idea">Critique the current frame</button>
       <button class="idea">Change the table light at the reveal</button>
     </div>
@@ -33,6 +34,70 @@ type Session = {
   direction?: string
   frame: HTMLCanvasElement
   apply: (answer: Answer) => void
+}
+
+// Plain-language lines for a proposed edit, shown before it is applied.
+export function proposalLines(answer: Answer) {
+  const { artist, shots, changes: settings = [], marks = [] } = answer
+  const lines: string[] = []
+  const line = (text: string) => lines.push(text)
+  for (const { control, value } of settings) line(control.replaceAll('-', ' ') + ' → ' + value)
+  if (artist) {
+    line('Replace drawing · ' + artist.passes + ' refinements')
+    line(
+      'Detail ' +
+        artist.detail +
+        '% · Contrast ' +
+        artist.contrast +
+        '% · Texture ' +
+        artist.texture +
+        '% · Relief ' +
+        artist.relief +
+        '%',
+    )
+    for (const region of artist.regions)
+      line(region.label + ' · ' + region.order + ' · ' + region.x + '%, ' + region.y + '%')
+  }
+  for (const mark of marks) {
+    const start = mark.points[0]
+    line('Add ' + mark.tool + ' · ' + mark.width + ' px · ' + mark.pressure + '% · starts at ' +
+      start.x + '%, ' + start.y + '% · ' + mark.points.length + ' points')
+  }
+  if (shots.length) line('Story direction')
+  for (const s of shots) {
+    const acting = () => {
+      if (s.acting?.length === 0) line('Clear Pip beats')
+      for (const b of s.acting ?? [])
+        line('Pip at ' + b.at + '% of shot · ' + b.seconds + 's · ' + b.reaction + ' · ' + b.gesture +
+          ' · gaze ' + b.gaze + ' · ears ' + b.ears + (b.pause ? ' · pause ' + b.pause + 's' : '') +
+          (b.chirp === 'none' ? '' : ' · ' + b.chirp + ' chirp'))
+    }
+    if (s.angle === 'Keep') {
+      line(s.at + '% · Pip · ' + (s.pip ?? 'acting') + ' · keep existing shot')
+      acting()
+      continue
+    }
+    line(
+      s.at +
+        '% · ' +
+        s.angle +
+        ' · ' +
+        s.seconds +
+        's · ' +
+        s.motion +
+        ' · ' +
+        s.zoom +
+        '% · ' +
+        s.speed +
+        ' · ' +
+        s.light + (s.pip ? ' · Pip · ' + s.pip : '') + (['brightness', 'volume', 'orbit', 'stop', 'blend'] as const).map(key => {
+          const value = s[key]
+          return value == null ? '' : ' · ' + key + ' ' + value
+        }).join(''),
+    )
+    acting()
+  }
+  return lines
 }
 
 export function studioChat(open: () => void, session: () => Session) {
@@ -80,54 +145,11 @@ export function studioChat(open: () => void, session: () => Session) {
     const { artist, shots, changes: settings = [], marks = [] } = answer
     if (!artist && !shots.length && !settings.length && !marks.length) return
     const changes = get('changes')
-    changes.replaceChildren()
-    function line(text: string) {
+    changes.replaceChildren(...proposalLines(answer).map(text => {
       const p = document.createElement('p')
       p.textContent = text
-      changes.append(p)
-    }
-    for (const { control, value } of settings) line(control.replaceAll('-', ' ') + ' → ' + value)
-    if (artist) {
-      line('Replace drawing · ' + artist.passes + ' refinements')
-      line(
-        'Detail ' +
-          artist.detail +
-          '% · Contrast ' +
-          artist.contrast +
-          '% · Texture ' +
-          artist.texture +
-          '% · Relief ' +
-          artist.relief +
-          '%',
-      )
-      for (const region of artist.regions)
-        line(region.label + ' · ' + region.order + ' · ' + region.x + '%, ' + region.y + '%')
-    }
-    for (const mark of marks) {
-      const start = mark.points[0]
-      line('Add ' + mark.tool + ' · ' + mark.width + ' px · ' + mark.pressure + '% · starts at ' +
-        start.x + '%, ' + start.y + '% · ' + mark.points.length + ' points')
-    }
-    if (shots.length) line('Story inserts · timed to the drawing')
-    for (const s of shots)
-      line(
-        s.at +
-          '% · ' +
-          s.angle +
-          ' · ' +
-          s.seconds +
-          's · ' +
-          s.motion +
-          ' · ' +
-          s.zoom +
-          '% · ' +
-          s.speed +
-          ' · ' +
-          s.light + (['brightness', 'volume', 'orbit', 'stop', 'blend'] as const).map(key => {
-            const value = s[key]
-            return value == null ? '' : ' · ' + key + ' ' + value
-          }).join(''),
-      )
+      return p
+    }))
     proposal.hidden = false
     get('apply').textContent = settings.length || marks.length
       ? 'Apply edits'

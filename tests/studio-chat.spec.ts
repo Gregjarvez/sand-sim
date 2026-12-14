@@ -181,3 +181,45 @@ test('Studio rejects an invalid batch before changing any setting', async ({ pag
   await expect(page.locator('#light-hue')).toHaveValue('35')
   await expect(page.locator('#light-brightness')).toHaveValue('100')
 })
+
+test('Studio directs Pip on the existing opening shot and leaves the cuts editable', async ({ page }) => {
+  await page.route('**/api/studio', route => route.fulfill({ json: {
+    message: 'Pip nods.', changes: [], marks: [], artist: null,
+    shots: [{ ...shot, at: 0, angle: 'Keep', pip: 'nod', acting: [
+      { at: 10, seconds: 1, pause: 0.8, gaze: 'scan', gesture: 'inspect', ears: 'uneven', chirp: 'curious', reaction: 'focus' },
+      { at: 70, seconds: 0.6, pause: 0, gaze: 'camera', gesture: 'shy', ears: 'perk', chirp: 'soft', reaction: 'blink' },
+    ] }],
+  } }))
+  await page.goto('/?physics=2d')
+  await page.locator('#tab-photo').click()
+  await page.locator('#photo-chat summary').click()
+  await page.locator('#chat-question').fill('Have Pip nod at the start')
+  await page.locator('#chat-send').click()
+  await expect(page.locator('#chat-changes')).toContainText('Pip · nod')
+  await page.locator('#chat-apply').click()
+  const shots = page.locator('#shot-marks button')
+  await expect(shots).toHaveCount(6)
+  await shots.first().click()
+  const reaction = page.locator('#marker-pip')
+  await expect(reaction).toHaveValue('nod')
+  await expect(page.locator('#marker-pause')).toHaveValue('0.8')
+  await expect(page.locator('#marker-gaze')).toHaveValue('scan')
+  await page.getByText('Pip performance').click()
+  await page.locator('#marker-beat').selectOption('1')
+  await expect(page.locator('#marker-gaze')).toHaveValue('camera')
+  await page.locator('#marker-gesture').selectOption('wiggle')
+  await expect(page.locator('#marker-gesture')).toHaveValue('wiggle')
+  await page.locator('#beat-add').click()
+  await expect(page.locator('#marker-beat option')).toHaveCount(3)
+  await page.locator('#beat-remove').click()
+  await expect(page.locator('#marker-beat option')).toHaveCount(2)
+  await reaction.selectOption('sleepy')
+  await page.locator('#undo').click()
+  await expect(reaction).toHaveValue('nod')
+  await page.reload()
+  await page.locator('#tab-camera').click()
+  await shots.first().click()
+  await expect(reaction).toHaveValue('nod')
+  await expect(page.locator('#marker-pause')).toHaveValue('0.8')
+  await expect(page.locator('#marker-beat option')).toHaveCount(2)
+})

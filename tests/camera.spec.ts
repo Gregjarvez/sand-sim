@@ -86,6 +86,7 @@ test('a movie through a moving camera matches the scrubbed preview', async ({ pa
       view: views.side,
       move: 'push' as const,
       machine: true,
+      scout: true,
     }
     async function renderer(frames: number) {
       const canvas = document.createElement('canvas')
@@ -104,8 +105,8 @@ test('a movie through a moving camera matches the scrubbed preview', async ({ pa
           ],
         },
       ])
-      function at(time: number) {
-        film.draw(time)
+      function at(time: number, acting?: import('../src/lightbox/acting.ts').Acting) {
+        film.draw(time, undefined, 0, undefined, { acting })
         const words = new Uint32Array(ctx.getImageData(0, 0, 1080, 1920).data.buffer)
         let hash = 0
         for (const word of words) hash = Math.imul(hash ^ word, 16777619)
@@ -131,14 +132,38 @@ test('a movie through a moving camera matches the scrubbed preview', async ({ pa
       const bare = preview.at(0.6)
       preview.film.configure({ ...settings, view: undefined })
       const flat = preview.at(1)
+      const spatial = !!movie.film.camera && !preview.film.camera
+      const directed = {
+        ...settings,
+        tracking: 'story' as const,
+        story: { markers: [{ start: 0, name: 'Detail' as const, pip: 'sleepy' as const }] },
+      }
+      preview.film.configure(directed)
+      movie.film.configure(directed)
+      const asleep = preview.at(0.6)
+      const exported = movie.at(0.6)
+      const { storyTime }: typeof import('../src/lightbox/storyTime.ts') = await import(root + 'storyTime.ts')
+      const duration = movie.film.duration
+      const edit = storyTime([{ start: 0, name: 'Detail', acting: [{ at: 60, pause: 1, seconds: 1,
+        reaction: 'focus', gaze: 'scan', gesture: 'inspect', ears: 'uneven', chirp: 'curious' }] }], duration)!
+      const held = (render: typeof movie, age: number) => {
+        const t = duration * 0.6 + age
+        return render.at(edit.sourceAt(t), edit.actingAt(t))
+      }
+      const lookingLeft = held(movie, 0.25)
+      const lookingRight = held(movie, 0.75)
+      const animated = lookingLeft !== lookingRight && held(preview, 0.75) === lookingRight && held(preview, 0.25) === lookingLeft
+      preview.film.configure({ ...directed, story: { markers: [{ start: 0, name: 'Detail', pip: 'focus' }] } })
+      const focused = preview.at(0.6)
       return {
+        performance: animated && asleep === exported && focused !== asleep,
         reference,
         reverse,
         moving: new Set(reference).size === times.length,
         flat: flat !== reference.at(-1),
         relit: brighter !== drawing,
         machine: drawing === reference[4] && bare !== drawing,
-        spatial: !!movie.film.camera && !preview.film.camera,
+        spatial,
       }
     } finally {
       preview.film.dispose()
@@ -146,7 +171,7 @@ test('a movie through a moving camera matches the scrubbed preview', async ({ pa
     }
   })
   expect(result.reverse).toEqual(result.reference)
-  expect(result).toMatchObject({ moving: true, flat: true, spatial: true, machine: true, relit: true })
+  expect(result).toMatchObject({ moving: true, flat: true, spatial: true, machine: true, relit: true, performance: true })
 })
 
 test('cinematic shot buttons seek the current edit and the selected view survives reload', async ({ page }) => {
@@ -286,9 +311,16 @@ test('a slow pickup carries its edited timing into the MP4 with sound', async ({
   await tab(page, 'camera')
   await page.locator('.story-effects summary').click()
   await page.locator('#marker-speed').selectOption('0.5')
+  await expect(page.locator('#runtime')).toContainText('20.4s')
+  await page.getByText('Pip performance').click()
+  await page.locator('#beat-add').click()
+  await page.locator('#marker-pause').fill('0.75')
+  await page.locator('#marker-pause').press('Tab')
+  await expect(page.locator('#marker-pause')).toHaveValue('0.75')
+  await page.locator('#marker-chirp').selectOption('happy')
   await page.locator('#marker-volume').fill('65')
   await page.locator('#marker-hue').selectOption('35')
-  await expect(page.locator('#runtime')).toContainText('20.4s')
+  await expect(page.locator('#runtime')).toContainText('21.2s')
   await page.locator('#export').click()
   await page.locator('#quality').selectOption('draft')
   await page.locator('#sound').check()
@@ -316,7 +348,7 @@ test('a slow pickup carries its edited timing into the MP4 with sound', async ({
       URL.revokeObjectURL(url)
     }
   })
-  expect(seconds).toBeCloseTo(20.43, 1)
+  expect(seconds).toBeCloseTo(21.18, 1)
 })
 
 test('trying a different cut persists the edit and undo returns to the original', async ({ page }) => {
@@ -334,4 +366,28 @@ test('trying a different cut persists the edit and undo returns to the original'
   await page.reload()
   await expect(next).toBeVisible()
   expect(await shots()).toEqual(alternate)
+})
+
+test('Scout can be removed from the pivot arm and stays off after reload', async ({ page }) => {
+  await page.goto('/?physics=2d')
+  await tab(page, 'machine')
+  const scout = page.locator('#scout')
+  await expect(scout).toBeChecked()
+  await page.locator('#inspect').click()
+  const frame = () => page.locator('.paper canvas').evaluate((c: HTMLCanvasElement) => c.toDataURL())
+  const visible = await frame()
+  await scout.uncheck()
+  expect(await frame()).not.toBe(visible)
+  await scout.check()
+  expect(await frame()).toBe(visible)
+  await page.locator('#inspect').click()
+  await page.locator('#machine').uncheck()
+  await expect(scout).toBeDisabled()
+  await page.locator('#machine').check()
+  await scout.uncheck()
+  await page.reload()
+  await tab(page, 'machine')
+  await expect(scout).not.toBeChecked()
+  await page.locator('#mechanism').selectOption('bridge')
+  await expect(scout).toBeHidden()
 })

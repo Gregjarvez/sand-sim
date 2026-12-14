@@ -3,7 +3,7 @@
 export const controls = [
   'light-hue', 'light-tint', 'light-brightness', 'light-cue',
   'setting', 'artifact', 'tray', 'material',
-  'machine', 'mechanism', 'head', 'elbow', 'clearance', 'feed', 'vibration', 'pour',
+  'machine', 'scout', 'mechanism', 'head', 'elbow', 'clearance', 'feed', 'vibration', 'pour',
   'camera', 'move', 'view-orbit', 'view-tilt', 'view-distance', 'view-lens',
   'view-x', 'view-y', 'view-z', 'view-roll', 'view-stop',
   'volume', 'sand-volume', 'joints-volume', 'drawing-volume',

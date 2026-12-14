@@ -41,6 +41,8 @@ import {
 } from 'lucide'
 import { sandLevel } from '../audio/track.ts'
 
+import { chirps, fins, gazes, gestures } from './acting.ts'
+import { reactions } from './scout.ts'
 import { angles } from './story.ts'
 import { limits, moves, viewNames, type View } from './camera.ts'
 import { materials, settings, trays } from './film.ts'
@@ -275,6 +277,10 @@ export function mountPanel() {
             <p class="note" id="image-summary"></p>
             <button id="reuse-plan" class="link">Reuse saved plan</button>
           </div>
+          <div class="review-options">
+            <label class="check"><input type="checkbox" id="review-auto" checked><span>Review the rushes</span></label>
+            <button id="review-cut" class="link" title="Render key frames and ask the director to critique the current cut">Review cut</button>
+          </div>
         </div>
         <div class="field slider"><label for="image-crop">Trim border</label><output></output><input id="image-crop" type="range" min="0" max="15" value="0"></div>
         <details id="image-manual" class="adjust">
@@ -292,6 +298,18 @@ export function mountPanel() {
           <button id="cancel-image" class="bordered" hidden>Cancel</button>
           <button class="primary" id="convert-image">Create drawing</button>
         </div>
+        <section id="image-review" aria-labelledby="review-title" hidden>
+          <div class="group-head"><h2 id="review-title">Director’s review</h2><span id="review-verdict"></span></div>
+          <p id="review-message"></p>
+          <ul id="review-notes"></ul>
+          <ul id="review-checks" aria-label="Automatic checks"></ul>
+          <div id="review-changes"></div>
+          <details id="review-rushes">
+            <summary>Rushes the director saw</summary>
+            <img id="review-sheet" alt="Contact sheet of rendered frames, the reference photo, the finished sand and Pip close-ups">
+          </details>
+          <div class="row" id="review-actions"><button id="review-apply" class="primary">Apply revision</button><button id="review-dismiss" class="bordered">Keep current cut</button></div>
+        </section>
         <p id="image-method" class="note"></p>
       </section>
       <section id="photo-browse" class="group" aria-label="Photos">
@@ -432,6 +450,26 @@ export function mountPanel() {
           ${angles.map(a => `<option>${a}</option>`).join('')}
         </select></div>
         <div class="field"><label for="marker-move">Motion</label><select id="marker-move"><option value="">Use film setting</option>${options(moves)}</select></div>
+        <div class="field"><label for="marker-pip">Pip reaction</label><select id="marker-pip">${options(reactions)}</select></div>
+        <details class="pip-performance">
+          <summary>Pip performance <output id="beat-count"></output></summary>
+          <fieldset id="pip-fields">
+            <div class="row story-actions"><button class="bordered" id="beat-add">+ Add beat</button>
+              <button class="bordered" id="beat-remove">Remove beat</button></div>
+            <div id="beat-controls">
+              <div class="field"><label for="marker-beat">Beat</label><select id="marker-beat"></select></div>
+              <div class="field"><label for="marker-at">Start in shot (%)</label><input type="number" min="0" max="99" step="any" id="marker-at"></div>
+              <div class="field"><label for="marker-seconds">Duration (s)</label><input type="number" min="0.3" max="4" step="any" id="marker-seconds"></div>
+              <div class="field"><label for="marker-pause">Pause drawing (s)</label><input type="number" min="0" max="2" step="any" id="marker-pause"></div>
+              <div class="field"><label for="marker-reaction">Expression</label><select id="marker-reaction">${options(reactions)}</select></div>
+              <div class="field"><label for="marker-gaze">Look</label><select id="marker-gaze">${options(gazes)}</select></div>
+              <div class="field"><label for="marker-gesture">Gesture</label><select id="marker-gesture">${options(gestures)}</select></div>
+              <div class="field"><label for="marker-ears">Ears</label><select id="marker-ears">${options(fins)}</select></div>
+              <div class="field"><label for="marker-chirp">Chirp</label><select id="marker-chirp">${options(chirps)}</select></div>
+            </div>
+          </fieldset>
+          <p class="note">Each beat ends by the next beat or cut. Pauses add time to the film. Enable Scout on the pivot arm to play.</p>
+        </details>
         <div class="field"><label for="marker-blend">Transition</label><select id="marker-blend">
           <option value="0">Cut</option><option value="0.4">Glide · 0.4s</option><option value="0.8">Glide · 0.8s</option><option value="1.5">Glide · 1.5s</option>
         </select></div>
@@ -477,6 +515,7 @@ export function mountPanel() {
         <div class="field"><label for="mechanism">Machine</label><select id="mechanism"><option value="pivot">Pivot arm</option><option value="bridge">Rail bridge</option></select></div>
         <label class="check switch"><input id="machine" type="checkbox" checked><span>Show the machine on film</span></label>
         <div id="head-controls">
+          <label class="check switch"><input id="scout" type="checkbox" checked><span>Pip · Scout visor and chirps</span></label>
           <div class="field"><label for="head">Head</label><select id="head">${options(heads)}</select></div>
         </div>
       </div>

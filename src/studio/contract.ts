@@ -1,4 +1,6 @@
 import { z } from 'zod'
+import { chirps, fins, gazes, gestures } from '../lightbox/acting.ts'
+import { reactions, type Reaction } from '../lightbox/scout.ts'
 import { controls } from './controls.ts'
 import { tools } from '../lightbox/changer.ts'
 
@@ -23,10 +25,23 @@ const artist = z.object({
   passes: z.number().int().min(0).max(3),
   regions: z.array(region).max(6),
 })
+const pip = z.enum(Object.keys(reactions) as Reaction[]).nullable()
+const acting = z.array(z.object({
+  at: z.number().min(0).max(99),
+  seconds: z.number().min(0.3).max(4),
+  pause: z.number().min(0).max(2),
+  reaction: z.enum(Object.keys(reactions) as Reaction[]),
+  gaze: z.enum(Object.keys(gazes) as (keyof typeof gazes)[]),
+  gesture: z.enum(Object.keys(gestures) as (keyof typeof gestures)[]),
+  ears: z.enum(Object.keys(fins) as (keyof typeof fins)[]),
+  chirp: z.enum(Object.keys(chirps) as (keyof typeof chirps)[]),
+})).max(4).nullable()
 const shot = z.object({
+  acting: acting.optional(),
+  pip: pip.optional(),
   at: percent,
   seconds: z.number().min(1).max(6),
-  angle: z.enum(['Wide', 'Above', 'Detail', 'Side', 'Arm', 'Low']),
+  angle: z.enum(['Wide', 'Above', 'Detail', 'Side', 'Arm', 'Low', 'Keep']),
   motion: z.enum(['still', 'push', 'arc', 'handheld']),
   zoom: z.number().min(60).max(180),
   light: z.enum(['keep', 'amber', 'blue', 'violet', 'rose']),
@@ -54,10 +69,20 @@ export const answer = z.object({
 })
 // Strict provider schemas require every key. Previously saved plans may omit palette.
 export const providerAnswer = answer.extend({
+  shots: z.array(shot.extend({ pip, acting })).max(16),
   artist: artist.extend({ palette, regions: z.array(region.extend({ material: sand.nullable() })).max(6) }).nullable(),
   marks: z.array(mark.extend({ material: markMaterial })).max(12),
 })
+// A review of rendered rushes keeps the drawing. It may revise the story,
+// Pip's acting and scene settings with the same vocabulary as any edit.
+const verdict = {
+  verdict: z.enum(['keep', 'revise']),
+  notes: z.array(z.object({ frame: z.number().int().min(1).max(24).nullable(), note: z.string().max(300) })).max(6),
+}
+export const review = answer.extend(verdict)
+export const providerReview = providerAnswer.extend(verdict)
 export type Answer = z.infer<typeof answer>
+export type Review = z.infer<typeof review>
 export type Region = z.infer<typeof region>
 
 // A model the CLI is asked to run. Left out, each CLI uses its own default.
@@ -78,7 +103,7 @@ export const brief = z
     history: z.array(z.object({ role: z.enum(['user', 'assistant']), text: z.string().max(3000) })).max(10),
     question: z.string().trim().min(1).max(2000),
     scene: z.string().max(32000),
-    attachment: z.enum(['none', 'photo', 'frame']),
+    attachment: z.enum(['none', 'photo', 'frame', 'review']),
     image: z
       .string()
       .max(900000)

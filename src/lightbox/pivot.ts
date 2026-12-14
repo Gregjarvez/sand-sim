@@ -8,7 +8,7 @@ import { height, width } from './sand.ts'
 import type { Tip } from './tips.ts'
 
 export type Elbow = 'right' | 'left'
-export type ArmSettings = { elbow: Elbow; clearance: number; head?: Head; vibration?: number }
+export type ArmSettings = { elbow: Elbow; clearance: number; head?: Head; scout?: boolean; vibration?: number }
 export const defaults: ArmSettings = { elbow: 'right', clearance: 14, head: 'sleeve', vibration: 0.4 }
 export const links = { upper: 670, fore: 696 }
 export const shoulder = { x: width / 2, y: -185 }
@@ -41,6 +41,7 @@ export type Pivot = Spindle &
     head: Head
     compression: number
     gate: number
+    scout?: import('./scout.ts').Scout
     rotor: number
   }
 export type Clock = {
@@ -304,6 +305,7 @@ export function pivotPath(
   }
   return {
     head,
+    scout: options.scout,
     pose,
     spindle,
     impact,

@@ -1,3 +1,5 @@
+import { validBeats, type Beat } from './acting.ts'
+import { reactions, type Reaction } from './scout.ts'
 import { tools, type Tool } from './changer.ts'
 import type { Guidance } from './photo.ts'
 import { clamp, type Clock, type PivotPath } from './pivot.ts'
@@ -21,6 +23,8 @@ export type Angle = (typeof angles)[number]
 export type Marker = {
   start: number
   name: Angle
+  pip?: Reaction
+  acting?: Beat[]
   tool?: Tool
   move?: Move
   zoom?: number
@@ -65,6 +69,8 @@ export function readStory(data?: Story): Story {
       (m, i) =>
         m &&
         angles.includes(m.name) &&
+        (m.acting === undefined || validBeats(m.acting)) &&
+        (m.pip === undefined || Object.hasOwn(reactions, m.pip)) &&
         Number.isFinite(m.start) &&
         m.start < 1 &&
         (i ? m.start > markers[i - 1].start : m.start === 0) &&

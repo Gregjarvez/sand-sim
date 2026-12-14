@@ -35,6 +35,7 @@ export class FilmMonitor extends AudioPreview {
       take.seconds !== seconds ||
       take.timing !== timing ||
       take.score.axes !== score.axes ||
+      take.score.scoutFinish !== score.scoutFinish ||
       take.score.bare !== score.bare ||
       take.score.metered !== score.metered ||
       take.score.samples !== score.samples ||
@@ -48,7 +49,7 @@ export class FilmMonitor extends AudioPreview {
       if (timing) {
         for (const key of channels) {
           const track = tracks[key]
-          if (track) tracks[key] = timing.audio(track)
+          if (track) tracks[key] = timing.audio(track, timing.seconds, 0, key === 'joints' ? 1 : 0)
         }
       }
       take = { score, seconds, tracks, timing }

@@ -214,6 +214,23 @@ export function filmTracks(score: FilmScore, seconds: number, trim = 0, clips: R
     const motors = joints.getChannelData(0)
     servos(motors, score.axes, scale)
     replaceTexture(motors, clips.joints)
+    if (score.scoutFinish !== undefined) {
+      // Place each note on the film timeline but keep its pitch at every export speed.
+      const chirp = (time: number, hz: number) => {
+        const start = Math.round(time * scale)
+        const count = Math.min(motors.length - start, Math.round(0.13 * sampleRate))
+        for (let i = 0; i < count; i++) {
+          const u = i / count
+          const phase = 2 * Math.PI * hz * (i / sampleRate) * (1 + 0.16 * u)
+          motors[start + i] += 0.045 * Math.sin(phase) * Math.sin(Math.PI * u) ** 2
+        }
+      }
+      chirp(0.14, 540)
+      chirp(0.32, 790)
+      chirp(score.scoutFinish + 0.08, 620)
+      chirp(score.scoutFinish + 0.25, 830)
+      chirp(score.scoutFinish + 0.46, 990)
+    }
     score.clicks?.forEach((t, index) => latch(motors, Math.round((score.firstContact + t) * scale), index))
     master(motors)
   }
