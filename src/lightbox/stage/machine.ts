@@ -18,7 +18,7 @@ import type { Material } from '../film.ts'
 import { blade, reach, travel, type Rig } from '../machine.ts'
 import { height, width } from '../sand.ts'
 import { texture } from './model.ts'
-import { grainTone, sandMaps } from './supply.ts'
+import { sandMaps } from './supply.ts'
 import { left, railWidth, top } from './wood.ts'
 
 // Heights above the glass, in table pixels. The bridge clears the candle
@@ -172,7 +172,9 @@ export function machine() {
   add(dipper, new Mesh(funnel, cup), 0, 0, 0)
   box(dipper, brass, 22, 16, 12, 40, 0, 62)
   const grainMap = texture(sandMaps.river)
+  // Shade, but do not tint, the already coloured sand texture.
   const sand = new MeshStandardMaterial({ map: grainMap, roughness: 0.9 })
+  sand.color.setScalar(0.9)
   const load = add(dipper, new Mesh(new CircleGeometry(1, 40), sand), 0, 0, 0)
   load.castShadow = false
 
@@ -188,7 +190,6 @@ export function machine() {
       previous = material
       grainMap.image = sandMaps[material]
       grainMap.needsUpdate = true
-      sand.color.set(grainTone[material]).multiplyScalar(0.9)
     }
     // The sand sinks down the cone as it runs out.
     load.visible = held > 0.004
