@@ -40,10 +40,23 @@ export type Pivot = Spindle &
   ReturnType<typeof hinges> & {
     head: Head
     compression: number
+    headHeight?: number
     gate: number
     scout?: import('./scout.ts').Scout
     rotor: number
   }
+// The neck pivots on the spindle axis. Only the performance adds sway.
+export const visorHeight = 290
+const compressedHeight = 269
+const slideLimit = 20
+
+// Telescope against normal spring travel and short pen lifts. Beyond
+// that stroke the head rises with the carriage to clear the tool rack.
+export function visorZ(p: Pivot, lift = p.scout?.lift ?? 0) {
+  const carriage = p.z - Math.min(p.z + p.compression, slideLimit)
+  return Math.max(p.headHeight ?? visorHeight, carriage + compressedHeight) + lift
+}
+
 export type Clock = {
   toolPlan?: ToolPlan
   dial?: DialPlan
@@ -251,12 +264,21 @@ export function pivotPath(
         pose,
         event: { from, to, start, end },
       } = transfer
+      // Pip sights along the first stroke from just short of its start,
+      // correcting sideways while the tip is still above the surface.
+      let adjust = 0
+      if (options.scout && !from && to?.tangent && !to.action) {
+        const hover = end - 0.26
+        adjust = 40 * ease(t, hover - 0.22, hover) * (1 - ease(t, hover, end - 0.06))
+      }
       const s = pose.mounted === from?.attachment && t < end - 0.26 ? from : to
       const turn = from && s === from ? 1 - ease(t - start, 0.085, 0.31) : ease(t, end - 0.26, end)
       const heading = s?.heading ?? 0
       const release = 1 - ease(t - start, 0, gateCloseTime)
       return {
         ...pose,
+        x: pose.x - adjust * (to?.tangent?.x ?? 0),
+        y: pose.y - adjust * (to?.tangent?.y ?? 0),
         changer: pose,
         service: pose.phase === 'Return' ? -1 : pose.phase === 'Refill' ? 1 : undefined,
         heading: (heading - 2 * Math.PI * Math.round(heading / (2 * Math.PI))) * turn,
@@ -274,6 +296,30 @@ export function pivotPath(
     if (head === 'wheel') p.x -= wheelOffset * p.nozzle
     return p
   }
+  // Keep the visor above the high points of a run of short pours.
+  // Average the surrounding peaks on a fixed clock, so the neck takes
+  // up rapid changes in extension even when scrubbing backwards.
+  let heights: Float32Array | undefined
+  function headHeight(time: number) {
+    const hz = 20
+    if (!heights) {
+      const count = Math.ceil(duration * hz) + 1
+      const floor = Float32Array.from({ length: count }, (_, i) =>
+        Math.max(visorHeight, spindle(Math.min(i / hz, duration)).z - slideLimit + compressedHeight))
+      const peaks = floor.map((z, i) => {
+        for (let j = Math.max(0, i - 6); j <= Math.min(count - 1, i + 6); j++) z = Math.max(z, floor[j])
+        return z
+      })
+      heights = peaks.map((_, i) => {
+        let sum = 0
+        for (let j = -5; j <= 5; j++) sum += peaks[clamp(i + j, 0, count - 1)]
+        return sum / 11
+      })
+    }
+    const frame = clamp(time, 0, duration) * hz
+    const i = Math.floor(frame)
+    return mix(heights[i], heights[i + 1] ?? heights[i], frame - i)
+  }
   // Inspection only changes the current visual lift. It never advances
   // or replays a contact and never changes the film's physical clock.
   function pose(time: number, manualLift = 0): Pivot {
@@ -285,7 +331,10 @@ export function pivotPath(
     const load = (p.pressure ?? 0) * (1 - ease(z, 0, 5))
     const ripple = vibration * (Math.sin(98 * time) + 0.38 * Math.sin(57 * time))
     const compression = load * (head === 'wheel' ? 7 + 0.35 * ripple : 11 + 0.85 * ripple)
-    return { ...p, ...hinges(p.x, p.y, options.elbow), z, head, compression, gate, rotor }
+    return {
+      ...p, ...hinges(p.x, p.y, options.elbow), z, head, compression, gate, rotor,
+      headHeight: options.scout ? headHeight(time) : undefined,
+    }
   }
   // Only an automatic take needs the envelope. Avoid rescanning a live
   // freehand stroke on every pointer event while the camera is fixed.
@@ -303,6 +352,10 @@ export function pivotPath(
     }
     return { x0: clamp(x0, 0, width), x1: clamp(x1, 0, width), y0: clamp(y0, 0, height), y1: clamp(y1, 0, height) }
   }
+  const liftTime = toolPlan ? lastContact + 0.315 : lastContact + lifted * tail
+  // Stop partway back to the rack, before the tool is set down.
+  const approach = toolPlan?.exchanges.at(-1)?.stops.find(s => s.phase === 'Approach')
+  const retreatEnd = approach ? firstContact + approach.t : lastContact + fold * tail
   return {
     head,
     scout: options.scout,
@@ -311,7 +364,8 @@ export function pivotPath(
     impact,
     bounds,
     lastContact,
-    lifted: toolPlan ? lastContact + 0.315 : lastContact + lifted * tail,
+    lifted: liftTime,
+    approval: mix(liftTime, retreatEnd, 0.55),
     parked: toolPlan ? firstContact + toolPlan.end : lastContact + fold * tail,
   }
 }

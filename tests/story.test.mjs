@@ -93,3 +93,80 @@ test('image emphasis changes shot choices and pacing while alternative cuts stay
     }
   }
 })
+
+test('Pip corrects the approach in air, studies a turn and inspects the finished drawing before smiling', async () => {
+  const { pattern, firstDrawing } = await import('../src/lightbox/patterns.ts')
+  const { aim, inFrame, visorInFrame } = await import('../src/lightbox/camera.ts')
+  const { PerspectiveCamera } = await import('three')
+  const motion = gestures(pattern(firstDrawing))
+  const rack = schedule(motion.samples, 'sleeve', pourHeight)
+  const clock = timeline(motion, false, true, 1, rack)
+  const options = { elbow: 'right', clearance: 14 }
+  const plain = pivotPath(motion.samples, clock, options)
+  const path = pivotPath(motion.samples, clock, { ...options, scout: true })
+  const take = framing(path, clock, 'story', 'right', 'still', clock.duration)
+  const edit = storyTime(take.generated, clock.duration)
+  assert.deepEqual(readStory({ markers: take.generated }).markers, take.generated)
+  assert.deepEqual(edit.beats.map(e => e.beat.reaction), ['curious', 'focus', 'surprise', 'auto'])
+  assert.ok(!direct(plain, clock, clock.duration, true).some(m => m.acting))
+  const [start, , , finish] = edit.beats
+  const hover = edit.sourceAt(start.from) * clock.duration
+  const tip = path.spindle(hover)
+  const aligned = plain.spindle(hover)
+  assert.ok(tip.z > 0 && Math.hypot(tip.x - aligned.x, tip.y - aligned.y) > 20)
+  for (const sample of motion.samples) {
+    const time = sample.t + clock.firstContact
+    assert.deepEqual(path.spindle(time), plain.spindle(time))
+  }
+  for (const { from, beat } of edit.beats) {
+    assert.equal(edit.sourceAt(from), edit.sourceAt(from + beat.pause / 2))
+  }
+  assert.ok(path.approval > path.lifted && path.approval < path.parked)
+  assert.ok(Math.abs(edit.sourceAt(finish.from) * clock.duration - path.approval) < 1e-6)
+  const camera = new PerspectiveCamera()
+  for (const shot of take.shots.filter(s => s.name === 'Detail')) {
+    for (let i = 0; i < 30; i++) {
+      const t = shot.start + (shot.end - shot.start) * i / 30
+      aim(camera, take(t))
+      const p = path.pose(t * clock.duration)
+      const face = visorInFrame(camera, p, 22)
+      assert.ok(face.x > face.width / 2 && face.x < 1 - face.width / 2 && face.y > 0.05 && face.y < 0.95)
+      assert.ok(inFrame(camera, p.x, p.y).every(c => c > 0 && c < 1))
+    }
+  }
+})
+
+test('Pip and the hopper have separate silhouettes in automatic close-ups on both heads', async () => {
+  const { pattern, firstDrawing } = await import('../src/lightbox/patterns.ts')
+  const { aim, inFrame, visorInFrame } = await import('../src/lightbox/camera.ts')
+  const { hopperReach } = await import('../src/lightbox/dispenser.ts')
+  const { PerspectiveCamera } = await import('three')
+  const camera = new PerspectiveCamera()
+  for (const head of ['sleeve', 'wheel']) {
+    const motion = gestures(pattern(firstDrawing))
+    const rack = schedule(motion.samples, head, pourHeight)
+    const clock = timeline(motion, false, true, 1, rack)
+    const path = pivotPath(motion.samples, clock, { head, scout: true, elbow: 'right', clearance: 14 })
+    const take = framing(path, clock, 'story', 'right', 'still', clock.duration)
+    const details = take.shots.filter(s => s.name === 'Detail')
+    assert.ok(details.length)
+    for (const shot of details) {
+      for (let i = 0; i < 30; i++) {
+        const t = shot.start + (shot.end - shot.start) * i / 30
+        const p = path.pose(t * clock.duration)
+        aim(camera, take(t))
+        const wheel = head === 'wheel'
+        p.scout = { sway: wheel ? 15 : -15, lift: -6, yaw: 0, gaze: 0, tilt: 0, pitch: 0 }
+        const face = visorInFrame(camera, p)
+        const x = p.x + (wheel ? hopperReach : -hopperReach)
+        const y = p.y + (wheel ? 0 : 17)
+        const z = p.z - Math.min(20, p.z + p.compression) + 232
+        for (let j = 0; j < 24; j++) {
+          const a = j * Math.PI / 12
+          const [rim] = inFrame(camera, x + 38 * Math.cos(a), y + 38 * Math.sin(a), z)
+          assert.ok(Math.abs(face.x - rim) > face.width / 2)
+        }
+      }
+    }
+  }
+})

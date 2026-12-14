@@ -1,10 +1,11 @@
+import { visorRotation } from '../camera.ts'
 import { dock, slots, pours, type Tool } from '../changer.ts'
-import { wheelOffset } from '../dispenser.ts'
+import { hopperReach, wheelOffset } from '../dispenser.ts'
 import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { fallTime } from '../gesture.ts'
 import { left, top, type Material } from '../film.ts'
-import { clamp, links, shoulder, type Pivot, type PivotPath, type Spindle } from '../pivot.ts'
+import { clamp, links, shoulder, visorZ, type Pivot, type PivotPath, type Spindle } from '../pivot.ts'
 import { mineral } from '../mineral.ts'
 import { tineSpacing, tineRadius } from '../tips.ts'
 import { height, randomSource, surface, width } from '../sand.ts'
@@ -373,17 +374,43 @@ export function pivotArm() {
   // A swivelling display above the wrist. Its own short telescoping post
   // lets Scout bounce without transferring any motion to the drawing tip.
   const scout = group(carriage)
-  const post = drum(scout, 0, 0, 220, 12, 60, steel)
+  // A captive ball in the wrist drives the angled sleeve. Only the
+  // polished piston travels, leaving the collars and seals rigid.
+  drum(scout, 0, 0, 197, 19, 8, slate, 17)
+  ring(scout, 0, 0, 200, 16, 1.8, edge)
+  ball(scout, 0, 0, 204, 14, steel)
+  const neck = group(scout, 0, 0, 204)
+  const up = new T.Vector3(0, 0, 1), neckAxis = new T.Vector3()
+  drum(neck, 0, 0, 21, 12, 26, slate, 10)
+  for (const z of [11, 30]) ring(neck, 0, 0, z, z === 11 ? 12 : 11, 1.8, brass)
+  for (const z of [16, 20, 24]) ring(neck, 0, 0, z, 11.3, 1.1, rubber)
+  drum(neck, 0, 0, 34, 11, 5, copper)
+  const post = drum(neck, 0, 0, 0, 7.5, 1, steel)
+  const socket = group(neck)
+  drum(socket, 0, 0, -2, 10, 8, brass, 14)
+  ball(socket, 0, 0, 5, 13, slate)
   const visor = group(scout)
-  box(visor, 0, 0, 0, 118, 78, 46, brass, 22)
+  box(visor, 0, 0, -2, 120, 80, 44, slate, 21)
+  box(visor, 0, 0, 2, 118, 78, 42, brass, 20)
   box(visor, 0, 0, 4, 110, 70, 44, black, 21)
   const glass = new T.MeshBasicMaterial({ color: '#111113', toneMapped: false })
-  box(visor, 0, 0, 9, 102, 62, 36, glass, 17)
+  // Flat display under a rounded bezel. Thin LEDs stay flush in profile.
+  const display = box(visor, 0, 0, 25, 102, 62, 36, glass, 17)
+  display.scale.z = 1 / 9
+  // The hinge caps and rear vents are visible when Pip turns away.
+  box(visor, 0, 0, -24, 66, 36, 5, slate, 2)
+  for (const x of [-18, -9, 0, 9, 18]) box(visor, x, 0, -27, 4, 18, 2, rubber, 1)
   const eyes = [-1, 1].map(side => {
+    const hub = group(visor, side * 58, 0, -2)
+    hub.rotation.y = side * pi / 2
+    drum(hub, 0, 0, 0, 13, 6, slate)
+    ring(hub, 0, 0, 3, 10, 1.6, brass)
+    screw(hub, 0, 0, 3, 5)
     const ear = group(visor, side * 35, 22)
     box(ear, 0, 16, 0, 18, 40, 16, edge, 8)
     box(ear, 0, 21, 6, 10, 22, 6, slate, 3)
-    const eye = group(visor, side * 21, 0, 28)
+    const eye = group(visor, side * 21, 0, 27.2)
+    eye.scale.z = 0.12
     const led = box(eye, 0, 0, 0, 11, 28, 10, hot, 5)
     const smile = mesh(eye, geometry('smile', () => new T.TorusGeometry(10, 3.2, 10, 24, pi)), hot, 0, -3, 0)
     return { ear, eye, led, smile, side }
@@ -436,6 +463,8 @@ export function pivotArm() {
   // A concentric brass sleeve drops around the nib during preparation.
   // The upper cup empties according to the number of grains released.
   const funnel = group(carriage, 0, 0, 192)
+  // Scale the cup and its contents together, keeping the feed axis fixed.
+  funnel.scale.set(0.82, 0.82, 0.74)
   const shell = new T.LatheGeometry(
     [
       [0, 0],
@@ -473,27 +502,34 @@ export function pivotArm() {
 
   // Run a supply tube down the outside of the single spring. The lower
   // section telescopes with the shutter as the nib takes the load.
-  const supply = group(carriage)
-  box(supply, -40, -17, 117, 82, 16, 10, slate, 2)
-  box(supply, -40, -17, 171, 82, 16, 10, slate, 2)
-  screw(supply, -48, -17, 176)
-  drum(supply, -78, -17, 143, 19, 100, brass, 26)
-  for (const z of [97, 181]) ring(supply, -78, -17, z, z === 97 ? 20 : 26, 2, edge)
-  drum(supply, -78, -17, 88, 10, 14, copper, 19)
-  const pipe = group(nozzle)
-  rod(pipe, -78, -17, 20, -78, -17, 87, 8, steel)
-  rod(pipe, -78, -17, 20, -10, -9, 10, 8, brass)
-  ball(pipe, -78, -17, 20, 10, copper)
-
-  // The second head keeps its feeder beside the spindle. A pair of
-  // brackets supports the reservoir while a sliding tube lifts the lip.
-  const feeder = group(carriage, wheelOffset)
-  for (const z of [110, 175]) {
-    box(feeder, -43, 0, z, 86, 23, 10, slate, 3)
-    screw(feeder, -39, 0, z + 5)
+  const supply = group(carriage, -hopperReach, -17)
+  for (const z of [117, 171]) {
+    box(supply, hopperReach / 2, 0, z, hopperReach, 16, 10, slate, 2)
+    screw(supply, 34, 0, z + 5)
+    screw(supply, hopperReach - 44, 0, z + 5)
   }
-  drum(feeder, 0, 0, 148, 20, 91, copper, 27)
-  for (const z of [110, 176, 191]) ring(feeder, 0, 0, z, z === 110 ? 21 : 27, 3, edge)
+  drum(supply, 0, 0, 143, 19, 100, brass, 26)
+  for (const z of [97, 181]) ring(supply, 0, 0, z, z === 97 ? 20 : 26, 2, edge)
+  drum(supply, 0, 0, 88, 10, 14, copper, 19)
+  const pipe = group(nozzle)
+  rod(pipe, -hopperReach, -17, 20, -hopperReach, -17, 87, 8, steel)
+  rod(pipe, -hopperReach, -17, 20, -10, -9, 10, 8, brass)
+  ball(pipe, -hopperReach, -17, 20, 10, copper)
+
+  // The reservoir feeds back into the wheel through a diagonal throat.
+  // Leave the rotor and telescoping chute directly above the cartridge.
+  const feeder = group(carriage, wheelOffset)
+  const tank = group(feeder, hopperReach - wheelOffset)
+  for (const z of [135, 175]) {
+    box(tank, -hopperReach / 2, 0, z, hopperReach, 23, 10, slate, 3)
+    screw(tank, -36, 0, z + 5)
+    screw(tank, 44 - hopperReach, 0, z + 5)
+  }
+  drum(tank, 0, 0, 159, 20, 68, copper, 27)
+  for (const z of [130, 176, 191]) ring(tank, 0, 0, z, z === 130 ? 21 : 27, 3, edge)
+  rod(feeder, hopperReach - wheelOffset, 0, 129, 0, 0, 101, 14, brass)
+  drum(feeder, 0, 0, 107, 18, 26, slate)
+  ring(feeder, 0, 0, 119, 17, 2, edge)
   const chute = group(feeder)
   drum(chute, 0, 0, 62, 12, 116, brass, 15)
   drum(chute, 0, 0, 5, 14, 9, steel)
@@ -627,15 +663,20 @@ export function pivotArm() {
     const face = p.scout
     scout.visible = !!face
     if (face) {
-      visor.position.set(face.sway, 0, 258 + face.lift)
-      post.scale.z = (62 + face.lift) / 60
-      post.position.z = 227 + face.lift / 2
-      visor.quaternion.copy(camera.quaternion)
-      visor.rotateZ(-face.tilt)
-      visor.rotateX(-face.pitch)
+      const height = visorZ(p) - rise - carriage.position.z
+      visor.position.set(face.sway, -face.forward, height)
+      neckAxis.subVectors(visor.position, neck.position)
+      const reach = neckAxis.length()
+      neck.quaternion.setFromUnitVectors(up, neckAxis.normalize())
+      socket.position.z = reach - 24
+      post.scale.z = socket.position.z - 30
+      post.position.z = 30 + post.scale.z / 2
+      // The swivel is anchored to the table. Only deliberate eye contact
+      // (a directed beat or the final smile) turns the visor to the lens.
+      visorRotation(visor.quaternion, face, camera.quaternion)
       for (const { ear, eye, led, smile, side } of eyes) {
         ear.rotation.z = -side * face.ears - face.asymmetry
-        eye.position.set(side * 21 + face.gaze, -face.down, 28)
+        eye.position.set(side * 21 + face.gaze, -face.down, 27.2)
         smile.visible = face.smile
         led.visible = !face.smile
         led.scale.y = face.open
@@ -651,7 +692,7 @@ export function pivotArm() {
     chute.position.z = slide + 42 * (1 - p.nozzle)
     rotor.rotation.z = p.rotor
     gate.position.x = 12 * (p.service === -1 ? 1 : p.gate)
-    funnel.position.set(metered ? wheelOffset : -78, metered ? 0 : -17, 192)
+    funnel.position.set(metered ? hopperReach : -hopperReach, metered ? 0 : -17, 192)
     dot.visible = p.z < 1
     mount(p, twist)
     nozzle.visible = !metered

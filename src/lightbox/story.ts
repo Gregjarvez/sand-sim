@@ -307,5 +307,61 @@ export function direct(
     }
   } else work(lead ? firstContact : 0, path.lifted)
   add(path.lifted, 'Reveal')
+  if (pivot && path.scout && path.bounds()) directPip(markers, path, clock, rate)
   return markers
+}
+
+
+// Place editable beats on the actual approach, a tricky passage and the
+// retreat. A pause holds the existing source frame, including its sand.
+function directPip(markers: Marker[], path: PivotPath, clock: Clock, rate: number) {
+  const { duration, firstContact, toolPlan } = clock
+  function cue(time: number, beat: Omit<Beat, 'at'>) {
+    const index = markers.findLastIndex(m => m.start <= time / duration)
+    const marker = markers[index]
+    if (!marker || time >= duration) return
+    const end = markers[index + 1]?.start ?? 1
+    const at = 100 * (time / duration - marker.start) / (end - marker.start)
+    const beats = marker.acting ??= []
+    if (at < 100 && at > (beats.at(-1)?.at ?? -1)) beats.push({ ...beat, at })
+  }
+
+  const first = firstContact + (toolPlan?.exchanges[0]?.end ?? 0)
+  cue(Math.max(0, first - 0.26), {
+    reaction: 'curious', gesture: 'inspect', gaze: 'scan', ears: 'uneven',
+    chirp: 'curious', pause: 0.72, seconds: 0.94,
+  })
+
+  // Prefer a reversal or a short lift over interrupting a confident sweep.
+  // One reconsideration per film, even on drawings with thousands of marks.
+  const span = path.lastContact - first
+  if (span * rate >= 4) {
+    let best = -Infinity, turn = first
+    for (let i = 0; i <= 80; i++) {
+      const t = first + span * (0.28 + 0.36 * i / 80)
+      const a = path.spindle(t - 0.17), p = path.spindle(t), b = path.spindle(t + 0.17)
+      if (p.changer?.phase || p.flow || p.pickup || p.nozzle) continue
+      const dx = p.x - a.x, dy = p.y - a.y, ex = b.x - p.x, ey = b.y - p.y
+      const score = -(dx * ex + dy * ey) / (Math.hypot(dx, dy, 12) * Math.hypot(ex, ey, 12))
+        + (p.z > 10 ? 0.4 : 0)
+      if (score > best) {
+        best = score
+        turn = t
+      }
+    }
+    if (best > -Infinity) {
+      cue(turn, {
+        reaction: 'focus', gesture: 'shy', gaze: 'sand', ears: 'twitch',
+        chirp: 'nervous', pause: 0.43, seconds: 0.64,
+      })
+      cue(turn + Math.min(0.65, span * 0.12), {
+        reaction: 'surprise', gesture: 'recoil', gaze: 'sand', ears: 'perk',
+        chirp: 'soft', pause: 0, seconds: 0.62,
+      })
+    }
+  }
+  cue(path.approval, {
+    reaction: 'auto', gesture: 'bow', gaze: 'scan', ears: 'uneven',
+    chirp: 'none', pause: 0.92, seconds: 0.92,
+  })
 }

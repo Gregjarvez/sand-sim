@@ -21,7 +21,7 @@ import { createSet } from './set.ts'
 import { loadScenery } from './stage/scenery.ts'
 import { defaults, gateCloseTime, pivotPath, pourHeight, type Elbow, type Pivot } from './pivot.ts'
 import { act, type Acting } from './acting.ts'
-import { perform, scoutAt } from './scout.ts'
+import { perform, planGlances, planTravel, scoutAt, type Glance } from './scout.ts'
 import { flatArm } from './stage/pivot-flat.ts'
 import { framing, inspectView, rackView, type AutomaticView } from './framing.ts'
 
@@ -82,6 +82,8 @@ export async function replay(
   let axes = bridgeAxes(film.pose)
   let take: ReturnType<typeof framing> | undefined
   let pivot: Pivot | undefined
+  let looks: Glance[] = []
+  let reaches: ReturnType<typeof planTravel> = []
   let loading: Material | undefined
   let view: View | undefined
   let standard: Bed
@@ -161,6 +163,8 @@ export async function replay(
       },
       settings.overheadArm ? { x: 0, y: 0 } : undefined,
     )
+    reaches = arm.scout ? planTravel(motion.samples, film.firstContact, film.toolPlan) : []
+    looks = arm.scout ? planGlances(motion.samples, film.firstContact, arm.head === 'wheel') : []
     const drives = usesPivot(settings) ? armAxes(arm.pose) : bridgeAxes(film.pose)
     const first = film.firstContact
     axes = tools?.tank.rotations.length ? t => [...drives(t), tools.tank.angleAt(t - first)] : drives
@@ -266,15 +270,17 @@ export async function replay(
     const armLayout = usesPivot(settings)
     const visible = settings.machine && !preview.drawing
     pivot = armLayout && visible ? arm.pose(time, preview.lift) : undefined
+    view = cameraAt(progress, seconds, preview)
     if (pivot && arm.scout) {
-      const base = scoutAt(time, arm.lastContact, film.toolPlan?.clicks ?? [], firstContact)
+      const base = scoutAt(time, arm.approval, film.toolPlan?.clicks ?? [], firstContact, {
+        spindle: arm.spindle, lastMark: arm.lastContact, duration, looks, reaches,
+      })
       const end = markers?.[index + 1]?.start ?? 1
       pivot.scout = marker?.pip
         ? perform(base, marker.pip, time - marker.start * duration, (end - marker.start) * duration)
         : base
-      if (marker && preview.acting) pivot.scout = act(pivot.scout, preview.acting)
+      if (preview.acting) pivot.scout = act(pivot.scout, preview.acting)
     }
-    view = cameraAt(progress, seconds, preview)
     const inventory = bare && film.toolPlan
       ? film.toolPlan.tank.at(contactTime, (pivot ?? arm.spindle(time)).dose ?? 0)
       : undefined
@@ -469,7 +475,10 @@ export async function replay(
       score.bare = bare
       score.metered = wheel
       if (settings.machine && (usesPivot(settings) || settings.view)) score.axes = axes
-      if (arm.scout && motion.samples.length) score.scoutFinish = arm.lastContact
+      if (arm.scout && motion.samples.length) {
+        score.scoutFinish = arm.approval
+        score.glances = looks
+      }
       return score
     },
     get lead() {

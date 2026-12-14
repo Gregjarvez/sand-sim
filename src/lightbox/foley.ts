@@ -256,11 +256,16 @@ export function filmTracks(score: FilmScore, seconds: number, trim = 0, clips: R
         for (let i = 0; i < count; i++) {
           const u = i / count
           const phase = 2 * Math.PI * hz * (i / sampleRate) * (1 + 0.16 * u)
-          motors[start + i] += 0.045 * Math.sin(phase) * Math.sin(Math.PI * u) ** 2
+          motors[start + i] += 0.075 * Math.sin(phase) * Math.sin(Math.PI * u) ** 2
         }
       }
       chirp(0.14, 540)
       chirp(0.32, 790)
+      for (const { time, kind, side } of score.glances ?? []) {
+        const hz = kind === 'supply' ? 480 : kind === 'survey' ? 680 : 555
+        chirp(time + 0.31, hz + 35 * side)
+        if (kind !== 'check') chirp(time + 0.49, kind === 'supply' ? 735 : 525)
+      }
       chirp(score.scoutFinish + 0.08, 620)
       chirp(score.scoutFinish + 0.25, 830)
       chirp(score.scoutFinish + 0.46, 990)

@@ -67,6 +67,7 @@ export interface FilmScore {
   refills?: import('./reservoir.ts').Refill[]
   clicks?: number[]
   scoutFinish?: number
+  glances?: import('./scout.ts').Glance[]
   metered?: boolean
   // The initial bed is independent of whether the opening pour is shown.
   bare?: boolean

@@ -533,3 +533,16 @@ test('acting holds the source and its sound while the chirp and expression run o
   assert.ok(rms(range(notes, 0.5, 1)) > 0)
   assert.equal(rms(range(notes, 1, 1.3)), 0)
 })
+
+test('mid-drawing chirps survive preview worker transport and follow the joint mix', () => {
+  const score = { ...film([line]), axes: () => [0, 0, 0, 0], scoutFinish: 3, duration: 4 }
+  const sounding = { ...score, glances: [{ time: 1, kind: 'supply', side: -1 }] }
+  const worker = liveScore(structuredClone(portableScore(sounding, 4)))
+  const joints = filmTracks(worker, 4).joints.pcm
+  assert.deepEqual(joints, filmTracks(sounding, 4).joints.pcm)
+  assert.equal(rms(range(joints, 0.8, 1.3)), 0)
+  assert.ok(rms(range(joints, 1.31, 1.44)) > 0.02)
+  assert.ok(rms(range(joints, 1.49, 1.62)) > 0.02)
+  const muted = { drawing: 0, joints: 0, sand: 0 }
+  assert.equal(rms(lightboxAudio(worker, 4, 0, 1, muted).pcm), 0)
+})

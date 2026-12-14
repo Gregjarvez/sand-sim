@@ -89,7 +89,7 @@ export function storyTime(markers: Marker[] | undefined, duration: number, scout
           for (let i = 0; i < count; i++) {
             const u = i / count
             const phase = 2 * Math.PI * hz * i / sampleRate * (1 + 0.12 * u)
-            samples[first + i] += chirpGain * volume * 0.055 * Math.sin(phase) * Math.sin(Math.PI * u) ** 2
+            samples[first + i] += chirpGain * volume * 0.085 * Math.sin(phase) * Math.sin(Math.PI * u) ** 2
           }
         })
       }
