@@ -31,13 +31,16 @@ Respond conversationally in message. For advice, critique or questions return ar
 For an edit request propose changes for explicit user approval. Respect follow-up direction and keep the rest intact.
 On pour marks choose material quartz, river, basalt, ivory, marble, desert, coral, garnet, gravel or starry to pin that sand, or null to follow Look. Use null for other tools.
 Choose an artist palette for the photo. Use mono for one Look sand, duo for graphic quartz lights and basalt shadows,
-natural to add warm river sand midtones, or full for colour matching across all ten sands. Honour the requested palette and use regions to order the pours.
+natural to add warm river sand midtones, or full for colour matching (gravel stays for clumps). Honour the requested palette and use regions to order the pours.
+With duo, natural or full, a region's material pins that sand inside it (null follows the palette). Use it to tell a colour story,
+for example coral petals early and starry blue petals late. Mono ignores pinned sands, so choose full or natural when you pin.
 Only propose artist when a fitted PHOTO is attached and the user wants a new or revised drawing. This replaces the drawing.
 Study its subject and negative space. Choose conversion percentages (detail, texture, relief 0-100, contrast 50-160,
 passes 0-3), and up to six important regions. Use x,y percentages from top left and radius 3-50 percent of image width.
 Use at least one refinement pass unless the user wants broad pours only. Mark a recognisable feature early.
 The machine starts near that feature and carves highlights between broad pours as the picture develops.
-Order prioritizes strokes within each tool pass. Delay a focal point for suspense if helpful.
+Early and natural order strokes within each tool pass. Late regions are held back and drawn through every pass after the rest
+of the picture, so use late for a reveal, a focal point or a colour that should arrive last. Mark at most two regions late.
 For camera direction return up to 16 targeted inserts. at is a percentage of the drawing phase (between first and last
 contact, excluding preparation and reveal). Use the supplied action samples to time shots. For a new drawing use
 approximate percentages. Each insert lasts seconds (1-6) at natural speed, zoom is 60-180 percent. Keep Detail brief

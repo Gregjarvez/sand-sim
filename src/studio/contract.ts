@@ -3,12 +3,15 @@ import { controls } from './controls.ts'
 import { tools } from '../lightbox/changer.ts'
 
 const percent = z.number().min(0).max(100)
+const sand = z.enum(['quartz', 'river', 'basalt', 'ivory', 'marble', 'desert', 'coral', 'garnet', 'gravel', 'starry'])
+// A region may pin one sand for a mixed palette. Older plans leave it out.
 const region = z.object({
   label: z.string(),
   x: percent,
   y: percent,
   radius: z.number().min(3).max(50),
   order: z.enum(['early', 'late', 'natural']),
+  material: sand.nullable().optional(),
 })
 const palette = z.enum(['mono', 'duo', 'natural', 'full'])
 const artist = z.object({
@@ -34,7 +37,7 @@ const shot = z.object({
   stop: z.enum(['auto', '2.8', '5.6', '8', '16']).nullable(),
   blend: z.enum(['0', '0.4', '0.8', '1.5']).nullable(),
 })
-const markMaterial = z.enum(['quartz', 'river', 'basalt', 'ivory', 'marble', 'desert', 'coral', 'garnet', 'gravel', 'starry']).nullable()
+const markMaterial = sand.nullable()
 const mark = z.object({
   material: markMaterial.optional(),
   tool: z.enum(Object.keys(tools) as (keyof typeof tools)[]),
@@ -51,7 +54,7 @@ export const answer = z.object({
 })
 // Strict provider schemas require every key. Previously saved plans may omit palette.
 export const providerAnswer = answer.extend({
-  artist: artist.extend({ palette }).nullable(),
+  artist: artist.extend({ palette, regions: z.array(region.extend({ material: sand.nullable() })).max(6) }).nullable(),
   marks: z.array(mark.extend({ material: markMaterial })).max(12),
 })
 export type Answer = z.infer<typeof answer>
