@@ -65,6 +65,16 @@ export function describe(score: FilmScore, shots: Cue[] | undefined, position: n
   }
 }
 
+// Pip is the series' recurring character. A directed film keeps the
+// pivot arm and his visor on, whatever the plan or the saved setting.
+const pipSettings = [['machine', 'true'], ['scout', 'true'], ['mechanism', 'pivot']] as const
+export function keepPip(changes: Answer['changes'], current: Record<string, { value: string }>) {
+  const kept = changes.filter(c => !pipSettings.some(([control]) => control === c.control))
+  for (const [control, value] of pipSettings)
+    if (current[control]?.value !== value) kept.push({ control, value })
+  return kept
+}
+
 const colours = { amber: 35, blue: 195, violet: 285, rose: 350 }
 
 // Place the director's inserts exactly where it asks, in any phase.

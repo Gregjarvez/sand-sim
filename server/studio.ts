@@ -64,8 +64,8 @@ slow (0.5), 0.75, 1.5 or fast (2). Optional brightness 40-110 and volume 0-100 p
 (auto, 2.8, 5.6, 8, 16) and blend (0, 0.4, 0.8 or 1.5 seconds of glide from the previous shot); set unused ones to null. The automatic cut shows tool pickups, changes and the reveal;
 cover any of them if you have a better idea.
 
-PIP. Pip is the animated Scout visor on the pivot arm. He needs machine and scout "true" and mechanism "pivot"; include
-those changes if you want him and he is hidden, or hide him if he does not serve the film. His face reads best in Detail,
+PIP. Pip is the animated Scout visor on the pivot arm and Sand Studio's recurring character. He appears in every film,
+so keep machine and scout "true" and mechanism "pivot"; his performance is yours to direct. His face reads best in Detail,
 Side or Arm framing with room above for his ears. For each shot pip is null (keep), auto (natural gestures), curious,
 focus, surprise, sleepy, blink, nod or celebrate. These are visual only and never change the drawing.
 acting holds up to four beats per shot in strictly increasing order; null keeps existing beats, [] clears them. Each
