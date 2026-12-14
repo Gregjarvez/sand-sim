@@ -24,7 +24,11 @@ export function bridgeAxes(pose: (t: number) => Pose | undefined) {
 }
 
 function motor(track: Float32Array, pitch: number, weight: number) {
-  let phase = 0, speed = 0, level = 0
+  // Give each drive its own repeatable bearing noise for preview and export.
+  const noise = randomSource(pitch * 4271)
+  const housing = resonance(sampleRate, 320 + pitch * 2.2, 2.1)
+  const bearings = resonance(sampleRate, 980 + pitch * 2.8, 1.55)
+  let phase = 0, speed = 0, level = 0, load = 0
   return (start: number, end: number, velocity: number) => {
     const target = Math.abs(velocity) / (1.6 + Math.abs(velocity))
     if (!target && level < 0.00001) return
@@ -32,13 +36,22 @@ function motor(track: Float32Array, pitch: number, weight: number) {
     // drive brakes or reverses, then decays once the joint is stationary.
     for (let i = start; i < end; i++) {
       speed += (velocity - speed) / (0.018 * sampleRate)
-      const load = Math.min(1, Math.abs(velocity - speed) * 0.32)
+      load += (Math.min(1, Math.abs(velocity - speed) * 0.32) - load) / (0.006 * sampleRate)
       level += (target + 0.32 * load - level) / (0.009 * sampleRate)
       const rate = Math.abs(speed)
-      phase += (2 * Math.PI * pitch * (1 + 1.25 * rate / (2 + rate))) / sampleRate
-      const hum = Math.sin(phase)
-      const gear = Math.sin(phase * 3 + 0.24 * hum)
-      track[i] += weight * level * (0.35 * hum + (0.045 + 0.04 * load) * gear)
+      const run = rate / (2 + rate)
+      phase += (2 * Math.PI * pitch * (1 + 1.25 * run)) / sampleRate
+      // Shaft rotation modulates the gears and bearings without adding
+      // a sustained low note of its own.
+      const shaft = Math.sin(phase)
+      const gear = Math.sin(phase * 3 + 0.26 * shaft)
+      // The housing carries the low rumble. As the shaft speeds up or
+      // changes direction, more of the bearings come through above it.
+      const n = noise() * 2 - 1
+      const roll =
+        housing(n) * (0.19 + 0.07 * run + 0.18 * load) + bearings(n) * (0.038 + 0.062 * run + 0.15 * load)
+      const tone = 0.018 * Math.sin(2 * phase) + (0.046 + 0.06 * load) * gear
+      track[i] += weight * level * (tone + roll * (1 + 0.16 * shaft))
     }
   }
 }
@@ -72,6 +85,6 @@ export function latch(track: Float32Array, start: number, index: number) {
       track[offset + j] += gain * (body(impulse) + 0.48 * edge(impulse))
     }
   }
-  strike(lock ? start - gap : start + gap, lock ? 0.26 : 0.12, 510, 0.006)
-  strike(start, lock ? 0.21 : 0.17, 1760, 0.003)
+  strike(lock ? start - gap : start + gap, lock ? 0.13 : 0.06, 510, 0.006)
+  strike(start, lock ? 0.105 : 0.085, 1760, 0.003)
 }
