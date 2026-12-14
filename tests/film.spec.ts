@@ -1,3 +1,4 @@
+import { statSync } from 'node:fs'
 import { expect, test, type Page } from '@playwright/test'
 import { exportFilm, exportSound, tab } from './lightbox-ui.ts'
 
@@ -231,59 +232,107 @@ test('a pour-only take can play without WebGL or WebGPU', async ({ page }) => {
   await expect(page.locator('#replay')).toHaveText('Play')
 })
 
+// A new take is synthesized in a worker. The speaker is busy until it is ready.
+async function soundReady(page: Page) {
+  await expect(page.locator('#listen')).not.toHaveAttribute('aria-busy', 'true', { timeout: 30_000 })
+}
+
 test('the preview speaker seeks and reuses each take independently of the MP4 audio switch', async ({ page }) => {
   await loadDrawing(page)
   await page.locator('#speed').selectOption('2')
   await exportSound(page, false)
   await page.keyboard.press('m')
   await expect(page.locator('#listen')).toHaveAttribute('aria-pressed', 'true')
-  const audio = await page.evaluate(() => {
-    const buffers: AudioBuffer[] = []
-    const offsets: number[] = []
+  await expect(page.locator('#status')).toHaveText('Preparing sound…')
+  await soundReady(page)
+  await expect(page.locator('#status')).toHaveText('')
+  await page.evaluate(() => {
+    const record = { buffers: [] as AudioBuffer[], offsets: [] as number[] }
+    Object.assign(window, { record })
     const original = AudioBufferSourceNode.prototype.start
     AudioBufferSourceNode.prototype.start = function (when, offset = 0) {
-      buffers.push(this.buffer!)
-      offsets.push(offset)
+      record.buffers.push(this.buffer!)
+      record.offsets.push(offset)
       original.call(this, when, offset)
     }
-    const click = (id: string) => document.getElementById(id)!.click()
-    const play = () => {
-      click('replay')
-      click('replay')
-    }
-    try {
-      play()
-      const position = document.querySelector<HTMLInputElement>('#position')!
-      position.value = '0.356'
-      position.dispatchEvent(new Event('input'))
-      play()
-      // A change that leaves the soundtrack alone resumes the same buffer.
-      const move = document.querySelector<HTMLSelectElement>('#move')!
-      move.value = 'handheld'
-      move.dispatchEvent(new Event('change'))
-      play()
-      const select = document.querySelector<HTMLSelectElement>('#material')!
-      select.value = 'basalt'
-      select.dispatchEvent(new Event('change'))
-      play()
-      click('pour')
-      play()
-      return {
-        offsets,
-        // Every start on the flat plate schedules sand and drawing together.
-        reused: [0, 1].every(i => buffers[i] === buffers[i + 2] && buffers[i + 2] === buffers[i + 4]),
-        changed: [0, 1].every(i => buffers[i + 4] !== buffers[i + 6] && buffers[i + 6] !== buffers[i + 8]),
-        seconds: buffers[0].duration,
-      }
-    } finally {
-      AudioBufferSourceNode.prototype.start = original
+  })
+  // Play and pause at once. Each start of a ready take is immediate.
+  const play = () =>
+    page.evaluate(() => {
+      document.getElementById('replay')!.click()
+      document.getElementById('replay')!.click()
+    })
+  const change = (id: string, value: string) =>
+    page.evaluate(
+      ([id, value]) => {
+        const control = document.querySelector<HTMLSelectElement>('#' + id)!
+        control.value = value
+        control.dispatchEvent(new Event('change'))
+      },
+      [id, value],
+    )
+  await play()
+  await page.evaluate(() => {
+    const position = document.querySelector<HTMLInputElement>('#position')!
+    position.value = '0.356'
+    position.dispatchEvent(new Event('input'))
+  })
+  await play()
+  // A change that leaves the soundtrack alone resumes the same buffer.
+  await change('move', 'handheld')
+  await expect(page.locator('#listen')).not.toHaveAttribute('aria-busy', 'true')
+  await play()
+  // A new material or opening is synthesized again while paused.
+  await change('material', 'basalt')
+  await expect(page.locator('#listen')).toHaveAttribute('aria-busy', 'true')
+  await soundReady(page)
+  await play()
+  await page.evaluate(() => document.getElementById('pour')!.click())
+  await soundReady(page)
+  await play()
+  const audio = await page.evaluate(() => {
+    const { buffers, offsets } = (window as unknown as { record: { buffers: AudioBuffer[]; offsets: number[] } }).record
+    return {
+      offsets,
+      // Every start on the flat plate schedules sand and drawing together.
+      reused: [0, 1].every((i) => buffers[i] === buffers[i + 2] && buffers[i + 2] === buffers[i + 4]),
+      changed: [0, 1].every((i) => buffers[i + 4] !== buffers[i + 6] && buffers[i + 6] !== buffers[i + 8]),
+      seconds: buffers[0].duration,
     }
   })
   expect(audio.seconds).toBeCloseTo(11.349, 2)
-  expect(audio.offsets.map((x) => Math.round(x * 1000))).toEqual([0, 4040, 4040, 4040, 0].flatMap(t => [t, t]))
+  expect(audio.offsets.map((x) => Math.round(x * 1000))).toEqual([0, 4040, 4040, 4040, 0].flatMap((t) => [t, t]))
   expect(audio.reused).toBe(true)
   expect(audio.changed).toBe(true)
   await expect(page.locator('#sound')).not.toBeChecked()
+})
+
+test('sound joins a playing film in step once its take is ready', async ({ page }) => {
+  await loadDrawing(page)
+  await page.locator('#replay').click()
+  await expect(page.locator('#replay')).toHaveText('Pause')
+  const started = await page.evaluate(async () => {
+    const offsets: number[] = []
+    const original = AudioBufferSourceNode.prototype.start
+    AudioBufferSourceNode.prototype.start = function (when, offset = 0) {
+      offsets.push(offset)
+      original.call(this, when, offset)
+    }
+    const speaker = document.getElementById('listen')!
+    const before = performance.now()
+    speaker.click()
+    // The picture keeps playing while the worker synthesizes the take.
+    const blocked = performance.now() - before
+    const busy = speaker.getAttribute('aria-busy')
+    while (!offsets.length) await new Promise((resolve) => setTimeout(resolve, 20))
+    return { blocked, busy, offset: offsets[0], waited: (performance.now() - before) / 1000 }
+  })
+  expect(started.busy).toBe('true')
+  expect(started.blocked).toBeLessThan(500)
+  // The sound starts where the picture is, not at the beginning.
+  expect(started.offset).toBeGreaterThan(0)
+  expect(started.offset).toBeLessThanOrEqual(started.waited + 0.1)
+  await expect(page.locator('#listen')).not.toHaveAttribute('aria-busy', 'true')
 })
 
 test('sound level ramps during playback without seeking and survives reload', async ({ page }) => {
@@ -294,6 +343,7 @@ test('sound level ramps during playback without seeking and survives reload', as
   const volume = page.locator('#volume')
   await expect(volume).toHaveValue('35')
   await page.locator('#listen').click()
+  await soundReady(page)
   const ramps = await page.evaluate(() => {
     const levels: number[] = []
     let starts = 0
@@ -473,4 +523,70 @@ test('a local drawing recording can be loaded and reset', async ({ page }) => {
   await page.locator('#drawing-reset').click()
   await expect(page.locator('#drawing-clip')).toHaveValue('')
   await expect(page.locator('#drawing-reset')).toBeHidden()
+})
+
+test('renders stream to browser storage, stay listed for another download and can be deleted', async ({ page }) => {
+  const entries = () =>
+    page.evaluate(async () => {
+      const root = await navigator.storage.getDirectory()
+      const dir = await root.getDirectoryHandle('renders', { create: true })
+      const names: Record<string, number> = {}
+      for await (const [name, handle] of dir.entries())
+        // Skip an entry the app's own sweep removes while this lists.
+        if (handle.kind === 'file') await (handle as FileSystemFileHandle).getFile().then((f) => (names[name] = f.size), () => {})
+      return names
+    })
+  // A tab that crashed mid-render left a partial file behind.
+  await page.route('**/blank', (route) => route.fulfill({ contentType: 'text/html', body: '' }))
+  await page.goto('/blank')
+  await page.evaluate(async () => {
+    const root = await navigator.storage.getDirectory()
+    const dir = await root.getDirectoryHandle('renders', { create: true })
+    for (const [name, text] of [['1-crash--Lost.mp4.part', 'partial'], ['m0abc-x--Earlier.mp4', 'earlier film']]) {
+      const writable = await (await dir.getFileHandle(name, { create: true })).createWritable()
+      await writable.write(text)
+      await writable.close()
+    }
+  })
+  await loadDrawing(page)
+  await expect.poll(entries).toEqual({ 'm0abc-x--Earlier.mp4': 12 })
+  await page.locator('#speed').selectOption('2')
+  await page.locator('#export').click()
+  await expect(page.locator('#renders-list li')).toHaveCount(1)
+  await expect(page.locator('#renders-list li').first()).toContainText('Earlier.mp4')
+  await page.locator('#quality').selectOption('draft')
+  const download = page.waitForEvent('download', { timeout: 75000 })
+  await page.locator('#render').click()
+  const file = await download
+  await expect(page.locator('#status')).toContainText('MP4 ready')
+  const { size } = statSync(await file.path())
+  const stored = await entries()
+  const saved = Object.keys(stored).find((name) => name.endsWith('--' + file.suggestedFilename()))!
+  expect(saved).toBeTruthy()
+  expect(stored[saved]).toBe(size)
+  expect(Object.keys(stored)).toHaveLength(2)
+
+  // Both films are listed, newest first, and either can be downloaded again.
+  await page.locator('#export').click()
+  const rows = page.locator('#renders-list li')
+  await expect(rows).toHaveCount(2)
+  await expect(rows.first()).toContainText(file.suggestedFilename())
+  await expect(page.locator('#renders-usage')).toContainText('2 · ')
+  const again = page.waitForEvent('download')
+  await rows.nth(1).getByRole('button', { name: 'Download' }).click()
+  expect((await again).suggestedFilename()).toBe('Earlier.mp4')
+  await rows.nth(1).getByRole('button', { name: 'Delete' }).click()
+  await expect(rows).toHaveCount(1)
+  expect(Object.keys(await entries())).toEqual([saved])
+
+  // A cancelled export leaves nothing behind.
+  await page.locator('#render').click()
+  await expect(page.locator('#export-progress')).toBeVisible()
+  await page.locator('#export-cancel').click()
+  await expect(page.locator('#status')).toHaveText('Export cancelled')
+  expect(Object.keys(await entries())).toEqual([saved])
+
+  await page.locator('#renders-clear').click()
+  await expect(page.locator('#renders')).toBeHidden()
+  expect(await entries()).toEqual({})
 })

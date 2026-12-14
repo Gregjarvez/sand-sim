@@ -1,9 +1,9 @@
 import { capacity, pickup as inlet } from './reservoir.ts'
 import { teeth, tine } from './tips.ts'
 import { coarse, glassContact, landingGain, materialSound } from './materialSound.ts'
-import { latch, servos } from './servo.ts'
+import { latch, servos, servoTimes } from './servo.ts'
 import { texture } from '../audio/grains.ts'
-import { master, sampleBuffer, sampleRate, sandLevel } from '../audio/track.ts'
+import { master, sampleBuffer, sampleLength, sampleRate, sandLevel } from '../audio/track.ts'
 import { frameWidth, type FilmScore } from './film.ts'
 import { width } from './sand.ts'
 
@@ -21,6 +21,16 @@ function timbre(s: Contact) {
   return s.tool === 'finger' && (s.tip === 'ball' || s.tip === 'rake') ? tools[s.tip] : tools[s.tool]
 }
 
+const preludeStep = (scale: number) => Math.max(1, Math.round(Math.min(sampleRate / 300, scale / 150)))
+
+// The film times at which prelude reads the opening, in the same arithmetic.
+function preludeTimes(length: number, scale: number) {
+  const step = preludeStep(scale)
+  const times: number[] = []
+  for (let i = 0; i < length; i += step) times.push(i / scale)
+  return times
+}
+
 // Friction in the bowl, the fine sift from the spout, then a denser
 // rustle at the glass. Leave room for the stream to swell at a turn.
 function prelude(track: Float32Array, score: FilmScore, scale: number, seed: number) {
@@ -29,7 +39,7 @@ function prelude(track: Float32Array, score: FilmScore, scale: number, seed: num
   const stream = texture(track, sampleRate, 1579 ^ seed, grain)
   const landing = texture(track, sampleRate, 9311 ^ seed, grain)
   const sliding = texture(track, sampleRate, 6137 ^ seed, grain)
-  const step = Math.max(1, Math.round(Math.min(sampleRate / 300, scale / 150)))
+  const step = preludeStep(scale)
   const balance = new Float32Array(Math.ceil(track.length / step))
   const { samples } = score
   let current = 0
@@ -184,6 +194,30 @@ function replaceTexture(track: Float32Array, clip?: Float32Array) {
     track[i] = sample * Math.min(0.3, Math.sqrt(envelope) / rms)
     cursor = (cursor + 1) % span
   }
+}
+
+// A worker can't receive the opening and arm closures. Sample them at the
+// exact times filmTracks reads them, so the worker hears what the page would.
+export type PortableScore = Omit<FilmScore, 'prelude' | 'axes'> & {
+  prelude: Map<number, ReturnType<FilmScore['prelude']>>
+  axes?: Map<number, number[]>
+}
+
+export function portableScore(score: FilmScore, seconds: number, trim = 0): PortableScore {
+  const length = sampleLength(seconds, trim)
+  const scale = (sampleRate * seconds) / score.duration
+  const { prelude, axes, ...rest } = score
+  const table = <T>(times: number[], read: (t: number) => T) => new Map(times.map((t) => [t, read(t)]))
+  return { ...rest, prelude: table(preludeTimes(length, scale), prelude), axes: axes && table(servoTimes(length, scale), axes) }
+}
+
+export function liveScore({ prelude, axes, ...rest }: PortableScore): FilmScore {
+  const read = <T>(table: Map<number, T>, name: string) => (t: number) => {
+    const value = table.get(t)
+    if (value === undefined) throw new Error(`The ${name} was not sampled at ${t} s.`)
+    return value
+  }
+  return { ...rest, prelude: read(prelude, 'opening'), axes: axes && read(axes, 'arm') }
 }
 
 export function filmTracks(score: FilmScore, seconds: number, trim = 0, clips: Recordings = {}) {

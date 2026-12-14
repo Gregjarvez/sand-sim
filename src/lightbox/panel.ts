@@ -637,6 +637,12 @@ export function mountPanel() {
       <p><span id="export-step">Preparing…</span><span id="export-eta"></span></p>
     </div>
     <p id="export-error" role="alert"></p>
+    <section id="renders" aria-labelledby="renders-title" hidden>
+      <div class="renders-head"><h3 id="renders-title">Saved renders</h3><span id="renders-usage"></span>
+        <div class="spacer"></div><button type="button" class="link" id="renders-clear">Delete all</button></div>
+      <ul id="renders-list"></ul>
+      <p class="note">Each MP4 stays in this browser after it downloads, so you can download it again. Delete the ones you no longer need to free space.</p>
+    </section>
     <div class="dialog-foot">
       <span id="export-file" class="file"></span>
       <div class="spacer"></div>

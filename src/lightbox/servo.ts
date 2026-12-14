@@ -56,6 +56,15 @@ function motor(track: Float32Array, pitch: number, weight: number) {
   }
 }
 
+const servoStep = sampleRate / 200
+
+// The film times at which servos reads the axes, in the same arithmetic.
+export function servoTimes(length: number, scale: number) {
+  const times = [0]
+  for (let i = 0; i < length; i += servoStep) times.push(Math.min(i + servoStep, length) / scale)
+  return times
+}
+
 export function servos(track: Float32Array, axes: NonNullable<FilmScore['axes']>, scale: number) {
   // Keep the lift between the two travel motors in pitch and quieter than both.
   const drives = [
@@ -64,11 +73,10 @@ export function servos(track: Float32Array, axes: NonNullable<FilmScore['axes']>
     motor(track, 112, 0.0105),
     motor(track, 213, 0.009),
   ]
-  const step = sampleRate / 200
   let previous = axes(0)
   if (previous.length > 4) drives.push(motor(track, 74, 0.014))
-  for (let i = 0; i < track.length; i += step) {
-    const end = Math.min(i + step, track.length)
+  for (let i = 0; i < track.length; i += servoStep) {
+    const end = Math.min(i + servoStep, track.length)
     const next = axes(end / scale)
     for (const [j, drive] of drives.entries()) {
       const velocity = ((next[j] - previous[j]) * sampleRate) / (end - i)

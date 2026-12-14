@@ -35,7 +35,8 @@ import {
   type Format,
   type Quality,
 } from './delivery.ts'
-import type { CreateEngine } from '../export/index.ts'
+import type { CreateEngine, Movie } from '../export/index.ts'
+import { canSaveRenders, deleteAllRenders, deleteRender, listRenders, renderFile, startRender, type Render } from '../export/renders.ts'
 import { replay, type FilmSettings } from './replay.ts'
 import { frameHeight, frameWidth, materials, scale, type Material, type Setting, type Tray } from './film.ts'
 import { settlingTime } from './sweeps.ts'
@@ -549,8 +550,26 @@ select('speed').onchange = () => {
   if (frame) syncPreview(playhead)
 }
 speaker.onclick = () => {
-  speaker.setAttribute('aria-pressed', String(speaker.getAttribute('aria-pressed') !== 'true'))
+  const on = speaker.getAttribute('aria-pressed') !== 'true'
+  speaker.setAttribute('aria-pressed', String(on))
   if (frame) syncPreview(playhead)
+  else prime()
+}
+// Synthesize the take while paused, so Play can sound at once.
+function prime() {
+  if (frame || speaker.disabled || speaker.getAttribute('aria-pressed') !== 'true') return
+  try {
+    preview.prepare(art.score, duration(), timing)
+  } catch {
+    audioUnavailable()
+  }
+}
+const preparing = 'Preparing sound…'
+preview.onbusy = (busy) => {
+  speaker.setAttribute('aria-busy', String(busy))
+  const status = get('status')
+  if (busy) status.textContent = preparing
+  else if (status.textContent === preparing) status.textContent = ''
 }
 button('theme').onclick = () => {
   theme(!pressed('theme'))
@@ -946,8 +965,10 @@ function applySettings(control: string) {
   }
   draw(position, position === 1)
   refresh()
-  if (!resume || button('replay').disabled) stop()
-  else if (restartSound) syncPreview(playhead)
+  if (!resume || button('replay').disabled) {
+    stop()
+    prime()
+  } else if (restartSound) syncPreview(playhead)
   saveSettings()
 }
 function saveSettings() {
@@ -2451,7 +2472,10 @@ button('export').onclick = () => {
     draw(position, position === 1)
     showKind(kind)
   }
-  if (!exportDialog.open) exportDialog.showModal()
+  if (!exportDialog.open) {
+    exportDialog.showModal()
+    void showRenders()
+  }
 }
 button('export-close').onclick = () => exportDialog.close()
 button('export-cancel').onclick = () => {
@@ -2536,44 +2560,59 @@ async function exportVideo() {
   const started = performance.now()
   let percent = -1
   const headerLabel = button('export').querySelector('span')!
+  let saved: Awaited<ReturnType<typeof startRender>> | undefined
   try {
     const { encode } = await import('../export/index.ts')
-    const movie = await encode(
-      {
-        duration: seconds,
-        width: size.width,
-        height: size.height,
-        fps,
-        audio: audio
-          ? (length, trim) =>
-              edit
-                ? edit.audio(lightboxAudio(score, score.duration, 0, level, exportMix, recordings), length, trim, level * exportMix.joints)
-                : lightboxAudio(score, length, trim, level, exportMix, recordings)
-          : undefined,
-      },
-      create,
-      (fraction) => {
-        bar.value = fraction
-        const done = Math.min(frames, Math.round(fraction * (frames + 1)))
-        get('export-step').textContent = fraction ? `Frame ${done.toLocaleString()} of ${frames.toLocaleString()}` : 'Preparing…'
-        const elapsed = (performance.now() - started) / 1000
-        get('export-eta').textContent =
-          fraction > 0.02 && elapsed > 3 ? 'about ' + formatTime(Math.max(1, (elapsed * (1 - fraction)) / fraction)) + ' left' : ''
-        const next = Math.floor(100 * fraction)
-        if (next === percent) return
-        percent = next
-        exporting = percent + '%'
-        headerLabel.textContent = 'Exporting ' + percent + '%'
-        document.title = exporting + ' · ' + drawingTitle() + ' · Lightbox'
-      },
-      signal,
-    )
+    const movie: Movie = {
+      duration: seconds,
+      width: size.width,
+      height: size.height,
+      fps,
+      audio: audio
+        ? (length, trim) =>
+            edit
+              ? edit.audio(lightboxAudio(score, score.duration, 0, level, exportMix, recordings), length, trim, level * exportMix.joints)
+              : lightboxAudio(score, length, trim, level, exportMix, recordings)
+        : undefined,
+    }
+    const progress = (fraction: number) => {
+      bar.value = fraction
+      const done = Math.min(frames, Math.round(fraction * (frames + 1)))
+      get('export-step').textContent = fraction ? `Frame ${done.toLocaleString()} of ${frames.toLocaleString()}` : 'Preparing…'
+      const elapsed = (performance.now() - started) / 1000
+      get('export-eta').textContent =
+        fraction > 0.02 && elapsed > 3 ? 'about ' + formatTime(Math.max(1, (elapsed * (1 - fraction)) / fraction)) + ' left' : ''
+      const next = Math.floor(100 * fraction)
+      if (next === percent) return
+      percent = next
+      exporting = percent + '%'
+      headerLabel.textContent = 'Exporting ' + percent + '%'
+      document.title = exporting + ' · ' + drawingTitle() + ' · Lightbox'
+    }
+    // Stream the MP4 to browser storage where possible. Assembling a long
+    // 1080p film in memory can take gigabytes and crash the tab.
+    let file: Blob
+    if (canSaveRenders()) {
+      saved = await startRender(name)
+      await encode(movie, create, progress, signal, saved.writable)
+      signal.throwIfAborted()
+      file = await saved.finish()
+    } else file = await encode(movie, create, progress, signal)
     signal.throwIfAborted()
-    download(movie, name)
-    get('status').textContent = `MP4 ready · ${size.width} × ${size.height} · ${formatBytes(movie.size)}`
+    if (!file.size) throw new Error('MP4 export produced an empty file.')
+    download(file, name)
+    get('status').textContent = `MP4 ready · ${size.width} × ${size.height} · ${formatBytes(file.size)}`
     exportDialog.close()
   } catch (error) {
-    const message = signal.aborted ? 'Export cancelled' : error instanceof Error ? error.message : 'Export failed'
+    await saved?.discard()
+    const full = error instanceof DOMException && error.name === 'QuotaExceededError'
+    const message = signal.aborted
+      ? 'Export cancelled'
+      : full
+        ? 'Not enough browser storage for this film. Delete saved renders in Export and try again.'
+        : error instanceof Error
+          ? error.message
+          : 'Export failed'
     get('status').textContent = message
     if (!signal.aborted) get('export-error').textContent = message
   } finally {
@@ -2587,8 +2626,77 @@ async function exportVideo() {
     headerLabel.textContent = 'Export'
     showKind(kind)
     refresh()
+    void showRenders()
   }
 }
+// Each render stays in browser storage after it downloads. List them so
+// they can be downloaded again or deleted, rather than filling the disk.
+async function showRenders() {
+  if (!canSaveRenders()) return
+  let renders: Render[]
+  try {
+    renders = await listRenders()
+  } catch (error) {
+    console.error('Could not list saved renders', error)
+    return
+  }
+  const act = (label: string, run: () => Promise<unknown>, failure: string) => {
+    const control = document.createElement('button')
+    control.type = 'button'
+    control.className = 'link ' + label.toLowerCase()
+    control.textContent = label
+    control.onclick = async () => {
+      control.disabled = true
+      try {
+        await run()
+      } catch (error) {
+        console.error(failure, error)
+        get('status').textContent = failure
+      }
+      control.disabled = false
+    }
+    return control
+  }
+  get('renders-list').replaceChildren(
+    ...renders.map((render) => {
+      const row = document.createElement('li')
+      const name = document.createElement('span')
+      name.className = 'name'
+      name.textContent = name.title = render.name
+      const meta = document.createElement('small')
+      meta.textContent =
+        formatBytes(render.size) +
+        ' · ' +
+        new Date(render.created).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+      row.append(
+        name,
+        meta,
+        act('Download', async () => download(await renderFile(render), render.name), 'Could not read the saved render.'),
+        act('Delete', () => deleteRender(render).then(showRenders), 'Could not delete the saved render.'),
+      )
+      return row
+    }),
+  )
+  const total = renders.reduce((sum, render) => sum + render.size, 0)
+  get('renders-usage').textContent = renders.length
+    ? `${renders.length} · ${formatBytes(total)}`
+    : ''
+  get('renders').hidden = !renders.length
+}
+button('renders-clear').onclick = async () => {
+  const control = button('renders-clear')
+  control.disabled = true
+  try {
+    await deleteAllRenders()
+  } catch (error) {
+    console.error('Could not delete saved renders', error)
+    get('status').textContent = 'Could not delete the saved renders.'
+  }
+  control.disabled = false
+  await showRenders()
+}
+// Also sweeps up anything a crashed or closed tab left half-written.
+void showRenders()
 // Drop a photo anywhere to plan a drawing from it.
 let dragging = 0
 const dropLayer = get('drop')

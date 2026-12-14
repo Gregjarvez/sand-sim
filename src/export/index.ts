@@ -5,6 +5,7 @@ import {
   Mp4OutputFormat,
   Output,
   Quality,
+  StreamTarget,
   canEncodeAudio,
   canEncodeVideo,
 } from 'mediabunny'
@@ -50,12 +51,28 @@ async function aacTrack(mix: AudioBuffer) {
   throw new Error('AAC audio export is unavailable. Turn off audio or use Chrome on macOS.')
 }
 
+// Without a sink the whole MP4 is assembled in memory and returned. With
+// one, it is streamed out as it encodes and the sink is closed at the end.
 export async function encode(
   movie: Movie,
   create: CreateEngine,
   progress: (fraction: number) => void,
   signal: AbortSignal,
-): Promise<Blob> {
+): Promise<Blob>
+export async function encode(
+  movie: Movie,
+  create: CreateEngine,
+  progress: (fraction: number) => void,
+  signal: AbortSignal,
+  sink: WritableStream,
+): Promise<void>
+export async function encode(
+  movie: Movie,
+  create: CreateEngine,
+  progress: (fraction: number) => void,
+  signal: AbortSignal,
+  sink?: WritableStream,
+): Promise<Blob | void> {
   signal.throwIfAborted()
   const { duration, width, height, fps, audio } = movie
   const frames = Math.round(duration * fps)
@@ -83,12 +100,15 @@ export async function encode(
   const canvas = document.createElement('canvas')
   canvas.width = width
   canvas.height = height
-  const target = new BufferTarget()
-  const output = new Output({ format: new Mp4OutputFormat(), target })
+  const target = sink ? new StreamTarget(sink, { chunked: true }) : new BufferTarget()
+  // A streamed file can't move its index to the front afterwards, so
+  // reserve room for it. Overestimate the packets to stay within it.
+  const format = new Mp4OutputFormat({ fastStart: sink ? 'reserve' : 'in-memory' })
+  const output = new Output({ format, target })
   const video = new CanvasSource(canvas, { codec: 'avc', quality })
-  output.addVideoTrack(video, { frameRate: fps })
+  output.addVideoTrack(video, { frameRate: fps, maximumPacketCount: frames + 16 })
   const sound = track ? new AudioBufferSource({ codec: 'aac', quality: track.quality }) : null
-  if (sound) output.addAudioTrack(sound)
+  if (sound && track) output.addAudioTrack(sound, { maximumPacketCount: Math.ceil(track.mix.length / 512) + 16 })
 
   let engine: Engine | undefined
   try {
@@ -121,10 +141,10 @@ export async function encode(
     signal.throwIfAborted()
     await output.finalize()
     signal.throwIfAborted()
-    if (!target.buffer?.byteLength) throw new Error('MP4 export produced an empty file.')
-    const blob = new Blob([target.buffer], { type: 'video/mp4' })
     progress(1)
-    return blob
+    if (!(target instanceof BufferTarget)) return
+    if (!target.buffer?.byteLength) throw new Error('MP4 export produced an empty file.')
+    return new Blob([target.buffer], { type: 'video/mp4' })
   } finally {
     try {
       if (output.state !== 'finalized') await output.cancel()

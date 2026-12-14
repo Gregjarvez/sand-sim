@@ -41,6 +41,12 @@ export class AudioPreview {
     for (const node of nodes) node.stop(now + 0.005)
     this.source = undefined
   }
+  // Open the device during the user's gesture. A take that finishes
+  // synthesizing later can then start without a pause or an autoplay block.
+  protected warm() {
+    const context = (this.context ??= new AudioContext())
+    if (context.state === 'suspended') void context.resume().catch(() => {})
+  }
   protected play(buffer: AudioBuffer, offset: number, loop: boolean, failed?: () => void) {
     this.playTracks([{ buffer, level: 1 }], offset, loop, failed)
   }
