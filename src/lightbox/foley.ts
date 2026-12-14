@@ -1,5 +1,5 @@
 import { teeth, tine } from './tips.ts'
-import { landingGain, materialSound } from './materialSound.ts'
+import { glassContact, landingGain, materialSound } from './materialSound.ts'
 import { latch, servos } from './servo.ts'
 import { texture } from '../audio/grains.ts'
 import { master, sampleBuffer, sampleRate, sandLevel } from '../audio/track.ts'
@@ -66,7 +66,14 @@ function contact(s: Contact) {
   return { level, edge, size }
 }
 
-function stroke(track: Float32Array, score: FilmScore, first: number, scale: number, seed: number) {
+function stroke(
+  track: Float32Array,
+  score: FilmScore,
+  first: number,
+  scale: number,
+  seed: number,
+  sweep: ReturnType<typeof materialSound>['sweep'],
+) {
   const { samples, firstContact } = score
   const at = (s: Contact) => Math.round((firstContact + s.t) * scale)
   const a = samples[first]
@@ -74,16 +81,16 @@ function stroke(track: Float32Array, score: FilmScore, first: number, scale: num
   const tool = timbre(a)
   const grain = coarse[score.material]
   let pad = contact(a)
+  let cover = sweep(a)
   const { level, edge, size } = pad
   // Short reaches barely clear the sand. Soften their landings, especially
   // when a dense series of marks is compressed into a short film.
   const gap = first ? (start - at(samples[first - 1])) / sampleRate : Infinity
   const lift = Math.min(1, Math.sqrt(gap / 0.18))
   const hit = level * (0.69 + 0.31 * tool.grit) * (0.34 + 0.66 * lift)
-  // A pad compresses a patch of grains over several milliseconds. Each
-  // mark starts with a short brush, without a pitched knock on the glass.
+  // Sand cushions the landing and masks the tick of the tip on glass.
   const tap = texture(track, sampleRate, seed, grain, start)
-  tap(start + Math.round(sampleRate * (0.014 + 0.013 * size)), 0.74 * hit, edge, tool.grit)
+  tap(start + Math.round(sampleRate * (0.014 + 0.013 * size)), 0.74 * hit * Math.sqrt(cover), edge, tool.grit)
   tap(start + Math.round(sampleRate * 0.11), 0, edge, tool.grit)
 
   // Outside teeth travel farther around a bend. Give each tine its
@@ -92,6 +99,7 @@ function stroke(track: Float32Array, score: FilmScore, first: number, scale: num
   const drags = (rake ? teeth : [0]).map((index) => ({
     index,
     drag: texture(track, sampleRate, seed ^ 0x3bc762ae ^ (index * 7919), grain, start),
+    glass: glassContact(track, start, seed ^ (index * 7919), index ? 0 : hit * (1 - cover), tool.grit),
   }))
   const weight = 1.22 / Math.sqrt(drags.length)
   let next = first + 1
@@ -101,8 +109,9 @@ function stroke(track: Float32Array, score: FilmScore, first: number, scale: num
     const begin = at(from)
     const span = at(to) - begin
     const target = contact(to)
+    const nextCover = sweep(to, from)
     const steps = Math.ceil(span / (sampleRate * 0.008))
-    for (const { index, drag } of drags) {
+    for (const { index, drag, glass } of drags) {
       const p = index ? tine(from, index) : from
       const q = index ? tine(to, index) : to
       const speed = (Math.hypot(q.x - p.x, q.y - p.y) * sampleRate) / Math.max(1, (to.t - from.t) * scale)
@@ -111,13 +120,22 @@ function stroke(track: Float32Array, score: FilmScore, first: number, scale: num
         const f = (j - 0.5) / steps
         const load = pad.level + f * (target.level - pad.level)
         const tone = pad.edge + f * (target.edge - pad.edge)
-        drag(begin + Math.round((j * span) / steps), load * weight * slide, tone + 0.18 * slide, tool.grit)
+        const depth = cover + f * (nextCover - cover)
+        const end = begin + Math.round((j * span) / steps)
+        const drive = load * weight * slide
+        drag(end, drive * depth ** 0.4, tone + 0.18 * slide, tool.grit)
+        glass(end, drive * (1 - depth))
       }
     }
     pad = target
+    cover = nextCover
   }
   // Release the bank in place. Never interpolate across an airborne reach.
-  for (const { drag } of drags) drag(at(samples[next - 1]) + Math.round(sampleRate * 0.1), 0, pad.edge, tool.grit)
+  const end = at(samples[next - 1]) + Math.round(sampleRate * 0.1)
+  for (const { drag, glass } of drags) {
+    drag(end, 0, pad.edge, tool.grit)
+    glass(end, 0)
+  }
   return next
 }
 
@@ -172,8 +190,8 @@ export function filmTracks(score: FilmScore, seconds: number, trim = 0, clips: R
     // Even two identical taps at the same spot disturb different grains.
     const seed = Math.imul(first + 1, 0x9e3779b1) ^ Math.imul(Math.round(a.x * 16), 5101) ^ Math.round(a.y * 16)
     first = a.action
-      ? material(a.action === 'pour' ? track : marks, first, seed)
-      : stroke(marks, score, first, scale, seed)
+      ? material.transfer(a.action === 'pour' ? track : marks, first, seed)
+      : stroke(marks, score, first, scale, seed, material.sweep)
   }
   const joints = score.axes ? sampleBuffer(seconds, trim) : undefined
   if (joints && score.axes) {

@@ -434,6 +434,7 @@ export async function replay(
     get score() {
       const wheel = usesPivot(settings) && settings.head === 'wheel'
       const score = film.score(settings.material, (t) => supply.prelude(t, wheel))
+      score.bare = bare
       score.metered = wheel
       if (settings.machine && (usesPivot(settings) || settings.view)) score.axes = axes
       return score

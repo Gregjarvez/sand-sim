@@ -59,6 +59,8 @@ export interface Scoop {
 export interface FilmScore {
   clicks?: number[]
   metered?: boolean
+  // The initial bed is independent of whether the opening pour is shown.
+  bare?: boolean
   axes?: (t: number) => number[]
   material: Material
   duration: number

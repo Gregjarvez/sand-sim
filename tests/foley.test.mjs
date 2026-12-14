@@ -305,10 +305,29 @@ test('steady travel has a quiet bearing texture that matches the trimmed export 
     const block = steady.subarray(i * span, (i + 1) * span)
     return block.reduce((sum, sample) => sum + sample, 0) / span
   })
-  assert.ok(rms(bass) < 0.25 * rms(steady))
+  const bassRatio = rms(bass) / rms(steady)
+  assert.ok(bassRatio > 0.28 && bassRatio < 0.4)
   assert.equal(rms(range(track, 1.3, 2)), 0)
   const exported = lightboxAudio(score, score.duration, 2048, 1, { sand: 0, joints: 1, drawing: 0 })
   assert.deepEqual(exported.pcm, track.subarray(0, -2048))
+})
+
+test('the lift sounds like quieter arm travel in both directions at equal speed', () => {
+  const score = film([])
+  score.duration = 2
+  const [base, elbow, lift] = [0, 1, 2].map((axis) => {
+    score.axes = (t) => {
+      const positions = [0, 0, 0, 0]
+      positions[axis] = 2 * Math.min(t, 2 - t)
+      return positions
+    }
+    return filmTracks(score, score.duration).joints.pcm
+  })
+  for (const start of [0.2, 1.2]) {
+    const [a, b, z] = [base, elbow, lift].map((track) => range(track, start, start + 0.75))
+    assert.ok(brightness(a) < brightness(z) && brightness(z) < brightness(b))
+    assert.ok(rms(z) > 0.6 * rms(b) && rms(z) < 0.8 * rms(b))
+  }
 })
 
 test('motor, sand and drawing can be isolated and recombined on a retimed arm film', () => {
@@ -349,10 +368,45 @@ test('a short recording follows the contact envelope and is silent over a lift',
   assert.deepEqual(render(2048), track.subarray(0, track.length - 2048))
 })
 
+test('bare glass gives a short, quiet tick and no brush noise during a stationary hold', () => {
+  const score = { ...film([tap]), bare: true }
+  score.samples.push({ ...score.samples[0], t: 0.5, start: false })
+  const track = play(score)
+  const start = score.firstContact
+  const tick = range(track, start, start + 0.01)
+  assert.equal(rms(range(track, 0, start)), 0)
+  assert.ok(rms(tick) > 0.0004 && rms(tick) < 0.003)
+  assert.ok(rms(tick) > 5 * rms(range(track, start + 0.02, start + 0.04)))
+  assert.equal(rms(range(track, start + 0.06, score.duration)), 0)
+  assert.deepEqual(track, play({ ...score, material: 'basalt' }))
+  assert.deepEqual(play(score, score.duration, 2048), track.subarray(0, -2048))
+})
+
+test('the same glide changes with local sand cover, including passes that expose the pane', () => {
+  const glide = { ...line, radius: 20, points: [[220, 440], [1150, 440]] }
+  const pour = { ...glide, action: 'pour', radius: 70 }
+  const lift = { ...pour, action: 'lift', radius: 95 }
+  function lastPass(before, bare = true) {
+    const score = { ...film([...before, glide]), bare }
+    const t = score.firstContact + score.samples.findLast((s) => s.start).t
+    return range(filmTracks(score, score.duration).drawing.pcm, t + 0.18, t + 0.78)
+  }
+  const glass = lastPass([])
+  const thin = lastPass([{ ...pour, pressure: 0.15 }])
+  const deep = lastPass([pour, pour])
+  assert.ok(rms(glass) < rms(thin) && rms(thin) < rms(deep))
+  assert.ok(brightness(glass) > brightness(thin) && brightness(thin) > brightness(deep))
+  assert.ok(rms(lastPass([pour, lift])) < rms(deep) * 0.65)
+  assert.ok(rms(lastPass([glide], false)) < rms(lastPass([], false)) * 0.8)
+  const elsewhere = { ...pour, points: [[220, 740], [1150, 740]] }
+  assert.deepEqual(lastPass([elsewhere]), lastPass([{ ...elsewhere, pressure: 0.1 }]))
+})
+
 test('metered pours land after free fall, sound softer on sand and brighten again after suction', () => {
   const pour = { ...tap, action: 'pour', radius: 70 }
   const lift = { ...pour, action: 'lift', radius: 100 }
   const score = film([pour, pour, lift, pour])
+  score.bare = true
   const sand = lightboxAudio(score, score.duration, 0, 1, { sand: 1, drawing: 0, joints: 0 }).pcm
   const landings = score.samples.map(s => score.firstContact + s.t + fallTime)
   const grain = landings.map(t => range(sand, t, t + 0.08))
@@ -361,11 +415,12 @@ test('metered pours land after free fall, sound softer on sand and brighten agai
   assert.equal(rms(grain[2]), 0)
   assert.ok(brightness(grain[0]) > brightness(grain[1]))
   assert.ok(brightness(grain[3]) > brightness(grain[1]))
-  const fine = play(film([pour], 'quartz'))
-  const coarse = play(film([pour], 'basalt'))
+  const onGlass = (stroke, material) => play({ ...film([stroke], material), bare: true })
+  const fine = onGlass(pour, 'quartz')
+  const coarse = onGlass(pour, 'basalt')
   assert.ok(brightness(fine) > 1.3 * brightness(coarse))
-  assert.ok(brightness(play(film([{ ...pour, clump: true }]))) < brightness(play(film([pour]))))
-  assert.deepEqual(fine, play(film([pour], 'quartz')))
+  assert.ok(brightness(onGlass({ ...pour, clump: true })) < brightness(onGlass(pour)))
+  assert.deepEqual(fine, onGlass(pour, 'quartz'))
 })
 
 test('rack catches seat and release in a different order and decay while the arm rests', () => {

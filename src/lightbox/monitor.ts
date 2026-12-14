@@ -35,6 +35,7 @@ export class FilmMonitor extends AudioPreview {
       take.seconds !== seconds ||
       take.timing !== timing ||
       take.score.axes !== score.axes ||
+      take.score.bare !== score.bare ||
       take.score.metered !== score.metered ||
       take.score.samples !== score.samples ||
       take.score.material !== score.material ||
