@@ -3,7 +3,7 @@ import type { Tip } from './tips.ts'
 import { grains, type Contact } from './grains.ts'
 import { cell, type initialSand } from './pour.ts'
 import type { Material } from './film.ts'
-import { mineral } from './mineral.ts'
+import { layerOrder, mineral } from './mineral.ts'
 import { planarLight } from './planarLight.ts'
 // The glass, wider than it is deep, seen from its long near side.
 export const width = 1360,
@@ -11,6 +11,7 @@ export const width = 1360,
 export type Point = [number, number, number?]
 export type Stroke = {
   action?: 'pour' | 'lift'
+  material?: Material
   clump?: boolean
   points: Point[]
   radius: number
@@ -120,7 +121,7 @@ export function sand(seed?: ReturnType<typeof initialSand>) {
     previous = material
     previousLight = backlight
     if (right <= left) return
-    const { extinction, facet, bed: base, sparkle } = mineral[material]
+    const fallback = mineral[material]
     const mass = bed.coverage
     // Pad for the two-cell shadow lookup plus interpolation.
     let x0 = Math.max(0, left - 4 * cell),
@@ -130,7 +131,7 @@ export function sand(seed?: ReturnType<typeof initialSand>) {
     banks(x0, y0, x1, y1)
     if (lighting) {
       try {
-        if (lighting.draw(material, backlight)) {
+        if (lighting.draw(material, backlight, bed.layers)) {
           scatter()
           return
         }
@@ -143,6 +144,8 @@ export function sand(seed?: ReturnType<typeof initialSand>) {
       x1 = width
       y1 = height
     }
+    const mixed = { extinction: [0, 0, 0], bed: [0, 0, 0], facet: [0, 0, 0], sparkle: 0 }
+    const looks = layerOrder.map(kind => mineral[kind])
     const first = column[x0]
     const last = column[x1 - 1] + 1
     for (let y = y0; y < y1; y++) {
@@ -175,6 +178,32 @@ export function sand(seed?: ReturnType<typeof initialSand>) {
         const k = column[x]
         const f = fraction[x]
         const bank = (1 - f) * scan[k] + f * scan[k + 1]
+        // Apply the same scattering footprint to each mineral. The residual
+        // belongs to unpinned strokes that still follow the film setting.
+        if (bed.layers.length && d > 0) {
+          mixed.extinction.fill(0)
+          mixed.bed.fill(0)
+          mixed.facet.fill(0)
+          mixed.sparkle = 0
+          let remaining = 1
+          for (let n = 0; n <= bed.layers.length; n++) {
+            const m = bed.layers[n]
+            if (!m && n < bed.layers.length) continue
+            const weight = m ? (m[i] * 0.246 +
+              (m[a] + m[b] + m[i + above] + m[i + below]) * 0.086 +
+              (m[a + above] + m[b + above] + m[a + below] + m[b + below]) * 0.059 +
+              (m[i - dx] + m[i - dy] + m[i + dx] + m[i + dy]) * 0.0435) / d : remaining
+            remaining -= weight
+            const look = m ? looks[n] : fallback
+            for (let c = 0; c < 3; c++) {
+              mixed.extinction[c] += weight * look.extinction[c]
+              mixed.bed[c] += weight * look.bed[c]
+              mixed.facet[c] += weight * look.facet[c]
+            }
+            mixed.sparkle += weight * look.sparkle
+          }
+        }
+        const { extinction, facet, bed: base, sparkle } = bed.layers.length && d > 0 ? mixed : fallback
         const glint = sparkle * 113 * highlight * highlight * highlight
         const reflected = diffuse * (12 + bank + 17 * slope + 15 * fleck + glint)
         const light = lamp[i] * (1 - 0.13 * Math.max(0, -slope) + Math.min(0, bank) * 0.004)
@@ -204,6 +233,7 @@ export function sand(seed?: ReturnType<typeof initialSand>) {
   return {
     canvas: ctx.canvas,
     halo,
+    get composition() { return bed.composition },
     get grainCount() { return bed.count },
     sprinkle: bed.sprinkle,
     reset: bed.reset,

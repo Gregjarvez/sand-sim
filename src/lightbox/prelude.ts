@@ -243,7 +243,8 @@ export function timeline(
     if (rate === 1 || t <= release) return t
     return t < finish + shift ? release + (t - release) * rate : t - shift
   }
-  const firstContact = lead + (pivot ? 0 : motion.intro)
+  const startsAtBowl = toolPlan?.bridge && toolPlan.exchanges[0] && !toolPlan.exchanges[0].from
+  const firstContact = lead + (pivot || startsAtBowl ? 0 : motion.intro)
   const target = motion.pose(-motion.intro) ?? leave
   // The rack sequence includes the final return. Leave a short still hold.
   const span = motion.samples.at(-1)?.t ?? 0
@@ -252,11 +253,19 @@ export function timeline(
   function pose(t: number): Pose | undefined {
     if (t < 0) return
     if (t < lead) return pickup(t, target)
-    return motion.pose(t - lead - motion.intro)
+    if (toolPlan?.bridge) {
+      const visit = toolPlan.at(t - firstContact)
+      if (visit) {
+        const { x, y, z, nozzle } = visit.pose
+        return { ...leave, x, y, outlet: nozzle, serviceHeight: z }
+      }
+    }
+    return motion.pose(t - lead - (startsAtBowl ? 0 : motion.intro))
   }
   function score(material: Material, prelude: FilmScore['prelude']): FilmScore {
     return {
       material,
+      refills: toolPlan?.tank.visits,
       clicks: dial?.clicks.length ? [...(toolPlan?.clicks ?? []), ...dial.clicks] : toolPlan?.clicks,
       duration,
       firstContact,

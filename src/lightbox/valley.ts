@@ -5,8 +5,9 @@ import { randomSource, type Point, type Stroke } from './sand.ts'
 export function valley(): Stroke[] {
   const strokes: Stroke[] = []
   const random = randomSource(2491)
+  let material: Stroke['material'] = 'quartz'
   function mark(action: 'pour' | 'lift', radius: number, pressure: number, points: Point[]) {
-    strokes.push({ action, radius, pressure, points, tool: 'finger', tip: 'stylus' })
+    strokes.push({ action, material: action === 'pour' ? material : undefined, radius, pressure, points, tool: 'finger', tip: 'stylus' })
   }
   function ridge(points: Point[], r: number, density: number, offset = 0) {
     const path: Point[] = []
@@ -41,6 +42,7 @@ export function valley(): Stroke[] {
   }
   mark('pour', 12, 0.18, sun)
   mark('lift', 39, 0.87, [[992, 118]])
+  material = 'river'
   const near: Point[] = [
     [0, 262],
     [91, 242],
@@ -69,6 +71,7 @@ export function valley(): Stroke[] {
       p.push([x, y + 17 * Math.sin(x / 126 + y / 49) + random() * 16, 0.8 + random() * 0.44])
     mark('pour', 89, y > 540 ? 0.67 : 0.42, ((y / 76) | 0) % 2 ? p.reverse() : p)
   }
+  material = 'basalt'
   ridge(
     [
       [810, 558],
@@ -193,7 +196,7 @@ export function valley(): Stroke[] {
     }
     if (!path.length) return
     mark('pour', radius * 2.3, 0.085, path)
-    strokes.push({ action: 'pour', clump: true, tool: 'finger', points: path, radius, pressure: 0.91 })
+    strokes.push({ action: 'pour', material, clump: true, tool: 'finger', points: path, radius, pressure: 0.91 })
   }
   bank(522, 650, 86, 119, 1, 7)
   bank(620, 737, 96, 132, -1, 6)
@@ -217,7 +220,7 @@ export function valley(): Stroke[] {
     [387, 794, 15],
     [279, 820, 6],
   ]) {
-    strokes.push({ action: 'pour', clump: true, tool: 'finger', points: [[x, y]], radius: r, pressure: 0.95 })
+    strokes.push({ action: 'pour', material, clump: true, tool: 'finger', points: [[x, y]], radius: r, pressure: 0.95 })
   }
   for (const [x, y, h] of [
     [1120, 506, 74],

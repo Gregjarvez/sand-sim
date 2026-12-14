@@ -17,6 +17,7 @@ export type Edit = 'replace' | 'drag' | 'lift'
 export type Bed = {
   backend: '3d' | '2d'
   grainCount: number
+  composition?: Float32Array
   pieces?: Clump[]
   canvas: HTMLCanvasElement
   halo: HTMLCanvasElement
@@ -38,6 +39,7 @@ export function flatBed(bare = false): Bed {
   return {
     backend: '2d',
     pieces: clumps.pieces,
+    get composition() { return bed.composition },
     get grainCount() {
       return bed.grainCount
     },
@@ -83,6 +85,7 @@ export function flatBed(bare = false): Bed {
             Math.hypot(s.x - prev.x, s.y - prev.y),
             s.touch, s.attachment,
             time - impact < rollTime ? impact : undefined,
+            s.material,
           )
         } else if (s.action === 'lift') {
           bed.push(s.x, s.y, s.r, 0, 0, 'finger', s.touch, true)

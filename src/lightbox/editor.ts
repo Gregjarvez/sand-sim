@@ -34,7 +34,7 @@ import {
 } from './delivery.ts'
 import type { CreateEngine } from '../export/index.ts'
 import { replay, type FilmSettings } from './replay.ts'
-import { frameHeight, frameWidth, scale, type Material, type Setting, type Tray } from './film.ts'
+import { frameHeight, frameWidth, materials, scale, type Material, type Setting, type Tray } from './film.ts'
 import { settlingTime } from './sweeps.ts'
 import { width, height, type Stroke, type Point } from './sand.ts'
 import { pattern, parseRecipe, firstDrawing, type Recipe, type Pattern } from './patterns.ts'
@@ -401,7 +401,6 @@ function draw(at: number, editing = false, elapsed?: number) {
     cancelAnimationFrame(settling)
     settling = 0
   }
-  updateTiming()
   position = Math.max(0, Math.min(1, at))
   art.draw(position, editing ? guide : undefined, input('opacity').valueAsNumber / 100, elapsed, {
     inspect: inspecting,
@@ -409,6 +408,8 @@ function draw(at: number, editing = false, elapsed?: number) {
     drawing: inking,
     fixed,
   })
+  // Rendering creates the automatic cut, including the new supply trips.
+  updateTiming()
   if (bare) showSolver()
   if (view && !art.camera) {
     // Follow the flat table's original bowl position on this device.
@@ -450,7 +451,8 @@ function draw(at: number, editing = false, elapsed?: number) {
   const label = get('attachment')
   const knob = art.pivot?.knob
   const held = knob ? (knob === 'hue' ? 'Colour knob' : 'Tint knob') : tool ? tools[tool] : 'Empty'
-  label.textContent = state ? (state.phase ? state.phase + ' · ' : '') + held : ''
+  const current = art.loading ? materials[art.loading] : held
+  label.textContent = state ? (state.phase ? state.phase + ' · ' : '') + current : ''
   get('exchange-row').hidden = !art.exchanges.length || !art.pivot || inking
   button('exchange').textContent = position === 1 || position === 0 ? 'Watch pickup' : 'Next change'
 }
@@ -1213,6 +1215,7 @@ function showTool(preset?: Recipe) {
   for (const b of brushes) b.setAttribute('aria-pressed', String(b.dataset.tool === tip))
   const action = select('contact').value
   get('force-label').textContent = action === 'pour' ? 'Flow' : action === 'lift' ? 'Pickup' : 'Pressure'
+  get('pour-material-field').hidden = action !== 'pour'
   get('clump-option').hidden = action !== 'pour'
   get('nozzle-control').hidden = action !== 'pour' || input('clump').checked
   select('nozzle').value = toolFor({ tool: 'finger', action: 'pour', radius: input('size').valueAsNumber / 2 })
@@ -1279,6 +1282,7 @@ for (const key of ['pressure', 'size']) {
   input(key).onchange = finishTuning
 }
 if (!recipe && lastStroke?.tip) {
+  select('pour-material').value = lastStroke.material ?? ''
   input('clump').checked = !!lastStroke.clump
   select('contact').value = lastStroke.action ?? lastStroke.tool
   input('size').valueAsNumber = lastStroke.radius * 2
@@ -1369,6 +1373,9 @@ function prepareImage() {
   analysis.hidden = true
   const ai = method.value !== 'classic'
   const director = method.value === 'director'
+  const palette = select('image-palette')
+  palette.querySelector<HTMLOptionElement>('[value=auto]')!.disabled = !director
+  if (!director && palette.value === 'auto') palette.value = 'natural'
   get('image-director').hidden = !director
   get('image-manual').hidden = director
   describeMethod()
@@ -1405,6 +1412,7 @@ function busyPhoto(busy: boolean) {
   convert.disabled = button('reuse-plan').disabled = busy
   button('cancel-image').hidden = !busy
   button('close-image').disabled = button('trace').disabled = busy
+  select('image-palette').disabled = busy
   direction.disabled = busy
   button('discuss-photo').disabled = busy
   if (!button('chat-clear').disabled) {
@@ -1445,6 +1453,7 @@ method.onchange = () => {
   prepareImage()
   changed()
 }
+select('image-palette').onchange = changed
 select('image-passes').onchange = changed
 // Highlight the photo open in Photo to sand, or else the tracing guide.
 let marking = 0
@@ -1482,6 +1491,7 @@ button('reuse-plan').onclick = () => {
   if (!lastPlan) return
   input('image-crop').valueAsNumber = lastPlan.crop
   input('image-crop').dispatchEvent(new Event('input'))
+  select('image-palette').value = lastPlan.answer.artist?.palette ?? 'mono'
   direction.value = lastPlan.direction
   createDrawing(lastPlan.answer)
 }
@@ -1511,7 +1521,7 @@ async function generatePhoto() {
     const answer = await requestStudio({
       provider: plan.provider,
       model: plan.model,
-      question: 'Create a new sand drawing and camera story for this fitted photo. Return an artist plan with subject-specific regions and camera shots. Choose the order and pacing creatively for this image. Show tool context between brief close-ups and save a clear reveal. ' + plan.direction,
+      question: 'Create a new sand drawing and camera story for this fitted photo. Return an artist plan with subject-specific regions and camera shots. Choose the order and pacing creatively for this image. Show tool context between brief close-ups and save a clear reveal. Sand palette preference is ' + select('image-palette').value + '. ' + plan.direction,
       scene: JSON.stringify(scene),
       history: [],
       attachment: 'photo',
@@ -1551,7 +1561,12 @@ function createDrawing(proposal?: Answer, plan?: PhotoPlan) {
     }
     select('image-passes').value = String(proposal.artist.passes)
   }
+  const choice = select('image-palette').value
+  const palette = choice === 'auto' ? proposal?.artist?.palette ?? 'natural'
+    : choice === 'duo' || choice === 'natural' || choice === 'full' ? choice : 'mono'
   const options = {
+    palette,
+    marks: edits?.marks,
     material: (edits?.changes.material as Material | undefined) ?? settings().material,
     regions: proposal?.artist?.regions,
     passes: Number(select('image-passes').value),
@@ -1605,7 +1620,7 @@ function createDrawing(proposal?: Answer, plan?: PhotoPlan) {
     art.configure(settings())
     saveSettings()
     replace({
-      strokes: edits?.marks.length ? data.strokes.concat(edits.marks) : data.strokes,
+      strokes: data.strokes,
       bare: true,
       controls: edits?.changes,
       story: ai && guidance ? { attention: attentionMap(guidance) } : undefined,
@@ -1625,6 +1640,7 @@ function createDrawing(proposal?: Answer, plan?: PhotoPlan) {
       void made.then(photo => photo && library.saveOutput(photo.id, output))
     }
     if (plan && original) {
+      if (plan.answer.artist) plan.answer.artist.palette = palette
       showPlan(plan)
       void photoRecords.get(original)?.then(photo => {
         if (!photo) return
@@ -1634,6 +1650,7 @@ function createDrawing(proposal?: Answer, plan?: PhotoPlan) {
     }
     report.textContent =
       (proposal?.artist ? 'AI Director · ' : ai ? 'Local AI · ' : 'Classic · ') +
+      (palette === 'full' ? 'Colour match · ' : palette === 'natural' ? 'Natural · ' : palette === 'duo' ? 'Duotone · ' : '') +
       strokes.length.toLocaleString() +
       ' strokes · ' +
       Math.ceil(art.duration / 60) +
@@ -1661,7 +1678,9 @@ function studioScene() {
   return {
     controls: panel(elbow, chosenFormat()),
     tools,
+    photoPalette: select('image-palette').value,
     drawingTool: {
+      material: select('pour-material').value || null,
       contact: select('contact').value, tip, width: input('size').valueAsNumber,
       pressure: input('pressure').valueAsNumber, clump: input('clump').checked,
     },
@@ -1968,11 +1987,13 @@ canvas.onpointerdown = (e) => {
   const choice = select('contact').value
   const action = bare && (choice === 'pour' || choice === 'lift') ? choice : undefined
   const tool = action ? 'finger' : (choice as Stroke['tool'])
+  const mineral = select('pour-material').value as Material | ''
   strokes = [
     ...strokes,
     {
       points: [p],
       action,
+      material: action === 'pour' && mineral ? mineral : undefined,
       clump: action === 'pour' && input('clump').checked,
       tip: !action && choice === 'finger' ? tip : 'stylus',
       tool,

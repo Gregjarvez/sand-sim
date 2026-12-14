@@ -1,3 +1,5 @@
+import type { Material } from './film.ts'
+import { capacity, reservoir, pickup } from './reservoir.ts'
 import type { Contact } from './gesture.ts'
 import type { Stroke } from './sand.ts'
 import { wheelOffset, type Head } from './dispenser.ts'
@@ -33,7 +35,7 @@ export type ChangePose = Point & {
   mounted?: Tool
   lock: number
   nozzle: number
-  phase: 'Approach' | 'Seat' | 'Release' | 'Lock' | 'Turn' | 'Lift' | 'Traverse' | 'Lower' | 'Park'
+  phase: 'Approach' | 'Seat' | 'Release' | 'Lock' | 'Turn' | 'Lift' | 'Traverse' | 'Lower' | 'Park' | 'Dip' | 'Rotate' | 'Refill' | 'Return'
 }
 type Stop = ChangePose & { t: number }
 export type Exchange = { start: number; end: number; stops: Stop[]; from?: Contact; to?: Contact }
@@ -43,7 +45,8 @@ const flight = (a: Point, b: Point) => 0.22 + Math.hypot(a.x - b.x, a.y - b.y) /
 
 // All coordinates are the centre of the wrist. The wheel head carries
 // pouring cartridges on its offset chute, drawing tools on the spindle.
-export function schedule(samples: Contact[], head: Head, pourHeight: number) {
+export function schedule(samples: Contact[], head: Head, pourHeight: number, fallback: Material = 'river', bridge = false) {
+  const tank = reservoir()
   const exchanges: Exchange[] = []
   const clicks: number[] = []
   const offset = (tool: Tool) => (head === 'wheel' && pours(tool) ? wheelOffset : 0)
@@ -52,7 +55,7 @@ export function schedule(samples: Contact[], head: Head, pourHeight: number) {
     y: s.y,
     z: s.action === 'pour' ? pourHeight : 0,
   })
-  function transfer(from?: Contact, to?: Contact) {
+  function transfer(from?: Contact, to?: Contact, refill?: Material) {
     const start = from?.t ?? 0
     const stops: Stop[] = []
     let t = start
@@ -77,13 +80,48 @@ export function schedule(samples: Contact[], head: Head, pourHeight: number) {
       stop(seat, 0.08, 'Lift')
       stop(above, 0.29, 'Lift')
     }
+    function waypoint(x: number, y: number) {
+      const at = { x, y, z: clear }
+      stop(at, flight(stops.at(-1)!, at), 'Traverse')
+    }
+    function service(kind: Material, amount: number) {
+      const x = pickup.x - offset(to!.attachment)
+      const above = { x, y: pickup.y, z: clear }
+      const returning = amount < 0
+      const entry = { ...above, x: x - (returning ? 0 : 20) }
+      stop(entry, flight(stops.at(-1)!, entry), 'Approach')
+      stop({ ...entry, z: returning ? 64 : 32 }, 0.28, 'Dip')
+      const begin = t
+      const duration = 0.22 + 0.46 * Math.abs(amount) / capacity
+      stop({ ...above, x: x + (returning ? 0 : 20), z: returning ? 64 : 27 }, duration, returning ? 'Return' : 'Refill')
+      tank.record(kind, begin, t, amount, from?.dose ?? 0)
+      stop(above, 0.28, 'Lift')
+    }
     const origin = from ? contact(from) : park
     stop(origin, 0, 'Lift')
     if (from) stop(origin, 0.085, 'Lift')
     stop({ ...origin, z: clear }, 0.23, 'Lift')
-    if (from) visit(from.attachment, false)
-    if (to) visit(to.attachment, true)
-    const dest = to ? contact(to) : park
+    if (!bridge && from?.attachment !== to?.attachment) {
+      if (from) visit(from.attachment, false)
+      if (to) visit(to.attachment, true)
+    }
+    if (refill) {
+      nozzle = 1
+      // Skirt the fixed shoulder on the way across from the rack or pane.
+      if (!bridge && from?.attachment !== to?.attachment) {
+        waypoint(905, -12)
+        waypoint(402, -12)
+      } else if (!bridge && origin.x > 465) waypoint(402, -12)
+      if (tank.material && tank.material !== refill && tank.held > 0) {
+        service(tank.material, -tank.held)
+        waypoint(bridge ? 670 : 402, -12)
+      }
+      const spin = tank.rotate(refill, t)
+      if (spin) stop(stops.at(-1)!, spin, 'Rotate')
+      service(refill, capacity - tank.held)
+    }
+    const dest = to ? contact(to.start || !from ? to : from) : park
+    if (!bridge && refill && dest.x > 465) waypoint(402, -12)
     if (!to) nozzle = 0
     stop({ ...dest, z: clear }, flight(stops.at(-1)!, dest), 'Traverse')
     stop(dest, 0.26, to ? 'Lower' : 'Park')
@@ -94,16 +132,27 @@ export function schedule(samples: Contact[], head: Head, pourHeight: number) {
   for (let i = 0; i < samples.length; i++) {
     const s = samples[i],
       prev = samples[i - 1]
-    if (!prev || s.attachment !== prev.attachment) shift = transfer(prev, s) - s.t
+    const dose = (s.dose ?? 0) - (prev?.dose ?? 0)
+    const kind = s.material ?? fallback
+    const refill = s.action === 'pour' && (tank.material !== kind || dose > tank.held)
+    if (refill || (!bridge && s.attachment !== prev?.attachment)) {
+      const end = transfer(prev, s, refill ? kind : undefined)
+      if (prev && !s.start) {
+        // Resume at the closed gate, retaining the original segment time.
+        s.resume = end
+        shift += end - prev.t
+      } else shift = end - s.t
+    }
     s.t += shift
+    tank.dispense(dose)
   }
-  const end = samples.length ? transfer(samples.at(-1)) : 0
-  return { exchanges, clicks, end }
+  const end = bridge ? (samples.at(-1)?.t ?? 0) + 1.2 : samples.length ? transfer(samples.at(-1)) : 0
+  return { exchanges, clicks, end, tank, bridge, at: (time: number) => exchangeAt({ exchanges }, time) }
 }
 export type ToolPlan = ReturnType<typeof schedule>
 
 // Stateless evaluation makes seeks into the middle of a handoff reversible.
-export function exchangeAt(plan: ToolPlan, t: number) {
+export function exchangeAt(plan: { exchanges: Exchange[] }, t: number) {
   let lo = 0,
     hi = plan.exchanges.length
   while (lo < hi) {

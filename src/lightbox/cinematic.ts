@@ -1,7 +1,8 @@
 import { fitHead, required, travel, views, type Move, type View } from './camera.ts'
 import { scale } from './film.ts'
 import { preparation, release, spoutAt, streamDuration } from './prelude.ts'
-import { dock } from './changer.ts'
+import { turntable } from './reservoir.ts'
+import { dock, type Exchange } from './changer.ts'
 import { cues, direct, type Story, type Cue } from './story.ts'
 import { clamp, ease, mix, type Clock, type Elbow, type PivotPath } from './pivot.ts'
 import { height, width } from './sand.ts'
@@ -34,6 +35,21 @@ type Shot = keyof typeof compositions
 type Bounds = NonNullable<ReturnType<PivotPath['bounds']>>
 const cm = 10 * scale
 const panHz = 30
+
+// Show the turntable in one composition. Keep the camera on the
+// sockets until the new cartridge has cleared its seat.
+export function bowlView(event: Exchange, time: number): View | undefined {
+  const dip = event.stops.findIndex(s => s.phase === 'Dip')
+  if (dip < 0) return
+  const spin = event.stops.findIndex(s => s.phase === 'Rotate')
+  const reveal = event.stops[spin > 0 && spin < dip ? spin - 1 : dip - 1].t
+  if (event.stops.some(s => s.phase === 'Lock') && time < reveal - 0.22) return
+  const { x, y } = turntable
+  return {
+    ...views.crane, orbit: -8, tilt: 52, stop: 11, distance: 78, lens: 43,
+    x: (x - width / 2) / cm, y: (height / 2 - y) / cm, z: 3.2,
+  }
+}
 
 // Two passes of a centred moving average. Keep the filter in screen seconds,
 // even for a multi-minute path condensed to a ten-second film. At a cut the
@@ -256,7 +272,7 @@ export function cinematicTake(
     let camera: (progress: number) => View
     if (name === 'Pour' && opening) camera = pourTake(clock, motion, seconds, opening)
     else if (name === 'Pickup' && opening) camera = opening
-    else if (name === 'Tool' && tool && pivot) {
+    else if (name === 'Tool' && tool) {
       const target = dock(tool)
       const event = clock.toolPlan?.exchanges.find(
         (e) => e.to?.attachment === tool && firstContact + e.end >= a && firstContact + e.start <= b,
@@ -272,7 +288,10 @@ export function cinematicTake(
         x: ((target.x + from.x) / 2 - width / 2) / cm,
         y: (height / 2 - target.y) / cm,
       }
-      camera = (p) => travel(view, motion, seconds * p, p)
+      camera = (p) => {
+        const supplies = event && bowlView(event, p * duration - firstContact)
+        return travel(supplies ?? view, motion, seconds * p, p)
+      }
     } else if (name === 'Above' || name === 'Low' || name === 'Reveal') {
       const fixed = name === 'Above' ? views.crane : name === 'Low' ? views.low : reveal
       camera = (p) => travel(fixed, movement ?? 'still', seconds * p, p)

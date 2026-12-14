@@ -203,7 +203,7 @@ export function assessSandFit(
   const lowerPixels = Math.max(1, (h - 1 - lowerStart) * (w - 2))
   const lowerRich = lowerBright / lowerPixels > 0.08 && lowerDark / lowerPixels > 0.18
   let suggestion = 'Fine quartz · Relief 0'
-  if (tooFlat) suggestion = 'Boost Contrast · Crushed basalt'
+  if (tooFlat) suggestion = 'Boost Contrast · Volcanic basalt'
   else if (tooBusy) suggestion = 'Lower Detail · 2 passes'
   else if (lowerRich && aspect >= 1.2) suggestion = 'River or Basalt · try Relief'
   else if (brightShare >= 0.22 && darkShare >= 0.22 && cleanRatio >= 2.3) suggestion = 'River sand · try Reveal light'

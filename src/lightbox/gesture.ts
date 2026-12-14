@@ -28,13 +28,16 @@ export interface Pose extends Point {
   elbowY: number
   // At full blend (x, y) locates the mouth of the cup on the glass.
   scoop?: Scoop
+  serviceHeight?: number
   outlet?: number
 }
 
 export type Contact = Point & {
   attachment: Tool
+  material?: Stroke['material']
   action?: Stroke['action']
   clump?: boolean
+  resume?: number
   dose?: number
   tip: Tip
   heading: number
@@ -104,7 +107,7 @@ export const fallTime = 0.09
 export function gestures(strokes: Stroke[]) {
   let dose = 0
   const samples: Contact[] = []
-  for (const { points, radius, tool, action, clump, tip = 'stylus', speed = 1, pressure = 1 } of strokes) {
+  for (const { points, radius, tool, action, material, clump, tip = 'stylus', speed = 1, pressure = 1 } of strokes) {
     if (!points.length) continue
     // Keep the shape of the contact fixed for a whole stroke.
     const palm = Number(radius >= (tool === 'palm' ? 28 : 40))
@@ -114,6 +117,7 @@ export function gestures(strokes: Stroke[]) {
     const first: Contact = {
       attachment,
       action,
+      material,
       clump,
       x,
       y,
@@ -152,6 +156,7 @@ export function gestures(strokes: Stroke[]) {
           samples.push({
             attachment,
             action,
+            material,
             clump,
             x: mix(ax, bx, u),
             y: mix(ay, by, u),
@@ -246,7 +251,8 @@ export function gestures(strokes: Stroke[]) {
     const a = samples[lo],
       b = samples[hi]
     if (!b.start) {
-      const f = (t - a.t) / (b.t - a.t)
+      const begin = b.resume ?? a.t
+      const f = Math.max(0, (t - begin) / (b.t - begin))
       return {
         outlet: Number(a.action === 'pour'),
         x: mix(a.x, b.x, f),

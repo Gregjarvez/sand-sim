@@ -1,8 +1,9 @@
+import { pigment } from './mineral.ts'
 import type { Contact } from './gesture.ts'
 import type { Material } from './film.ts'
 import { width, height, randomSource, surface } from './sand.ts'
 
-export type Clump = { x: number; y: number; r: number; shape: number }
+export type Clump = { material?: Material; x: number; y: number; r: number; shape: number }
 export const variants = 12
 
 // Cohesive pours leave a packed centre and crumbs around it. Keep the
@@ -25,7 +26,7 @@ export function clusters() {
         y = s.y + d * Math.sin(a)
       const r = size * (j ? 0.09 + 0.41 * rand() ** 2 : 0.78 + 0.35 * rand())
       if (r < 0.8 || x < r || y < r || x > width - r || y > height - r) continue
-      pieces.push({ x, y, r, shape: Math.floor(rand() * variants) })
+      pieces.push({ material: s.material, x, y, r, shape: Math.floor(rand() * variants) })
     }
   }
   function disturb(s: Contact) {
@@ -77,7 +78,7 @@ function stamp(shape: number, material: Material) {
   const c = surface(size, size),
     image = c.createImageData(size, size)
   const rand = randomSource(241 + shape)
-  const tint = material === 'quartz' ? [221, 181, 126] : material === 'basalt' ? [107, 95, 84] : [201, 138, 76]
+  const tint = pigment[material]
   function altitude(x: number, y: number) {
     const angle = Math.atan2(y, x)
     return scale * elevation(shape, angle, Math.hypot(x, y) / (scale * boundary(shape, angle)))
@@ -116,9 +117,9 @@ export function drawClumps(c: CanvasRenderingContext2D, pieces: Clump[], materia
     c.restore()
   }
   if (!spatial)
-    for (const { x, y, r, shape } of pieces) {
+    for (const { x, y, r, shape, material: kind } of pieces) {
       const w = (r * 4) / 3
-      c.drawImage(stamp(shape, material), x - w, y - w, 2 * w, 2 * w)
+      c.drawImage(stamp(shape, kind ?? material), x - w, y - w, 2 * w, 2 * w)
     }
   c.restore()
 }

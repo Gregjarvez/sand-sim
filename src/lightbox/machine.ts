@@ -97,7 +97,7 @@ export function drive(path: (t: number) => Pose | undefined, t: number): Rig {
     carriage: clamp(y, travel.far, travel.near),
     yaw: mix(yaw, along, ease(pouring)),
     lift: Math.max(hop * pose.lift, stow * ease(pouring)),
-    spout: mix(
+    spout: pose.serviceHeight ?? mix(
       dipperRest,
       pose.outlet
         ? 0.5 * 9810 * scale * fallTime ** 2

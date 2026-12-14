@@ -28,6 +28,7 @@ export type Spindle = {
   pressure?: number
   flow?: number
   pickup?: number
+  service?: number
   dose?: number
   retract?: number
   nozzle: number
@@ -113,7 +114,8 @@ function drawing(samples: Contact[], t: number, tail: number, rest: Spindle, lif
       nozzle: outlet(a) * (1 - ease(phase, 0, lifted)),
     }
   }
-  const u = clamp((t - a.t) / Math.max(1e-8, b.t - a.t))
+  const begin = b.resume ?? a.t
+  const u = clamp((t - begin) / Math.max(1e-8, b.t - begin))
   const f = b.start ? ease(u, 0.2, 0.8) : u
   const z = b.start ? lift * ease(u, 0, 0.2) * (1 - ease(u, 0.8, 1)) : 0
   const nozzle = mix(outlet(a), outlet(b), f)
@@ -239,6 +241,7 @@ export function pivotPath(
         y: visit.y,
         z: visit.z,
         knob: visit.knob,
+        dose: samples.at(-1)?.dose,
         changer: { lock: visit.lock, phase: visit.phase },
       } satisfies Spindle
     const transfer = toolPlan && exchangeAt(toolPlan, t)
@@ -247,13 +250,14 @@ export function pivotPath(
         pose,
         event: { from, to, start, end },
       } = transfer
-      const s = pose.mounted === from?.attachment ? from : to
+      const s = pose.mounted === from?.attachment && t < end - 0.26 ? from : to
       const turn = from && s === from ? 1 - ease(t - start, 0.085, 0.31) : ease(t, end - 0.26, end)
       const heading = s?.heading ?? 0
       const release = 1 - ease(t - start, 0, gateCloseTime)
       return {
         ...pose,
         changer: pose,
+        service: pose.phase === 'Return' ? -1 : pose.phase === 'Refill' ? 1 : undefined,
         heading: (heading - 2 * Math.PI * Math.round(heading / (2 * Math.PI))) * turn,
         r: s?.r ?? 7,
         tip: s?.tip ?? 'stylus',

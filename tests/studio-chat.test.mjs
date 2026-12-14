@@ -26,6 +26,8 @@ for (const provider of ['codex', 'claude']) {
         const schema = JSON.parse(await readFile(directory + '/answer.json'))
         assert.equal(schema.type, 'object')
         assert.ok(schema.required.includes('changes'))
+        assert.ok(schema.properties.artist.anyOf[0].required.includes('palette'))
+        assert.ok(schema.properties.marks.items.required.includes('material'))
         assert.ok(schema.properties.changes.items.properties.control.enum.includes('light-brightness'))
         assert.deepEqual(schema.properties.marks.items.properties.tool.enum, Object.keys(tools))
         await writeFile(directory + '/result.json', JSON.stringify(reply))
@@ -142,7 +144,8 @@ test('Studio maps every physical attachment to a compatible stroke and respects 
   for (const tool of Object.keys(tools)) {
     const mark = { tool, width: tool === 'micro' ? 8 : tool === 'diffuser' ? 82 : 20,
       pressure: 60, points: [{ x: 50, y: 25 }, { x: 55, y: 30 }] }
-    const [stroke] = drawMarks([mark], true)
+    const [stroke] = drawMarks([{ ...mark, material: 'quartz' }], true)
+    assert.equal(stroke.material, stroke.action === 'pour' ? 'quartz' : undefined)
     assert.equal(toolFor(stroke), tool)
     assert.equal(stroke.pressure, 0.6)
     if (stroke.action) assert.throws(() => drawMarks([mark], false))

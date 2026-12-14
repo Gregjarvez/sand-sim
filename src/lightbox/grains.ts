@@ -1,3 +1,5 @@
+import { banks, layerOrder, mineral } from './mineral.ts'
+import type { Material } from './film.ts'
 import type { Tool } from './changer.ts'
 import type { Sweep } from '../engine/tray.ts'
 import { cell, unit, initialSand, parcelSize } from './pour.ts'
@@ -19,6 +21,12 @@ export function grains(width: number, height: number, seed = initialSand(width, 
   let x = new Uint16Array(count),
     y = new Uint16Array(count),
     next = new Int32Array(count)
+  // Zero follows the film material. Explicit pours keep their own optical
+  // mass through rolling, contacts and recycling. Allocate only on demand.
+  let kinds = new Uint8Array(0)
+  const layers: Int32Array[] = []
+  // Stack RGBA banks vertically, with unpinned grains in channel zero.
+  let composition: Float32Array | undefined
   // A bare pane grows its own supply. Picked-up grains go back into
   // the reservoir and are reused before allocating another block.
   let used = count,
@@ -39,6 +47,11 @@ export function grains(width: number, height: number, seed = initialSand(width, 
       xx.set(x)
       yy.set(y)
       links.set(next)
+      if (layers.length) {
+        const grown = new Uint8Array(size)
+        grown.set(kinds)
+        kinds = grown
+      }
       x = xx
       y = yy
       next = links
@@ -47,14 +60,14 @@ export function grains(width: number, height: number, seed = initialSand(width, 
   }
   // Fixed point splat. Removing a grain subtracts exactly what it contributed,
   // including after thousands of passes and at the lip of the tray.
-  const coverage = new Int32Array(width * height)
+  const total = new Int32Array(width * height)
   const xmax = (width - 1) * unit - 1,
     ymax = (height - 1) * unit - 1
   let state = 0
   const random = () => (state = (Math.imul(state, 1664525) + 1013904223) >>> 0) / 4294967296
   const bucket = (qx: number, qy: number) =>
     Math.floor(qx / (cell * unit)) + columns * Math.floor(qy / (cell * unit))
-  function splat(qx: number, qy: number, sign: number) {
+  function splat(qx: number, qy: number, sign: number, coverage: Int32Array = total) {
     const i = (qy >> 4) * width + (qx >> 4)
     const u = qx & 15,
       v = qy & 15
@@ -62,6 +75,14 @@ export function grains(width: number, height: number, seed = initialSand(width, 
     coverage[i + 1] += sign * u * (16 - v)
     coverage[i + width] += sign * (16 - u) * v
     coverage[i + width + 1] += sign * u * v
+  }
+  function stamp(id: number, qx: number, qy: number, sign: number) {
+    splat(qx, qy, sign)
+    if (composition) {
+      const k = kinds[id]
+      composition[4 * (bucket(qx, qy) + (k >> 2) * loads.length) + (k & 3)] += sign
+    }
+    if (kinds[id]) splat(qx, qy, sign, layers[kinds[id] - 1])
   }
   let left = 0,
     top = 0,
@@ -74,7 +95,7 @@ export function grains(width: number, height: number, seed = initialSand(width, 
     loads[index]++
     x[id] = qx
     y[id] = qy
-    splat(qx, qy, 1)
+    stamp(id, qx, qy, 1)
   }
   const previous = new Float32Array(Math.ceil(count / parcelSize) * 4)
   let pouring = false
@@ -86,7 +107,10 @@ export function grains(width: number, height: number, seed = initialSand(width, 
     free = -1
     heads.fill(-1)
     loads.fill(0)
-    coverage.fill(0)
+    total.fill(0)
+    kinds.fill(0)
+    composition?.fill(0)
+    for (const layer of layers) layer?.fill(0)
     for (let i = 0; i < count; i++) {
       const q = seed.packed[i]
       link(i, q & 65535, q >>> 16)
@@ -181,7 +205,7 @@ export function grains(width: number, height: number, seed = initialSand(width, 
           const px = x[id]
           const py = y[id]
           if (age < delay) {
-            splat(px, py, -sign)
+            stamp(id, px, py, -sign)
             loads[bucket(px, py)] -= sign
             dirty(px, py)
             continue
@@ -189,8 +213,8 @@ export function grains(width: number, height: number, seed = initialSand(width, 
           const qx = Math.max(0, Math.min(xmax, Math.round(px + (cx - px) * pull)))
           const qy = Math.max(0, Math.min(ymax, Math.round(py + (cy - py) * pull)))
           if (qx === px && qy === py) continue
-          splat(px, py, -sign)
-          splat(qx, qy, sign)
+          stamp(id, px, py, -sign)
+          stamp(id, qx, qy, sign)
           loads[bucket(px, py)] -= sign
           loads[bucket(qx, qy)] += sign
           dirty(px, py)
@@ -215,24 +239,36 @@ export function grains(width: number, height: number, seed = initialSand(width, 
     flow: number,
     attachment: Tool = 'diffuser',
     impact?: number,
+    material?: Material,
   ) {
     // Narrow bores constrain the spray and suppress long bounces. Keep
     // the metered dose independent of which cartridge distributes it.
     const spread =
       attachment === 'micro' ? 0.32 : attachment === 'precision' ? 0.395 : attachment === 'gravel' ? 0.36 : 0.44
     const stray = attachment === 'micro' ? 0.003 : attachment === 'precision' ? 0.012 : 0.025
+    if (material && !layers.length) {
+      kinds = new Uint8Array(x.length)
+      composition = new Float32Array(4 * banks * loads.length)
+      for (let i = 0; i < loads.length; i++) composition[4 * i] = loads[i]
+    }
+    // Fine grains travel farther before friction arrests them. Preserve
+    // the historic footprint of pours that follow Look.
+    const runout = material ? mineral[material].runout : 1
+    const kind = material ? layerOrder.indexOf(material) + 1 : 0
+    if (kind) layers[kind - 1] ??= new Int32Array(total.length)
     const ids: number[] | undefined = impact === undefined ? undefined : []
     const dose = flow * 4.2 * r * (distance || r * 0.92)
     const n = Math.floor(dose + random())
     for (let i = 0; i < n; i++) {
       const angle = 2 * Math.PI * random()
-      const reach = Math.sqrt(-2 * Math.log(1 - random())) * r * (random() < 1 - stray ? spread : 0.92)
+      const reach = Math.sqrt(-2 * Math.log(1 - random())) * r * runout * (random() < 1 - stray ? spread : 0.92)
       const qx = Math.round((cx + reach * Math.cos(angle)) * unit)
       const qy = Math.round((cy + reach * Math.sin(angle)) * unit)
       if (qx < 0 || qy < 0 || qx > xmax || qy > ymax) continue
       // A saturated patch sheds excess back into the supply.
       if (loads[bucket(qx, qy)] >= cell * cell * 8) continue
       const id = allocate()
+      if (layers.length) kinds[id] = kind
       ids?.push(id)
       link(id, qx, qy)
       dirty(qx, qy)
@@ -288,7 +324,7 @@ export function grains(width: number, height: number, seed = initialSand(width, 
             next[id] = moved
             moved = id
             loads[cellId]--
-            splat(x[id], y[id], -1)
+            stamp(id, x[id], y[id], -1)
             dirty(x[id], y[id])
           } else prev = id
           id = after
@@ -320,7 +356,9 @@ export function grains(width: number, height: number, seed = initialSand(width, 
       ny /= norm
       // Project to the contact boundary. Friction carries a wedge ahead of
       // the finger. Loose grains slip sideways and roll down crowded banks.
-      const reach = r + 0.25 + random() * (0.65 + 0.046 * r)
+      const kind = kinds[id]
+      const runout = kind ? mineral[layerOrder[kind - 1]].runout : 1
+      const reach = r + 0.25 + random() * (0.65 + 0.046 * r) * runout
       const ax = blend ? px + dx * drag : cx + nx * reach
       const ay = blend ? py + dy * drag : cy + ny * reach
       let qx = x[id],
@@ -328,7 +366,7 @@ export function grains(width: number, height: number, seed = initialSand(width, 
         score = Infinity
       const spread = blend ? r * 0.8 : 2.7 + 0.32 * r
       for (let k = 0; k < 5; k++) {
-        const out = blend ? 0 : spread * random() * random()
+        const out = blend ? 0 : spread * runout * random() * random()
         const side = spread * (random() - 0.5) * (k === 0 ? 0.18 : 1.27)
         const sx = blend ? spread * (random() - 0.5) : nx * out - ny * side
         const sy = blend ? spread * (random() - 0.5) : ny * out + nx * side
@@ -359,7 +397,9 @@ export function grains(width: number, height: number, seed = initialSand(width, 
     expose,
     reset,
     deposit,
-    coverage,
+    coverage: total,
+    layers,
+    get composition() { return composition },
     loads,
     bounds,
     get count() {

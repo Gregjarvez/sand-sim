@@ -1,6 +1,6 @@
 import type { Story, Marker } from './story.ts'
 import { dock, exchangeAt } from './changer.ts'
-import { cinematicTake, cinematicViews, pourTake, type CameraSubject, type ShotCue } from './cinematic.ts'
+import { bowlView, cinematicTake, cinematicViews, pourTake, type CameraSubject, type ShotCue } from './cinematic.ts'
 import { fitHead, required, travel, views, type Move, type View } from './camera.ts'
 import { scale } from './film.ts'
 import { clamp, ease, mix, type Clock, type Elbow, type PivotPath, type Spindle } from './pivot.ts'
@@ -47,7 +47,10 @@ export function rackView(clock: Clock, time: number): View | undefined {
   const { stops, from, to } = change.event
   const approach = stops.find((s) => s.phase === 'Approach')!
   const departure = stops.at(-3)!
-  if (t < approach.t - 0.11 || t > departure.t + 0.11) return
+  if (t > departure.t + 0.11) return
+  const supplies = bowlView(change.event, t)
+  if (supplies) return supplies
+  if (t < approach.t - 0.11) return
   const a = dock((from ?? to)!.attachment),
     b = dock((to ?? from)!.attachment)
   return {

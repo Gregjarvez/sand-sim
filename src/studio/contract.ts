@@ -10,7 +10,9 @@ const region = z.object({
   radius: z.number().min(3).max(50),
   order: z.enum(['early', 'late', 'natural']),
 })
+const palette = z.enum(['mono', 'duo', 'natural', 'full'])
 const artist = z.object({
+  palette: palette.optional(),
   detail: percent,
   contrast: z.number().min(50).max(160),
   texture: percent,
@@ -32,7 +34,9 @@ const shot = z.object({
   stop: z.enum(['auto', '2.8', '5.6', '8', '16']).nullable(),
   blend: z.enum(['0', '0.4', '0.8', '1.5']).nullable(),
 })
+const markMaterial = z.enum(['quartz', 'river', 'basalt', 'ivory', 'marble', 'desert', 'coral', 'garnet', 'gravel', 'starry']).nullable()
 const mark = z.object({
+  material: markMaterial.optional(),
   tool: z.enum(Object.keys(tools) as (keyof typeof tools)[]),
   width: z.number().min(4).max(220),
   pressure: z.number().min(5).max(100),
@@ -44,6 +48,11 @@ export const answer = z.object({
   marks: z.array(mark).max(12),
   artist: artist.nullable(),
   shots: z.array(shot).max(16),
+})
+// Strict provider schemas require every key. Previously saved plans may omit palette.
+export const providerAnswer = answer.extend({
+  artist: artist.extend({ palette }).nullable(),
+  marks: z.array(mark.extend({ material: markMaterial })).max(12),
 })
 export type Answer = z.infer<typeof answer>
 export type Region = z.infer<typeof region>

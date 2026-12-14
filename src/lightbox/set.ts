@@ -45,7 +45,8 @@ import { foliage } from './stage/foliage.ts'
 import { machine } from './stage/machine.ts'
 import { studio } from './stage/model.ts'
 import { room } from './stage/room.ts'
-import { grainTone, spills, supplyBowl } from './stage/supply.ts'
+import type { Bowls } from './reservoir.ts'
+import { grainTone, spills, supplyBowl, supplyTurntable } from './stage/supply.ts'
 import { sunCookie } from './stage/finishes.ts'
 import { rooms } from './stage/scenery.ts'
 import type { Light } from './dial.ts'
@@ -66,11 +67,14 @@ export type Shot = {
   artifact: Artifact | TableModel
   scooped: number
   material: Material
+  bowls?: Bowls
+  supplyMaterial?: Material
   // The lit sand, with anything else that lies flat on the glass.
   glass: HTMLCanvasElement
   halo: HTMLCanvasElement
   airborne?: Points
   pieces?: Clump[]
+  composition?: Float32Array
   // The drawing machine and the share of a dipper of sand it still holds.
   rig?: Rig
   pivot?: Pivot
@@ -163,6 +167,7 @@ export function createSet() {
   flameLight.shadow.autoUpdate = false
   const props = { candle: candle(flameLight), foliage: foliage(), tea: tea() }
   const supply = supplyBowl()
+  let row: ReturnType<typeof supplyTurntable> | undefined
   const scattered = spills()
 
   // The pane is its own light. Show the sand exactly as the bed lit it.
@@ -296,7 +301,7 @@ export function createSet() {
     const lamp = shot.backlight ?? warmLight
     const look = photographs.get(shot.setting ?? 'morning')?.look
     const brightness = shot.brightness ?? 1
-    grains.update(material, lamp, look?.sandLight, (look?.pane ?? 1) * brightness, shot.impact)
+    grains.update(material, lamp, look?.sandLight, (look?.pane ?? 1) * brightness, shot.impact, shot.composition)
     halation.material.opacity = 0.3 * brightness
     // The bounce on the underside of the arm follows the glass. Keep
     // its deeper colour relative to the bright, exposed diffuser.
@@ -316,7 +321,14 @@ export function createSet() {
     for (const p of Object.values(props)) p.group.visible = p === prop
     flameLight.intensity = 0
     prop?.move(time)
-    supply.scoop(scooped, material)
+    const supplyMaterial = shot.supplyMaterial ?? material
+    if (shot.bowls && !row) {
+      row = supplyTurntable()
+      scene.add(row.group)
+    }
+    row?.update(shot.bowls)
+    supply.group.visible = !shot.bowls
+    if (!shot.bowls) supply.scoop(scooped, supplyMaterial)
     scattered.material.color.set(grainTone[material])
     const swap = previous?.artifact !== artifact
     if (swap) {
@@ -331,8 +343,8 @@ export function createSet() {
     const { rig, pivot } = shot
     arm.group.visible = receiver.visible = !!pivot
     device.update(shot.dial)
-    if (pivot) arm.move(pivot, shot.held, material, twist(pivot.knob, shot.dial))
-    arm.spray(time, material, shot.trail, pivot?.head === 'wheel', shot.impact)
+    if (pivot) arm.move(pivot, shot.held, supplyMaterial, twist(pivot.knob, shot.dial))
+    arm.spray(time, supplyMaterial, shot.trail, pivot?.head === 'wheel', shot.impact)
     cast.visible = !!rig || !!pivot
     if (pivot) {
       // The large light casts the link shadows. Tighten the contact
@@ -355,7 +367,7 @@ export function createSet() {
     }
     if (rig) {
       scene.add(plotter.group)
-      plotter.move(rig, shot.held, material)
+      plotter.move(rig, shot.held, supplyMaterial)
       // The lamp is high on the far left, so each part's shadow falls a
       // little to the right of it and softens with its height.
       const s = 0.5
@@ -439,6 +451,7 @@ export function createSet() {
       }
     })
     for (const resource of resources) resource.dispose()
+    grains.dispose()
     lit.dispose()
     key.shadow.dispose()
     sun.shadow.dispose()

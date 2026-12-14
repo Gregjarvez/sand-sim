@@ -46,8 +46,8 @@ export function shapeBowl(mesh: Mesh, progress: number) {
 }
 
 // The visible mound and the hand's depth pass use the same surface.
-export function bowlSurface() {
-  const geometry = new RingGeometry(0, 132, 144, 48)
+export function bowlSurface(small = false) {
+  const geometry = new RingGeometry(0, 132, small ? 64 : 144, small ? 20 : 48)
   const pos = geometry.attributes.position
   geometry.morphAttributes.position = []
   geometry.morphAttributes.normal = []

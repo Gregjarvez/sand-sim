@@ -42,7 +42,8 @@ export function glassContact(track: Float32Array, start: number, seed: number, h
 
 // A coarse acoustic map tracks how much bare glass is left under each pass.
 // Independent of the renderer so offline audio can run before the first frame.
-export function materialSound(score: FilmScore, scale: number, coarse: number) {
+export const coarse = { quartz: 0.02, river: 0.46, basalt: 0.98, ivory: 0.1, marble: 0.68, desert: 0.08, coral: 0.4, garnet: 0.62, gravel: 1, starry: 0.28 }
+export function materialSound(score: FilmScore, scale: number) {
   const cell = 8
   const columns = Math.ceil(width / cell)
   const rows = Math.ceil(height / cell)
@@ -83,10 +84,11 @@ export function materialSound(score: FilmScore, scale: number, coarse: number) {
 
   function transfer(track: Float32Array, first: number, seed: number) {
     const a = samples[first]
+    const gritSize = coarse[a.material ?? score.material]
     const vacuum = a.action === 'lift'
     const lumps = a.attachment === 'gravel'
     const random = randomSource(seed)
-    const size = (1.22 - 0.54 * coarse) * (lumps ? 0.56 : 1)
+    const size = (1.22 - 0.54 * gritSize) * (lumps ? 0.56 : 1)
     const glass = resonance(sampleRate, 4850 * size, 1.28)
     const grit = resonance(sampleRate, 2110 * size, 0.88)
     const air = resonance(sampleRate, 840, 0.72)
@@ -102,8 +104,8 @@ export function materialSound(score: FilmScore, scale: number, coarse: number) {
         const flux = flow * Math.max(0.25, 1 + 11 * flutter)
         // Many fine collisions merge into a rustle. Larger grains arrive
         // less often and excite more of the low modes of the surface.
-        const density = (lumps ? 0.026 : 0.22 - 0.12 * coarse) * flux
-        const hit = random() < density ? (random() - 0.5) * (lumps ? 2.4 : 1 + coarse * 0.5) : 0
+        const density = (lumps ? 0.026 : 0.22 - 0.12 * gritSize) * flux
+        const hit = random() < density ? (random() - 0.5) * (lumps ? 2.4 : 1 + gritSize * 0.5) : 0
         const noise = (random() - 0.5) * flux
         const hard = glass(hit)
         const soft = grit(hit + noise * 0.32)
@@ -123,19 +125,19 @@ export function materialSound(score: FilmScore, scale: number, coarse: number) {
       const depth = patch(s, load * (vacuum ? -2 : 1.4))
       // Spread the initial gate opening over a short pulse, including dots.
       const following = samples[next + 1]
-      const end = following && !following.start ? following.t : s.t + (next === first ? 0.042 : 0.012)
+      const end = following && !following.start && !following.resume ? following.t : s.t + (next === first ? 0.042 : 0.012)
       // Only the suction rim touches the pane. Pour nozzles stay aloft.
       if (vacuum) {
         seal ??= glassContact(track, i, seed, a.touch * (1 - depth) * 0.62, 0.61)
-        const distance = following && !following.start ? Math.hypot(following.x - s.x, following.y - s.y) : 0
+        const distance = following && !following.start && !following.resume ? Math.hypot(following.x - s.x, following.y - s.y) : 0
         const speed = (distance * sampleRate) / Math.max(1, (end - s.t) * scale)
         seal(at(end), s.touch * (1 - depth) * Math.sqrt(speed / (550 + speed)))
       }
-      const dt = next === first ? 0.042 : s.t - previous.t
+      const dt = next === first ? 0.042 : s.t - (s.resume ?? previous.t)
       const flux = Math.sqrt(dose / (dose + 24000 * Math.max(0.001, dt)))
       render(at(end), flux, depth)
       next++
-    } while (next < samples.length && !samples[next].start)
+    } while (next < samples.length && !samples[next].start && !samples[next].resume)
     const release = i + Math.round(0.095 * sampleRate)
     render(release, 0, cover)
     seal?.(release, 0)

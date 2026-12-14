@@ -159,7 +159,7 @@ test('Photo directs one image, saves its plan and replays it offline after reloa
       message: 'Reveal the stripe last.',
       changes: [{ control: 'light-brightness', value: '70' }],
       marks: [{ tool: 'micro', width: 8, pressure: 45, points: [{ x: 40, y: 50 }] }],
-      artist: { detail: 50, contrast: 95, texture: 50, relief: 0, passes: 1,
+      artist: { palette: 'duo', detail: 50, contrast: 95, texture: 50, relief: 0, passes: 1,
         regions: [{ label: 'Stripe', x: 30, y: 50, radius: 8, order: 'late' }] },
       shots: [{ at: 40, seconds: 2, angle: 'Side', motion: 'still', zoom: 105, light: 'amber', speed: 'slow' }],
     } })
@@ -175,6 +175,7 @@ test('Photo directs one image, saves its plan and replays it offline after reloa
   await page.locator('#image-provider').selectOption('claude')
   await expect(page.locator('#image-model option')).toHaveText(['CLI default', 'Opus (latest)', 'Sonnet (latest)'])
   await page.locator('#image-model').selectOption('opus')
+  await page.locator('#image-palette').selectOption('auto')
   await page.locator('#image-brief').fill('Highlight the stripe.')
   await page.locator('#image-crop').fill('3')
   expect(requests).toHaveLength(0)
@@ -203,6 +204,7 @@ test('Photo directs one image, saves its plan and replays it offline after reloa
   await page.locator('#reuse-plan').click()
   await expect(page.locator('#image-report')).toContainText('Story edits applied', { timeout: 20000 })
   await expect(page.locator('#light-brightness')).toHaveValue('70')
+  await expect(page.locator('#image-palette')).toHaveValue('duo')
   await expect(page.locator('#image-crop')).toHaveValue('3')
   await expect(page.locator('#image-brief')).toHaveValue('Highlight the stripe.')
   expect(requests).toHaveLength(1)

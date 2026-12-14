@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { NoSuchModelError, type LanguageModelV3, type ProviderV3 } from '@ai-sdk/provider'
 import { createProviderRegistry, generateText, Output } from 'ai'
-import { answer, brief, claudeModels, modelId, type Brief, type ModelChoice } from '../src/studio/contract.ts'
+import { answer, providerAnswer, brief, claudeModels, modelId, type Brief, type ModelChoice } from '../src/studio/contract.ts'
 
 const instructions = `You are Studio, a concise creative collaborator in Sand Studio, a sand drawing and film editor.
 Only discuss this project, artwork, storytelling, production and its controls. Use only the structured editor proposals below. No external tools, files, web or shell.
@@ -29,6 +29,9 @@ or brush on either surface. Only layered glass supports suction and pouring (mic
 diffuser >44, gravel for clumps). Keep paths short. Photo artist plans produce layered glass. Use marks=[] by default.
 Respond conversationally in message. For advice, critique or questions return artist=null, shots=[], changes=[] and marks=[].
 For an edit request propose changes for explicit user approval. Respect follow-up direction and keep the rest intact.
+On pour marks choose material quartz, river, basalt, ivory, marble, desert, coral, garnet, gravel or starry to pin that sand, or null to follow Look. Use null for other tools.
+Choose an artist palette for the photo. Use mono for one Look sand, duo for graphic quartz lights and basalt shadows,
+natural to add warm river sand midtones, or full for colour matching across all ten sands. Honour the requested palette and use regions to order the pours.
 Only propose artist when a fitted PHOTO is attached and the user wants a new or revised drawing. This replaces the drawing.
 Study its subject and negative space. Choose conversion percentages (detail, texture, relief 0-100, contrast 50-160,
 passes 0-3), and up to six important regions. Use x,y percentages from top left and radius 3-50 percent of image width.
@@ -220,7 +223,7 @@ export async function consult(
     system: instructions,
     maxRetries: 0,
     abortSignal: signal,
-    output: Output.object({ schema: answer }),
+    output: Output.object({ schema: request.provider === 'codex' ? providerAnswer : answer }),
     messages: [
       ...request.history.map(({ role, text }) => ({ role, content: text })),
       {

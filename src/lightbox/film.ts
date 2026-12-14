@@ -23,7 +23,14 @@ export const scale = 2.36
 export const materials = {
   quartz: 'Fine quartz',
   river: 'River sand',
-  basalt: 'Crushed basalt',
+  basalt: 'Volcanic basalt',
+  ivory: 'Ivory',
+  marble: 'Marble',
+  desert: 'Desert',
+  coral: 'Coral',
+  garnet: 'Garnet',
+  gravel: 'Gravel',
+  starry: 'Starry',
 } as const
 export type Material = keyof typeof materials
 
@@ -57,6 +64,7 @@ export interface Scoop {
 
 // All cues use seconds on the natural timeline, including tool exchanges.
 export interface FilmScore {
+  refills?: import('./reservoir.ts').Refill[]
   clicks?: number[]
   metered?: boolean
   // The initial bed is independent of whether the opening pour is shown.

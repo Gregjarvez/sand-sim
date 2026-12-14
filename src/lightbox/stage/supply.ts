@@ -1,5 +1,8 @@
 import {
+  CircleGeometry,
   Color,
+  Shape,
+  ShapeGeometry,
   DoubleSide,
   Group,
   IcosahedronGeometry,
@@ -9,10 +12,12 @@ import {
   Object3D,
 } from 'three'
 import { bowlSurface, mound, shapeBowl, slide } from '../bowl.ts'
-import { bowl, type Material } from '../film.ts'
+import { dishRadius, bowlAt, turntable, order, type Bowls } from '../reservoir.ts'
+import { layerOrder, pigment } from '../mineral.ts'
+import { bowl, materials, left, top as glassTop, type Material } from '../film.ts'
 import { height, randomSource, surface } from '../sand.ts'
 import { contact, finish, texture, turn } from './model.ts'
-import { corners, frameWidth, top, walnut } from './wood.ts'
+import { corners, frameWidth, top, timber, walnut } from './wood.ts'
 
 // Separate the fine mineral texture from the old photo's illumination.
 // Sampling the high frequencies preserves the actual size and sharpness
@@ -65,12 +70,16 @@ function minerals() {
     result.putImageData(layer, 0, 0)
     return result.canvas
   }
-  return { river: image(124, 79, 37), quartz: image(187, 161, 128), basalt: image(52, 51, 59) }
+  return Object.fromEntries(layerOrder.map(k => [k, image(...pigment[k])])) as Record<Material, HTMLCanvasElement>
 }
 export const sandMaps = minerals()
-export const grainTone = { river: '#ffcb7b', quartz: '#ffeacf', basalt: '#828494' }
+export const grainTone = {
+  river: '#ffcb7b', quartz: '#ffeacf', basalt: '#828494',
+  ivory: '#ffe9ab', marble: '#fffefa', desert: '#f39854', coral: '#ffa997', garnet: '#c85349',
+  gravel: '#bba597', starry: '#9296e7',
+}
 
-export function supplyBowl() {
+export function supplyBowl(small = false) {
   const group = new Group()
   group.position.set(bowl.x, -bowl.y, 0)
   group.scale.setScalar(bowl.radius / 150)
@@ -113,7 +122,7 @@ export function supplyBowl() {
     0.84,
   )
 
-  const geometry = bowlSurface()
+  const geometry = bowlSurface(small)
   const map = texture(sandMaps.river)
   const sand = new Mesh(
     geometry,
@@ -129,7 +138,7 @@ export function supplyBowl() {
   sand.receiveShadow = sand.castShadow = true
   // Larger angular flecks roll over the much finer mineral texture.
   const rand = randomSource(225)
-  const crystals = Array.from({ length: 2800 }, () => {
+  const crystals = Array.from({ length: small ? 360 : 2800 }, () => {
     const a = rand() * Math.PI * 2,
       r = 128 * Math.sqrt(rand())
     const x = r * Math.sin(a),
@@ -168,6 +177,86 @@ export function supplyBowl() {
   }
   group.add(sand, loose)
   return { group, scoop }
+}
+
+// The engraved dial moves with the pottery. At the pickup point each
+// label reads upright from the glass side of the table.
+export function dial() {
+  const r = turntable.radius
+  const c = surface(4 * r, 4 * r)
+  c.scale(2, 2)
+  c.drawImage(timber.boards, 0, 0, 700, 600, 0, 0, r * 2, r * 2)
+  c.translate(r, r)
+  c.fillStyle = 'rgba(48, 18, 7, .48)'
+  c.fillRect(-r, -r, r * 2, r * 2)
+  c.strokeStyle = '#c09355'
+  for (const radius of [48, 82, 86, 129, 239, 248]) {
+    c.lineWidth = radius === 248 ? 6 : 1.5
+    c.beginPath()
+    c.arc(0, 0, radius, 0, Math.PI * 2)
+    c.stroke()
+  }
+  c.fillStyle = '#f5ce84'
+  for (let i = 0; i < 100; i++) {
+    c.fillRect(-0.8, 239, 1.6, i % 5 ? 3 : 7)
+    c.rotate(Math.PI / 50)
+  }
+  c.font = 'bold 10px sans-serif'
+  c.textAlign = 'center'
+  for (const kind of order) {
+    const { x, y } = bowlAt(kind)
+    c.save()
+    c.rotate(-Math.atan2(x - turntable.x, y - turntable.y))
+    c.fillText(materials[kind], 0, 111, 59)
+    c.restore()
+  }
+  return c.canvas
+}
+
+export function supplyTurntable() {
+  const group = new Group()
+  group.position.set(left + turntable.x, -glassTop - turntable.y, 0)
+  const rotor = new Group()
+  group.add(rotor)
+  const brass = finish('#d4a05c', 0.29, 0.65)
+  const enamel = finish('#302522', 0.38, 0.24)
+  const r = turntable.radius
+  contact(group, r)
+  turn(group, [[r - 12, 0], [r - 8, 3], [r - 8, 7], [0, 7]], enamel)
+  turn(rotor, [[r - 6, 7], [r, 9], [r, 13], [r - 2, 15]], brass)
+  const face = new Mesh(new CircleGeometry(r - 2, 160), new MeshStandardMaterial({ map: texture(dial()), roughness: 0.52 }))
+  face.position.z = 15
+  face.receiveShadow = true
+  rotor.add(face)
+  turn(group, [[44, 15], [44, 20], [40, 24], [0, 24]], brass)
+  turn(group, [[37, 24], [35, 28], [0, 28]], enamel)
+  turn(group, [[17, 28], [16, 34], [12, 36], [0, 36]], brass)
+  for (let i = 0; i < 6; i++) {
+    const bolt = turn(group, [[3, 28], [2, 30], [0, 30]], brass)
+    bolt.position.set(28 * Math.sin(i * Math.PI / 3), 28 * Math.cos(i * Math.PI / 3), 0)
+  }
+  const pointer = new Shape()
+  pointer.moveTo(-14, -r - 16)
+  pointer.lineTo(14, -r - 16)
+  pointer.lineTo(0, -r + 12)
+  const index = new Mesh(new ShapeGeometry(pointer), brass)
+  index.position.z = 17
+  group.add(index)
+  const dishes = layerOrder.map(kind => {
+    const dish = supplyBowl(true)
+    const { x, y } = bowlAt(kind)
+    dish.group.position.set(x - turntable.x, turntable.y - y, 15)
+    dish.group.scale.setScalar(dishRadius / 150)
+    rotor.add(dish.group)
+    return dish
+  })
+  function update(bowls?: Bowls) {
+    group.visible = !!bowls
+    if (!bowls) return
+    rotor.rotation.z = bowls.angle
+    layerOrder.forEach((kind, i) => dishes[i].scoop(bowls.levels[kind], kind))
+  }
+  return { group, update }
 }
 
 function scatter() {
