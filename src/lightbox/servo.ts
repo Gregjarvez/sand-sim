@@ -32,7 +32,8 @@ function motor(track: Float32Array, pitch: number, weight: number) {
   const bearings = resonance(sampleRate, 980 + pitch * 2.8, 1.55)
   let phase = 0, speed = 0, level = 0, load = 0
   return (start: number, end: number, velocity: number) => {
-    const target = Math.abs(velocity) / (1.6 + Math.abs(velocity))
+    // Keep slow reaches audible without pushing fast moves as hard.
+    const target = Math.abs(velocity) / (0.85 + Math.abs(velocity))
     if (!target && level < 0.00001) return
     // Rotor inertia smooths the gear whine. Load rises briefly as the
     // drive brakes or reverses, then decays once the joint is stationary.
@@ -50,8 +51,8 @@ function motor(track: Float32Array, pitch: number, weight: number) {
       const n = noise() * 2 - 1
       const roll =
         housing(n) * (0.19 + 0.07 * run + 0.18 * load) + bearings(n) * (0.038 + 0.062 * run + 0.15 * load)
-      const tone = shaftGain * shaft + 0.018 * Math.sin(2 * phase) + (0.046 + 0.06 * load) * gear
-      track[i] += weight * level * (tone + roll * (1 + 0.16 * shaft))
+      const tone = shaftGain * shaft + 0.018 * Math.sin(2 * phase) + (0.084 + 0.12 * load) * gear
+      track[i] += 2.4 * weight * level * (tone + roll * (1 + 0.16 * shaft))
     }
   }
 }
