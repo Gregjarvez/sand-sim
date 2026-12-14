@@ -565,10 +565,31 @@ button('focus').onclick = () => {
     leaveDrawing()
     draw(1)
   }
+  widen(false)
   const focus = document.body.classList.toggle('film-only')
   toggle('focus', focus)
   button('focus').title = focus ? 'Show settings (Esc)' : 'Film only (F)'
 }
+function widen(wide: boolean) {
+  document.body.classList.toggle('kit-wide', wide)
+  toggle('widen', wide)
+  const label = wide ? 'Narrow settings' : 'Widen settings'
+  button('widen').title = `${label} (${wide ? 'Esc' : 'W'})`
+  button('widen').setAttribute('aria-label', label)
+}
+button('widen').onclick = () => widen(!pressed('widen'))
+// The wide settings sheet floats over the stage; touching the stage folds it back
+// without also drawing, seeking or orbiting underneath.
+document.querySelector('.film')!.addEventListener(
+  'pointerdown',
+  (event) => {
+    if (!pressed('widen')) return
+    event.preventDefault()
+    event.stopPropagation()
+    widen(false)
+  },
+  { capture: true },
+)
 document.addEventListener('keydown', (event) => {
   if (main.inert || event.altKey || pointer !== undefined || document.querySelector('dialog[open]')) return
   if (event.target instanceof HTMLTextAreaElement) return
@@ -582,7 +603,8 @@ document.addEventListener('keydown', (event) => {
     return
   }
   if (key === 'escape') {
-    if (pressed('focus')) button('focus').click()
+    if (pressed('widen')) widen(false)
+    else if (pressed('focus')) button('focus').click()
     else if (inspecting) button('inspect').click()
     else if (inking) {
       leaveDrawing()
@@ -597,6 +619,7 @@ document.addEventListener('keydown', (event) => {
       button('inspect').click()
     }
     if (key === 'f') button('focus').click()
+    if (key === 'w' && !pressed('focus')) button('widen').click()
     if (key === 'g') button('guides').click()
     if (key === 's') button('still').click()
     if (key === 'e' && !button('export').disabled) button('export').click()

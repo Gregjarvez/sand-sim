@@ -9,6 +9,7 @@ import {
   Check,
   ChevronDown,
   ChevronLeft,
+  ChevronRight,
   Circle,
   Copy,
   Download,
@@ -90,6 +91,7 @@ const shortcuts: [string, string[]][] = [
   ['Save a still', ['S']],
   ['Export', ['E']],
   ['Film only', ['F']],
+  ['Wide settings', ['W']],
   ['Undo / redo', ['⌘', 'Z', '⇧']],
   ['Orbit the camera', ['⌥', 'drag']],
   ['Back / close', ['Esc']],
@@ -174,6 +176,9 @@ export function mountPanel() {
     </div>
   </section>
   <aside class="kit" aria-label="Lightbox settings">
+    <button id="widen" aria-pressed="false" title="Widen settings (W)" aria-label="Widen settings">
+      <i data-lucide="chevron-left"></i><i data-lucide="chevron-right"></i>
+    </button>
     <div class="tabs" role="tablist" aria-label="Inspector">
       ${Object.entries(tabs)
         .map(
@@ -654,6 +659,7 @@ export function mountPanel() {
       Check,
       ChevronDown,
   ChevronLeft,
+      ChevronRight,
       Circle,
       Copy,
       Download,
