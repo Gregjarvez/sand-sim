@@ -1,6 +1,6 @@
 import { validBeats, type Beat } from './acting.ts'
 import { reactions, type Reaction } from './scout.ts'
-import { tools, type Tool } from './changer.ts'
+import { pours, tools, type Tool } from './changer.ts'
 import type { Guidance } from './photo.ts'
 import { clamp, type Clock, type PivotPath } from './pivot.ts'
 import { release, preparation, streamDuration } from './prelude.ts'
@@ -130,6 +130,7 @@ function planPass(
   pivot: boolean,
   attention: number[] | undefined,
   variation: number,
+  removing = false,
 ) {
   const seconds = (end - start) * rate
   const count = Math.max(1, Math.round(seconds * 4))
@@ -179,14 +180,16 @@ function planPass(
         if (!i && name === 'Side' && seconds >= 3) continue
         // A wide sweep needs space. Favour close coverage when the tip
         // lingers on an important feature, especially at the last contact.
+        // Sand taken off the glass barely shows from a distance. While a
+        // stylus, blade or suction tip works, stay close or low beside it.
         const value = close
-          ? 1.8 * subject + working - spread
+          ? 1.8 * subject + working - spread + (removing ? 0.9 : 0)
           : name === 'Wide'
-            ? 0.55 + 0.65 * spread - 0.3 * subject
+            ? 0.55 + 0.65 * spread - 0.3 * subject - (removing ? 0.35 : 0)
             : name === 'Side'
-              ? 0.2 + 0.55 * working + 0.25 * subject - 0.35 * spread
+              ? 0.2 + 0.55 * working + 0.25 * subject - 0.35 * spread + (removing ? 0.2 : 0)
               : 0.45 + 0.45 * spread + 0.4 * (1 - working)
-        const hold = close ? 1.5 + subject : 4.3 - subject
+        const hold = close ? 1.5 + subject + (removing ? 0.5 : 0) : 4.3 - subject - (removing ? 1 : 0)
         const score =
           value * length -
           0.32 * (shown - hold) ** 2 +
@@ -259,7 +262,8 @@ export function direct(
     const span = end - start
     if (span <= 0) return
     if (attention || variation) {
-      for (const cut of planPass(path, start, end, rate, pivot, attention, variation)) add(cut.at, cut.name, tool)
+      const removing = !!tool && !pours(tool)
+      for (const cut of planPass(path, start, end, rate, pivot, attention, variation, removing)) add(cut.at, cut.name, tool)
       return
     }
     const groups = Math.max(1, Math.round((span * rate) / 10))

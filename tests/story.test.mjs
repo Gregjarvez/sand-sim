@@ -193,3 +193,15 @@ test('Mica studies finished deposits at varied intervals after the stream clears
     assert.ok(beat.pause >= 0.8)
   }
 })
+
+test('removal tools get more close coverage than pours on the same path', () => {
+  const path = { lifted: 40, spindle: (t) => ({ x: 200 + 8 * t, y: 300 + 40 * Math.sin(t / 3), pressure: 1 }) }
+  const attention = Array.from({ length: 714 }, () => 200)
+  const close = (tool) => {
+    const clock = { duration: 40, firstContact: 0, lead: 0, toolPlan: { exchanges: [{ to: { attachment: tool }, cleared: 0, stops: [{ t: 0 }, { t: 0 }, { t: 0 }] }] } }
+    const markers = direct(path, clock, 40, true, attention)
+    return markers.reduce((sum, m, i) => sum + (m.name === 'Detail' ? (markers[i + 1]?.start ?? 1) - m.start : 0), 0)
+  }
+  assert.ok(close('suction') > close('precision') * 1.3)
+  assert.ok(close('stylus') > close('diffuser') * 1.3)
+})

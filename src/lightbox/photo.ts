@@ -168,8 +168,12 @@ export function interpret(pixels: Uint8ClampedArray, options: PhotoOptions, guid
     let lastX = 0,
       lastY = 0
     for (const s of gestures(batch).samples) {
+      // Simulate each contact exactly as playback does, so the passes
+      // that follow correct the banks a blade or stylus leaves behind.
       if (s.action === 'lift') bed.push(s.x, s.y, s.r, 0, 0, 'finger', s.touch, true)
-      else bed.sprinkle(s.x, s.y, s.r, s.start ? 0 : Math.hypot(s.x - lastX, s.y - lastY), s.touch, s.attachment, undefined, s.material)
+      else if (s.action === 'pour')
+        bed.sprinkle(s.x, s.y, s.r, s.start ? 0 : Math.hypot(s.x - lastX, s.y - lastY), s.touch, s.attachment, undefined, s.material)
+      else bed.push(s.x, s.y, s.r, s.start ? 0 : s.x - lastX, s.start ? 0 : s.y - lastY, s.tool, s.pressure)
       lastX = s.x
       lastY = s.y
     }
@@ -330,6 +334,8 @@ export function interpret(pixels: Uint8ClampedArray, options: PhotoOptions, guid
         points,
       }
       if (tint?.cells[i] && !lift) stroke.material = tint.material
+      // Short carving visits between the base pours keep to one tool.
+      if (lift && !before) clearWith(stroke, size)
       paths.push({ stroke, rank: rank / Math.sqrt(points.length) })
     }
     // A finite detail budget keeps busy photographs playable. Strong,
@@ -386,7 +392,8 @@ export function interpret(pixels: Uint8ClampedArray, options: PhotoOptions, guid
         light = contours.light.filter(within)
       dark.forEach(colour)
       const ink = route(dark, strokes.at(-1), options.regions)
-      apply(ink.concat(route(light, ink.at(-1) ?? strokes.at(-1), options.regions)))
+      const scratches = light.map(line => clearWith(line, 4))
+      apply(ink.concat(route(scratches, ink.at(-1) ?? strokes.at(-1), options.regions)))
     }
   }
   const contours =
@@ -458,6 +465,17 @@ export function interpret(pixels: Uint8ClampedArray, options: PhotoOptions, guid
   })
   const accentRegion = accent && strokes.some(s => s.material) ? options.regions?.indexOf(accent.region) : undefined
   return { strokes: strokes.concat(route(accents, strokes.at(-1), options.regions), marks), errors, accentRegion }
+}
+
+// Clear light the way a sand artist would. A sweep blade opens broad
+// areas and a stylus scratches fine lines through the sand. Suction keeps
+// mid-width paths and single taps, which would otherwise push a ring.
+export function clearWith(stroke: Stroke, size: number) {
+  if (stroke.points.length < 3 || (size < 16 && size !== 4)) return stroke
+  delete stroke.action
+  if (size >= 16) stroke.tool = 'palm'
+  else stroke.tip = 'stylus'
+  return stroke
 }
 
 // Gravel is coarse and lumpy. Keep it for clumps and pinned regions rather
