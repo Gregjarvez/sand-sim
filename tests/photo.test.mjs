@@ -5,7 +5,7 @@ import { traceContours } from '../src/lightbox/contours.ts'
 import { schedule, toolFor } from '../src/lightbox/changer.ts'
 import { gestures } from '../src/lightbox/gesture.ts'
 import { pourHeight } from '../src/lightbox/pivot.ts'
-import { aiCols, aiRows, cols, rows, interpret } from '../src/lightbox/photo.ts'
+import { aiCols, aiRows, clearWith, cols, rows, interpret } from '../src/lightbox/photo.ts'
 
 const options = { detail: 0.85, contrast: 1.1, texture: 0.6, relief: 0, passes: 3, material: 'river' }
 function image(value) {
@@ -282,3 +282,34 @@ test('a region can pin a sand for mixed palettes and mono ignores it', () => {
   assert.ok(mono.every(s => !s.material))
 })
 
+
+test('light is cleared with a blade, a stylus and suction rather than suction alone', () => {
+  const line = [[10, 10], [20, 10], [30, 10]]
+  assert.equal(toolFor(clearWith({ action: 'lift', tool: 'finger', radius: 12, points: line }, 16)), 'blade')
+  assert.equal(toolFor(clearWith({ action: 'lift', tool: 'finger', radius: 3, points: line }, 4)), 'stylus')
+  assert.equal(toolFor(clearWith({ action: 'lift', tool: 'finger', radius: 6, points: line }, 8)), 'suction')
+  // A single tap would push a ring, so it stays with suction.
+  assert.equal(toolFor(clearWith({ action: 'lift', tool: 'finger', radius: 12, points: [[10, 10]] }, 16)), 'suction')
+
+  const count = aiCols * aiRows
+  const pixels = new Uint8ClampedArray(count * 4).fill(255)
+  const focus = new Float32Array(count), contour = new Float32Array(count)
+  for (let i = 0; i < count; i++) {
+    const x = i % aiCols, y = Math.floor(i / aiCols)
+    const head = Math.hypot(x - aiCols / 2, y - aiRows * 0.3) / (aiRows * 0.15)
+    const inside = head < 1 || (Math.abs(x - aiCols / 2) < aiCols * 0.18 && y > aiRows * 0.42)
+    const v = inside ? 60 + 80 * Math.sin(x * 0.05) ** 2 + (head < 1 ? 60 * (1 - head) : 0) : 200 - y * 0.2
+    pixels.fill(v, 4 * i, 4 * i + 3)
+    focus[i] = inside ? 1 : 0.1
+    contour[i] = Number(Math.abs(head - 1) < 0.03)
+  }
+  const plan = interpret(pixels, { ...options, relief: 0.35, palette: 'mono' }, { focus, contour })
+  const { samples } = gestures(plan.strokes)
+  const time = {}
+  for (let i = 1; i < samples.length; i++)
+    if (!samples[i].start) time[samples[i].attachment] = (time[samples[i].attachment] ?? 0) + samples[i].t - samples[i - 1].t
+  const total = Object.values(time).reduce((a, b) => a + b)
+  for (const tool of ['blade', 'stylus', 'suction']) assert.ok(time[tool] > 0.05 * total, tool)
+  assert.ok(time.suction < 0.42 * total)
+  assert.ok(plan.errors.at(-1) < plan.errors[0] * 0.75)
+})
