@@ -1,5 +1,6 @@
-import type { Region } from '../studio/contract.ts'
+import type { PhotoPalette, Region } from '../studio/contract.ts'
 import { emphasis } from '../studio/direction.ts'
+import { chooseAccent } from './accent.ts'
 import { traceContours } from './contours.ts'
 import { toolFor } from './changer.ts'
 import { gestures } from './gesture.ts'
@@ -16,7 +17,7 @@ export type Guidance = { focus: Float32Array; contour: Float32Array }
 
 export type PhotoOptions = {
   marks?: Stroke[]
-  palette?: 'mono' | 'duo' | 'natural' | 'full'
+  palette?: PhotoPalette
   regions?: Region[]
   detail: number
   contrast: number
@@ -42,15 +43,23 @@ export function interpret(pixels: Uint8ClampedArray, options: PhotoOptions, guid
     { length: cols * rows },
     (_, i) => (0.2126 * pixels[i * 4] + 0.7152 * pixels[i * 4 + 1] + 0.0722 * pixels[i * 4 + 2]) / 255,
   )
-  const mixed = options.palette !== undefined && options.palette !== 'mono'
-  const extinction = mineral[mixed ? 'river' : options.material].extinction[1]
-  const weights = layerOrder.map(kind => mineral[kind].extinction[1] / extinction)
+  const matchPaths = options.palette === 'duo' || options.palette === 'natural' || options.palette === 'full'
+  const accent = options.palette === 'auto'
+    ? chooseAccent(pixels, cols, options.regions ?? [], options.material) : undefined
+  const extinction = mineral[matchPaths ? 'river' : options.material].extinction[1]
+  const corrections = layerOrder.map(kind => mineral[kind].extinction[1] / extinction - 1)
   const palette = options.palette === 'full' ? sandsFor(pixels, luma) : []
-  const pinned = mixed && options.regions?.some(region => region.material)
+  const pinned = matchPaths && options.regions?.some(region => region.material)
   // Keep each continuous path on one supply. Match its optical dose to
   // the planner's reference sand before measuring the actual deposits.
   function colour(stroke: Stroke) {
-    if (!mixed || stroke.action !== 'pour') return
+    if (stroke.action !== 'pour') return
+    const kind = matchPaths ? mixedSand(stroke) : stroke.material
+    if (!kind) return
+    stroke.material = kind
+    stroke.pressure = clamp((stroke.pressure ?? 1) * extinction / mineral[kind].extinction[1])
+  }
+  function mixedSand(stroke: Stroke) {
     let tone = 0,
       cx = 0,
       cy = 0
@@ -82,8 +91,7 @@ export function interpret(pixels: Uint8ClampedArray, options: PhotoOptions, guid
       }
       if (choice) kind = choice
     }
-    stroke.material = kind
-    stroke.pressure = clamp((stroke.pressure ?? 1) * extinction / mineral[kind].extinction[1])
+    return kind
   }
   const edges = new Float32Array(luma.length)
   // Edge normals steer the tip along boundaries. Use a wider baseline than
@@ -138,13 +146,15 @@ export function interpret(pixels: Uint8ClampedArray, options: PhotoOptions, guid
   const errors: number[] = []
   function measure(record: boolean) {
     measured.fill(0)
-    const channels = bed.layers.flatMap((data, n) => [{ data, weight: weights[n] }])
+    const channels = bed.layers.flatMap((data, n) => [{ data, correction: corrections[n] }])
     for (let y = 0; y < height; y++) {
       const row = (y >> shift) * cols
       for (let x = 0; x < width; x++) {
         const i = y * width + x
-        let mass = channels.length ? 0 : bed.coverage[i]
-        for (const channel of channels) mass += channel.data[i] * channel.weight
+        // Coverage includes the Look sand as well as every fixed layer.
+        // Only the difference in extinction needs correcting for each layer.
+        let mass = bed.coverage[i]
+        for (const channel of channels) mass += channel.data[i] * channel.correction
         measured[row + (x >> shift)] += mass / (256 * scale * scale)
       }
     }
@@ -181,6 +191,10 @@ export function interpret(pixels: Uint8ClampedArray, options: PhotoOptions, guid
       h = Math.ceil(rows / step)
     const need = new Float32Array(w * h),
       priority = new Float32Array(w * h)
+    // Make the accent part of the first pour. Later passes shape its
+    // shadows and edges in the Look sand without repeated bowl changes.
+    const tint = pass === 0 && accent && (zone === undefined || zone === Number(accent.region.order === 'late'))
+      ? { ...accent, cells: new Uint8Array(w * h) } : undefined
     const size = step * scale
     const fine = size === 2
     const opening = directed && pass === 0
@@ -197,12 +211,14 @@ export function interpret(pixels: Uint8ClampedArray, options: PhotoOptions, guid
         have = 0,
         previous = 0,
         n = 0,
+        coloured = 0,
         edge = 0,
         contour = 0,
         focus = 0
       for (let v = y; v < Math.min(y + step, rows); v++)
         for (let u = x; u < Math.min(x + step, cols); u++) {
           const k = v * cols + u
+          if (tint?.contains(k)) coloured++
           want += target[k]
           have += measured[k]
           if (before) previous += before[k]
@@ -218,6 +234,9 @@ export function interpret(pixels: Uint8ClampedArray, options: PhotoOptions, guid
       want /= n
       have /= n
       focus /= n
+      // Keep a sweep from carrying colour outside the feature, even if
+      // the surrounding glass calls for exactly the same depth.
+      if (tint && coloured > n / 2) tint.cells[i] = 1
       // A last micro pass is reserved for the network's contours and
       // fine structure within the subject, never individual grain noise.
       if (fine && contour + focus * Math.min(0.5, edge * 4) < 0.18) continue
@@ -283,6 +302,7 @@ export function interpret(pixels: Uint8ClampedArray, options: PhotoOptions, guid
             if (x + a < 0 || x + a >= w || y + b < 0 || y + b >= h) continue
             const k = at + a + b * w
             if (feature && feature[k] !== feature[at]) continue
+            if (tint && tint.cells[k] !== tint.cells[at]) continue
             const ratio = need[k] / value
             if (!(ratio > 0.52 && ratio < 1.9)) continue
             const cost = Math.abs(1 - ratio) + 0.27 * ((dx - a) ** 2 + (dy - b) ** 2) + 0.18 * Math.abs(a * b)
@@ -309,6 +329,7 @@ export function interpret(pixels: Uint8ClampedArray, options: PhotoOptions, guid
         pressure: clamp(pressure),
         points,
       }
+      if (tint?.cells[i] && !lift) stroke.material = tint.material
       paths.push({ stroke, rank: rank / Math.sqrt(points.length) })
     }
     // A finite detail budget keeps busy photographs playable. Strong,
@@ -431,11 +452,12 @@ export function interpret(pixels: Uint8ClampedArray, options: PhotoOptions, guid
   accents.forEach(colour)
   const marks = (options.marks ?? []).map(mark => {
     const stroke = { ...mark }
-    if (!mixed) delete stroke.material
+    if (!matchPaths) delete stroke.material
     else if (!stroke.material || (options.palette === 'duo' && stroke.material === 'river')) colour(stroke)
     return stroke
   })
-  return { strokes: strokes.concat(route(accents, strokes.at(-1), options.regions), marks), errors }
+  const accentRegion = accent && strokes.some(s => s.material) ? options.regions?.indexOf(accent.region) : undefined
+  return { strokes: strokes.concat(route(accents, strokes.at(-1), options.regions), marks), errors, accentRegion }
 }
 
 // Gravel is coarse and lumpy. Keep it for clumps and pinned regions rather
@@ -533,7 +555,7 @@ function route(remaining: Stroke[], previous?: Stroke, regions?: Region[], start
         const [u, v] = points[side ? points.length - 1 : 0]
         // Finish the current mineral before crossing to another bowl.
         // A tray diagonal exceeds every possible saving in travel distance.
-        const reload = previous?.material && previous.material !== remaining[j].material
+        const reload = previous?.action === 'pour' && action === 'pour' && previous.material !== remaining[j].material
         const cost = (x - u) ** 2 + (y - v) ** 2 + (action === previous?.action ? 0 : 120 ** 2)
           + (reload ? width ** 2 + height ** 2 : 0)
         if (cost < best) {

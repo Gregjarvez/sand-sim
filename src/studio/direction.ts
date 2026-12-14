@@ -1,9 +1,9 @@
 import { sliceBeats } from '../lightbox/acting.ts'
 import { pours, toolFor } from '../lightbox/changer.ts'
-import type { FilmScore } from '../lightbox/film.ts'
+import type { FilmScore, Material } from '../lightbox/film.ts'
 import { height, width, type Stroke } from '../lightbox/sand.ts'
 import type { Cue, Marker } from '../lightbox/story.ts'
-import type { Answer, Region } from './contract.ts'
+import type { Answer, PhotoPalette, Region } from './contract.ts'
 
 export function emphasis(x: number, y: number, region: Region) {
   const distance = Math.hypot(x - (width * region.x) / 100, y - (height * region.y) / 100)
@@ -73,6 +73,30 @@ export function keepPip(changes: Answer['changes'], current: Record<string, { va
   for (const [control, value] of pipSettings)
     if (current[control]?.value !== value) kept.push({ control, value })
   return kept
+}
+
+// Apply the user's palette to new proposals before showing or saving them.
+// Replaying an older plan still uses the sands recorded in that plan.
+export function respectPalette(answer: Answer, palette: PhotoPalette): Answer {
+  const { artist } = answer
+  if (!artist) return answer
+  function allowed(kind?: Material | null) {
+    if (palette === 'full') return kind
+    if (palette === 'natural' && kind === 'river') return kind
+    if ((palette === 'duo' || palette === 'natural') && (kind === 'quartz' || kind === 'basalt')) return kind
+    return null
+  }
+  return {
+    ...answer,
+    changes: (answer.changes ?? []).filter(c => c.control !== 'material'),
+    artist: {
+      ...artist,
+      palette,
+      // The planner checks proposed accents against the fitted photo.
+      regions: palette === 'auto' ? artist.regions : artist.regions.map(r => ({ ...r, material: allowed(r.material) })),
+    },
+    marks: (answer.marks ?? []).map(mark => ({ ...mark, material: allowed(mark.material) })),
+  }
 }
 
 const colours = { amber: 35, blue: 195, violet: 285, rose: 350 }

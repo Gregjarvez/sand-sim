@@ -269,11 +269,11 @@ export function mountPanel() {
         </div>
         <div class="field"><label for="image-palette">Sand palette</label>
           <select id="image-palette">
-            <option value="mono">Monochrome · Look</option>
-            <option value="duo">Duotone · Quartz &amp; basalt</option>
+            <option value="mono" selected>One sand · Look</option>
+            <option value="auto">AI · Optional accent</option>
+            <option value="duo">Duotone · Two sands</option>
             <option value="natural">Natural · Three sands</option>
-            <option value="full">Colour match · All ten</option>
-            <option value="auto" selected>AI selection</option>
+            <option value="full">Colour match</option>
           </select>
         </div>
         <div id="image-director">
@@ -281,6 +281,7 @@ export function mountPanel() {
           <div id="image-saved" hidden>
             <p class="note" id="image-summary"></p>
             <button id="reuse-plan" class="link">Reuse saved plan</button>
+            <button id="reuse-mono" class="link" title="Rebuild the saved plan with the sand from Look" hidden>Rebuild in one sand</button>
           </div>
           <div class="review-options">
             <span class="note">Render key frames for the director to critique.</span>

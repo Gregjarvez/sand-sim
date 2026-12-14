@@ -1,5 +1,6 @@
 import { requestStudio, thumbnail } from './client.ts'
-import type { Answer, Brief } from './contract.ts'
+import type { Answer, Brief, PhotoPalette } from './contract.ts'
+import { respectPalette } from './direction.ts'
 
 export const chatPanel = `
 <details class="chat" id="photo-chat">
@@ -28,7 +29,7 @@ export const chatPanel = `
 </details>`
 
 type Session = {
-  scene: object
+  scene: { photoPalette: PhotoPalette }
   photo?: HTMLCanvasElement
   photoPlan?: Omit<Answer, 'message'>
   direction?: string
@@ -230,7 +231,7 @@ export function studioChat(open: () => void, session: () => Session) {
     state.textContent =
       'Waiting for ' + provider.selectedOptions[0].text + (model.value ? ' · ' + model.selectedOptions[0].text : '') + '…'
     try {
-      const answer = await requestStudio(request, controller.signal)
+      const answer = respectPalette(await requestStudio(request, controller.signal), current.scene.photoPalette)
       message('user', text + (image ? ' · ' + attach.selectedOptions[0].text : ''))
       message('assistant', answer.message)
       history.push({ role: 'user', text }, { role: 'assistant', text: JSON.stringify(answer).slice(0, 3000) })

@@ -10,9 +10,9 @@ import { storyEditor } from './storyEditor.ts'
 import { proposalLines, studioChat } from '../studio/chat.ts'
 import { checks, contactSheet, manifest, moments, type Film, type Frame } from '../studio/review.ts'
 import { modelPicker } from '../studio/models.ts'
-import type { Answer, Review } from '../studio/contract.ts'
+import type { Answer, PhotoPalette, Review } from '../studio/contract.ts'
 import { panel, validateChanges, type Control, type Values } from '../studio/controls.ts'
-import { describe, directShots, drawMarks, keepPip } from '../studio/direction.ts'
+import { describe, directShots, drawMarks, keepPip, respectPalette } from '../studio/direction.ts'
 import { requestStudio, thumbnail } from '../studio/client.ts'
 import { photoLibrary, type PhotoCredit, type PhotoPlan } from './library.ts'
 import type { PhotoReply } from './photo.worker.ts'
@@ -1384,6 +1384,7 @@ function showGuide(image?: HTMLImageElement) {
 let original: HTMLImageElement | undefined
 let planner: Worker | undefined
 const method = select('image-mode')
+const palette = select('image-palette')
 const provider = select('image-provider')
 const models = modelPicker()
 const direction = get<HTMLTextAreaElement>('image-brief')
@@ -1392,13 +1393,13 @@ const photoRecords = new WeakMap<
   Promise<{ id: string; plan?: PhotoPlan; fit?: PhotoFit } | undefined>
 >()
 let lastPlan: PhotoPlan | undefined
-let paletteChosen = false
 let directing: AbortController | undefined
 let reviewing: AbortController | undefined
 function showPlan(plan?: PhotoPlan) {
   lastPlan = plan
   button('discuss-photo').textContent = plan ? 'Refine in Chat' : 'Ask Studio'
   get('image-saved').hidden = !plan
+  button('reuse-mono').hidden = (plan?.answer.artist?.palette ?? 'mono') === 'mono'
   get('image-summary').textContent = plan
     ? (plan.provider === 'claude' ? 'Claude' : 'Codex') +
       (plan.model ? ' · ' + models.label(plan.provider, plan.model) : '') +
@@ -1450,12 +1451,8 @@ function prepareImage() {
   analysis.hidden = true
   const ai = method.value !== 'classic'
   const director = method.value === 'director'
-  const palette = select('image-palette')
   palette.querySelector<HTMLOptionElement>('[value=auto]')!.disabled = !director
-  // The director picks sands by default. The local methods keep one Look
-  // sand unless you chose a palette.
-  if (!director && palette.value === 'auto') palette.value = paletteChosen ? 'natural' : 'mono'
-  if (director && !paletteChosen) palette.value = 'auto'
+  if (!director && palette.value === 'auto') palette.value = 'mono'
   get('image-director').hidden = !director
   get('image-manual').hidden = director
   describeMethod()
@@ -1463,7 +1460,9 @@ function prepareImage() {
   const hGrid = ai ? aiRows : rows
   source.width = wGrid
   source.height = hGrid
-  const c = source.getContext('2d')!
+  // Keep resampling consistent when the same trim is used for another
+  // palette. Repeated readbacks can otherwise switch canvas backends.
+  const c = source.getContext('2d', { willReadFrequently: true })!
   const trim = setting('crop')
   const w = original.naturalWidth,
     h = original.naturalHeight
@@ -1489,10 +1488,10 @@ function prepareImage() {
   c.putImageData(image, 0, 0)
 }
 function busyPhoto(busy: boolean) {
-  convert.disabled = button('reuse-plan').disabled = button('review-cut').disabled = busy
+  convert.disabled = button('reuse-plan').disabled = button('reuse-mono').disabled = button('review-cut').disabled = busy
   button('cancel-image').hidden = !busy
   button('close-image').disabled = button('trace').disabled = busy
-  select('image-palette').disabled = busy
+  palette.disabled = busy
   direction.disabled = busy
   button('discuss-photo').disabled = busy
   if (!button('chat-clear').disabled) {
@@ -1536,10 +1535,7 @@ method.onchange = () => {
   prepareImage()
   changed()
 }
-select('image-palette').onchange = () => {
-  paletteChosen = true
-  changed()
-}
+palette.onchange = changed
 select('image-passes').onchange = changed
 // Highlight the photo open in Photo to sand, or else the tracing guide.
 let marking = 0
@@ -1573,14 +1569,21 @@ button('cancel-image').onclick = () => {
   report.textContent = 'Cancelled. Your drawing is unchanged.'
 }
 convert.onclick = () => method.value === 'director' ? void generatePhoto() : createDrawing()
-button('reuse-plan').onclick = () => {
+function reusePlan(oneSand: boolean) {
   if (!lastPlan) return
-  input('image-crop').valueAsNumber = lastPlan.crop
-  input('image-crop').dispatchEvent(new Event('input'))
-  select('image-palette').value = lastPlan.answer.artist?.palette ?? 'mono'
+  const trim = input('image-crop')
+  if (trim.valueAsNumber !== lastPlan.crop) {
+    trim.valueAsNumber = lastPlan.crop
+    trim.dispatchEvent(new Event('input'))
+  }
+  // Rebuild the same composition locally without overwriting its original palette.
+  const answer = oneSand ? respectPalette(lastPlan.answer, 'mono') : lastPlan.answer
+  palette.value = answer.artist?.palette ?? 'mono'
   direction.value = lastPlan.direction
-  createDrawing({ ...lastPlan.answer, changes: keepPip(lastPlan.answer.changes, studioScene().controls) })
+  createDrawing({ ...answer, changes: keepPip(answer.changes, studioScene().controls) })
 }
+button('reuse-plan').onclick = () => reusePlan(false)
+button('reuse-mono').onclick = () => reusePlan(true)
 
 async function generatePhoto() {
   if (!original || controller || planner || directing || pointer !== undefined) return
@@ -1604,13 +1607,11 @@ async function generatePhoto() {
     (plan.model ? ' · ' + models.label(plan.provider, plan.model) : '') +
     ' is planning the drawing and camera…'
   try {
-    const answer = await requestStudio({
+    const proposal = await requestStudio({
       provider: plan.provider,
       model: plan.model,
-      question: 'Direct a new sand film of this fitted photo. You have complete creative freedom: return the artist plan, and any shots, Pip performance, marks and setting changes (sands, light, room, tray, machine, sound, format) your vision needs. ' +
-        (select('image-palette').value === 'auto'
-          ? 'The sand palette is yours to choose. '
-          : 'The user chose the ' + select('image-palette').value + ' palette. ') +
+      question: 'Direct a new sand film of this fitted photo. Return the artist plan and any shots, Pip performance, marks and setting changes your vision needs. ' +
+        'Use the ' + scene.photoPalette + ' palette. Keep the Look sand. Build shadows with depth and carve out the light. ' +
         (plan.direction ? 'The user\'s brief: ' + plan.direction : 'There is no brief beyond the photo.'),
       scene: JSON.stringify(scene),
       history: [],
@@ -1622,7 +1623,8 @@ async function generatePhoto() {
       JSON.stringify(scene) !== JSON.stringify(studioScene()))
       throw Error('The scene changed. Generate again when ready.')
     // The shots are optional: the director may keep the automatic cut.
-    if (!answer.artist) throw Error('The provider returned no drawing plan.')
+    if (!proposal.artist) throw Error('The provider returned no drawing plan.')
+    const answer = respectPalette(proposal, scene.photoPalette)
     directing = undefined
     answer.changes = keepPip(answer.changes, scene.controls)
     createDrawing(answer, { ...plan, answer })
@@ -1653,11 +1655,8 @@ function createDrawing(proposal?: Answer, plan?: PhotoPlan) {
     }
     select('image-passes').value = String(proposal.artist.passes)
   }
-  const choice = select('image-palette').value
-  const palette = choice === 'auto' ? proposal?.artist?.palette ?? 'natural'
-    : choice === 'duo' || choice === 'natural' || choice === 'full' ? choice : 'mono'
   const options = {
-    palette,
+    palette: scene.photoPalette,
     marks: edits?.marks,
     material: (edits?.changes.material as Material | undefined) ?? settings().material,
     regions: proposal?.artist?.regions,
@@ -1731,8 +1730,15 @@ function createDrawing(proposal?: Answer, plan?: PhotoPlan) {
       }
       void made.then(photo => photo && library.saveOutput(photo.id, output))
     }
+    const accent = data.accentRegion === undefined ? undefined : options.regions?.[data.accentRegion].material
     if (plan && original) {
-      if (plan.answer.artist) plan.answer.artist.palette = palette
+      // Save only the accent that made it onto the glass. A suggestion
+      // rejected for weak colour should not reappear in a follow-up edit.
+      const artist = plan.answer.artist
+      if (artist?.palette === 'auto') {
+        if (!accent) artist.palette = 'mono'
+        artist.regions = artist.regions.map((r, i) => i === data.accentRegion ? r : { ...r, material: null })
+      }
       showPlan(plan)
       void photoRecords.get(original)?.then(photo => {
         if (!photo) return
@@ -1740,9 +1746,11 @@ function createDrawing(proposal?: Answer, plan?: PhotoPlan) {
         return library.savePlan(photo.id, plan)
       })
     }
+    const sands = scene.photoPalette === 'full' ? 'Colour match' : scene.photoPalette === 'natural' ? 'Natural'
+      : scene.photoPalette === 'duo' ? 'Duotone' : materials[options.material] + (accent ? ' + ' + materials[accent] : '')
     report.textContent =
       (proposal?.artist ? 'AI Director · ' : ai ? 'Local AI · ' : 'Classic · ') +
-      (palette === 'full' ? 'Colour match · ' : palette === 'natural' ? 'Natural · ' : palette === 'duo' ? 'Duotone · ' : '') +
+      sands + ' · ' +
       strokes.length.toLocaleString() +
       ' strokes · ' +
       Math.ceil(art.duration / 60) +
@@ -1946,7 +1954,7 @@ function studioScene() {
   return {
     controls: panel(elbow, chosenFormat()),
     tools,
-    photoPalette: select('image-palette').value,
+    photoPalette: palette.value as PhotoPalette,
     // Grain colours, so the director can choose sands by appearance.
     sands: sandGuide,
     drawingTool: {
@@ -2111,6 +2119,7 @@ studioChat(openChat, () => {
 
 function loadPhoto(image: HTMLImageElement) {
   original = image
+  palette.value = 'mono'
   get('image-name').textContent = image.dataset.name ?? ''
   showPlan()
   // Photos found through a subject search start with its reveal brief.

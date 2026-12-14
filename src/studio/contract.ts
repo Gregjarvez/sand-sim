@@ -15,7 +15,8 @@ const region = z.object({
   order: z.enum(['early', 'late', 'natural']),
   material: sand.nullable().optional(),
 })
-const palette = z.enum(['mono', 'duo', 'natural', 'full'])
+const palette = z.enum(['mono', 'auto', 'duo', 'natural', 'full'])
+export type PhotoPalette = z.infer<typeof palette>
 const artist = z.object({
   palette: palette.optional(),
   detail: percent,
