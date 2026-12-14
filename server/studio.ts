@@ -26,21 +26,24 @@ Never claim to import, download or access the library.
 SETTINGS. scene.controls lists every control with its current value and its allowed choices or min/max/step. Return
 changes as {control,value} with string values ("true"/"false" and numeric strings). Room, tray, material, object and
 machine settings apply to the whole film. Table light: light-hue 0-359 degrees, light-tint 0-100% colour strength,
-light-brightness 25-125%. light-cue none holds the light, reveal starts warm white and dials the colour in after the
-drawing. Machine feed is the opening pour speed. The opening pour exists only on prepared sand, never on a photo or
-layered drawing. Use camera presets OR manual view-* values (cm, degrees, lens mm, f-stop), not both. Shots need the
+light-brightness 25-125%. light-cue none holds the light. opening starts warm white and Mica dials the colour in on
+camera before drawing. reveal starts warm white and dials the colour in after the drawing. Machine feed is the opening
+pour speed. The opening pour exists only on prepared sand, never on a photo or layered drawing. Use camera presets OR manual view-* values (cm, degrees, lens mm, f-stop), not both. Shots need the
 story camera. speed only affects preview. export-speed sets the delivered pace (time-lapse).
 
 SANDS. scene.sands describes each mineral. On the lit glass one sand can go from a translucent glow to a deep shadow.
-Build form through depth, negative space, layered pours and lifts. Keep shadows and outlines in the same sand as
-the subject. A sunset skyline, for example, gets its silhouetted lamps from thicker pours. Let the glass glow through
+The lamp shines through the sand, so thin sand shows the sand's colour tinted by the light. A light near the sand's
+own hue makes it vivid; an opposite hue mutes it towards brown or grey. Build form through depth, negative space,
+layered pours and lifts. Keep shadows and outlines in the same sand as the subject. A sunset skyline, for example, gets its silhouetted lamps from thicker pours. Let the glass glow through
 the sky. Avoid tracing the photo's colours or assigning dark sand to dark objects.
 
 PHOTO DRAWINGS. Propose artist only when a fitted PHOTO is attached and a new or revised drawing is wanted. It replaces
-the drawing and produces layered glass. Use scene.photoPalette for artist.palette and leave the material control alone.
-mono (default) uses the current Look sand, normally river. Set all region and mark materials to null.
-auto keeps that same sand with at most one optional accent. Only if colour is essential to recognising the subject
-or telling the story, nominate one small, distinctly coloured feature by pinning a related sand to its region
+the drawing and produces layered glass. Use scene.photoPalette for artist.palette.
+mono (default) draws everything in one sand. Unless scene.userChoseSand, choose it with the material control:
+the sand whose colour the subject is known by, such as garnet for a red-suited hero, coral for a pink flower or river
+for a neutral portrait. Set the table light to suit that sand. Set all region and mark materials to null.
+auto draws in that one chosen sand with at most one optional accent. Only if colour is essential to recognising the
+subject or telling the story, nominate one small, distinctly coloured feature by pinning a related sand to its region
 (radius 3-15, e.g. a red sail on grey water). The planner checks its hue against the surroundings. Leave all other
 materials null, including marks. For neutral scenes, silhouettes or a wash of one hue, leave every material null.
 Only on explicit selection, duo uses quartz and basalt, natural adds river, and full matches each path by colour.

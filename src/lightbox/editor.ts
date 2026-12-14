@@ -12,7 +12,7 @@ import { checks, contactSheet, manifest, moments, type Film, type Frame } from '
 import { modelPicker } from '../studio/models.ts'
 import type { Answer, PhotoPalette, Review } from '../studio/contract.ts'
 import { panel, validateChanges, type Control, type Values } from '../studio/controls.ts'
-import { describe, directShots, drawMarks, keepPip, respectPalette } from '../studio/direction.ts'
+import { describe, dialFirst, directShots, drawMarks, keepPip, respectPalette } from '../studio/direction.ts'
 import { requestStudio, thumbnail } from '../studio/client.ts'
 import { photoLibrary, type PhotoCredit, type PhotoPlan } from './library.ts'
 import type { PhotoReply } from './photo.worker.ts'
@@ -1019,8 +1019,11 @@ function saveSettings() {
     get('status').textContent = 'Film settings are available for this session only.'
   }
 }
+// A sand picked by hand in Look outranks the director's choice for a photo.
+let sandChosen = false
 for (const id of ['pour', 'machine', 'scout', 'mechanism', 'head', 'setting', 'tray', 'material', 'move', 'light-cue'])
   get(id).onchange = () => {
+    if (id === 'material') sandChosen = true
     if (id === 'mechanism' || id === 'machine' || id === 'scout') showView()
     showCue()
     applySettings(id)
@@ -1028,12 +1031,17 @@ for (const id of ['pour', 'machine', 'scout', 'mechanism', 'head', 'setting', 't
 // Explain what the knobs will do in the film.
 function showCue() {
   const robot = input('machine').checked && select('mechanism').value === 'pivot'
+  const cue = select('light-cue').value
   get('cue-note').textContent =
-    select('light-cue').value === 'reveal'
+    cue === 'opening'
       ? robot
-        ? 'The film opens in warm white. After the drawing the arm turns the colour and tint knobs to this light.'
-        : 'The film opens in warm white. After the drawing the knobs turn to this light on their own.'
-      : 'The knobs on the lightbox hold this colour for the whole film.'
+        ? 'The film opens in warm white. Before drawing, the arm turns the colour and tint knobs to this light.'
+        : 'The film opens in warm white. The knobs turn to this light on their own as the drawing begins.'
+      : cue === 'reveal'
+        ? robot
+          ? 'The film opens in warm white. After the drawing the arm turns the colour and tint knobs to this light.'
+          : 'The film opens in warm white. After the drawing the knobs turn to this light on their own.'
+        : 'The knobs on the lightbox hold this colour for the whole film.'
 }
 showCue()
 function relight() {
@@ -1584,7 +1592,7 @@ function reusePlan(oneSand: boolean) {
     trim.dispatchEvent(new Event('input'))
   }
   // Rebuild the same composition locally without overwriting its original palette.
-  const answer = oneSand ? respectPalette(lastPlan.answer, 'mono') : lastPlan.answer
+  const answer = oneSand ? respectPalette(lastPlan.answer, 'mono', true) : lastPlan.answer
   palette.value = answer.artist?.palette ?? 'mono'
   direction.value = lastPlan.direction
   createDrawing({ ...answer, changes: keepPip(answer.changes, studioScene().controls) })
@@ -1618,7 +1626,11 @@ async function generatePhoto() {
       provider: plan.provider,
       model: plan.model,
       question: 'Direct a new sand film of this fitted photo. Return the artist plan and any shots, Mica performance, marks and setting changes your vision needs. ' +
-        'Use the ' + scene.photoPalette + ' palette. Keep the Look sand. Build shadows with depth and carve out the light. ' +
+        'Use the ' + scene.photoPalette + ' palette. ' +
+        (scene.photoPalette !== 'mono' && scene.photoPalette !== 'auto' ? 'Set the table light to suit the sands. '
+          : scene.userChoseSand ? 'Keep the Look sand the user chose and set the table light to suit it. '
+            : 'Choose the one sand whose colour this subject is known by and set the table light to suit it. ') +
+        'Build shadows with depth and carve out the light. ' +
         (plan.direction ? 'The user\'s brief: ' + plan.direction : 'There is no brief beyond the photo.'),
       scene: JSON.stringify(scene),
       history: [],
@@ -1631,9 +1643,9 @@ async function generatePhoto() {
       throw Error('The scene changed. Generate again when ready.')
     // The shots are optional: the director may keep the automatic cut.
     if (!proposal.artist) throw Error('The provider returned no drawing plan.')
-    const answer = respectPalette(proposal, scene.photoPalette)
+    const answer = respectPalette(proposal, scene.photoPalette, scene.userChoseSand)
     directing = undefined
-    answer.changes = keepPip(answer.changes, scene.controls)
+    answer.changes = dialFirst(keepPip(answer.changes, scene.controls), scene.controls)
     createDrawing(answer, { ...plan, answer })
   } catch (error) {
     if (directing !== request) return
@@ -1962,6 +1974,8 @@ function studioScene() {
     controls: panel(elbow, chosenFormat()),
     tools,
     photoPalette: palette.value as PhotoPalette,
+    // Whether the user picked the Look sand by hand this session.
+    userChoseSand: sandChosen,
     // Grain colours, so the director can choose sands by appearance.
     sands: sandGuide,
     drawingTool: {

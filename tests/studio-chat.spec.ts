@@ -58,6 +58,9 @@ test('Ask Studio applies artist regions and a story to a fitted photo as one dra
     })
   })
   await page.goto('/?physics=2d')
+  // A sand picked by hand in Look outranks the director's suggestion.
+  await page.locator('#tab-look').click()
+  await page.locator('#material').selectOption('river')
   await page.locator('#tab-photo').click()
   const png = await page.evaluate(() => {
     const canvas = document.createElement('canvas')

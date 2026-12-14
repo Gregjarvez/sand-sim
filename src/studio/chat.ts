@@ -29,7 +29,7 @@ export const chatPanel = `
 </details>`
 
 type Session = {
-  scene: { photoPalette: PhotoPalette }
+  scene: { photoPalette: PhotoPalette; userChoseSand: boolean }
   photo?: HTMLCanvasElement
   photoPlan?: Omit<Answer, 'message'>
   direction?: string
@@ -231,7 +231,7 @@ export function studioChat(open: () => void, session: () => Session) {
     state.textContent =
       'Waiting for ' + provider.selectedOptions[0].text + (model.value ? ' · ' + model.selectedOptions[0].text : '') + '…'
     try {
-      const answer = respectPalette(await requestStudio(request, controller.signal), current.scene.photoPalette)
+      const answer = respectPalette(await requestStudio(request, controller.signal), current.scene.photoPalette, current.scene.userChoseSand)
       message('user', text + (image ? ' · ' + attach.selectedOptions[0].text : ''))
       message('assistant', answer.message)
       history.push({ role: 'user', text }, { role: 'assistant', text: JSON.stringify(answer).slice(0, 3000) })

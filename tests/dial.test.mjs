@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { backlight } from '../src/lightbox/backlight.ts'
-import { park } from '../src/lightbox/changer.ts'
+import { park, schedule } from '../src/lightbox/changer.ts'
 import { dialAt, dialVisit, knobs, lampAt, lightAt, opening } from '../src/lightbox/dial.ts'
-import { hinges, links, shoulder } from '../src/lightbox/pivot.ts'
+import { gestures } from '../src/lightbox/gesture.ts'
+import { hinges, links, pivotPath, pourHeight, shoulder } from '../src/lightbox/pivot.ts'
+import { timeline } from '../src/lightbox/prelude.ts'
 
 const target = { hue: 195, tint: 75 }
 
@@ -58,4 +60,32 @@ test('a machine-free visit turns the knobs on their own', () => {
   assert.equal(plan.stops.length, 0)
   assert.equal(dialAt(plan, 3), undefined)
   assert.deepEqual(lightAt(plan, plan.end, target), target)
+})
+
+test('an opening visit sets the light before the first pickup and holds back every contact', () => {
+  const marks = [
+    { tool: 'finger', radius: 12, points: [[300, 330], [360, 400]] },
+    { tool: 'finger', radius: 12, action: 'pour', points: [[500, 330], [520, 400]] },
+  ]
+  const plain = gestures(marks)
+  const without = schedule(plain.samples, 'sleeve', pourHeight)
+  const motion = gestures(marks)
+  const dial = dialVisit(0, park)
+  const tools = schedule(motion.samples, 'sleeve', pourHeight, 'river', false, dial.end)
+  assert.equal(tools.exchanges[0].start, dial.end)
+  const lead = dial.end
+  motion.samples.forEach((s, i) => assert.ok(Math.abs(s.t - plain.samples[i].t - lead) < 1e-9))
+  assert.ok(Math.abs(tools.end - without.end - lead) < 1e-9)
+  // The knobs finish turning before anything touches the glass.
+  assert.ok(dial.turns.at(-1).end < motion.samples[0].t)
+  assert.deepEqual(lightAt(dial, motion.samples[0].t, target), target)
+  const clock = timeline(motion, false, true, 1, tools, dial)
+  const arm = pivotPath(motion.samples, clock, { head: 'sleeve', clearance: 14, elbow: 'right' })
+  const [hue] = dial.turns
+  const turning = arm.pose(clock.firstContact + (hue.start + hue.end) / 2)
+  assert.equal(turning.knob, 'hue')
+  // The arm leaves the knobs from its park, exactly where the first pickup starts.
+  const before = arm.pose(clock.firstContact + dial.end - 1e-6),
+    after = arm.pose(clock.firstContact + dial.end + 1e-6)
+  for (const axis of ['x', 'y', 'z']) assert.ok(Math.abs(before[axis] - after[axis]) < 0.01, axis)
 })

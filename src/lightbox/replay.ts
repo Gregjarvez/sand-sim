@@ -2,7 +2,7 @@ import { fullBowls } from './reservoir.ts'
 import type { Story } from './story.ts'
 import { backlight, type Backlight } from './backlight.ts'
 import { park, schedule } from './changer.ts'
-import { dialVisit, lampAt, lightAt, opening, type Cue, type DialPlan, type Light } from './dial.ts'
+import { dialVisit, lampAt, lightAt, opening, type Cue, type Light } from './dial.ts'
 import { drawClumps } from './clumps.ts'
 import type { Head } from './dispenser.ts'
 import { armAxes, bridgeAxes } from './servo.ts'
@@ -135,16 +135,19 @@ export async function replay(
   function plan(edit: Edit = 'replace') {
     motion = gestures(strokes)
     const bridge = !!settings.view && settings.mechanism === 'bridge'
+    const robot = !!(settings.machine && motion.samples.length && usesPivot(settings))
+    // An opening cue sends the arm from its park to the knobs first. It
+    // picks up the first tool only once the light is set. A hidden or rail
+    // machine leaves the knobs to turn on their own as the drawing begins.
+    let dial = settings.cue === 'opening' && motion.samples.length ? dialVisit(0, park, robot) : undefined
     const tools =
       settings.machine && motion.samples.length && (usesPivot(settings) || (bridge && bare))
-        ? schedule(motion.samples, bridge ? 'sleeve' : settings.head ?? 'sleeve', pourHeight, settings.material, bridge)
+        ? schedule(motion.samples, bridge ? 'sleeve' : settings.head ?? 'sleeve', pourHeight, settings.material, bridge,
+          robot && dial ? dial.end : 0)
         : undefined
-    // After the last tool goes back, the arm dials in the table light. A
-    // hidden or rail machine leaves the knobs to turn on their own.
-    let dial: DialPlan | undefined
+    // After the last tool goes back, the arm dials in the table light.
     let extra = 0
     if (settings.cue === 'reveal' && motion.samples.length) {
-      const robot = !!tools && !bridge
       const span = motion.samples.at(-1)!.t
       dial = dialVisit(tools ? tools.end + 0.45 : span + 1.2, park, robot)
       extra = dial.end - dial.start + 0.6
