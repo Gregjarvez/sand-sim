@@ -1,4 +1,4 @@
-import { createElement, Brush, CheckCircle2, ScanLine, ShieldCheck, Sparkles, Trash2, type IconNode } from 'lucide'
+import { createElement, ScanLine, ShieldCheck, Sparkles, Trash2, type IconNode } from 'lucide'
 import type { Answer, Brief } from '../studio/contract.ts'
 import { assessImage, isGoodFit, type PhotoFit } from './suitability.ts'
 
@@ -19,7 +19,7 @@ export type PhotoRecord = {
   plan?: PhotoPlan
   output?: PhotoOutput
 }
-type Filter = 'all' | 'fit' | 'drawn' | 'new'
+type Filter = 'all' | 'fit' | 'drawn'
 export type Use = 'convert' | 'trace'
 
 const day = 864e5
@@ -97,18 +97,43 @@ export function photoLibrary(open: (file: File, trace: boolean, photo: PhotoReco
   const filters = document.getElementById('photo-filters')!
   const storage = document.getElementById('library-storage')!
   const drop = document.getElementById('photo-drop')!
+  const views = document.getElementById('photo-views')!
   let photos: PhotoRecord[] = []
   let filter: Filter = 'all'
   let current: { id: string; use: Use } | undefined
 
-  function row(photo: PhotoRecord) {
+  // The library and the free photo finder share one place in the tab.
+  function show(view: 'library' | 'find') {
+    for (const button of views.querySelectorAll<HTMLButtonElement>('button'))
+      button.setAttribute('aria-pressed', String(button.dataset.view === view))
+    document.getElementById('photo-library')!.hidden = view !== 'library'
+    document.getElementById('source-finder')!.hidden = view !== 'find'
+  }
+  for (const button of views.querySelectorAll<HTMLButtonElement>('button'))
+    button.onclick = () => show(button.dataset.view as 'library' | 'find')
+  document.getElementById('find-photos')!.onclick = () => {
+    show('find')
+    document.getElementById('source-query')!.focus()
+  }
+
+  // One tile per photo: the picture, its Sand fit and what became of it.
+  function tile(photo: PhotoRecord) {
     const { file, thumbnail, id, plan, output, fit, credit } = photo
-    const item = element('article', 'photo')
+    const name = credit?.title || file.name
+    const item = element('article', 'photo tile')
     item.dataset.id = id
-    if (current?.id === id) item.setAttribute('aria-current', 'true')
+    const now = current?.id === id ? current.use : undefined
+    if (now) item.setAttribute('aria-current', 'true')
 
     const load = element('button', 'open')
-    load.title = 'Open ' + file.name + ' in Photo to sand'
+    load.title = [
+      name,
+      photo.width && photo.height ? photo.width + ' × ' + photo.height : '',
+      formatBytes(file.size),
+      'added ' + when(photo.added),
+    ]
+      .filter(Boolean)
+      .join(' · ')
     const pictures = element('span', 'pictures')
     const image = new Image()
     image.src = thumbnail
@@ -119,53 +144,48 @@ export function photoLibrary(open: (file: File, trace: boolean, photo: PhotoReco
       drawn.src = output.thumbnail
       drawn.alt = ''
       drawn.className = 'drawn'
+      drawn.title = 'Last drawing ' + when(output.created) + ' · ' + Math.max(1, Math.round(output.seconds / 60)) + ' min film'
       pictures.append(drawn)
     }
-    const info = element('span', 'info')
-    const name = element('strong', '', credit?.title || file.name)
-    const facts = [
-      photo.width && photo.height ? photo.width + ' × ' + photo.height : '',
-      credit?.bankLabel ? [credit.bankLabel, credit.license].filter(Boolean).join(' · ') : formatBytes(file.size),
-      when(photo.added),
-    ]
-    const meta = element('small', 'meta', facts.filter(Boolean).join(' · '))
-    const tags = element('span', 'tags')
-    if (current?.id === id) tags.append(element('em', 'tag now', current.use === 'trace' ? 'Guide' : 'Open'))
     if (fit) {
-      const tag = element('em', `tag fit fit-${fit.tier}`)
-      if (fit.tier === 'strong') tag.append(icon(CheckCircle2))
-      tag.append(fit.label + ' · ' + fit.score)
+      const badge = element('em', `badge fit-${fit.tier}`, fit.label + ' · ' + fit.score)
       const detail = [fit.reasons.join(', '), fit.suggestion].filter(Boolean).join(' · ')
-      tag.title = `Sand fit ${fit.score}/100${fit.refined ? ' (AI-refined)' : ''}${detail ? ' — ' + detail : ''}`
-      tags.append(tag)
+      badge.title = `Sand fit ${fit.score}/100${fit.refined ? ' (AI-refined)' : ''}${detail ? ' — ' + detail : ''}`
+      pictures.append(badge)
     }
-    if (output) {
-      const tag = element('em', 'tag drawn')
-      tag.append(icon(Brush), output.method + ' · ' + output.strokes.toLocaleString('en') + ' strokes')
-      tag.title = 'Last drawing ' + when(output.created) + ' · ' + Math.max(1, Math.round(output.seconds / 60)) + ' min film'
-      tags.append(tag)
-    } else tags.append(element('em', 'tag', 'Not drawn yet'))
+    if (now) pictures.append(element('em', 'now', now === 'trace' ? 'Guide' : 'Open'))
+    const info = element('span', 'info')
+    const meta = element(
+      'small',
+      'meta',
+      output
+        ? output.method + ' · ' + output.strokes.toLocaleString('en') + ' strokes'
+        : credit?.bankLabel
+          ? [credit.bankLabel, credit.license].filter(Boolean).join(' · ')
+          : 'Not drawn yet',
+    )
     if (plan) {
-      const tag = element('em', 'tag plan')
-      tag.append(icon(Sparkles), 'AI plan saved')
-      tag.title = (plan.provider === 'claude' ? 'Claude' : 'Codex') + (plan.model ? ' · ' + plan.model : '') + ' · ' + plan.answer.message
-      tags.append(tag)
+      const saved = element('span', 'plan')
+      saved.title = (plan.provider === 'claude' ? 'Claude' : 'Codex') + (plan.model ? ' · ' + plan.model : '') + ' · ' + plan.answer.message
+      saved.append(icon(Sparkles), element('span', 'visually-hidden', 'AI plan saved'))
+      meta.append(saved)
     }
-    info.append(name, meta, tags)
+    info.append(element('strong', '', name), meta)
     load.append(pictures, info)
     load.onclick = () => open(file, false, photo)
 
     const tools = element('div', 'tools')
     const trace = element('button', 'trace')
-    trace.title = 'Trace ' + file.name + ' by hand'
-    trace.append(icon(ScanLine), element('span', '', 'Trace'))
+    trace.title = 'Trace by hand'
+    trace.setAttribute('aria-label', 'Trace ' + name)
+    trace.append(icon(ScanLine))
     trace.onclick = () => open(file, true, photo)
     const remove = element('button', 'remove')
     remove.append(icon(Trash2))
     remove.title = 'Delete from library'
     remove.setAttribute('aria-label', 'Delete ' + file.name)
     remove.onclick = async () => {
-      if (!confirm('Delete “' + file.name + '” from this browser’s photo library? Your drawing will stay.')) return
+      if (!confirm('Delete “' + name + '” from this browser’s photo library? Your drawing will stay.')) return
       try {
         await access('readwrite', store => store.delete(id))
         await refresh()
@@ -179,77 +199,37 @@ export function photoLibrary(open: (file: File, trace: boolean, photo: PhotoReco
   }
 
   const matches = (photo: PhotoRecord) =>
-    filter === 'all'
-      ? true
-      : filter === 'fit'
-        ? isGoodFit(photo.fit)
-        : (filter === 'drawn') === !!photo.output
+    filter === 'all' ? true : filter === 'fit' ? isGoodFit(photo.fit) : !!photo.output
 
   function render() {
-    const drawn = photos.filter(photo => photo.output).length
-    const goodFit = photos.filter(photo => isGoodFit(photo.fit)).length
     count.textContent = String(photos.length)
     drop.classList.toggle('compact', photos.length > 0)
-    filters.hidden = photos.length < 2
-    for (const button of filters.querySelectorAll<HTMLButtonElement>('button')) {
-      const key = button.dataset.filter as Filter
-      button.setAttribute('aria-pressed', String(key === filter))
-      button.querySelector('span')!.textContent = String(
-        key === 'all'
-          ? photos.length
-          : key === 'fit'
-            ? goodFit
-            : key === 'drawn'
-              ? drawn
-              : photos.length - drawn,
-      )
-    }
+    filters.hidden = photos.length < 3
+    if (filters.hidden) filter = 'all'
+    for (const button of filters.querySelectorAll<HTMLButtonElement>('button'))
+      button.setAttribute('aria-pressed', String(button.dataset.filter === filter))
     const shown = photos.filter(matches)
-    const groups = new Map<string, PhotoRecord[]>()
-    for (const photo of shown) {
-      const name = dateGroup(photo.added)
-      groups.set(name, [...(groups.get(name) ?? []), photo])
-    }
-    list.replaceChildren(
-      ...[...groups].map(([name, members]) => {
-        const group = element('section', 'day')
-        const head = element('h3', '', name)
-        head.append(element('span', '', String(members.length)))
-        group.append(head, ...members.map(row))
-        return group
-      }),
-    )
-    status.textContent = !photos.length
-      ? 'Imported photos will appear here.'
-      : shown.length
+    list.replaceChildren(...shown.map(tile))
+    status.textContent =
+      !photos.length || shown.length
         ? ''
         : filter === 'fit'
-          ? 'No high-contrast sand fits yet. Try the free photo finder below.'
-          : filter === 'drawn'
-            ? 'No drawings yet. Open a photo and create one.'
-            : 'Every photo has a drawing.'
+          ? 'No strong sand fits yet. Find free photos for high-contrast picks.'
+          : 'No drawings yet. Open a photo to create one.'
     void showStorage()
   }
 
+  // One quiet line: how much the library holds and whether it is protected.
   async function showStorage() {
-    const used = photos.reduce((sum, photo) => sum + photoBytes(photo), 0)
     storage.hidden = !photos.length
     if (!photos.length) return
-    const summary = element('span', 'used', photos.length + (photos.length === 1 ? ' photo · ' : ' photos · ') + formatBytes(used))
-    const parts: Node[] = [summary]
-    const estimate = await navigator.storage?.estimate?.().catch(() => undefined)
-    if (estimate?.quota) {
-      const meter = element('meter')
-      meter.min = 0
-      meter.max = estimate.quota
-      meter.value = estimate.usage ?? used
-      meter.title = formatBytes(estimate.usage ?? used) + ' of ' + formatBytes(estimate.quota) + ' used by Sand Studio'
-      const free = element('small', '', formatBytes(Math.max(0, estimate.quota - (estimate.usage ?? 0))) + ' free')
-      parts.push(meter, free)
-    }
+    const used = photos.reduce((sum, photo) => sum + photoBytes(photo), 0)
+    const parts: Node[] = [
+      element('span', 'used', photos.length + (photos.length === 1 ? ' photo · ' : ' photos · ') + formatBytes(used) + ' in this browser'),
+    ]
     const kept = await navigator.storage?.persisted?.().catch(() => false)
     if (kept) {
-      const safe = element('small', 'safe', 'Kept on this device')
+      const safe = element('small', 'safe', 'Kept safe')
       safe.prepend(icon(ShieldCheck))
       safe.title = 'The browser will not clear the library when space runs low.'
       parts.push(safe)
@@ -265,7 +245,6 @@ export function photoLibrary(open: (file: File, trace: boolean, photo: PhotoReco
     }
     storage.replaceChildren(...parts)
   }
-
   let backfilling = false
   async function backfillFits() {
     if (backfilling) return
