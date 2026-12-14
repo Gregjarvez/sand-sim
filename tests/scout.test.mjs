@@ -35,7 +35,7 @@ test('directed reactions use shot-local time and return to the same automatic po
   assert.ok(perform(base, 'blink', 0.54, 2).open < 0.15)
 })
 
-test('Pip can scan, lean and twitch on a held frame without modifying the automatic pose', async () => {
+test('Mica can scan, lean and twitch on a held frame without modifying the automatic pose', async () => {
   const { act, validBeats } = await import('../src/lightbox/acting.ts')
   const beat = { at: 35, pause: 1, seconds: 1, reaction: 'focus', gaze: 'scan', gesture: 'inspect', ears: 'uneven', chirp: 'curious' }
   assert.ok(validBeats([beat]))
@@ -51,7 +51,7 @@ test('Pip can scan, lean and twitch on a held frame without modifying the automa
   assert.deepEqual(at(0.25), at(0.25))
 })
 
-test('Pip spots the next stroke before moving, follows it and checks the line on lift', () => {
+test('Mica spots the next stroke before moving, follows it and checks the line on lift', () => {
   const spindle = t => ({
     x: 300 * Math.max(0, t - 2), y: 0, z: t > 3 ? 45 : 0, nozzle: 0,
   })
@@ -69,7 +69,7 @@ test('Pip spots the next stroke before moving, follows it and checks the line on
   assert.deepEqual(at(2.5), drawing)
 })
 
-test('Pip banks into opposite curves and eases out of directed gestures', async () => {
+test('Mica banks into opposite curves and eases out of directed gestures', async () => {
   const { act } = await import('../src/lightbox/acting.ts')
   const turn = sign => scoutAt(3, 6, [], 0, {
     spindle: t => ({ x: 300 * Math.min(3, t), y: sign * 300 * Math.max(0, t - 3), z: 0, nozzle: 0 }),
@@ -85,7 +85,7 @@ test('Pip banks into opposite curves and eases out of directed gestures', async 
   assert.equal(directed.gaze, 0)
 })
 
-test('Pip turns independently of camera cuts, checks the hopper and can make directed eye contact', async () => {
+test('Mica turns independently of camera cuts, checks the hopper and can make directed eye contact', async () => {
   const { planGlances } = await import('../src/lightbox/scout.ts')
   const { visorRotation } = await import('../src/lightbox/camera.ts')
   const { act } = await import('../src/lightbox/acting.ts')

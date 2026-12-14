@@ -302,7 +302,7 @@ export function pivotPath(
         pose,
         event: { from, to, start, cleared, end },
       } = transfer
-      // Pip sights along the first stroke from just short of its start,
+      // Mica sights along the first stroke from just short of its start,
       // correcting sideways while the tip is still above the surface.
       let adjust = 0
       if (options.scout && !from && to?.tangent && !to.action) {

@@ -65,7 +65,7 @@ export function describe(score: FilmScore, shots: Cue[] | undefined, position: n
   }
 }
 
-// Pip is the series' recurring character. A directed film keeps the
+// Mica is the series' recurring character. A directed film keeps the
 // pivot arm and his visor on, whatever the plan or the saved setting.
 const pipSettings = [['machine', 'true'], ['scout', 'true'], ['mechanism', 'pivot']] as const
 export function keepPip(changes: Answer['changes'], current: Record<string, { value: string }>) {

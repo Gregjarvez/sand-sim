@@ -209,7 +209,7 @@ test('Studio can adjust shot lighting, audio, lens and transition without touchi
   assert.equal(edit[2].brightness, 1)
 })
 
-test('Pip-only direction can change protected shots without cutting the camera or retiming', () => {
+test('Mica-only direction can change protected shots without cutting the camera or retiming', () => {
   const score = { duration: 10, firstContact: 2, samples: [{ t: 0 }, { t: 6 }] }
   const shots = [
     { name: 'Pickup', start: 0, end: 0.2 },
@@ -224,7 +224,7 @@ test('Pip-only direction can change protected shots without cutting the camera o
   ])
 })
 
-test('a camera insert carries its own Pip reaction and preserves neighbours and saved plans', async () => {
+test('a camera insert carries its own Mica reaction and preserves neighbours and saved plans', async () => {
   const { answer, providerAnswer } = await import('../src/studio/contract.ts')
   const { readStory, cues } = await import('../src/lightbox/story.ts')
   const { describe } = await import('../src/studio/direction.ts')
@@ -254,7 +254,7 @@ test('camera inserts keep existing acting beats at their original times without 
 })
 
 test('a review asks for a verdict on the rushes and can never replace the drawing', async () => {
-  const verdict = { ...reply, verdict: 'revise', notes: [{ frame: 3, note: 'Pip is too small.' }],
+  const verdict = { ...reply, verdict: 'revise', notes: [{ frame: 3, note: 'Mica is too small.' }],
     artist: { palette: 'mono', detail: 50, contrast: 100, texture: 50, relief: 0, passes: 1, regions: [] },
     marks: [{ tool: 'stylus', width: 8, pressure: 40, points: [{ x: 1, y: 1 }], material: null }] }
   assert.ok(brief.safeParse({ ...request, provider: 'claude', attachment: 'review' }).success)
@@ -298,7 +298,7 @@ test('an insert never leaves a sliver of the old shot beside it', () => {
   assert.ok(lengths.every(s => s >= 0.8), lengths.join())
 })
 
-test('a directed film always keeps Pip on the pivot arm', async () => {
+test('a directed film always keeps Mica on the pivot arm', async () => {
   const { keepPip } = await import('../src/studio/direction.ts')
   const on = { machine: { value: 'true' }, scout: { value: 'true' }, mechanism: { value: 'pivot' } }
   const asked = [{ control: 'scout', value: 'false' }, { control: 'material', value: 'coral' }, { control: 'mechanism', value: 'bridge' }]

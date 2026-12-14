@@ -94,7 +94,7 @@ test('image emphasis changes shot choices and pacing while alternative cuts stay
   }
 })
 
-test('Pip corrects the approach in air, studies a turn and inspects the finished drawing before smiling', async () => {
+test('Mica corrects the approach in air, studies a turn and inspects the finished drawing before smiling', async () => {
   const { pattern, firstDrawing } = await import('../src/lightbox/patterns.ts')
   const { aim, inFrame, visorInFrame } = await import('../src/lightbox/camera.ts')
   const { PerspectiveCamera } = await import('three')
@@ -136,7 +136,7 @@ test('Pip corrects the approach in air, studies a turn and inspects the finished
   }
 })
 
-test('Pip and the hopper have separate silhouettes in automatic close-ups on both heads', async () => {
+test('Mica and the hopper have separate silhouettes in automatic close-ups on both heads', async () => {
   const { pattern, firstDrawing } = await import('../src/lightbox/patterns.ts')
   const { aim, inFrame, visorInFrame } = await import('../src/lightbox/camera.ts')
   const { hopperReach } = await import('../src/lightbox/dispenser.ts')
@@ -171,7 +171,7 @@ test('Pip and the hopper have separate silhouettes in automatic close-ups on bot
   }
 })
 
-test('Pip studies finished deposits at varied intervals after the stream clears', () => {
+test('Mica studies finished deposits at varied intervals after the stream clears', () => {
   const motion = gestures(Array.from({ length: 90 }, (_, i) => ({
     action: 'pour', tool: 'finger', radius: 8, points: [[i % 2 ? 300 : 810, 350 + i]],
   })))
