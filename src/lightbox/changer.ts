@@ -46,7 +46,9 @@ const flight = (a: Point, b: Point) => 0.22 + Math.hypot(a.x - b.x, a.y - b.y) /
 
 // All coordinates are the centre of the wrist. The wheel head carries
 // pouring cartridges on its offset chute, drawing tools on the spindle.
-export function schedule(samples: Contact[], head: Head, pourHeight: number, fallback: Material = 'river', bridge = false) {
+// `delay` holds the first pickup back, for example while the arm dials in
+// the table light before it draws.
+export function schedule(samples: Contact[], head: Head, pourHeight: number, fallback: Material = 'river', bridge = false, delay = 0) {
   const tank = reservoir()
   const exchanges: Exchange[] = []
   const clicks: number[] = []
@@ -57,7 +59,7 @@ export function schedule(samples: Contact[], head: Head, pourHeight: number, fal
     z: s.action !== 'pour' ? 0 : head === 'sleeve' && !bridge ? gap : pourHeight,
   })
   function transfer(from?: Contact, to?: Contact, refill?: Material) {
-    const start = from?.t ?? 0
+    const start = from?.t ?? delay
     const stops: Stop[] = []
     let t = start
     let mounted = from?.attachment

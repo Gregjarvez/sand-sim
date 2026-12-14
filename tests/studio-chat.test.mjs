@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { cliModel, consult, models, registry } from '../server/studio.ts'
 import { brief } from '../src/studio/contract.ts'
 import { tools, toolFor } from '../src/lightbox/changer.ts'
-import { describe, directShots, drawMarks, respectPalette } from '../src/studio/direction.ts'
+import { describe, dialFirst, directShots, drawMarks, respectPalette } from '../src/studio/direction.ts'
 import { cues } from '../src/lightbox/story.ts'
 
 const photo = 'data:image/jpeg;base64,/9j/2Q=='
@@ -181,7 +181,11 @@ test('new photo plans respect the selected palette across Look, region pins and 
   }
   for (const [palette, count] of [['mono', 0], ['duo', 2], ['natural', 3], ['full', 4], ['auto', 0]]) {
     const result = respectPalette(proposal, palette)
-    assert.deepEqual(result.changes, [tray])
+    // The director chooses the one sand. Fixed palettes bring their own.
+    const oneSand = palette === 'mono' || palette === 'auto'
+    assert.deepEqual(result.changes, oneSand ? proposal.changes : [tray])
+    // A sand the user picked in Look stays.
+    assert.deepEqual(respectPalette(proposal, palette, true).changes, [tray])
     assert.equal(result.artist.palette, palette)
     const allowed = choices.map((pin, index) => index < count ? pin : { material: null })
     assert.deepEqual(result.marks, allowed)
@@ -191,6 +195,17 @@ test('new photo plans respect the selected palette across Look, region pins and 
   assert.equal(proposal.artist.palette, 'full')
   const manual = { ...proposal, artist: null }
   assert.equal(respectPalette(manual, 'mono'), manual)
+})
+
+test('a new table light for a photo film is dialled in before drawing unless the director chose a cue', () => {
+  const current = { 'light-hue': { value: '35' }, 'light-tint': { value: '35' }, 'light-cue': { value: 'none' } }
+  const red = { control: 'light-hue', value: '0' }
+  assert.deepEqual(dialFirst([red], current), [red, { control: 'light-cue', value: 'opening' }])
+  const reveal = { control: 'light-cue', value: 'reveal' }
+  assert.deepEqual(dialFirst([red, reveal], current), [red, reveal])
+  const same = [{ control: 'light-hue', value: '35' }]
+  assert.deepEqual(dialFirst(same, current), same)
+  assert.deepEqual(dialFirst([red], { ...current, 'light-cue': { value: 'reveal' } }), [red])
 })
 
 test('Studio can adjust shot lighting, audio, lens and transition without touching other shots', () => {

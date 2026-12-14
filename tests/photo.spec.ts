@@ -274,6 +274,23 @@ test('a directed film keeps Mica and the chosen Look sand despite contrary sugge
   await expect(page.locator('#tray')).toHaveValue('oak')
 })
 
+test('the director chooses the one sand and Mica dials its light in before drawing', async ({ page }) => {
+  await page.route('**/api/studio', route => route.fulfill({ json: {
+    message: 'A red hero glows in garnet under a rose light.', shots: [], marks: [],
+    changes: [{ control: 'material', value: 'garnet' }, { control: 'light-hue', value: '350' }, { control: 'light-tint', value: '60' }],
+    artist: { palette: 'mono', detail: 50, contrast: 100, texture: 50, relief: 0, passes: 1, regions: [] },
+  } }))
+  await page.goto('/?physics=2d')
+  await loadLines(page)
+  await page.locator('#convert-image').click()
+  await expect(page.locator('#image-report')).toContainText('AI Director · Garnet', { timeout: 20000 })
+  await tab(page, 'look')
+  await expect(page.locator('#material')).toHaveValue('garnet')
+  await expect(page.locator('#light-hue')).toHaveValue('350')
+  await expect(page.locator('#light-cue')).toHaveValue('opening')
+  await expect(page.locator('#cue-note')).toContainText('Before drawing, the arm turns')
+})
+
 test('an optional AI accent picks out the red detail and leaves the shadows in River sand', async ({ page }) => {
   await page.route('**/api/studio', route => route.fulfill({ json: {
     message: 'Reveal the red dot last.', changes: [], shots: [], marks: [],

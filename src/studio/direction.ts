@@ -75,9 +75,19 @@ export function keepPip(changes: Answer['changes'], current: Record<string, { va
   return kept
 }
 
+// A new table light for a photo film is dialled in on camera before the
+// drawing, unless the director chose when it changes.
+export function dialFirst(changes: Answer['changes'], current: Record<string, { value: string }>): Answer['changes'] {
+  const relit = changes.some(c => (c.control === 'light-hue' || c.control === 'light-tint') &&
+    Number(c.value) !== Number(current[c.control]?.value))
+  if (!relit || current['light-cue']?.value !== 'none' || changes.some(c => c.control === 'light-cue')) return changes
+  return [...changes, { control: 'light-cue', value: 'opening' }]
+}
+
 // Apply the user's palette to new proposals before showing or saving them.
 // Replaying an older plan still uses the sands recorded in that plan.
-export function respectPalette(answer: Answer, palette: PhotoPalette): Answer {
+// The director may choose the one sand unless the user picked it in Look.
+export function respectPalette(answer: Answer, palette: PhotoPalette, keepSand = false): Answer {
   const { artist } = answer
   if (!artist) return answer
   function allowed(kind?: Material | null) {
@@ -88,7 +98,9 @@ export function respectPalette(answer: Answer, palette: PhotoPalette): Answer {
   }
   return {
     ...answer,
-    changes: (answer.changes ?? []).filter(c => c.control !== 'material'),
+    // Fixed palettes bring their own sands.
+    changes: (palette === 'mono' || palette === 'auto') && !keepSand ? answer.changes ?? []
+      : (answer.changes ?? []).filter(c => c.control !== 'material'),
     artist: {
       ...artist,
       palette,
