@@ -161,7 +161,7 @@ test('Photo directs one image, saves its plan and replays it offline after reloa
       marks: [{ tool: 'micro', width: 8, pressure: 45, points: [{ x: 40, y: 50 }] }],
       artist: { palette: 'duo', detail: 50, contrast: 95, texture: 50, relief: 0, passes: 1,
         regions: [{ label: 'Stripe', x: 30, y: 50, radius: 8, order: 'late' }] },
-      shots: [{ at: 40, seconds: 2, angle: 'Side', motion: 'still', zoom: 105, light: 'amber', speed: 'slow' }],
+      shots: [{ at: 40, seconds: 2, angle: 'Side', pip: 'curious', motion: 'still', zoom: 105, light: 'amber', speed: 'slow' }],
     } })
   })
   await page.route('**/api/studio/models', route => route.fulfill({ json: {
@@ -178,12 +178,16 @@ test('Photo directs one image, saves its plan and replays it offline after reloa
   await page.locator('#image-palette').selectOption('auto')
   await page.locator('#image-brief').fill('Highlight the stripe.')
   await page.locator('#image-crop').fill('3')
+  await page.locator('#review-auto').uncheck()
   expect(requests).toHaveLength(0)
   await page.locator('#convert-image').click()
   await expect(page.locator('#image-report')).toContainText('Story edits applied', { timeout: 20000 })
   expect(requests).toHaveLength(1)
   expect(requests[0]).toMatchObject({ provider: 'claude', model: 'opus', attachment: 'photo', history: [] })
   expect(requests[0].question).toContain('Highlight the stripe.')
+  const reactions = () => page.evaluate(() => JSON.parse(localStorage.getItem('sand-lightbox.2')!).story.markers
+    .map((m: { pip?: string }) => m.pip))
+  expect(await reactions()).toContain('curious')
   expect(JSON.parse(requests[0].scene).controls['light-hue'].max).toBe(359)
   await expect(page.locator('#light-brightness')).toHaveValue('70')
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('sand-lightbox.2')!).strokes.at(-1).radius)).toBe(4)
@@ -205,6 +209,7 @@ test('Photo directs one image, saves its plan and replays it offline after reloa
   await expect(page.locator('#image-report')).toContainText('Story edits applied', { timeout: 20000 })
   await expect(page.locator('#light-brightness')).toHaveValue('70')
   await expect(page.locator('#image-palette')).toHaveValue('duo')
+  expect(await reactions()).toContain('curious')
   await expect(page.locator('#image-crop')).toHaveValue('3')
   await expect(page.locator('#image-brief')).toHaveValue('Highlight the stripe.')
   expect(requests).toHaveLength(1)
@@ -217,6 +222,72 @@ test('Photo directs one image, saves its plan and replays it offline after reloa
   await page.locator('#chat-send').click()
   await expect.poll(() => requests.length).toBe(3)
   expect(JSON.parse(requests[2].scene).savedPhotoPlan).toBeUndefined()
+})
+
+test('the director reviews rendered rushes of its plan and its revision applies as one undoable edit', async ({ page }) => {
+  const requests: import('../src/studio/contract.ts').Brief[] = []
+  const keep = { seconds: 1, motion: 'still', zoom: 100, light: 'keep', speed: 'natural', brightness: null, volume: null, orbit: null, stop: null, blend: null }
+  await page.route('**/api/studio', route => {
+    const request = route.request().postDataJSON()
+    requests.push(request)
+    if (request.attachment === 'review') return route.fulfill({ json: requests.length === 2 ? {
+      verdict: 'revise', message: 'Pip is hard to read. Brighten the table.',
+      notes: [{ frame: 2, note: 'The opening moves quickly.' }, { frame: null, note: 'The stripe reads well.' }],
+      changes: [{ control: 'light-brightness', value: '80' }], marks: [], artist: null,
+      shots: [{ ...keep, at: 0, angle: 'Keep', pip: 'celebrate', acting: null }],
+    } : { verdict: 'keep', message: 'This works.', notes: [], changes: [], marks: [], artist: null, shots: [] } })
+    return route.fulfill({ json: {
+      message: 'Reveal the stripe last.',
+      changes: [{ control: 'light-brightness', value: '70' }], marks: [],
+      artist: { palette: 'duo', detail: 50, contrast: 95, texture: 50, relief: 0, passes: 1,
+        regions: [{ label: 'Stripe', x: 30, y: 50, radius: 8, order: 'late' }] },
+      shots: [{ ...keep, at: 40, seconds: 2, angle: 'Side', pip: null, acting: [
+        { at: 30, seconds: 1, pause: 0.5, reaction: 'curious', gaze: 'sand', gesture: 'inspect', ears: 'perk', chirp: 'none' },
+      ] }],
+    } })
+  })
+  await page.goto('/?physics=2d')
+  await loadLines(page)
+  await page.locator('#image-brief').fill('Make Pip curious.')
+  await page.locator('#convert-image').click()
+  await expect(page.locator('#image-review')).toBeVisible({ timeout: 40000 })
+  await expect(page.locator('#image-report')).toContainText('Story edits applied. The director proposes a revision')
+  expect(requests.map(r => r.attachment)).toEqual(['photo', 'review'])
+  const review = requests[1]
+  expect(review.history).toEqual([])
+  expect(review.image).toMatch(/^data:image\/jpeg;base64,/)
+  expect(review.question).toContain('Make Pip curious.')
+  const manifest = JSON.parse(review.scene).review
+  const kinds = manifest.frames.map((f: { kind: string }) => f.kind)
+  for (const kind of ['opening', 'first sand', 'pip', 'reveal', 'end']) expect(kinds).toContain(kind)
+  expect(manifest.frames.length).toBeLessThanOrEqual(12)
+  const pip = manifest.frames.find((f: { kind: string }) => f.kind === 'pip')
+  expect(pip.label).toContain('curious')
+  expect(pip.pip.widthPercent).toBeGreaterThan(0)
+  expect(manifest.frames.at(-1).drawingVisiblePercent).toBeGreaterThan(50)
+  expect(JSON.parse(review.scene).directorPlan).toBe('Reveal the stripe last.')
+  await expect(page.locator('#review-verdict')).toHaveText('Revise')
+  await expect(page.locator('#review-notes li')).toHaveText(['#2 · The opening moves quickly.', 'The stripe reads well.'])
+  await expect(page.locator('#review-changes')).toContainText('light brightness → 80')
+  await expect(page.locator('#review-sheet')).toHaveAttribute('src', /^data:image\/jpeg/)
+  if (process.env.REVIEW_SHOT) await page.locator('#image-review').screenshot({ path: process.env.REVIEW_SHOT })
+  // The editor returns to where it was after rendering the rushes.
+  await expect(page.locator('#position')).toHaveValue('1')
+  await expect(page.locator('#light-brightness')).toHaveValue('70')
+  await page.locator('#review-apply').click()
+  await expect(page.locator('#light-brightness')).toHaveValue('80')
+  await expect(page.locator('#image-report')).toContainText('Revision applied')
+  await expect(page.locator('#review-actions')).toBeHidden()
+  const reactions = await page.evaluate(() => JSON.parse(localStorage.getItem('sand-lightbox.2')!).story.markers
+    .map((m: { pip?: string }) => m.pip))
+  expect(reactions[0]).toBe('celebrate')
+  await page.locator('#undo').click()
+  await expect(page.locator('#light-brightness')).toHaveValue('70')
+  await page.locator('#review-cut').click()
+  await expect(page.locator('#review-verdict')).toHaveText('Keep', { timeout: 40000 })
+  await expect(page.locator('#review-actions')).toBeHidden()
+  await expect(page.locator('#image-report')).toContainText('would keep this cut')
+  expect(requests).toHaveLength(3)
 })
 
 test('Photo cancels generation and keeps the drawing when the provider is unavailable', async ({ page }) => {

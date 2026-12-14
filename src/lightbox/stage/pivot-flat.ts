@@ -125,6 +125,48 @@ export function flatArm(c: CanvasRenderingContext2D, p: Pivot) {
     disk(p.x, y, 21 * p.nozzle, C.wood)
     bar(p.x - 21 + p.gate * 18, y, p.x + 7 + p.gate * 18, y, 8, C.steel)
   }
+  const face = p.scout
+  if (face) {
+    c.save()
+    c.translate(p.x + face.sway, y - 15 - face.lift - 24 * face.pitch)
+    c.scale(1, Math.cos(face.pitch))
+    c.rotate(face.tilt)
+    function panel(x: number, y: number, w: number, h: number, r: number, fill: string | CanvasGradient) {
+      c.beginPath()
+      c.roundRect(x, y, w, h, r)
+      c.fillStyle = fill
+      c.fill()
+    }
+    for (const side of [-1, 1]) {
+      c.save()
+      c.translate(side * 35, -22)
+      c.rotate(side * face.ears + face.asymmetry)
+      panel(-9, -36, 18, 40, 8, finish(0, -18, 14))
+      panel(-5, -32, 10, 22, 5, C.graphite)
+      c.restore()
+    }
+    c.shadowColor = '#140902bb'
+    c.shadowBlur = 16
+    panel(-59, -39, 118, 78, 29, finish(0, 0, 53))
+    c.shadowColor = 'transparent'
+    panel(-54, -34, 108, 68, 25, C.black)
+    c.shadowColor = C.edge
+    c.shadowBlur = 10
+    for (const side of [-1, 1]) {
+      const x = side * 21 + face.gaze
+      if (face.smile) {
+        c.beginPath()
+        c.arc(x, 3 + face.down, 10, pi, tau)
+        c.strokeStyle = C.cream
+        c.lineWidth = 6
+        c.stroke()
+      } else {
+        const r = 14 * face.open
+        panel(x - 5.5, face.down - r, 11, 2 * r, 5, C.key)
+      }
+    }
+    c.restore()
+  }
   if (z < 1) disk(p.x, y + 32, 4, C.key)
   c.restore()
 }

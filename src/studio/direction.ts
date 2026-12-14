@@ -1,3 +1,4 @@
+import { sliceBeats } from '../lightbox/acting.ts'
 import { pours, toolFor } from '../lightbox/changer.ts'
 import type { FilmScore } from '../lightbox/film.ts'
 import { height, width, type Stroke } from '../lightbox/sand.ts'
@@ -33,10 +34,10 @@ export function describe(score: FilmScore, shots: Cue[] | undefined, position: n
     drawingSeconds: +(last - first).toFixed(2),
     actionColumns: ['drawing percent', 'tool', 'x percent', 'y percent'],
     actions,
-    cutColumns: ['drawing percent', 'angle', 'tool', 'zoom', 'move', 'speed', 'hue', 'brightness', 'volume', 'orbit', 'stop', 'blend'],
+    cutColumns: ['drawing percent', 'angle', 'tool', 'zoom', 'move', 'speed', 'hue', 'brightness', 'volume', 'orbit', 'stop', 'blend', 'pip', 'acting'],
     cuts: shots
       ?.filter((_, i) => i % Math.ceil(shots.length / 60) === 0)
-      .map((s) => [percent(s.start * duration), s.name, s.tool, s.zoom, s.move, s.speed, s.hue, s.brightness, s.volume, s.orbit, s.stop, s.blend]),
+      .map((s) => [percent(s.start * duration), s.name, s.tool, s.zoom, s.move, s.speed, s.hue, s.brightness, s.volume, s.orbit, s.stop, s.blend, s.pip ?? 'auto', s.acting]),
   }
 }
 
@@ -51,13 +52,36 @@ export function directShots(score: FilmScore, shots: Cue[], edits: Answer['shots
   const first = (firstContact + samples[0].t) / duration
   const last = (firstContact + samples.at(-1)!.t) / duration
   const windows = shots.filter((s) => !protectedShots.has(s.name) && s.end > first && s.start <= last)
-  if (!windows.length) return
+  // Keep targets a whole existing shot, even a protected one. No new cut,
+  // speed change or camera movement is needed for a performance note.
+  const reactions = new Map<Cue, Answer['shots'][number]>()
+  for (const edit of edits) {
+    if (edit.angle !== 'Keep' || (!edit.pip && !edit.acting)) continue
+    const at = first + ((last - first) * edit.at) / 100
+    const target = edit.at === 0 ? shots[0] : edit.at === 100 ? shots.at(-1)
+      : shots.find(s => at >= s.start && at < s.end)
+    if (target) reactions.set(target, edit)
+  }
+  const camera = edits.flatMap(edit => edit.angle === 'Keep' ? [] : [{ ...edit, angle: edit.angle }])
   const list: Marker[] = []
   let changed = false
   for (const cue of shots) {
     const original: Marker & { end?: number } = { ...cue }
     delete original.end
-    const inserts = edits
+    const note = reactions.get(cue)
+    if (note) {
+      if (note.pip) original.pip = note.pip
+      if (note.acting) original.acting = note.acting
+      changed = true
+    }
+    const piece = (start: number, end: number) => {
+      const marker = start === cue.start ? { ...original } : { ...original, start, blend: 0 }
+      const span = cue.end - cue.start
+      if (original.acting)
+        marker.acting = sliceBeats(original.acting, (start - cue.start) / span, (end - cue.start) / span)
+      return marker
+    }
+    const inserts = camera
       .filter((edit) => {
         const at = first + ((last - first) * edit.at) / 100
         const next = windows.find((s) => at < s.end) ?? windows.at(-1)
@@ -71,12 +95,14 @@ export function directShots(score: FilmScore, shots: Cue[], edits: Answer['shots
       let start = Math.max(cursor, Math.min(first + ((last - first) * edit.at) / 100, cue.end - length))
       if (cue.end - start < gap) continue
       if (start - cursor < gap) start = cursor
-      if (start > cursor)
-        list.push({ ...original, start: cursor, blend: cursor === cue.start ? original.blend : 0 })
+      if (start > cursor) list.push(piece(cursor, start))
+      cursor = Math.min(cue.end, start + length)
+      if (cue.end - cursor < gap) cursor = cue.end
       list.push({
-        ...original,
-        start,
+        ...piece(start, cursor),
         name: edit.angle,
+        pip: edit.pip ?? original.pip,
+        ...(edit.acting && { acting: edit.acting }),
         zoom: edit.zoom / 100,
         move: edit.motion,
         hue: edit.light === 'keep' ? original.hue : colours[edit.light],
@@ -88,11 +114,8 @@ export function directShots(score: FilmScore, shots: Cue[], edits: Answer['shots
         ...(edit.stop != null && { stop: edit.stop === 'auto' ? undefined : Number(edit.stop) }),
       })
       changed = true
-      cursor = Math.min(cue.end, start + length)
-      if (cue.end - cursor < gap) cursor = cue.end
     }
-    if (cursor < cue.end)
-      list.push({ ...original, start: cursor, blend: cursor === cue.start ? original.blend : 0 })
+    if (cursor < cue.end) list.push(piece(cursor, cue.end))
   }
   return changed ? list : undefined
 }

@@ -370,6 +370,24 @@ export function pivotArm() {
   // The outer bearing is fixed to the carriage. The spring compresses
   // between its lower edge and the moving collar.
   const carriage = group(platform)
+  // A swivelling display above the wrist. Its own short telescoping post
+  // lets Scout bounce without transferring any motion to the drawing tip.
+  const scout = group(carriage)
+  const post = drum(scout, 0, 0, 220, 12, 60, steel)
+  const visor = group(scout)
+  box(visor, 0, 0, 0, 118, 78, 46, brass, 22)
+  box(visor, 0, 0, 4, 110, 70, 44, black, 21)
+  const glass = new T.MeshBasicMaterial({ color: '#111113', toneMapped: false })
+  box(visor, 0, 0, 9, 102, 62, 36, glass, 17)
+  const eyes = [-1, 1].map(side => {
+    const ear = group(visor, side * 35, 22)
+    box(ear, 0, 16, 0, 18, 40, 16, edge, 8)
+    box(ear, 0, 21, 6, 10, 22, 6, slate, 3)
+    const eye = group(visor, side * 21, 0, 28)
+    const led = box(eye, 0, 0, 0, 11, 28, 10, hot, 5)
+    const smile = mesh(eye, geometry('smile', () => new T.TorusGeometry(10, 3.2, 10, 24, pi)), hot, 0, -3, 0)
+    return { ear, eye, led, smile, side }
+  })
   const piston = group(carriage)
   const toolGroup = group(root)
   drum(carriage, 0, 0, 142, 35, 64, brass)
@@ -590,7 +608,7 @@ export function pivotArm() {
   }
   let previous: Material | undefined
 
-  function move(p: Pivot, held: number, kind: Material, twist = 0) {
+  function move(p: Pivot, held: number, kind: Material, camera: T.Camera, twist = 0) {
     upper.rotation.z = p.base
     fore.position.set(p.ex, -p.ey, 0)
     fore.rotation.z = p.base + p.joint
@@ -606,6 +624,23 @@ export function pivotArm() {
     const metered = p.head === 'wheel'
     bearing.position.set(p.x, -p.y, 0)
     carriage.position.set(p.x, -p.y, advance - slide)
+    const face = p.scout
+    scout.visible = !!face
+    if (face) {
+      visor.position.set(face.sway, 0, 258 + face.lift)
+      post.scale.z = (62 + face.lift) / 60
+      post.position.z = 227 + face.lift / 2
+      visor.quaternion.copy(camera.quaternion)
+      visor.rotateZ(-face.tilt)
+      visor.rotateX(-face.pitch)
+      for (const { ear, eye, led, smile, side } of eyes) {
+        ear.rotation.z = -side * face.ears - face.asymmetry
+        eye.position.set(side * 21 + face.gaze, -face.down, 28)
+        smile.visible = face.smile
+        led.visible = !face.smile
+        led.scale.y = face.open
+      }
+    }
     piston.position.z = slide
     spring.visible = supply.visible = !metered
     guides.visible = yoke.visible = feeder.visible = metered

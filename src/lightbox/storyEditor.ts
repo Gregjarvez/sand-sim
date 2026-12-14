@@ -1,3 +1,4 @@
+import { sliceBeats, validBeats, type Beat } from './acting.ts'
 import { tools } from './changer.ts'
 import type { Move } from './camera.ts'
 import { clamp } from './pivot.ts'
@@ -7,6 +8,8 @@ type Controls = {
   story: () => Story
   generated: () => Marker[] | undefined
   duration: () => number
+  toTrack: (p: number) => number
+  fromTrack: (p: number) => number
   position: () => number
   jump: (start: number) => void
   commit: (markers: Marker[] | undefined, position: number, variation?: number) => void
@@ -34,6 +37,45 @@ export function storyEditor(api: Controls) {
     list[index] = { ...list[index], ...change }
     api.commit(list, at)
   }
+  const numeric = ['at', 'seconds', 'pause'] as const
+  const choices = ['reaction', 'gaze', 'gesture', 'ears', 'chirp'] as const
+  const beats = () => cues[index]?.acting ?? []
+  const selected = () => Math.max(0, select('beat').selectedIndex)
+  function showBeat(which: number) {
+    const list = beats()
+    get('beat-count').textContent = list.length ? ' · ' + list.length : ''
+    button('beat-add').disabled = list.length >= 4
+    button('beat-remove').disabled = !list.length
+    get('beat-controls').hidden = !list.length
+    select('beat').replaceChildren(...list.map((b, i) => new Option((i + 1) + ' · ' + b.at + '%', String(i))))
+    if (!list.length) return
+    select('beat').selectedIndex = Math.min(which, list.length - 1)
+    const beat = list[selected()]
+    for (const key of numeric) input(key).valueAsNumber = beat[key]
+    for (const key of choices) select(key).value = beat[key]
+  }
+  function commitBeats(list: Beat[], which: number) {
+    const target = list[which]
+    list.sort((a, b) => a.at - b.at)
+    if (!validBeats(list)) return showBeat(selected())
+    patch({ acting: list.length ? list : undefined })
+    showBeat(target ? list.indexOf(target) : 0)
+  }
+  select('beat').onchange = () => showBeat(selected())
+  button('beat-add').onclick = () => {
+    const cue = cues[index]
+    let at = Math.min(99, Math.round(100 * (api.position() - cue.start) / (cue.end - cue.start)))
+    if (beats().length >= 4) return
+    while (beats().some(b => b.at === at)) at = (at + 25) % 100
+    commitBeats([...beats(), { at, seconds: 1, pause: 0, reaction: 'auto', gesture: 'inspect',
+      gaze: 'scan', ears: 'auto', chirp: 'none' }], beats().length)
+  }
+  button('beat-remove').onclick = () => commitBeats(beats().filter((_, i) => i !== selected()), 0)
+  function changeBeat(change: Partial<Beat>) {
+    commitBeats(beats().map((b, i) => i === selected() ? { ...b, ...change } : b), selected())
+  }
+  for (const key of numeric) input(key).onchange = () => changeBeat({ [key]: input(key).valueAsNumber })
+  for (const key of choices) select(key).onchange = () => changeBeat({ [key]: select(key).value })
   function bounds(i: number) {
     const room = Math.min(gap(), (cues[i].end - cues[i - 1].start) / 3)
     return [cues[i - 1].start + room, cues[i].end - room]
@@ -51,7 +93,10 @@ export function storyEditor(api: Controls) {
     const list = markers()
     const start = api.position()
     const name = cues[index].name === 'Detail' ? 'Wide' : 'Detail'
-    list.splice(index + 1, 0, { name, start, tool: cues[index].tool })
+    const cue = cues[index]
+    const fraction = (start - cue.start) / (cue.end - cue.start)
+    list[index].acting = sliceBeats(cue.acting, 0, fraction)
+    list.splice(index + 1, 0, { name, start, tool: cue.tool, acting: sliceBeats(cue.acting, fraction, 1) })
     api.commit(list, start)
   }
   button('marker-delete').onclick = () => {
@@ -75,6 +120,7 @@ export function storyEditor(api: Controls) {
     else input('start').value = (cues[index].start * api.duration()).toFixed(2)
   }
   select('angle').onchange = () => patch({ name: select('angle').value as Angle })
+  select('pip').onchange = () => patch({ pip: select('pip').value as Marker['pip'] })
   select('move').onchange = () => patch({ move: (select('move').value || undefined) as Move | undefined })
   select('blend').onchange = () => patch({ blend: Number(select('blend').value) })
   select('stop').onchange = () => patch({ stop: Number(select('stop').value) })
@@ -95,8 +141,8 @@ export function storyEditor(api: Controls) {
     const cue = cues[i]
     const mark = document.createElement('button')
     mark.className = 'story-mark'
-    mark.style.left = cue.start * 100 + '%'
-    mark.style.width = (cue.end - cue.start) * 100 + '%'
+    mark.style.left = api.toTrack(cue.start) * 100 + '%'
+    mark.style.width = (api.toTrack(cue.end) - api.toTrack(cue.start)) * 100 + '%'
     mark.textContent = cue.name
     mark.title = cue.name + ' · ' + (cue.start * api.duration()).toFixed(2) + 's'
     mark.setAttribute('aria-label', mark.title)
@@ -111,15 +157,15 @@ export function storyEditor(api: Controls) {
         let next = cue.start
         mark.onpointermove = (ev) => {
           if (Math.abs(ev.clientX - origin) < 3 && next === cue.start) return
-          next = clamp(cue.start + (ev.clientX - origin) / width, lo, hi)
+          next = clamp(api.fromTrack(api.toTrack(cue.start) + (ev.clientX - origin) / width), lo, hi)
           mark.classList.add('moving')
-          mark.style.left = next * 100 + '%'
+          mark.style.left = api.toTrack(next) * 100 + '%'
           mark.textContent = (next * api.duration()).toFixed(2) + 's'
         }
         mark.onlostpointercapture = () => {
           mark.onpointermove = null
           mark.classList.remove('moving')
-          mark.style.left = cue.start * 100 + '%'
+          mark.style.left = api.toTrack(cue.start) * 100 + '%'
           mark.textContent = cue.name
           if (next !== cue.start && track.contains(mark)) {
             mark.onclick = null
@@ -171,6 +217,8 @@ export function storyEditor(api: Controls) {
           : ['Pickup', 'Pour'].includes(option.value) && !api.generated()?.some((m) => m.name === option.value)
     }
     select('angle').value = cue.name
+    showBeat(0)
+    select('pip').value = cue.pip ?? 'auto'
     select('move').value = cue.move ?? ''
     select('blend').value = String(cue.blend ?? 0)
     select('stop').value = String(cue.stop ?? 0)

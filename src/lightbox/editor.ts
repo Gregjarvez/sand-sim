@@ -4,11 +4,13 @@ import { crescent } from './crescent.ts'
 import { tools, toolFor } from './changer.ts'
 import { cols, rows, aiCols, aiRows, type Guidance } from './photo.ts'
 import { attentionMap, openingShots, readStory, type Marker, type Story } from './story.ts'
+import { validBeats } from './acting.ts'
 import { storyTime, type StoryTime } from './storyTime.ts'
 import { storyEditor } from './storyEditor.ts'
-import { studioChat } from '../studio/chat.ts'
+import { proposalLines, studioChat } from '../studio/chat.ts'
+import { checks, contactSheet, manifest, moments, type Film, type Frame } from '../studio/review.ts'
 import { modelPicker } from '../studio/models.ts'
-import type { Answer } from '../studio/contract.ts'
+import type { Answer, Review } from '../studio/contract.ts'
 import { panel, validateChanges, type Control, type Values } from '../studio/controls.ts'
 import { describe, directShots, drawMarks } from '../studio/direction.ts'
 import { requestStudio, thumbnail } from '../studio/client.ts'
@@ -47,7 +49,7 @@ import { readModel, type TableModel } from './model.ts'
 import { sampleRate } from '../audio/track.ts'
 import { channels, defaultMix, lightboxAudio, type Recordings } from './foley.ts'
 import { FilmMonitor } from './monitor.ts'
-import { clampView, onGlass, parseView, presetOf, views, type Move, type View } from './camera.ts'
+import { clampView, inFrame, onGlass, parseView, visorInFrame, presetOf, views, type Move, type View } from './camera.ts'
 
 mountPanel()
 const get = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
@@ -125,14 +127,19 @@ let story: Story = {}
 let timing: StoryTime
 let timedMarkers: Marker[] | undefined
 let timedDuration = 0
+let timedScout = false
+let playhead = 0
 // An edited story keeps its own timing. The generated one slows its
 // close-ups, so it is retimed as well.
 function updateTiming() {
   const next = tracking === 'story' && view ? (story.markers ?? art.generated) : undefined
-  if (timedMarkers === next && timedDuration === duration()) return
+  const scout = input('machine').checked && input('scout').checked && select('mechanism').value === 'pivot'
+  if (timedMarkers === next && timedDuration === duration() && timedScout === scout) return
+  timedScout = scout
   timedMarkers = next
   timedDuration = duration()
-  timing = storyTime(next, timedDuration)
+  timing = storyTime(next, timedDuration, scout)
+  playhead = screenTime(position)
 }
 const runtime = () => timing?.seconds ?? duration()
 const screenTime = (at: number) => timing?.screenAt(at) ?? at * duration()
@@ -159,6 +166,7 @@ const settings = (): FilmSettings => ({
   clearance: input('clearance').valueAsNumber,
   move: select('move').value as Move,
   machine: input('machine').checked,
+  scout: input('scout').checked,
   material: select('material').value as Material,
   setting: select('setting').value as Setting,
   tray: select('tray').value as Tray,
@@ -196,7 +204,7 @@ try {
   for (const key of ['setting', 'tray', 'material', 'move', 'mechanism', 'head', 'quality', 'export-speed', 'still-type', 'light-cue']) {
     if ([...select(key).options].some((option) => option.value === saved[key])) select(key).value = saved[key]
   }
-  for (const key of ['pour', 'sound', 'machine']) {
+  for (const key of ['pour', 'sound', 'machine', 'scout']) {
     if (typeof saved[key] === 'boolean') input(key).checked = saved[key]
   }
   if (Number.isFinite(saved.volume) && saved.volume >= 0 && saved.volume <= 100)
@@ -336,6 +344,8 @@ const showStory = storyEditor({
   duration,
   story: () => story,
   generated: () => art.generated,
+  toTrack: p => timing?.holds ? timing.screenAt(p) / timing.seconds : p,
+  fromTrack: p => timing?.holds ? timing.sourceAt(p * timing.seconds) : p,
   range: updateRange,
   jump(start) {
     showTab('camera')
@@ -396,13 +406,18 @@ function showShots() {
     item.setAttribute('aria-current', String(item.textContent === shots[index].name))
 }
 let settling = 0
-function draw(at: number, editing = false, elapsed?: number) {
+function draw(at: number, editing = false, elapsed?: number, clock?: number) {
   if (settling && elapsed === undefined) {
     cancelAnimationFrame(settling)
     settling = 0
   }
+  if (story.markers) updateTiming()
+  const prior = position
   position = Math.max(0, Math.min(1, at))
+  if (clock !== undefined) playhead = Math.min(runtime(), Math.max(0, clock))
+  else if (position !== prior || !timing?.holds) playhead = screenTime(position)
   art.draw(position, editing ? guide : undefined, input('opacity').valueAsNumber / 100, elapsed, {
+    acting: timing?.actingAt(playhead),
     inspect: inspecting,
     lift: manualLift,
     drawing: inking,
@@ -441,9 +456,9 @@ function draw(at: number, editing = false, elapsed?: number) {
     get('read3').textContent = Math.round(z / scale) + ' mm lift'
   }
   showShots()
-  input('position').value = String(position)
+  input('position').value = String(timing?.holds ? playhead / runtime() : position)
   updateRange(input('position'))
-  get('clock').textContent = formatTime(screenTime(position)) + ' / ' + formatTime(runtime())
+  get('clock').textContent = formatTime(playhead) + ' / ' + formatTime(runtime())
   get('runtime').textContent = 'MP4 · ' + formatTime(runtime()) + (timing ? ' · Story timing' : ' at natural speed')
   if (exportDialog.open) summarize()
   const state = art.pivot?.changer
@@ -487,7 +502,7 @@ for (const key of channels) {
     preview.useRecordings(clips)
     reset.hidden = !clip
     if (!clip) picker.value = ''
-    if (frame) syncPreview(screenTime(position))
+    if (frame) syncPreview(playhead)
   }
   reset.onclick = () => setClip()
   picker.onchange = async () => {
@@ -530,11 +545,11 @@ function syncPreview(offset: number) {
   origin = performance.now() - (offset * 1000) / speed()
 }
 select('speed').onchange = () => {
-  if (frame) syncPreview(screenTime(position))
+  if (frame) syncPreview(playhead)
 }
 speaker.onclick = () => {
   speaker.setAttribute('aria-pressed', String(speaker.getAttribute('aria-pressed') !== 'true'))
-  if (frame) syncPreview(screenTime(position))
+  if (frame) syncPreview(playhead)
 }
 button('theme').onclick = () => {
   theme(!pressed('theme'))
@@ -620,6 +635,10 @@ document.addEventListener('keydown', (event) => {
   if (inking || input('position').disabled) return
   if (['arrowleft', 'arrowright', 'home', 'end'].includes(key)) {
     event.preventDefault()
+    if (timing?.holds && key.startsWith('arrow')) {
+      seekScreen(playhead + (key === 'arrowleft' ? -1 : 1) * (event.shiftKey ? 1 : 1 / 60))
+      return
+    }
     const step = (event.shiftKey ? 1 : 1 / 60) / duration()
     seek(key === 'home' ? 0 : key === 'end' ? 1 : position + (key === 'arrowleft' ? -step : step))
   }
@@ -641,13 +660,13 @@ function play() {
   if (inking) leaveDrawing()
   resetLift()
   if (position === 1) draw(0)
-  syncPreview(screenTime(position))
+  syncPreview(playhead)
   function tick(now: number) {
     const clock = preview.time ?? ((now - origin) * speed()) / 1000
     if (clock >= runtime() && pressed('loop') && strokes.length) {
-      draw(0)
+      draw(0, false, undefined, 0)
       syncPreview(0)
-    } else draw(timing?.sourceAt(Math.max(0, clock)) ?? Math.max(0, clock / duration()))
+    } else draw(timing?.sourceAt(Math.max(0, clock)) ?? Math.max(0, clock / duration()), false, undefined, clock)
     if (position === 1) stop()
     else frame = requestAnimationFrame(tick)
   }
@@ -834,16 +853,24 @@ button('ink').onclick = () => {
   stop()
 }
 button('replay').onclick = play
-function seek(at: number) {
+function seek(at: number, clock = screenTime(at)) {
   if (inking) leaveDrawing()
   resetLift()
   preview.stop()
-  draw(at)
+  draw(at, false, undefined, clock)
   stop()
 }
 button('rewind').onclick = () => seek(0)
 button('cut').onclick = () => seek(strokes.length ? art.lead / art.duration : 1)
-input('position').oninput = () => seek(input('position').valueAsNumber)
+function seekScreen(seconds: number) {
+  const clock = Math.max(0, Math.min(runtime(), seconds))
+  seek(timing?.sourceAt(clock) ?? clock / duration(), clock)
+}
+input('position').oninput = () => {
+  const p = input('position').valueAsNumber
+  if (timing?.holds) seekScreen(p * runtime())
+  else seek(p)
+}
 function applySettings(control: string) {
   const resume = !!frame
   if (control === 'mechanism' || control === 'machine' || control === 'camera') inspect(false)
@@ -896,7 +923,7 @@ function applySettings(control: string) {
   draw(position, position === 1)
   refresh()
   if (!resume || button('replay').disabled) stop()
-  else if (restartSound) syncPreview(screenTime(position))
+  else if (restartSound) syncPreview(playhead)
   saveSettings()
 }
 function saveSettings() {
@@ -914,6 +941,7 @@ function saveSettings() {
         pour: input('pour').checked,
         sound: input('sound').checked,
         machine: input('machine').checked,
+        scout: input('scout').checked,
         volume: volume.valueAsNumber,
         mix,
         camera: tracking ?? view ?? (overheadArm ? views.crane : 'flat'),
@@ -939,9 +967,9 @@ function saveSettings() {
     get('status').textContent = 'Film settings are available for this session only.'
   }
 }
-for (const id of ['pour', 'machine', 'mechanism', 'head', 'setting', 'tray', 'material', 'move', 'light-cue'])
+for (const id of ['pour', 'machine', 'scout', 'mechanism', 'head', 'setting', 'tray', 'material', 'move', 'light-cue'])
   get(id).onchange = () => {
-    if (id === 'mechanism' || id === 'machine') showView()
+    if (id === 'mechanism' || id === 'machine' || id === 'scout') showView()
     showCue()
     applySettings(id)
   }
@@ -1018,6 +1046,8 @@ function showView() {
   get('manual-camera').hidden = !!tracking
   select('move').options[0].textContent = tracking ? 'No extra motion' : 'Locked off'
   get('head-controls').hidden = select('mechanism').value !== 'pivot' || (!view && !overheadArm)
+  input('scout').disabled = !input('machine').checked
+  select('marker-pip').disabled = get<HTMLFieldSetElement>('pip-fields').disabled = !input('scout').checked || !input('machine').checked || select('mechanism').value !== 'pivot'
   get('machine-title').textContent = select('mechanism').value === 'pivot' ? 'Pivot arm' : 'Rail bridge'
   get('boom').hidden = !view
   // The machine stands in the 3D set. The flat plate has no room for it.
@@ -1318,6 +1348,7 @@ const photoRecords = new WeakMap<
 >()
 let lastPlan: PhotoPlan | undefined
 let directing: AbortController | undefined
+let reviewing: AbortController | undefined
 function showPlan(plan?: PhotoPlan) {
   lastPlan = plan
   button('discuss-photo').textContent = plan ? 'Refine in Chat' : 'Ask Studio'
@@ -1409,7 +1440,7 @@ function prepareImage() {
   c.putImageData(image, 0, 0)
 }
 function busyPhoto(busy: boolean) {
-  convert.disabled = button('reuse-plan').disabled = busy
+  convert.disabled = button('reuse-plan').disabled = button('review-cut').disabled = busy
   button('cancel-image').hidden = !busy
   button('close-image').disabled = button('trace').disabled = busy
   select('image-palette').disabled = busy
@@ -1423,17 +1454,20 @@ function busyPhoto(busy: boolean) {
 function cancelPlan() {
   directing?.abort()
   directing = undefined
+  reviewing?.abort()
+  reviewing = undefined
   planner?.terminate()
   planner = undefined
   busyPhoto(false)
 }
 function changed() {
   cancelPlan()
+  get('image-review').hidden = true
   photoDrawing = undefined
   result.getContext('2d')!.clearRect(0, 0, cols, rows)
   report.textContent = ''
 }
-for (const range of document.querySelectorAll<HTMLInputElement>('#image-tools input')) {
+for (const range of document.querySelectorAll<HTMLInputElement>('#image-tools input[type=range]')) {
   const label = range.parentElement!.querySelector('output')!
   const sync = () => {
     updateRange(range)
@@ -1521,7 +1555,7 @@ async function generatePhoto() {
     const answer = await requestStudio({
       provider: plan.provider,
       model: plan.model,
-      question: 'Create a new sand drawing and camera story for this fitted photo. Return an artist plan with subject-specific regions and camera shots. Choose the order and pacing creatively for this image. Show tool context between brief close-ups and save a clear reveal. Sand palette preference is ' + select('image-palette').value + '. ' + plan.direction,
+      question: 'Create a new sand drawing and camera story for this fitted photo. Return an artist plan with subject-specific regions and camera shots. Choose the order and pacing creatively for this image. Show tool context between brief close-ups and save a clear reveal. When Scout is visible, use acting to direct one or two brief Pip gestures with intentional gaze and ear movement that fit the subject unless the brief asks otherwise. Sand palette preference is ' + select('image-palette').value + '. ' + plan.direction,
       scene: JSON.stringify(scene),
       history: [],
       attachment: 'photo',
@@ -1533,14 +1567,14 @@ async function generatePhoto() {
       throw Error('The scene changed. Generate again when ready.')
     if (!answer.artist || !answer.shots.length) throw Error('The provider returned an incomplete plan.')
     directing = undefined
-    createDrawing(answer, { ...plan, answer })
+    createDrawing(answer, { ...plan, answer }, input('review-auto').checked)
   } catch (error) {
     if (directing !== request) return
     cancelPlan()
     report.textContent = (error as Error).message + ' Retry or choose Local AI.'
   }
 }
-function createDrawing(proposal?: Answer, plan?: PhotoPlan) {
+function createDrawing(proposal?: Answer, plan?: PhotoPlan, review = false) {
   if (!original || pointer !== undefined || controller || planner || directing) return
   stop()
   const current = strokes, edit = story
@@ -1657,6 +1691,11 @@ function createDrawing(proposal?: Answer, plan?: PhotoPlan) {
       ' min at natural speed. Press Replay to watch.' +
       (proposal?.shots.length ? (applied ? ' Story edits applied.' : ' No matching camera interval.') : '')
     get('image-tools').scrollIntoView({ block: 'nearest' })
+    // The director watches its own plan before anyone presses Play.
+    if (review) {
+      const made = report.textContent ?? ''
+      setTimeout(() => void reviewCut(made))
+    }
   }
   worker.postMessage({ pixels, options, ai, guidance }, [pixels.buffer])
 }
@@ -1673,6 +1712,184 @@ function applyDirection(answer: Answer) {
   saveSettings()
   return true
 }
+
+// Render the moments the director should see. Each frame is measured in
+// the delivered crop, then the editor returns to where it was.
+async function shootRushes(signal: AbortSignal) {
+  stop()
+  if (inking) leaveDrawing()
+  if (inspecting) inspect(false)
+  resetLift()
+  const back = position, backTime = playhead
+  const format = chosenFormat(), area = crop(format)
+  const score = art.score
+  const toScreen = (at: number) => screenTime(at)
+  const cuts = art.shots ?? []
+  const film: Film = {
+    runtime: runtime(),
+    firstSand: toScreen(score.firstContact / duration()),
+    // The pulled-back Reveal shot, or the last contact without one.
+    reveal: toScreen(art.shots?.find(c => c.name === 'Reveal')?.start ??
+      Math.min(1, (score.firstContact + (score.samples.at(-1)?.t ?? 0)) / duration())),
+    shots: cuts.map(c => ({ name: c.name, from: toScreen(c.start), to: toScreen(c.end), ...(c.pip && { pip: c.pip }) })),
+    beats: timing?.beats ?? [],
+  }
+  const kx = canvas.width / 1080, ky = canvas.height / 1920
+  // Where sand was drawn, in glass pixels. Empty glass may leave the frame.
+  const bounds = [width, height, 0, 0]
+  for (const { points, radius } of strokes)
+    for (const [x, y] of points) {
+      bounds[0] = Math.min(bounds[0], x - radius)
+      bounds[1] = Math.min(bounds[1], y - radius)
+      bounds[2] = Math.max(bounds[2], x + radius)
+      bounds[3] = Math.max(bounds[3], y + radius)
+    }
+  if (bounds[2] <= bounds[0]) bounds.splice(0, 4, 0, 0, width, height)
+  bounds.splice(0, 4, Math.max(0, bounds[0]), Math.max(0, bounds[1]), Math.min(width, bounds[2]), Math.min(height, bounds[3]))
+  const frames: Frame[] = [], cells: Parameters<typeof contactSheet>[0] = [], faces: typeof cells = []
+  try {
+    for (const [i, moment] of moments(film).entries()) {
+      if (signal.aborted) throw Error('Cancelled.')
+      report.textContent = 'Rendering rushes for the director · ' + (i + 1) + '…'
+      draw(timing?.sourceAt(moment.time) ?? moment.time / duration(), false, undefined, moment.time)
+      const shot = cuts.findLast(c => c.start <= position)?.name ?? ''
+      const frame: Frame = { ...moment, n: i + 1, shot }
+      const camera = art.camera, pivot = art.pivot
+      const local = (u: number, v: number) => ({ x: (u * 1080 - area.x) / area.width, y: (v * 1920 - area.y) / area.height })
+      if (camera) {
+        if (pivot?.scout) {
+          const visor = visorInFrame(camera, pivot, pivot.scout.lift)
+          if (visor) frame.pip = { ...local(visor.x, visor.y), width: (visor.width * 1080) / area.width }
+        }
+        let seen = 0, count = 0
+        const box: [number, number, number, number] = [1, 1, 0, 0]
+        for (let gx = 0; gx <= 6; gx++)
+          for (let gy = 0; gy <= 4; gy++) {
+            count++
+            const at = inFrame(camera, bounds[0] + ((bounds[2] - bounds[0]) * gx) / 6, bounds[1] + ((bounds[3] - bounds[1]) * gy) / 4)
+            if (!at) continue
+            const p = local(...at)
+            if (p.x >= 0 && p.x <= 1 && p.y >= 0 && p.y <= 1) seen++
+            box[0] = Math.min(box[0], p.x)
+            box[1] = Math.min(box[1], p.y)
+            box[2] = Math.max(box[2], p.x)
+            box[3] = Math.max(box[3], p.y)
+          }
+        frame.drawing = { visible: seen / count, box }
+      }
+      frames.push(frame)
+      const still = document.createElement('canvas')
+      still.width = 270
+      still.height = Math.round((270 * area.height) / area.width)
+      still.getContext('2d')!.drawImage(canvas, area.x * kx, area.y * ky, area.width * kx, area.height * ky, 0, 0, still.width, still.height)
+      const label = '#' + frame.n + ' ' + formatTime(moment.time) + ' ' + (moment.kind === 'shot' ? shot : moment.label)
+      cells.push({ image: still, width: still.width, height: still.height, label })
+      if (moment.kind === 'pip' && frame.pip && camera && pivot?.scout) {
+        const visor = visorInFrame(camera, pivot, pivot.scout.lift)!
+        const side = Math.max(160, 3.2 * visor.width * 1080) * kx
+        const face = document.createElement('canvas')
+        face.width = face.height = 240
+        face.getContext('2d')!.drawImage(canvas, visor.x * canvas.width - side / 2, visor.y * canvas.height - side / 2, side, side, 0, 0, 240, 240)
+        faces.push({ image: face, width: 240, height: 240, label: 'Pip #' + frame.n })
+      }
+      // Let the panel repaint between frames.
+      await new Promise(resolve => setTimeout(resolve))
+    }
+  } finally {
+    draw(back, back === 1, undefined, backTime)
+  }
+  const top = document.createElement('canvas')
+  top.width = 480
+  top.height = Math.round((480 * height) / width)
+  art.copyDrawing(top)
+  const scout = input('machine').checked && input('scout').checked && select('mechanism').value === 'pivot'
+  const found = checks(film, frames, { vertical: format === 'vertical', scout })
+  const reference = original && source.width ? { image: source, width: source.width, height: source.height, label: 'Reference photo' } : undefined
+  return {
+    image: contactSheet(cells, reference, { image: top, width: top.width, height: top.height, label: 'Finished sand · from above' }, faces),
+    manifest: manifest(film, frames, found, !!reference),
+    checks: found,
+  }
+}
+
+async function reviewCut(after = '') {
+  if (!strokes.length || controller || planner || directing || reviewing || pointer !== undefined) return
+  if (provider.disabled) {
+    report.textContent = 'Finish the current chat request first.'
+    return
+  }
+  const request = new AbortController()
+  reviewing = request
+  busyPhoto(true)
+  get('image-review').hidden = true
+  try {
+    const rushes = await shootRushes(request.signal)
+    const session = studioSession()
+    const chosen = { provider: provider.value as PhotoPlan['provider'], model: models.get() }
+    report.textContent = provider.selectedOptions[0].text +
+      (chosen.model ? ' · ' + models.label(chosen.provider, chosen.model) : '') + ' is reviewing the rushes…'
+    const answer = await requestStudio({
+      ...chosen,
+      question: 'Review the rendered rushes of this film and decide whether to keep it or revise the story and Pip. ' +
+        (direction.value.trim() ? 'The creative brief was: ' + direction.value.trim() : ''),
+      scene: JSON.stringify({
+        ...session.scene,
+        review: rushes.manifest,
+        directorPlan: lastPlan?.answer.message,
+      }),
+      history: [],
+      attachment: 'review',
+      image: rushes.image,
+    }, request.signal)
+    if (reviewing !== request) return
+    showReview(answer, rushes, session)
+    report.textContent = (after ? after + ' ' : '') +
+      (get('review-actions').hidden ? 'The director would keep this cut.' : 'The director proposes a revision below.')
+  } catch (error) {
+    if (reviewing !== request) return
+    report.textContent = (after ? after + ' ' : '') + (request.signal.aborted ? 'Review cancelled.'
+      : 'Review unavailable: ' + (error as Error).message)
+  } finally {
+    if (reviewing === request) {
+      reviewing = undefined
+      busyPhoto(false)
+    }
+  }
+}
+
+function showReview(answer: Review, rushes: Awaited<ReturnType<typeof shootRushes>>, session: ReturnType<typeof studioSession>) {
+  const list = (id: string, items: string[]) =>
+    get(id).replaceChildren(...items.map(text => Object.assign(document.createElement('li'), { textContent: text })))
+  const edits = answer.verdict === 'revise' && (answer.shots.length > 0 || answer.changes.length > 0)
+  get('review-verdict').textContent = edits ? 'Revise' : 'Keep'
+  get('review-message').textContent = answer.message
+  list('review-notes', answer.notes.map(n => (n.frame ? '#' + n.frame + ' · ' : '') + n.note))
+  list('review-checks', rushes.checks)
+  get('review-changes').replaceChildren(...(edits ? proposalLines(answer) : [])
+    .map(text => Object.assign(document.createElement('p'), { textContent: text })))
+  get<HTMLImageElement>('review-sheet').src = rushes.image
+  get('review-actions').hidden = !edits
+  button('review-apply').onclick = () => {
+    try {
+      applyAnswer(answer, session)
+      get('review-actions').hidden = true
+      get('review-changes').replaceChildren()
+      get('review-verdict').textContent = 'Revised'
+      showTab('photo')
+      report.textContent = 'Revision applied. Undo is available, or choose Review cut to check it again.'
+    } catch (error) {
+      report.textContent = (error as Error).message
+    }
+  }
+  get('image-review').hidden = false
+  get('image-review').scrollIntoView({ block: 'nearest' })
+}
+button('review-dismiss').onclick = () => {
+  get('review-actions').hidden = true
+  get('review-changes').replaceChildren()
+  report.textContent = 'Kept the current cut.'
+}
+button('review-cut').onclick = () => void reviewCut()
 
 function studioScene() {
   return {
@@ -1691,6 +1908,14 @@ function studioScene() {
 
 function prepareEdits(answer: Answer, scene: ReturnType<typeof studioScene>) {
   const changes = validateChanges(scene.controls, answer.changes)
+  if (answer.shots.some(s => s.acting && !validBeats(s.acting)))
+    throw Error('Pip needs up to four valid beats in increasing time order per shot.')
+  if (answer.shots.some(s => s.angle === 'Keep' && !s.pip && !s.acting))
+    throw Error('A Pip-only edit needs a reaction.')
+  if (answer.shots.some(s => s.acting?.length || (s.pip && s.pip !== 'auto')) &&
+    (['machine', 'scout', 'mechanism'] as const).some(id =>
+      (changes[id] ?? scene.controls[id].value) !== (id === 'mechanism' ? 'pivot' : 'true')))
+    throw Error('Pip reactions need the visible pivot arm and Scout enabled under Machine.')
   const layered = !!answer.artist || bare
   const marks = drawMarks(answer.marks, layered)
   const manual = Object.keys(changes).some(id => id.startsWith('view-'))
@@ -1769,11 +1994,12 @@ function openChat() {
   chat.scrollIntoView({ block: 'nearest' })
 }
 
-studioChat(openChat, () => {
+// What Studio is told about the film, with the state an edit must still
+// match when it is applied.
+function studioSession() {
   const drawing = strokes
   const edit = story
   const score = art.score
-  const photoPlan = original && lastPlan?.crop === input('image-crop').valueAsNumber ? lastPlan.answer : undefined
   const context = studioScene()
   const scene = {
     ...context,
@@ -1781,43 +2007,52 @@ studioChat(openChat, () => {
     camera: select('camera').value, machine: input('machine').checked && select('mechanism').value,
     material: score.material, light: settings().light, hasPhoto: !!original,
   }
+  return { drawing, edit, score, context, scene }
+}
+
+function applyAnswer(answer: Answer, { drawing, edit, score, context }: ReturnType<typeof studioSession>) {
+  if (controller || planner || directing || reviewing || inking || pointer !== undefined)
+    throw Error('Finish editing or exporting first.')
+  if (drawing !== strokes || edit !== story || score.samples !== art.score.samples)
+    throw Error('The drawing or story changed. Ask Studio for a new edit.')
+  if (JSON.stringify(context) !== JSON.stringify(studioScene()))
+    throw Error('Scene settings changed. Ask Studio for a new edit.')
+  const { changes, marks } = prepareEdits(answer, context)
+  if (answer.artist) {
+    if (!original) throw Error('Reopen the photo before applying.')
+    showTab('photo')
+    get('image-tools').scrollIntoView({ block: 'nearest' })
+    createDrawing(answer, method.value === 'director' ? {
+      answer, provider: provider.value as PhotoPlan['provider'], model: models.get(),
+      crop: input('image-crop').valueAsNumber, direction: direction.value,
+    } : undefined)
+  } else {
+    if (answer.shots.length && !strokes.length && !marks.length)
+      throw Error('Create a drawing before applying a story.')
+    stop()
+    inspect(false)
+    if (marks.length) replace({ strokes: strokes.concat(marks), bare, story, controls: changes })
+    else {
+      remember(changes)
+      setControls(changes)
+      applySettings('camera')
+      if (photoDrawing === strokes && position === 1) art.copyDrawing(result)
+    }
+    if (answer.shots.length) {
+      if (!applyDirection(answer)) throw Error('Settings applied. No matching camera interval. Undo is available.')
+      showTab('camera')
+    }
+  }
+}
+
+studioChat(openChat, () => {
+  const session = studioSession()
+  const photoPlan = original && lastPlan?.crop === input('image-crop').valueAsNumber ? lastPlan.answer : undefined
   return {
-    scene, photo: original ? source : undefined, frame: canvas,
+    scene: session.scene, photo: original ? source : undefined, frame: canvas,
     photoPlan: photoPlan && { artist: photoPlan.artist, shots: photoPlan.shots, changes: photoPlan.changes, marks: photoPlan.marks },
     direction: method.value === 'director' ? direction.value.trim() : undefined,
-    apply(answer) {
-      if (controller || planner || directing || inking || pointer !== undefined) throw Error('Finish editing or exporting first.')
-      if (drawing !== strokes || edit !== story || score.samples !== art.score.samples)
-        throw Error('The drawing or story changed. Ask Studio for a new edit.')
-      if (JSON.stringify(context) !== JSON.stringify(studioScene()))
-        throw Error('Scene settings changed. Ask Studio for a new edit.')
-      const { changes, marks } = prepareEdits(answer, context)
-      if (answer.artist) {
-        if (!original) throw Error('Reopen the photo before applying.')
-        showTab('photo')
-        get('image-tools').scrollIntoView({ block: 'nearest' })
-        createDrawing(answer, method.value === 'director' ? {
-          answer, provider: provider.value as PhotoPlan['provider'], model: models.get(),
-          crop: input('image-crop').valueAsNumber, direction: direction.value,
-        } : undefined)
-      } else {
-        if (answer.shots.length && !strokes.length && !marks.length)
-          throw Error('Create a drawing before applying a story.')
-        stop()
-        inspect(false)
-        if (marks.length) replace({ strokes: strokes.concat(marks), bare, story, controls: changes })
-        else {
-          remember(changes)
-          setControls(changes)
-          applySettings('camera')
-          if (photoDrawing === strokes && position === 1) art.copyDrawing(result)
-        }
-        if (answer.shots.length) {
-          if (!applyDirection(answer)) throw Error('Settings applied. No matching camera interval. Undo is available.')
-          showTab('camera')
-        }
-      }
-    },
+    apply: answer => applyAnswer(answer, session),
   }
 })
 
@@ -2088,7 +2323,7 @@ function summarize() {
     long
   const still = formats[format]
   get('still-summary').textContent =
-    (stillAt === 'now' ? 'At ' + formatTime(screenTime(position)) : 'The finished drawing') +
+    (stillAt === 'now' ? 'At ' + formatTime(playhead) : 'The finished drawing') +
     ` · ${still.width} × ${still.height}` +
     (format === 'vertical' ? '' : ' · centre crop')
   get('export-file').textContent = fileName(
@@ -2128,7 +2363,7 @@ function download(blob: Blob, name: string) {
 // Copy the visible picture, or the finished drawing, at full resolution.
 function still(at: 'now' | 'end', format: Format, type: string) {
   stop()
-  const back = position
+  const back = position, backTime = playhead
   if (at === 'end') {
     if (inking) leaveDrawing()
     if (inspecting) inspect(false)
@@ -2142,7 +2377,7 @@ function still(at: 'now' | 'end', format: Format, type: string) {
   const kx = canvas.width / 1080,
     ky = canvas.height / 1920
   out.getContext('2d')!.drawImage(canvas, area.x * kx, area.y * ky, area.width * kx, area.height * ky, 0, 0, out.width, out.height)
-  if (at === 'end') draw(back, back === 1)
+  if (at === 'end') draw(back, back === 1, undefined, backTime)
   return new Promise<Blob>((resolve, reject) =>
     out.toBlob((blob) => (blob ? resolve(blob) : reject(Error('Could not encode the still.'))), 'image/' + type, 0.93),
   )
@@ -2243,7 +2478,8 @@ async function exportVideo() {
     return {
       async render(t) {
         const progress = t / seconds
-        playback.draw(edit ? edit.sourceAt(progress * edit.seconds) : progress)
+        const time = progress * (edit?.seconds ?? seconds)
+        playback.draw(edit ? edit.sourceAt(time) : progress, undefined, 0, undefined, { acting: edit?.actingAt(time) })
         out?.drawImage(full, area.x, area.y, area.width, area.height, 0, 0, target.width, target.height)
       },
       dispose() {
@@ -2280,7 +2516,7 @@ async function exportVideo() {
         audio: audio
           ? (length, trim) =>
               edit
-                ? edit.audio(lightboxAudio(score, score.duration, 0, level, exportMix, recordings), length, trim)
+                ? edit.audio(lightboxAudio(score, score.duration, 0, level, exportMix, recordings), length, trim, level * exportMix.joints)
                 : lightboxAudio(score, length, trim, level, exportMix, recordings)
           : undefined,
       },

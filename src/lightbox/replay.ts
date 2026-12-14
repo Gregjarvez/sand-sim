@@ -20,6 +20,8 @@ import { travel, views, type Move, type View } from './camera.ts'
 import { createSet } from './set.ts'
 import { loadScenery } from './stage/scenery.ts'
 import { defaults, gateCloseTime, pivotPath, pourHeight, type Elbow, type Pivot } from './pivot.ts'
+import { act, type Acting } from './acting.ts'
+import { perform, scoutAt } from './scout.ts'
 import { flatArm } from './stage/pivot-flat.ts'
 import { framing, inspectView, rackView, type AutomaticView } from './framing.ts'
 
@@ -37,6 +39,7 @@ export type FilmSettings = {
   move?: Move
   // Show the drawing machine in the 3D set.
   machine?: boolean
+  scout?: boolean
   mechanism?: 'pivot' | 'bridge'
   head?: Head
   feed?: number
@@ -54,7 +57,7 @@ export type FilmSettings = {
   cue?: Cue
 }
 
-type Preview = { inspect?: boolean; lift?: number; drawing?: boolean; fixed?: View }
+type Preview = { acting?: Acting; inspect?: boolean; lift?: number; drawing?: boolean; fixed?: View }
 function usesPivot(settings: FilmSettings) {
   return !!(settings.view || settings.overheadArm) && settings.mechanism !== 'bridge'
 }
@@ -151,6 +154,7 @@ export async function replay(
       film,
       {
         head: usesPivot(settings) ? settings.head : 'sleeve',
+        scout: settings.scout && settings.machine && usesPivot(settings),
         vibration: settings.vibration,
         elbow: settings.elbow ?? defaults.elbow,
         clearance: settings.clearance ?? defaults.clearance,
@@ -174,6 +178,7 @@ export async function replay(
       next.pour !== old.pour ||
       (bare && (next.material !== old.material || !!next.view !== !!old.view)) ||
       next.machine !== old.machine ||
+      next.scout !== old.scout ||
       usesPivot(next) !== usesPivot(old) ||
       next.overheadArm !== old.overheadArm ||
       next.head !== old.head ||
@@ -241,8 +246,10 @@ export async function replay(
       time < lead ? supply.at(film.pourTime(time), usesPivot(settings) && settings.head === 'wheel') : undefined
     const contactTime = settling === undefined ? time - firstContact : (motion.samples.at(-1)?.t ?? 0) + settling
     // The knobs set the lamp. Before a dialled reveal the table is warm white.
-    const marker = settings.tracking === 'story' && !preview.drawing && !preview.inspect
-      ? settings.story?.markers?.findLast(m => m.start <= progress) : undefined
+    const markers = settings.tracking === 'story' && !preview.drawing && !preview.inspect
+      ? settings.story?.markers : undefined
+    const index = markers?.findLastIndex(m => m.start <= progress) ?? -1
+    const marker = markers?.[index]
     const target = marker?.hue ? { hue: marker.hue, tint: 60 } : settings.light ?? opening
     const colour = marker?.hue ? backlight(target.hue, target.tint) : settings.backlight
     let lamp = colour && lampAt(film.dial, time - firstContact, target, colour)
@@ -259,6 +266,14 @@ export async function replay(
     const armLayout = usesPivot(settings)
     const visible = settings.machine && !preview.drawing
     pivot = armLayout && visible ? arm.pose(time, preview.lift) : undefined
+    if (pivot && arm.scout) {
+      const base = scoutAt(time, arm.lastContact, film.toolPlan?.clicks ?? [], firstContact)
+      const end = markers?.[index + 1]?.start ?? 1
+      pivot.scout = marker?.pip
+        ? perform(base, marker.pip, time - marker.start * duration, (end - marker.start) * duration)
+        : base
+      if (marker && preview.acting) pivot.scout = act(pivot.scout, preview.acting)
+    }
     view = cameraAt(progress, seconds, preview)
     const inventory = bare && film.toolPlan
       ? film.toolPlan.tank.at(contactTime, (pivot ?? arm.spindle(time)).dose ?? 0)
@@ -451,6 +466,7 @@ export async function replay(
       score.bare = bare
       score.metered = wheel
       if (settings.machine && (usesPivot(settings) || settings.view)) score.axes = axes
+      if (arm.scout && motion.samples.length) score.scoutFinish = arm.lastContact
       return score
     },
     get lead() {

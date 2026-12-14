@@ -28,6 +28,8 @@ for (const provider of ['codex', 'claude']) {
         assert.ok(schema.required.includes('changes'))
         assert.ok(schema.properties.artist.anyOf[0].required.includes('palette'))
         assert.ok(schema.properties.marks.items.required.includes('material'))
+        assert.ok(schema.properties.shots.items.required.includes('pip'))
+        assert.ok(schema.properties.shots.items.required.includes('acting'))
         assert.ok(schema.properties.changes.items.properties.control.enum.includes('light-brightness'))
         assert.deepEqual(schema.properties.marks.items.properties.tool.enum, Object.keys(tools))
         await writeFile(directory + '/result.json', JSON.stringify(reply))
@@ -166,4 +168,82 @@ test('Studio can adjust shot lighting, audio, lens and transition without touchi
   assert.equal(edit[1].speed, 0.75)
   assert.equal(edit[1].orbit, -20)
   assert.equal(edit[2].brightness, 1)
+})
+
+test('Pip-only direction can change protected shots without cutting the camera or retiming', () => {
+  const score = { duration: 10, firstContact: 2, samples: [{ t: 0 }, { t: 6 }] }
+  const shots = [
+    { name: 'Pickup', start: 0, end: 0.2 },
+    { name: 'Arm', start: 0.2, end: 0.8, speed: 0.5, pip: 'focus' },
+    { name: 'Reveal', start: 0.8, end: 1, zoom: 1.2 },
+  ]
+  const edits = [{ at: 0, angle: 'Keep', pip: 'nod' }, { at: 100, angle: 'Keep', pip: 'celebrate' }]
+  assert.deepEqual(directShots(score, shots, edits), [
+    { name: 'Pickup', start: 0, pip: 'nod' },
+    { name: 'Arm', start: 0.2, speed: 0.5, pip: 'focus' },
+    { name: 'Reveal', start: 0.8, zoom: 1.2, pip: 'celebrate' },
+  ])
+})
+
+test('a camera insert carries its own Pip reaction and preserves neighbours and saved plans', async () => {
+  const { answer, providerAnswer } = await import('../src/studio/contract.ts')
+  const { readStory, cues } = await import('../src/lightbox/story.ts')
+  const { describe } = await import('../src/studio/direction.ts')
+  const shot = { at: 30, angle: 'Side', motion: 'still', seconds: 2, zoom: 100, light: 'keep', speed: 'natural',
+    volume: null, stop: null, blend: null, orbit: null, brightness: null }
+  assert.ok(answer.safeParse({ ...reply, shots: [shot] }).success)
+  assert.ok(!answer.safeParse({ ...reply, shots: [{ ...shot, pip: 'unknown' }] }).success)
+  const plan = providerAnswer.parse({ ...reply, shots: [{ ...shot, pip: 'surprise', acting: null }] })
+  const score = { duration: 10, firstContact: 0, samples: [{ t: 0 }, { t: 10 }] }
+  const markers = directShots(score, [{ start: 0, end: 1, name: 'Arm', pip: 'focus' }], plan.shots)
+  assert.deepEqual(readStory({ markers }).markers.map(m => m.pip), ['focus', 'surprise', 'focus'])
+  const scene = describe(score, cues(markers), 0)
+  assert.equal(scene.cuts[1][scene.cutColumns.indexOf('pip')], 'surprise')
+  assert.equal(readStory({ markers: [{ name: 'Arm', start: 0, pip: 'bad' }] }).markers, undefined)
+})
+
+test('camera inserts keep existing acting beats at their original times without repeating pauses', () => {
+  const score = { duration: 10, firstContact: 0, samples: [{ t: 0 }, { t: 10 }] }
+  const acting = [10, 40, 80].map(at => ({ at, pause: 0.4 }))
+  const shots = [{ start: 0, end: 1, name: 'Arm', acting }]
+  const markers = directShots(score, shots, [{ at: 30, seconds: 2, angle: 'Side', zoom: 100, speed: 'natural', light: 'keep' }])
+  assert.deepEqual(markers.map((m, i) => {
+    const span = (markers[i + 1]?.start ?? 1) - m.start
+    assert.equal(m.acting.length, 1)
+    return Math.round(m.start * 100 + m.acting[0].at * span)
+  }), [10, 40, 80])
+})
+
+test('a review asks for a verdict on the rushes and can never replace the drawing', async () => {
+  const verdict = { ...reply, verdict: 'revise', notes: [{ frame: 3, note: 'Pip is too small.' }],
+    artist: { palette: 'mono', detail: 50, contrast: 100, texture: 50, relief: 0, passes: 1, regions: [] },
+    marks: [{ tool: 'stylus', width: 8, pressure: 40, points: [{ x: 1, y: 1 }], material: null }] }
+  assert.ok(brief.safeParse({ ...request, provider: 'claude', attachment: 'review' }).success)
+  for (const provider of ['codex', 'claude']) {
+    const model = cliModel(provider, async (cli, args, directory, input) => {
+      if (provider === 'codex') {
+        assert.match(input, /REVIEW\. The attached image is a contact sheet/)
+        const schema = JSON.parse(await readFile(directory + '/answer.json'))
+        assert.deepEqual(schema.properties.verdict.enum, ['keep', 'revise'])
+        assert.ok(schema.properties.notes.items.required.includes('frame'))
+        await writeFile(directory + '/result.json', JSON.stringify(verdict))
+        return ''
+      }
+      assert.match(JSON.parse(input).message.content[0].text, /REVIEW\./)
+      assert.ok(JSON.parse(args[args.indexOf('--json-schema') + 1]).required.includes('verdict'))
+      return JSON.stringify({ type: 'result', structured_output: verdict })
+    })
+    const output = await consult({ ...request, provider, attachment: 'review' }, new AbortController().signal, model)
+    assert.equal(output.verdict, 'revise')
+    assert.deepEqual(output.notes, verdict.notes)
+    assert.equal(output.artist, null)
+    assert.deepEqual(output.marks, [])
+  }
+  // An ordinary request keeps its own schema.
+  const plain = cliModel('claude', async (cli, args, directory, input) => {
+    assert.doesNotMatch(JSON.parse(input).message.content[0].text, /REVIEW\./)
+    assert.ok(!JSON.parse(args[args.indexOf('--json-schema') + 1]).required.includes('verdict'))
+    return JSON.stringify({ type: 'result', structured_output: reply })
+  })
+  await consult({ ...request, provider: 'claude' }, new AbortController().signal, plain)
 })

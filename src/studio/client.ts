@@ -1,4 +1,4 @@
-import type { Answer, Brief, ModelChoice } from './contract.ts'
+import type { Answer, Brief, ModelChoice, Review } from './contract.ts'
 
 export function thumbnail(source: HTMLCanvasElement) {
   const canvas = document.createElement('canvas')
@@ -9,7 +9,9 @@ export function thumbnail(source: HTMLCanvasElement) {
   return canvas.toDataURL('image/jpeg', 0.85)
 }
 
-export async function requestStudio(request: Brief, signal: AbortSignal): Promise<Answer> {
+export function requestStudio(request: Brief & { attachment: 'review' }, signal: AbortSignal): Promise<Review>
+export function requestStudio(request: Brief, signal: AbortSignal): Promise<Answer>
+export async function requestStudio(request: Brief, signal: AbortSignal): Promise<Answer | Review> {
   if (!['localhost', '127.0.0.1', '[::1]'].includes(location.hostname) || location.protocol !== 'http:')
     throw Error('Start Sand Studio with npm run dev and open the localhost URL.')
   const response = await fetch('/api/studio', {

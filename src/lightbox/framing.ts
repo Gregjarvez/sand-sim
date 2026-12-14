@@ -145,7 +145,7 @@ function trackingTake(
       stop: mix(4, 6.3, ease(distance, 60, 146)),
     }
     const view = travel(raw, move, seconds * progress, progress)
-    let minimum = fitHead(view, tip, path.head)
+    let minimum = fitHead(view, tip, path.head, path.scout)
     // A push or orbit can clip the finished drawing even with a perfectly
     // framed spindle. Leave room for all four corners as the tip parks.
     if (box && !follow && reveal > 0) {

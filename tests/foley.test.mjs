@@ -467,3 +467,41 @@ test('supply visits sound at the bowls while travel between them stays quiet', (
     assert.equal(rms(range(track, start - 0.1, start - 0.04)), 0)
   }
 })
+
+test('Scout sings only on the joint track at wake and finish, including faster exports', () => {
+  const score = { ...film([line]), axes: () => [0, 0, 0, 0] }
+  const finish = score.firstContact + score.samples.at(-1).t
+  for (const speed of [1, 2]) {
+    const seconds = score.duration / speed
+    const plain = filmTracks(score, seconds)
+    const scout = filmTracks({ ...score, scoutFinish: finish }, seconds)
+    const notes = scout.joints.pcm
+    assert.equal(rms(plain.joints.pcm), 0)
+    assert.ok(rms(range(notes, 0, 0.5)) > 0)
+    assert.equal(rms(range(notes, 0.5, finish / speed)), 0)
+    assert.ok(rms(range(notes, finish / speed, seconds)) > 0)
+    assert.deepEqual(scout.sand.pcm, plain.sand.pcm)
+    assert.deepEqual(scout.drawing.pcm, plain.drawing.pcm)
+  }
+})
+
+test('acting holds the source and its sound while the chirp and expression run on screen time', () => {
+  const acting = [{ at: 50, seconds: 1, pause: 0.8, chirp: 'happy' }]
+  const markers = [{ start: 0, speed: 2, acting }, { start: 0.5, speed: 1 }]
+  const timing = storyTime(markers, 4)
+  assert.equal(timing.seconds, 3.8)
+  assert.equal(storyTime(markers, 4, false).seconds, 3)
+  assert.equal(timing.sourceAt(0.6), 0.25)
+  assert.equal(timing.sourceAt(1.25), 0.25)
+  assert.equal(timing.actingAt(0.75).elapsed, 0.25)
+  assert.equal(timing.actingAt(1.8), undefined)
+  assert.equal(timing.screenAt(0.5), 1.8)
+  const source = new AudioBuffer({ numberOfChannels: 1, length: rate * 4, sampleRate: rate })
+  source.getChannelData(0).fill(0.2)
+  const quiet = timing.audio(source).pcm
+  assert.equal(rms(range(quiet, 0.5, 1.3)), 0)
+  assert.ok(rms(range(quiet, 1.31, 1.4)) > 0.19)
+  const notes = timing.audio(source, timing.seconds, 0, 1).pcm
+  assert.ok(rms(range(notes, 0.5, 1)) > 0)
+  assert.equal(rms(range(notes, 1, 1.3)), 0)
+})

@@ -343,7 +343,7 @@ export function createSet() {
     const { rig, pivot } = shot
     arm.group.visible = receiver.visible = !!pivot
     device.update(shot.dial)
-    if (pivot) arm.move(pivot, shot.held, supplyMaterial, twist(pivot.knob, shot.dial))
+    if (pivot) arm.move(pivot, shot.held, supplyMaterial, camera, twist(pivot.knob, shot.dial))
     arm.spray(time, supplyMaterial, shot.trail, pivot?.head === 'wheel', shot.impact)
     cast.visible = !!rig || !!pivot
     if (pivot) {

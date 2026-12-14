@@ -182,6 +182,27 @@ export function onGlass(camera: PerspectiveCamera, u: number, v: number): [numbe
   return [camera.position.x + k * ray.x - left, -(camera.position.y + k * ray.y) - top]
 }
 
+// Where a point of the set appears in the picture, (0, 0) top left to
+// (1, 1) bottom right. Glass pixels lie at z = 0, with y down.
+const point = new Vector3()
+export function inFrame(camera: PerspectiveCamera, x: number, y: number, z = 0): [number, number] | undefined {
+  point.set(x + left, -(y + top), z).project(camera)
+  if (point.z < -1 || point.z > 1) return
+  return [(point.x + 1) / 2, (1 - point.y) / 2]
+}
+
+// Pip's visor as the camera sees it: its centre, and its width as a share
+// of the picture width. The visor is 118 units wide and faces the lens.
+const across = new Vector3()
+export function visorInFrame(camera: PerspectiveCamera, p: Spindle, lift = 0) {
+  const z = p.z + 250 + lift
+  const centre = inFrame(camera, p.x, p.y, z)
+  across.setFromMatrixColumn(camera.matrixWorld, 0).multiplyScalar(59)
+  const edge = inFrame(camera, p.x + across.x, p.y - across.y, z + across.z)
+  if (!centre || !edge) return
+  return { x: centre[0], y: centre[1], width: 2 * Math.hypot(edge[0] - centre[0], (edge[1] - centre[1]) * 16 / 9) }
+}
+
 // The 36 mm gate is vertical. Project the foot and the cap of the
 // spindle onto the camera axes to find a safe distance for the lens.
 export function required(v: View, x: number, y: number, z: number, margin: number) {
@@ -198,9 +219,12 @@ export function required(v: View, x: number, y: number, z: number, margin: numbe
   return Math.max(side, high, low) + depth * Math.cos(pitch) + cap * Math.sin(pitch)
 }
 
-export function fitHead(view: View, tip: Spindle, head: Head) {
+export function fitHead(view: View, tip: Spindle, head: Head, scout = false) {
   const minimum = required(view, tip.x, tip.y, 200 + tip.z + 42 * tip.nozzle, 1.8)
   const metered = head === 'wheel'
   const hopperX = tip.x + (metered ? wheelOffset : -78)
-  return Math.max(minimum, required(view, hopperX, tip.y + (metered ? 0 : 17), 246 + tip.z, 2))
+  const hopper = required(view, hopperX, tip.y + (metered ? 0 : 17), 246 + tip.z, 2)
+  // Include the visor at the top of its bounce, with room for both fins.
+  const ears = scout ? required(view, tip.x, tip.y, 308 + tip.z, 3.4) : 0
+  return Math.max(minimum, hopper, ears)
 }
