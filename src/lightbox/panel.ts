@@ -239,6 +239,7 @@ export function mountPanel() {
         <button id="remove" class="wide quiet" hidden><i data-lucide="x"></i>Remove guide</button>
         <div id="photo-filters" class="segmented filters" role="group" aria-label="Show photos" hidden>
           <button data-filter="all" aria-pressed="true">All <span></span></button>
+          <button data-filter="fit" aria-pressed="false">Best fit <span></span></button>
           <button data-filter="drawn" aria-pressed="false">Drawn <span></span></button>
           <button data-filter="new" aria-pressed="false">Not drawn <span></span></button>
         </div>
@@ -291,6 +292,38 @@ export function mountPanel() {
           <button class="primary" id="convert-image">Create drawing</button>
         </div>
         <p class="note">Replaces the drawing in one undoable step.</p>
+      </section>
+      <section id="source-finder" class="group" aria-labelledby="sources-title">
+        <div class="group-head">
+          <h2 id="sources-title">Find free photos</h2>
+          <span class="chip-mini">Open banks · No key</span>
+        </div>
+        <p class="note">Search public-domain &amp; CC image banks, auto-ranked for backlit sand contrast.</p>
+        <div id="source-presets" class="preset-chips" role="group" aria-label="Sand-friendly presets"></div>
+        <form id="source-form" class="source-search">
+          <input id="source-query" type="search" placeholder="Search silhouettes, portraits, mist…" autocomplete="off">
+          <button id="source-search" class="primary" type="submit">Search</button>
+        </form>
+        <div class="source-bar">
+          <select id="source-bank" aria-label="Image bank">
+            <option value="all">All free banks</option>
+            <option value="openverse">Openverse (CC photos)</option>
+            <option value="wikimedia">Wikimedia Commons</option>
+            <option value="cleveland">Cleveland Museum (CC0)</option>
+          </select>
+          <label class="check source-rank-label" title="Sort results by live backlit sand suitability score">
+            <input type="checkbox" id="source-rank" checked>
+            <span id="source-rank-icon"></span>
+            <span>Rank by sand fit</span>
+          </label>
+        </div>
+        <p class="note" role="status" id="source-status"></p>
+        <div id="source-results" class="source-grid"></div>
+        <button id="source-more" class="wide bordered" type="button" hidden>More results</button>
+        <form id="source-url-form" class="source-url">
+          <input id="source-url" type="url" placeholder="Or paste a direct image URL (Pinterest, web…)" autocomplete="off">
+          <button id="source-url-import" class="bordered" type="submit">Import URL</button>
+        </form>
       </section>
       <section class="group" aria-labelledby="ai-title">
         <div class="group-head"><h2 id="ai-title">Studio AI</h2></div>

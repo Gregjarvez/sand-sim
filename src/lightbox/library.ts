@@ -1,21 +1,25 @@
-import { createElement, Brush, ScanLine, ShieldCheck, Sparkles, Trash2, type IconNode } from 'lucide'
+import { createElement, Brush, CheckCircle2, ScanLine, ShieldCheck, Sparkles, Trash2, type IconNode } from 'lucide'
 import type { Answer, Brief } from '../studio/contract.ts'
+import { assessImage, isGoodFit, type PhotoFit } from './suitability.ts'
 
 export type PhotoPlan = { answer: Answer; crop: number; provider: Brief['provider']; model?: string; direction: string }
 // A record of the last drawing made from a photo. Only a small preview is
 // kept: drawings regenerate quickly, and a saved plan replays offline.
 export type PhotoOutput = { method: string; strokes: number; seconds: number; thumbnail: string; created: number }
-type Photo = {
+export type PhotoCredit = { title?: string; author?: string; license?: string; bankLabel?: string; sourceUrl?: string }
+export type PhotoRecord = {
   id: string
   file: File
   thumbnail: string
   added: number
   width?: number
   height?: number
+  fit?: PhotoFit
+  credit?: PhotoCredit
   plan?: PhotoPlan
   output?: PhotoOutput
 }
-type Filter = 'all' | 'drawn' | 'new'
+type Filter = 'all' | 'fit' | 'drawn' | 'new'
 export type Use = 'convert' | 'trace'
 
 const day = 864e5
@@ -86,19 +90,19 @@ function when(time: number) {
     : date.toLocaleDateString('en', { month: 'short', day: 'numeric' })
 }
 
-export function photoLibrary(open: (file: File, trace: boolean, photo: Photo) => void) {
+export function photoLibrary(open: (file: File, trace: boolean, photo: PhotoRecord) => void) {
   const list = document.getElementById('photo-list')!
   const status = document.getElementById('library-status')!
   const count = document.getElementById('photo-count')!
   const filters = document.getElementById('photo-filters')!
   const storage = document.getElementById('library-storage')!
   const drop = document.getElementById('photo-drop')!
-  let photos: Photo[] = []
+  let photos: PhotoRecord[] = []
   let filter: Filter = 'all'
   let current: { id: string; use: Use } | undefined
 
-  function row(photo: Photo) {
-    const { file, thumbnail, id, plan, output } = photo
+  function row(photo: PhotoRecord) {
+    const { file, thumbnail, id, plan, output, fit, credit } = photo
     const item = element('article', 'photo')
     item.dataset.id = id
     if (current?.id === id) item.setAttribute('aria-current', 'true')
@@ -118,11 +122,23 @@ export function photoLibrary(open: (file: File, trace: boolean, photo: Photo) =>
       pictures.append(drawn)
     }
     const info = element('span', 'info')
-    const name = element('strong', '', file.name)
-    const facts = [photo.width && photo.height ? photo.width + ' × ' + photo.height : '', formatBytes(file.size), when(photo.added)]
+    const name = element('strong', '', credit?.title || file.name)
+    const facts = [
+      photo.width && photo.height ? photo.width + ' × ' + photo.height : '',
+      credit?.bankLabel ? [credit.bankLabel, credit.license].filter(Boolean).join(' · ') : formatBytes(file.size),
+      when(photo.added),
+    ]
     const meta = element('small', 'meta', facts.filter(Boolean).join(' · '))
     const tags = element('span', 'tags')
     if (current?.id === id) tags.append(element('em', 'tag now', current.use === 'trace' ? 'Guide' : 'Open'))
+    if (fit) {
+      const tag = element('em', `tag fit fit-${fit.tier}`)
+      if (fit.tier === 'strong') tag.append(icon(CheckCircle2))
+      tag.append(fit.label + ' · ' + fit.score)
+      const detail = [fit.reasons.join(', '), fit.suggestion].filter(Boolean).join(' · ')
+      tag.title = `Sand fit ${fit.score}/100${fit.refined ? ' (AI-refined)' : ''}${detail ? ' — ' + detail : ''}`
+      tags.append(tag)
+    }
     if (output) {
       const tag = element('em', 'tag drawn')
       tag.append(icon(Brush), output.method + ' · ' + output.strokes.toLocaleString('en') + ' strokes')
@@ -162,10 +178,16 @@ export function photoLibrary(open: (file: File, trace: boolean, photo: Photo) =>
     return item
   }
 
-  const matches = (photo: Photo) => filter === 'all' || (filter === 'drawn') === !!photo.output
+  const matches = (photo: PhotoRecord) =>
+    filter === 'all'
+      ? true
+      : filter === 'fit'
+        ? isGoodFit(photo.fit)
+        : (filter === 'drawn') === !!photo.output
 
   function render() {
     const drawn = photos.filter(photo => photo.output).length
+    const goodFit = photos.filter(photo => isGoodFit(photo.fit)).length
     count.textContent = String(photos.length)
     drop.classList.toggle('compact', photos.length > 0)
     filters.hidden = photos.length < 2
@@ -173,11 +195,17 @@ export function photoLibrary(open: (file: File, trace: boolean, photo: Photo) =>
       const key = button.dataset.filter as Filter
       button.setAttribute('aria-pressed', String(key === filter))
       button.querySelector('span')!.textContent = String(
-        key === 'all' ? photos.length : key === 'drawn' ? drawn : photos.length - drawn,
+        key === 'all'
+          ? photos.length
+          : key === 'fit'
+            ? goodFit
+            : key === 'drawn'
+              ? drawn
+              : photos.length - drawn,
       )
     }
     const shown = photos.filter(matches)
-    const groups = new Map<string, Photo[]>()
+    const groups = new Map<string, PhotoRecord[]>()
     for (const photo of shown) {
       const name = dateGroup(photo.added)
       groups.set(name, [...(groups.get(name) ?? []), photo])
@@ -195,9 +223,11 @@ export function photoLibrary(open: (file: File, trace: boolean, photo: Photo) =>
       ? 'Imported photos will appear here.'
       : shown.length
         ? ''
-        : filter === 'drawn'
-          ? 'No drawings yet. Open a photo and create one.'
-          : 'Every photo has a drawing.'
+        : filter === 'fit'
+          ? 'No high-contrast sand fits yet. Try the free photo finder below.'
+          : filter === 'drawn'
+            ? 'No drawings yet. Open a photo and create one.'
+            : 'Every photo has a drawing.'
     void showStorage()
   }
 
@@ -236,10 +266,37 @@ export function photoLibrary(open: (file: File, trace: boolean, photo: Photo) =>
     storage.replaceChildren(...parts)
   }
 
+  let backfilling = false
+  async function backfillFits() {
+    if (backfilling) return
+    const missing = photos.filter(photo => !photo.fit && photo.thumbnail)
+    if (!missing.length) return
+    backfilling = true
+    try {
+      let updated = false
+      for (const photo of missing) {
+        try {
+          const img = new Image()
+          img.src = photo.thumbnail
+          await img.decode()
+          const fit = assessImage(img)
+          await update(photo.id, record => record && !record.fit ? { ...record, fit } : record)
+          updated = true
+        } catch {
+          // Skip unreadable thumbnail and continue.
+        }
+      }
+      if (updated) await refresh()
+    } finally {
+      backfilling = false
+    }
+  }
+
   async function refresh() {
     try {
-      photos = (await access<Photo[]>('readonly', store => store.getAll())).sort((a, b) => b.added - a.added)
+      photos = (await access<PhotoRecord[]>('readonly', store => store.getAll())).sort((a, b) => b.added - a.added)
       render()
+      void backfillFits()
     } catch {
       status.textContent = 'Photo library unavailable. Check browser storage permissions.'
     }
@@ -253,7 +310,7 @@ export function photoLibrary(open: (file: File, trace: boolean, photo: Photo) =>
 
   // Update the same record in one transaction, preserving plans on reimport
   // and never recreating an original deleted while a request was running.
-  function update(id: string, change: (previous?: Photo) => Photo | undefined) {
+  function update(id: string, change: (previous?: PhotoRecord) => PhotoRecord | undefined) {
     return access('readwrite', store => {
       const request = store.get(id)
       request.onsuccess = () => {
@@ -270,6 +327,15 @@ export function photoLibrary(open: (file: File, trace: boolean, photo: Photo) =>
       await refresh()
     } catch {
       status.textContent = 'Could not save the AI plan in this browser.'
+    }
+  }
+
+  async function saveFit(id: string, fit: PhotoFit) {
+    try {
+      await update(id, photo => photo && { ...photo, fit })
+      await refresh()
+    } catch {
+      // Non-critical tag update.
     }
   }
 
@@ -290,28 +356,32 @@ export function photoLibrary(open: (file: File, trace: boolean, photo: Photo) =>
     render()
   }
 
-  async function save(file: File, image: HTMLImageElement): Promise<Photo | undefined> {
+  async function save(file: File, image: HTMLImageElement, credit?: PhotoCredit): Promise<PhotoRecord | undefined> {
     try {
       const canvas = document.createElement('canvas')
       const scale = 160 / Math.max(image.naturalWidth, image.naturalHeight)
       canvas.width = Math.max(1, Math.round(image.naturalWidth * scale))
       canvas.height = Math.max(1, Math.round(image.naturalHeight * scale))
       canvas.getContext('2d')!.drawImage(image, 0, 0, canvas.width, canvas.height)
+      const fit = assessImage(image)
       const bytes = await file.arrayBuffer()
       const key = crypto.subtle
         ? new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))
         : crypto.getRandomValues(new Uint8Array(16))
-      const photo: Photo = {
+      const photo: PhotoRecord = {
         id: Array.from(key, b => b.toString(16).padStart(2, '0')).join(''),
         added: Date.now(),
         width: image.naturalWidth,
         height: image.naturalHeight,
+        fit,
+        ...(credit ? { credit } : {}),
         thumbnail: canvas.toDataURL('image/webp', 0.85),
         file: new File([bytes], file.name, { type: file.type }),
       }
       await update(photo.id, previous => {
         photo.plan = previous?.plan
         photo.output = previous?.output
+        photo.credit = photo.credit ?? previous?.credit
         return photo
       })
       // Saved originals are worth protecting from automatic cleanup.
@@ -322,5 +392,5 @@ export function photoLibrary(open: (file: File, trace: boolean, photo: Photo) =>
       status.textContent = 'Photo open for this session only. Check available browser storage.'
     }
   }
-  return { save, savePlan, saveOutput, select }
+  return { save, savePlan, saveFit, saveOutput, select }
 }

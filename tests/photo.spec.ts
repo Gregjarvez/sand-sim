@@ -232,3 +232,89 @@ test('Photo cancels generation and keeps the drawing when the provider is unavai
   await expect(page.locator('#image-report')).toContainText('Local AI ·', { timeout: 20000 })
   expect(requests).toBe(2)
 })
+
+test('free photo finder ranks results by Sand fit and tags saved photos in the library', async ({ page }) => {
+  await page.goto('/?physics=2d')
+  const [flatPng, crispPng] = await page.evaluate(() => {
+    const draw = (paint: (c: CanvasRenderingContext2D) => void) => {
+      const canvas = document.createElement('canvas')
+      canvas.width = 150
+      canvas.height = 100
+      paint(canvas.getContext('2d')!)
+      return canvas.toDataURL('image/png').split(',')[1]
+    }
+    const flat = draw((c) => {
+      c.fillStyle = '#7c7c7c'
+      c.fillRect(0, 0, 150, 100)
+    })
+    const crisp = draw((c) => {
+      c.fillStyle = '#f2f2f2'
+      c.fillRect(0, 0, 150, 100)
+      c.fillStyle = '#121212'
+      c.beginPath()
+      c.arc(75, 55, 28, 0, Math.PI * 2)
+      c.fill()
+      c.fillRect(0, 78, 150, 22)
+    })
+    return [flat, crisp]
+  })
+  const flatBuf = Buffer.from(flatPng, 'base64')
+  const crispBuf = Buffer.from(crispPng, 'base64')
+
+  await page.route('**/api/sources/search', (route) =>
+    route.fulfill({
+      json: {
+        warnings: [],
+        items: [
+          {
+            id: 'ov:flat',
+            title: 'Flat Foggy Sky',
+            author: 'Tester',
+            license: 'CC0',
+            bank: 'openverse',
+            bankLabel: 'Openverse',
+            sourceUrl: 'https://example.org/flat',
+            thumbUrl: 'https://example.org/flat.png',
+            imageUrl: 'https://example.org/flat.png',
+            width: 1500,
+            height: 1000,
+          },
+          {
+            id: 'ov:crisp',
+            title: 'Backlit Hill Silhouette',
+            author: 'Tester',
+            license: 'CC0',
+            bank: 'openverse',
+            bankLabel: 'Openverse',
+            sourceUrl: 'https://example.org/crisp',
+            thumbUrl: 'https://example.org/crisp.png',
+            imageUrl: 'https://example.org/crisp.png',
+            width: 1500,
+            height: 1000,
+          },
+        ],
+      },
+    }),
+  )
+  await page.route('**/api/sources/thumb*', (route) => {
+    const isCrisp = route.request().url().includes('crisp')
+    return route.fulfill({ contentType: 'image/png', body: isCrisp ? crispBuf : flatBuf })
+  })
+  await page.route('**/api/sources/fetch', (route) => {
+    const { url } = route.request().postDataJSON() as { url: string }
+    return route.fulfill({ contentType: 'image/png', body: url.includes('crisp') ? crispBuf : flatBuf })
+  })
+
+  await tab(page, 'photo')
+  await page.locator('#source-presets button[data-preset="silhouettes"]').click()
+  const cards = page.locator('#source-results .source-card')
+  await expect(cards).toHaveCount(2)
+  // Live Sand-Fit ranking moves the high-contrast silhouette above the flat photo.
+  await expect(cards.first()).toContainText('Backlit Hill Silhouette')
+  await expect(cards.first()).toContainText(/Strong fit · \d+/)
+
+  await cards.first().getByRole('button', { name: 'Save' }).click()
+  await expect(page.locator('#photo-list')).toContainText('Backlit Hill Silhouette')
+  await expect(page.locator('#photo-list')).toContainText(/Strong fit · \d+/)
+  await expect(page.locator('#photo-list')).toContainText('Openverse · CC0')
+})

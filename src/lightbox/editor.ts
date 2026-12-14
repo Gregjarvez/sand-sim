@@ -12,8 +12,10 @@ import type { Answer } from '../studio/contract.ts'
 import { panel, validateChanges, type Control, type Values } from '../studio/controls.ts'
 import { describe, directShots, drawMarks } from '../studio/direction.ts'
 import { requestStudio, thumbnail } from '../studio/client.ts'
-import { photoLibrary, type PhotoPlan } from './library.ts'
+import { photoLibrary, type PhotoCredit, type PhotoPlan } from './library.ts'
 import type { PhotoReply } from './photo.worker.ts'
+import { sourceFinder } from './sources.ts'
+import { refineSandFit, type PhotoFit } from './suitability.ts'
 import { valley } from './valley.ts'
 import '../style.css'
 import './lightbox.css'
@@ -1308,7 +1310,10 @@ const method = select('image-mode')
 const provider = select('image-provider')
 const models = modelPicker()
 const direction = get<HTMLTextAreaElement>('image-brief')
-const photoRecords = new WeakMap<HTMLImageElement, Promise<{ id: string; plan?: PhotoPlan } | undefined>>()
+const photoRecords = new WeakMap<
+  HTMLImageElement,
+  Promise<{ id: string; plan?: PhotoPlan; fit?: PhotoFit } | undefined>
+>()
 let lastPlan: PhotoPlan | undefined
 let directing: AbortController | undefined
 function showPlan(plan?: PhotoPlan) {
@@ -1562,6 +1567,15 @@ function createDrawing(proposal?: Answer, plan?: PhotoPlan) {
     if (planner !== worker) return
     if ('guidance' in data) {
       showAnalysis(data.guidance)
+      if (original) {
+        const currentGuidance = data.guidance
+        void photoRecords.get(original)?.then(photo => {
+          if (!photo?.fit || photo.fit.refined) return
+          const refined = refineSandFit(photo.fit, currentGuidance)
+          photo.fit = refined
+          return library.saveFit(photo.id, refined)
+        })
+      }
       report.textContent = 'Testing pours and lifts along the contours…'
       return
     }
@@ -1820,8 +1834,27 @@ input('photo').onchange = () => {
   if (file) void openPhoto(file, tracing)
 }
 const library = photoLibrary((file, trace, photo) => void openPhoto(file, trace, photo))
+sourceFinder({
+  openImported: (file, credit) => openPhoto(file, false, undefined, credit),
+  saveImported: async (file, credit) => {
+    const url = URL.createObjectURL(file)
+    try {
+      const image = new Image()
+      image.src = url
+      await image.decode()
+      return !!(await library.save(file, image, credit))
+    } finally {
+      URL.revokeObjectURL(url)
+    }
+  },
+})
 let openingPhoto = 0
-async function openPhoto(file: File, asGuide: boolean, photo?: { id: string; plan?: PhotoPlan }) {
+async function openPhoto(
+  file: File,
+  asGuide: boolean,
+  photo?: { id: string; plan?: PhotoPlan; fit?: PhotoFit },
+  credit?: PhotoCredit,
+) {
   const opening = ++openingPhoto
   cancelPlan()
   const url = URL.createObjectURL(file)
@@ -1830,8 +1863,8 @@ async function openPhoto(file: File, asGuide: boolean, photo?: { id: string; pla
     image.src = url
     await image.decode()
     if (opening !== openingPhoto) return
-    image.dataset.name = file.name
-    photoRecords.set(image, photo ? Promise.resolve(photo) : library.save(file, image))
+    image.dataset.name = credit?.title || file.name
+    photoRecords.set(image, photo ? Promise.resolve(photo) : library.save(file, image, credit))
     if (asGuide) {
       closePhoto()
       showGuide(image)
