@@ -36,6 +36,7 @@
   grid-template-rows: 54px minmax(0, 1fr);
   overflow: hidden;
   --kit: clamp(352px, 30vw, 480px);
+  --kit-wide: max(var(--kit), min(880px, 100vw - 280px));
 }
 .art[data-look='light'] {
   color-scheme: light;
@@ -199,8 +200,8 @@
 .art #export svg {
   margin: 0;
 }
-.art :is(#focus, #listen, #theme, #ink)[aria-pressed='true'] svg:first-of-type,
-.art :is(#focus, #listen, #theme, #ink)[aria-pressed='false'] svg:last-of-type {
+.art :is(#focus, #listen, #theme, #ink, #widen)[aria-pressed='true'] svg:first-of-type,
+.art :is(#focus, #listen, #theme, #ink, #widen)[aria-pressed='false'] svg:last-of-type {
   display: none;
 }
 
@@ -504,11 +505,48 @@
 
 /* Inspector */
 .kit {
+  position: relative;
+  z-index: 3;
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
   min-height: 0;
   background: var(--panel);
   border-left: 1px solid var(--line);
+  transition:
+    margin-left 240ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    box-shadow 240ms ease;
+}
+/* Wide settings slide out over the stage; the film keeps its size underneath. */
+.art.kit-wide .kit {
+  margin-left: calc(var(--kit) - var(--kit-wide));
+  box-shadow: -28px 0 70px var(--shadow);
+}
+.art.kit-wide .kit :is(.cards, .tiles) {
+  grid-template-columns: repeat(auto-fill, minmax(188px, 1fr));
+}
+.kit #widen {
+  position: absolute;
+  z-index: 1;
+  top: 50%;
+  left: -14px;
+  width: 26px;
+  height: 44px;
+  min-height: 0;
+  padding: 0;
+  color: var(--soft);
+  background: var(--panel);
+  border: 1px solid var(--line-strong);
+  border-radius: 99px;
+  transform: translateY(-50%);
+}
+.kit #widen:hover {
+  color: var(--text);
+  background: var(--raised);
+}
+.kit #widen svg {
+  width: 15px;
+  height: 15px;
+  margin: 0;
 }
 .kit .tabs {
   display: grid;
@@ -1425,9 +1463,15 @@
   #shot-marks span {
     font-size: 0;
   }
-  .kit {
+  .kit,
+  .art.kit-wide .kit {
+    margin-left: 0;
     border-left: none;
     border-top: 1px solid var(--line);
+    box-shadow: none;
+  }
+  .kit #widen {
+    display: none;
   }
   .kit .tabs {
     padding: 2px 4px 0;
@@ -1488,6 +1532,7 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
+  .kit,
   .art button,
   .art #status,
   .art .switch input,
