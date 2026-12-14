@@ -399,7 +399,7 @@ export function pivotArm() {
   // Flat display under a rounded bezel. Thin LEDs stay flush in profile.
   const display = box(visor, 0, 0, 25, 102, 62, 36, glass, 17)
   display.scale.z = 1 / 9
-  // The hinge caps and rear vents are visible when Pip turns away.
+  // The hinge caps and rear vents are visible when Mica turns away.
   box(visor, 0, 0, -24, 66, 36, 5, slate, 2)
   for (const x of [-18, -9, 0, 9, 18]) box(visor, x, 0, -27, 4, 18, 2, rubber, 1)
   const eyes = [-1, 1].map(side => {

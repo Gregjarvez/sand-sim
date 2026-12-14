@@ -230,7 +230,7 @@ test('cinematic shot buttons seek the current edit and the selected view survive
   await expect(page.locator('#manual-camera')).toBeVisible()
 })
 
-test('Pip blocks the glass behind the visor even at full brightness', async ({ page }) => {
+test('Mica blocks the glass behind the visor even at full brightness', async ({ page }) => {
   await page.route('**/visor-test', (route) => route.fulfill({ contentType: 'text/html', body: '<main></main>' }))
   await page.goto('/visor-test')
   const result = await page.evaluate(async () => {
@@ -374,7 +374,7 @@ test('story markers can be added, retimed, edited, restored, removed and regener
   await expect(page.locator('#runtime')).toContainText('Story timing')
   const mark = track.nth(2)
   await expect(mark).toHaveText('Above')
-  // Slowing this shot changes its share of the timeline with Pip's holds.
+  // Slowing this shot changes its share of the timeline with Mica's holds.
   const beforeDrag = Number(await page.locator('#position').inputValue())
   const box = (await mark.boundingBox())!
   await page.mouse.move(box.x + 3, box.y + 5)
@@ -406,7 +406,7 @@ test('a slow pickup carries its edited timing into the MP4 with sound', async ({
   await page.locator('.story-effects summary').click()
   await page.locator('#marker-speed').selectOption('0.5')
   await expect(page.locator('#runtime')).toContainText('22.5s')
-  await page.getByText('Pip performance').click()
+  await page.getByText('Mica performance').click()
   await page.locator('#beat-add').click()
   await page.locator('#marker-pause').fill('0.75')
   await page.locator('#marker-pause').press('Tab')

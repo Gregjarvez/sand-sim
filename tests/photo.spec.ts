@@ -247,7 +247,7 @@ test('Photo directs one image, saves its plan and replays it offline after reloa
   expect(JSON.parse(requests[2].scene).savedPhotoPlan).toBeUndefined()
 })
 
-test('a directed film keeps Pip and the chosen Look sand despite contrary suggestions', async ({ page }) => {
+test('a directed film keeps Mica and the chosen Look sand despite contrary suggestions', async ({ page }) => {
   await page.route('**/api/studio', route => route.fulfill({ json: {
     message: 'A quiet study.', shots: [],
     marks: [{ tool: 'micro', width: 8, pressure: 45, material: 'starry', points: [{ x: 40, y: 50 }] }],
@@ -308,7 +308,7 @@ test('the director reviews rendered rushes of its plan and its revision applies 
     const request = route.request().postDataJSON()
     requests.push(request)
     if (request.attachment === 'review') return route.fulfill({ json: requests.length === 2 ? {
-      verdict: 'revise', message: 'Pip is hard to read. Brighten the table.',
+      verdict: 'revise', message: 'Mica is hard to read. Brighten the table.',
       notes: [{ frame: 2, note: 'The opening moves quickly.' }, { frame: null, note: 'The stripe reads well.' }],
       changes: [{ control: 'light-brightness', value: '80' }], marks: [], artist: null,
       shots: [{ ...keep, at: 0, angle: 'Keep', pip: 'celebrate', acting: null }],
@@ -325,7 +325,7 @@ test('the director reviews rendered rushes of its plan and its revision applies 
   })
   await page.goto('/?physics=2d')
   await loadLines(page)
-  await page.locator('#image-brief').fill('Make Pip curious.')
+  await page.locator('#image-brief').fill('Make Mica curious.')
   await expect(page.locator('#image-palette')).toHaveValue('mono')
   await page.locator('#convert-image').click()
   await expect(page.locator('#image-report')).toContainText('Story edits applied', { timeout: 20000 })
@@ -342,7 +342,7 @@ test('the director reviews rendered rushes of its plan and its revision applies 
   const review = requests[1]
   expect(review.history).toEqual([])
   expect(review.image).toMatch(/^data:image\/jpeg;base64,/)
-  expect(review.question).toContain('Make Pip curious.')
+  expect(review.question).toContain('Make Mica curious.')
   const manifest = JSON.parse(review.scene).review
   const kinds = manifest.frames.map((f: { kind: string }) => f.kind)
   for (const kind of ['opening', 'first sand', 'pip', 'reveal', 'end']) expect(kinds).toContain(kind)

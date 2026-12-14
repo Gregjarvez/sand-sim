@@ -79,7 +79,7 @@ export const providerAnswer = answer.extend({
   marks: z.array(mark.extend({ material: markMaterial })).max(12),
 })
 // A review of rendered rushes keeps the drawing. It may revise the story,
-// Pip's acting and scene settings with the same vocabulary as any edit.
+// Mica's acting and scene settings with the same vocabulary as any edit.
 const verdict = {
   verdict: z.enum(['keep', 'revise']),
   notes: z.array(z.object({ frame: z.number().int().min(1).max(24).nullable(), note: z.string().max(300) })).max(6),

@@ -312,7 +312,7 @@ export function mountPanel() {
           <div id="review-changes"></div>
           <details id="review-rushes">
             <summary>Rushes the director saw</summary>
-            <img id="review-sheet" alt="Contact sheet of rendered frames, the reference photo, the finished sand and Pip close-ups">
+            <img id="review-sheet" alt="Contact sheet of rendered frames, the reference photo, the finished sand and Mica close-ups">
           </details>
           <div class="row" id="review-actions"><button id="review-apply" class="primary">Apply revision</button><button id="review-dismiss" class="bordered">Keep current cut</button></div>
         </section>
@@ -456,9 +456,9 @@ export function mountPanel() {
           ${angles.map(a => `<option>${a}</option>`).join('')}
         </select></div>
         <div class="field"><label for="marker-move">Motion</label><select id="marker-move"><option value="">Use film setting</option>${options(moves)}</select></div>
-        <div class="field"><label for="marker-pip">Pip reaction</label><select id="marker-pip">${options(reactions)}</select></div>
+        <div class="field"><label for="marker-pip">Mica reaction</label><select id="marker-pip">${options(reactions)}</select></div>
         <details class="pip-performance">
-          <summary>Pip performance <output id="beat-count"></output></summary>
+          <summary>Mica performance <output id="beat-count"></output></summary>
           <fieldset id="pip-fields">
             <div class="row story-actions"><button class="bordered" id="beat-add">+ Add beat</button>
               <button class="bordered" id="beat-remove">Remove beat</button></div>
@@ -521,7 +521,7 @@ export function mountPanel() {
         <div class="field"><label for="mechanism">Machine</label><select id="mechanism"><option value="pivot">Pivot arm</option><option value="bridge">Rail bridge</option></select></div>
         <label class="check switch"><input id="machine" type="checkbox" checked><span>Show the machine on film</span></label>
         <div id="head-controls">
-          <label class="check switch"><input id="scout" type="checkbox" checked><span>Pip · Scout visor and chirps</span></label>
+          <label class="check switch"><input id="scout" type="checkbox" checked><span>Mica · Scout visor and chirps</span></label>
           <div class="field"><label for="head">Head</label><select id="head">${options(heads)}</select></div>
         </div>
       </div>

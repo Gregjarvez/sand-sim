@@ -2,7 +2,7 @@ import type { Beat } from '../lightbox/acting.ts'
 
 // The director reviews a film from a handful of rendered frames and facts
 // measured by the engine, never from an encoded video. Times are screen
-// seconds, after slow motion and Pip's pauses.
+// seconds, after slow motion and Mica's pauses.
 export type Film = {
   runtime: number
   firstSand: number
@@ -16,7 +16,7 @@ export type Moment = {
   label: string
 }
 // Measured in the delivered crop: (0, 0) top left, (1, 1) bottom right.
-// Pip's width is a share of the picture width.
+// Mica's width is a share of the picture width.
 export type Frame = Moment & {
   n: number
   shot: string
@@ -28,7 +28,7 @@ export type Frame = Moment & {
 const spacing = 0.3
 
 // Choose up to `limit` frames. The opening, the first sand, the reveal, the
-// last frame and Pip's acting come first; ordinary shots fill the rest.
+// last frame and Mica's acting come first; ordinary shots fill the rest.
 export function moments(film: Film, limit = 12): Moment[] {
   const end = Math.max(0, film.runtime - 0.05)
   const at = (t: number) => Math.min(end, Math.max(0, t))
@@ -42,12 +42,12 @@ export function moments(film: Film, limit = 12): Moment[] {
   const acting: Moment[] = film.beats.map(({ beat, from, to }) => ({
     time: at(from + 0.45 * (to - from)),
     kind: 'pip',
-    label: 'Pip · ' + [beat.reaction, beat.gesture, beat.gaze === 'auto' ? '' : 'gaze ' + beat.gaze]
+    label: 'Mica · ' + [beat.reaction, beat.gesture, beat.gaze === 'auto' ? '' : 'gaze ' + beat.gaze]
       .filter(s => s && s !== 'auto').join(' · '),
   }))
   for (const shot of film.shots)
     if (shot.pip && shot.pip !== 'auto' && !film.beats.some(b => b.from >= shot.from && b.from < shot.to))
-      acting.push({ time: at((shot.from + shot.to) / 2), kind: 'pip', label: 'Pip · ' + shot.pip })
+      acting.push({ time: at((shot.from + shot.to) / 2), kind: 'pip', label: 'Mica · ' + shot.pip })
   const shots: Moment[] = film.shots
     .filter(s => s.to - s.from >= 0.5)
     .map(s => ({ time: at(s.from + Math.min(1.2, (s.to - s.from) / 2)), kind: 'shot', label: s.name }))
@@ -85,10 +85,10 @@ export function checks(film: Film, frames: Frame[], { vertical, scout }: { verti
   for (const f of frames) {
     if (f.kind !== 'pip' || !scout) continue
     const name = '#' + f.n + ' (' + f.label + ')'
-    if (!f.pip || !inside(f.pip)) found.push(name + ': Pip is out of the picture.')
+    if (!f.pip || !inside(f.pip)) found.push(name + ': Mica is out of the picture.')
     else if (f.pip.width < 0.07)
-      found.push(name + ': Pip is ' + percent(f.pip.width) + '% of the frame width, too small to read his face on a phone.')
-    else if (vertical && underInterface(f.pip.x, f.pip.y)) found.push(name + ": Pip sits under TikTok's caption or buttons.")
+      found.push(name + ': Mica is ' + percent(f.pip.width) + '% of the frame width, too small to read the face on a phone.')
+    else if (vertical && underInterface(f.pip.x, f.pip.y)) found.push(name + ": Mica sits under TikTok's caption or buttons.")
   }
   const last = frames.find(f => f.kind === 'end')
   if (last?.drawing) {
@@ -98,7 +98,7 @@ export function checks(film: Film, frames: Frame[], { vertical, scout }: { verti
     else if (vertical && bottom > 0.84) found.push("#" + last.n + ": The bottom of the drawing sits under TikTok's caption.")
     const [x0, y0, x1, y1] = last.drawing.box
     if (last.pip && last.pip.x > x0 && last.pip.x < x1 && last.pip.y > y0 && last.pip.y < y1)
-      found.push('#' + last.n + ': Pip is in front of the finished drawing.')
+      found.push('#' + last.n + ': Mica is in front of the finished drawing.')
   }
   for (const s of film.shots)
     if (s.to - s.from < 0.7 && s.to - s.from > 0)
@@ -111,7 +111,7 @@ export function manifest(film: Film, frames: Frame[], found: string[], reference
   const round = (v: number) => Math.round(v * 10) / 10
   return {
     sheet: 'Storyboard frames #1-#' + frames.length + ' left to right, top to bottom, labelled with screen time and shot. ' +
-      'Below: ' + (reference ? 'the reference photo, ' : '') + "the finished sand seen from above, then close crops of Pip's acting.",
+      'Below: ' + (reference ? 'the reference photo, ' : '') + "the finished sand seen from above, then close crops of Mica's acting.",
     runtimeSeconds: round(film.runtime),
     firstSandSeconds: round(film.firstSand),
     revealSeconds: round(film.reveal),

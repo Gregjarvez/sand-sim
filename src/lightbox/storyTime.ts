@@ -14,7 +14,7 @@ type Segment = { start: number; end: number; offset: number; until: number; spee
 type Event = { beat: Beat; offset: number; until: number; volume: number }
 
 // A hold advances screen time while source time stays on one contact.
-// Split the audio at the same boundaries, leaving only Pip audible during a hold.
+// Split the audio at the same boundaries, leaving only Mica audible during a hold.
 export function storyTime(markers: Marker[] | undefined, duration: number, scout = true) {
   if (!markers?.some(m => (m.speed ?? 1) !== 1 || (m.volume ?? 1) !== 1 || (scout && m.acting?.length))) return
   let seconds = 0

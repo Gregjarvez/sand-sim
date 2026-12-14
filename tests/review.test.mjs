@@ -17,12 +17,12 @@ const film = {
   beats: [{ beat, from: 12, to: 13 }],
 }
 
-test('rushes always include the hook, the reveal, the last frame and every Pip moment', () => {
+test('rushes always include the hook, the reveal, the last frame and every Mica moment', () => {
   const list = moments(film)
   const kinds = list.map(m => m.kind)
   for (const kind of ['opening', 'first sand', 'reveal', 'end']) assert.ok(kinds.includes(kind), kind)
   const pip = list.filter(m => m.kind === 'pip')
-  assert.deepEqual(pip.map(m => m.label), ['Pip · surprise', 'Pip · curious · inspect · gaze sand'])
+  assert.deepEqual(pip.map(m => m.label), ['Mica · surprise', 'Mica · curious · inspect · gaze sand'])
   assert.ok(pip[1].time > 12 && pip[1].time < 13)
   assert.deepEqual(list.map(m => m.time), list.map(m => m.time).toSorted((a, b) => a - b))
   assert.ok(list.at(-1).time < film.runtime)
@@ -58,7 +58,7 @@ test('automatic checks report the facts a phone viewer would notice', () => {
   assert.ok(found.some(f => f.startsWith('#5') && /80% of the drawing/.test(f)))
   assert.ok(found.some(f => f.startsWith('#5') && /in front of the finished drawing/.test(f)))
   assert.ok(found.some(f => /Arm at 29\.6s lasts only 0\.4s/.test(f)))
-  // Without Scout, or outside 9:16, the Pip and caption checks do not apply.
+  // Without Scout, or outside 9:16, the Mica and caption checks do not apply.
   const quiet = checks(film, frames.slice(0, 3), { vertical: false, scout: false })
   assert.deepEqual(quiet, [])
   assert.ok(underInterface(0.5, 0.9) && underInterface(0.95, 0.5) && !underInterface(0.5, 0.5))

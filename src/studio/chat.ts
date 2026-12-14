@@ -9,7 +9,7 @@ export const chatPanel = `
     <div id="chat-ideas">
       <button class="idea">Plan a drawing from this photo</button>
       <button class="idea">Give this story a stronger opening</button>
-      <button class="idea">Give Pip a curious tilt in the opening shot</button>
+      <button class="idea">Give Mica a curious tilt in the opening shot</button>
       <button class="idea">Critique the current frame</button>
       <button class="idea">Change the table light at the reveal</button>
     </div>
@@ -67,15 +67,15 @@ export function proposalLines(answer: Answer) {
   if (shots.length) line('Story direction')
   for (const s of shots) {
     const acting = () => {
-      if (s.acting?.length === 0) line('Clear Pip beats')
+      if (s.acting?.length === 0) line('Clear Mica beats')
       for (const b of s.acting ?? [])
-        line('Pip at ' + b.at + '% of shot · ' + b.seconds + 's · ' + b.reaction + ' · ' + b.gesture +
+        line('Mica at ' + b.at + '% of shot · ' + b.seconds + 's · ' + b.reaction + ' · ' + b.gesture +
           ' · gaze ' + b.gaze + ' · ears ' + b.ears + (b.pause ? ' · pause ' + b.pause + 's' : '') +
           (b.chirp === 'none' ? '' : ' · ' + b.chirp + ' chirp'))
     }
     const where = (s.phase && s.phase !== 'drawing' ? s.phase + ' ' : '') + s.at
     if (s.angle === 'Keep') {
-      line(where + '% · Pip · ' + (s.pip ?? 'acting') + ' · keep existing shot')
+      line(where + '% · Mica · ' + (s.pip ?? 'acting') + ' · keep existing shot')
       acting()
       continue
     }
@@ -92,7 +92,7 @@ export function proposalLines(answer: Answer) {
         '% · ' +
         s.speed +
         ' · ' +
-        s.light + (s.pip ? ' · Pip · ' + s.pip : '') + (['brightness', 'volume', 'orbit', 'stop', 'blend'] as const).map(key => {
+        s.light + (s.pip ? ' · Mica · ' + s.pip : '') + (['brightness', 'volume', 'orbit', 'stop', 'blend'] as const).map(key => {
           const value = s[key]
           return value == null ? '' : ' · ' + key + ' ' + value
         }).join(''),

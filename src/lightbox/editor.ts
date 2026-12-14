@@ -142,7 +142,7 @@ function updateTiming() {
   timedMarkers = next
   timedDuration = duration()
   timing = storyTime(next, timedDuration, scout)
-  // Rebuilding an unchanged cut during inspection must not rewind Pip
+  // Rebuilding an unchanged cut during inspection must not rewind Mica
   // to the start of a hold that shares this exact source position.
   if (!timing?.holds || playhead > timing.seconds || timing.sourceAt(playhead) !== position) playhead = screenTime(position)
 }
@@ -209,7 +209,7 @@ try {
   for (const key of ['setting', 'tray', 'material', 'move', 'mechanism', 'head', 'quality', 'export-speed', 'still-type', 'light-cue']) {
     if ([...select(key).options].some((option) => option.value === saved[key])) select(key).value = saved[key]
   }
-  // Pip starts on every visit. Turning him off lasts until reload.
+  // Mica starts on every visit. Turning Mica off lasts until reload.
   for (const key of ['pour', 'sound', 'machine']) {
     if (typeof saved[key] === 'boolean') input(key).checked = saved[key]
   }
@@ -1617,7 +1617,7 @@ async function generatePhoto() {
     const proposal = await requestStudio({
       provider: plan.provider,
       model: plan.model,
-      question: 'Direct a new sand film of this fitted photo. Return the artist plan and any shots, Pip performance, marks and setting changes your vision needs. ' +
+      question: 'Direct a new sand film of this fitted photo. Return the artist plan and any shots, Mica performance, marks and setting changes your vision needs. ' +
         'Use the ' + scene.photoPalette + ' palette. Keep the Look sand. Build shadows with depth and carve out the light. ' +
         (plan.direction ? 'The user\'s brief: ' + plan.direction : 'There is no brief beyond the photo.'),
       scene: JSON.stringify(scene),
@@ -1858,7 +1858,7 @@ async function shootRushes(signal: AbortSignal) {
         const face = document.createElement('canvas')
         face.width = face.height = 240
         face.getContext('2d')!.drawImage(canvas, visor.x * canvas.width - side / 2, visor.y * canvas.height - side / 2, side, side, 0, 0, 240, 240)
-        faces.push({ image: face, width: 240, height: 240, label: 'Pip #' + frame.n })
+        faces.push({ image: face, width: 240, height: 240, label: 'Mica #' + frame.n })
       }
       // Let the panel repaint between frames.
       await new Promise(resolve => setTimeout(resolve))
@@ -1898,7 +1898,7 @@ async function reviewCut() {
       (chosen.model ? ' · ' + models.label(chosen.provider, chosen.model) : '') + ' is reviewing the rushes…'
     const answer = await requestStudio({
       ...chosen,
-      question: 'Review the rendered rushes of this film and decide whether to keep it or revise the story and Pip. ' +
+      question: 'Review the rendered rushes of this film and decide whether to keep it or revise the story and Mica. ' +
         (direction.value.trim() ? 'The creative brief was: ' + direction.value.trim() : ''),
       scene: JSON.stringify({
         ...session.scene,
@@ -1977,13 +1977,13 @@ function studioScene() {
 function prepareEdits(answer: Answer, scene: ReturnType<typeof studioScene>) {
   const changes = validateChanges(scene.controls, answer.changes)
   if (answer.shots.some(s => s.acting && !validBeats(s.acting)))
-    throw Error('Pip needs up to four valid beats in increasing time order per shot.')
+    throw Error('Mica needs up to four valid beats in increasing time order per shot.')
   if (answer.shots.some(s => s.angle === 'Keep' && !s.pip && !s.acting))
-    throw Error('A Pip-only edit needs a reaction.')
+    throw Error('A Mica-only edit needs a reaction.')
   if (answer.shots.some(s => s.acting?.length || (s.pip && s.pip !== 'auto')) &&
     (['machine', 'scout', 'mechanism'] as const).some(id =>
       (changes[id] ?? scene.controls[id].value) !== (id === 'mechanism' ? 'pivot' : 'true')))
-    throw Error('Pip reactions need the visible pivot arm and Scout enabled under Machine.')
+    throw Error('Mica reactions need the visible pivot arm and Scout enabled under Machine.')
   const layered = !!answer.artist || bare
   const marks = drawMarks(answer.marks, layered)
   const manual = Object.keys(changes).some(id => id.startsWith('view-'))
