@@ -98,6 +98,8 @@ export function storyTime(markers: Marker[] | undefined, duration: number, scout
   }
   // Screen time of each acted beat, for reviewing the cut.
   const beats = events.map(({ beat, offset, until }) => ({ beat, from: offset, to: until }))
-  return { seconds, sourceAt, screenAt, audio, actingAt, holds, beats }
+  // The plain inputs, so a worker can rebuild the same timing.
+  const source = { markers, duration, scout }
+  return { seconds, sourceAt, screenAt, audio, actingAt, holds, beats, source }
 }
 export type StoryTime = ReturnType<typeof storyTime>

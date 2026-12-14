@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { pivotPath } from '../src/lightbox/pivot.ts'
 import { armAxes } from '../src/lightbox/servo.ts'
 import { storyTime } from '../src/lightbox/storyTime.ts'
-import { filmTracks, lightboxAudio } from '../src/lightbox/foley.ts'
+import { channels, filmTracks, lightboxAudio, liveScore, portableScore } from '../src/lightbox/foley.ts'
 import { sandLevel } from '../src/audio/track.ts'
 import { fallTime, gestures } from '../src/lightbox/gesture.ts'
 import { supplyForFilm } from '../src/lightbox/deposition.ts'
@@ -354,6 +354,34 @@ test('motor, sand and drawing can be isolated and recombined on a retimed arm fi
   assert.equal(rms(render(0, 0, 0)), 0)
   delete score.axes
   assert.equal(rms(render(0, 1, 0)), 0)
+})
+
+test('the preview worker hears a sampled copy of the score exactly as the page would', () => {
+  const motion = gestures([tap, { ...line, tip: 'rake' }])
+  const clock = timeline(motion, true, true)
+  const arm = pivotPath(motion.samples, clock)
+  const score = clock.score('river', supplyForFilm().prelude)
+  score.axes = armAxes(arm.pose)
+  // A slower preview reads the opening and the arm off the unit grid.
+  for (const seconds of [clock.duration, clock.duration * 1.37]) {
+    const page = filmTracks(score, seconds)
+    // Workers have no AudioBuffer and receive the score by structured clone.
+    const native = globalThis.AudioBuffer
+    delete globalThis.AudioBuffer
+    let worker
+    try {
+      worker = filmTracks(liveScore(structuredClone(portableScore(score, seconds))), seconds)
+    } finally {
+      globalThis.AudioBuffer = native
+    }
+    for (const key of channels) {
+      assert.equal(worker[key].numberOfChannels, page[key].numberOfChannels)
+      for (let ch = 0; ch < page[key].numberOfChannels; ch++)
+        assert.deepEqual(worker[key].getChannelData(ch), page[key].getChannelData(ch), `${key} ${ch} at ${seconds} s`)
+    }
+  }
+  const sampled = liveScore(portableScore(score, clock.duration))
+  assert.throws(() => sampled.prelude(0.123456789), /not sampled/)
 })
 
 test('a short recording follows the contact envelope and is silent over a lift', () => {
