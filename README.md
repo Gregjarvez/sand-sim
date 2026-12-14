@@ -68,6 +68,8 @@ For layered sand art, choose **Bare glass**. Use **Stroke → Pour sand** to bui
 
 **AI Director** is the default. Choose Codex or Claude, optionally describe a creative goal and click **Generate drawing & story**. The provider chooses settings, focus regions, their order within tool passes and camera inserts. The local planner converts the photo into real strokes and fits the shots around tool changes and the reveal. This replaces the drawing in one undoable step. **Cancel** stops a pending generation. For a proposal to review before applying, choose **Ask Studio**.
 
+With at least one refinement pass, the Director starts near an early feature and checks the sand after a few seconds. Where the pour has covered a highlight, the suction tip opens it up before the next broad sweep. These tool changes can add time to the film. To guide the opening, try “Start with the eyes and save the background for last.”
+
 The library keeps the latest successful Director plan, trim and direction with the original. **Refine in Chat** opens a draft for follow-up edits. **Reuse plan locally** rebuilds the plan with the current machine and material without contacting the provider. Edits made later on the timeline belong to the current drawing. Deleting the library photo also removes its saved plan.
 
 **Local AI** lets you adjust the settings manually and runs entirely in the browser. It shares the same local vision stage as AI Director. Two [bundled models](public/lightbox/credits.md#local-photo-analysis) find the main subject and contours on your device. Open **AI focus and contours** to see the subject in amber and edges in white. Landscapes may have strong edges without a single main subject.
