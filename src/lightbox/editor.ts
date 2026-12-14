@@ -12,7 +12,7 @@ import { checks, contactSheet, manifest, moments, type Film, type Frame } from '
 import { modelPicker } from '../studio/models.ts'
 import type { Answer, Review } from '../studio/contract.ts'
 import { panel, validateChanges, type Control, type Values } from '../studio/controls.ts'
-import { describe, directShots, drawMarks } from '../studio/direction.ts'
+import { describe, directShots, drawMarks, keepPip } from '../studio/direction.ts'
 import { requestStudio, thumbnail } from '../studio/client.ts'
 import { photoLibrary, type PhotoCredit, type PhotoPlan } from './library.ts'
 import type { PhotoReply } from './photo.worker.ts'
@@ -205,7 +205,8 @@ try {
   for (const key of ['setting', 'tray', 'material', 'move', 'mechanism', 'head', 'quality', 'export-speed', 'still-type', 'light-cue']) {
     if ([...select(key).options].some((option) => option.value === saved[key])) select(key).value = saved[key]
   }
-  for (const key of ['pour', 'sound', 'machine', 'scout']) {
+  // Pip starts on every visit. Turning him off lasts until reload.
+  for (const key of ['pour', 'sound', 'machine']) {
     if (typeof saved[key] === 'boolean') input(key).checked = saved[key]
   }
   if (Number.isFinite(saved.volume) && saved.volume >= 0 && saved.volume <= 100)
@@ -965,7 +966,6 @@ function saveSettings() {
         pour: input('pour').checked,
         sound: input('sound').checked,
         machine: input('machine').checked,
-        scout: input('scout').checked,
         volume: volume.valueAsNumber,
         mix,
         camera: tracking ?? view ?? (overheadArm ? views.crane : 'flat'),
@@ -1558,7 +1558,7 @@ button('reuse-plan').onclick = () => {
   input('image-crop').dispatchEvent(new Event('input'))
   select('image-palette').value = lastPlan.answer.artist?.palette ?? 'mono'
   direction.value = lastPlan.direction
-  createDrawing(lastPlan.answer)
+  createDrawing({ ...lastPlan.answer, changes: keepPip(lastPlan.answer.changes, studioScene().controls) })
 }
 
 async function generatePhoto() {
@@ -1603,6 +1603,7 @@ async function generatePhoto() {
     // The shots are optional: the director may keep the automatic cut.
     if (!answer.artist) throw Error('The provider returned no drawing plan.')
     directing = undefined
+    answer.changes = keepPip(answer.changes, scene.controls)
     createDrawing(answer, { ...plan, answer })
   } catch (error) {
     if (directing !== request) return

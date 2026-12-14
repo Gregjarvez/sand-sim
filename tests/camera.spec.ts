@@ -368,7 +368,7 @@ test('trying a different cut persists the edit and undo returns to the original'
   expect(await shots()).toEqual(alternate)
 })
 
-test('Scout can be removed from the pivot arm and stays off after reload', async ({ page }) => {
+test('Scout can be removed from the pivot arm for a visit and is back on after reload', async ({ page }) => {
   await page.goto('/?physics=2d')
   await tab(page, 'machine')
   const scout = page.locator('#scout')
@@ -387,7 +387,13 @@ test('Scout can be removed from the pivot arm and stays off after reload', async
   await scout.uncheck()
   await page.reload()
   await tab(page, 'machine')
-  await expect(scout).not.toBeChecked()
+  await expect(scout).toBeChecked()
+  // An older saved setting that turned him off is ignored.
+  await page.evaluate(() => localStorage.setItem('sand-lightbox.film.1',
+    JSON.stringify({ ...JSON.parse(localStorage.getItem('sand-lightbox.film.1') ?? '{}'), scout: false })))
+  await page.reload()
+  await tab(page, 'machine')
+  await expect(scout).toBeChecked()
   await page.locator('#mechanism').selectOption('bridge')
   await expect(scout).toBeHidden()
 })

@@ -276,3 +276,13 @@ test('an insert never leaves a sliver of the old shot beside it', () => {
   assert.deepEqual(edit.map(m => m.name), ['Side', 'Wide', 'Reveal'])
   assert.ok(lengths.every(s => s >= 0.8), lengths.join())
 })
+
+test('a directed film always keeps Pip on the pivot arm', async () => {
+  const { keepPip } = await import('../src/studio/direction.ts')
+  const on = { machine: { value: 'true' }, scout: { value: 'true' }, mechanism: { value: 'pivot' } }
+  const asked = [{ control: 'scout', value: 'false' }, { control: 'material', value: 'coral' }, { control: 'mechanism', value: 'bridge' }]
+  assert.deepEqual(keepPip(asked, on), [{ control: 'material', value: 'coral' }])
+  // A saved setting that hid him is turned back on with the plan.
+  assert.deepEqual(keepPip([], { ...on, scout: { value: 'false' }, machine: { value: 'false' } }),
+    [{ control: 'machine', value: 'true' }, { control: 'scout', value: 'true' }])
+})

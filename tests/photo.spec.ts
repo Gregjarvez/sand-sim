@@ -223,6 +223,25 @@ test('Photo directs one image, saves its plan and replays it offline after reloa
   expect(JSON.parse(requests[2].scene).savedPhotoPlan).toBeUndefined()
 })
 
+test('Pip appears in every directed film, even when the plan or a saved setting hides him', async ({ page }) => {
+  await page.route('**/api/studio', route => route.fulfill({ json: {
+    message: 'A quiet study.', marks: [], shots: [],
+    changes: [{ control: 'scout', value: 'false' }, { control: 'material', value: 'coral' }],
+    artist: { palette: 'mono', detail: 50, contrast: 95, texture: 50, relief: 0, passes: 1, regions: [] },
+  } }))
+  await page.goto('/?physics=2d')
+  await tab(page, 'machine')
+  await page.locator('#scout').uncheck()
+  await loadLines(page)
+  await page.locator('#convert-image').click()
+  await expect(page.locator('#image-report')).toContainText('AI Director', { timeout: 20000 })
+  await tab(page, 'machine')
+  await expect(page.locator('#scout')).toBeChecked()
+  await expect(page.locator('#machine')).toBeChecked()
+  await expect(page.locator('#mechanism')).toHaveValue('pivot')
+  await expect(page.locator('#material')).toHaveValue('coral')
+})
+
 test('the director reviews rendered rushes of its plan and its revision applies as one undoable edit', async ({ page }) => {
   const requests: import('../src/studio/contract.ts').Brief[] = []
   const keep = { seconds: 1, motion: 'still', zoom: 100, light: 'keep', speed: 'natural', brightness: null, volume: null, orbit: null, stop: null, blend: null }
