@@ -49,8 +49,35 @@ export const landscapeViews = {
   overhead: { ...views.overhead, distance: 151.3, y: 0 },
 } satisfies Record<Preset, View>
 
-export function viewsFor(orientation: Orientation = 'portrait'): Record<Preset, View> {
-  return orientation === 'landscape' ? landscapeViews : views
+// How a drawing lies on the tray. Across: upright as seen from the long
+// near side. Along: its top runs to the tray's left end, filmed from the
+// right end, so a tall subject fills a vertical film.
+export type Axis = 'across' | 'along'
+export const axes = { across: 'Across the tray', along: 'Along the tray' } as const satisfies Record<Axis, string>
+// The camera's orbit for a drawing laid along the tray.
+export const turn = (axis: Axis = 'across') => (axis === 'along' ? 90 : 0)
+
+// The same positions from the right end, each as much closer or farther
+// as it takes to frame the glass the way the view does from the front.
+function alongTray(presets: Record<Preset, View>, orientation: Orientation) {
+  const fit = (v: View) =>
+    Math.max(...[[0, 0], [width, 0], [0, height], [width, height]].map(([x, y]) => required(v, x, y, 0, 1.8, orientation)))
+  const result = {} as Record<Preset, View>
+  for (const name of Object.keys(presets) as Preset[]) {
+    const v = presets[name]
+    const along = { ...v, orbit: v.orbit + 90 }
+    const distance = Math.round(((v.distance * fit(along)) / fit(v)) * 10) / 10
+    result[name] = { ...along, distance }
+  }
+  return result
+}
+let turned: Record<Orientation, Record<Preset, View>> | undefined
+
+export function viewsFor(orientation: Orientation = 'portrait', axis: Axis = 'across'): Record<Preset, View> {
+  const presets = orientation === 'landscape' ? landscapeViews : views
+  if (axis === 'across') return presets
+  turned ??= { portrait: alongTray(views, 'portrait'), landscape: alongTray(landscapeViews, 'landscape') }
+  return turned[orientation]
 }
 
 // Keep legacy positions readable as custom views in saved films.
@@ -95,8 +122,8 @@ export function parseView(saved: unknown): View | undefined {
   return clampView(view)
 }
 
-export function presetOf(view: View, orientation: Orientation = 'portrait') {
-  const presets = viewsFor(orientation)
+export function presetOf(view: View, orientation: Orientation = 'portrait', axis: Axis = 'across') {
+  const presets = viewsFor(orientation, axis)
   return (Object.keys(viewNames) as Preset[]).find((name) =>
     (Object.keys(limits) as (keyof View)[]).every((key) => presets[name][key] === view[key]),
   )
@@ -114,11 +141,21 @@ export function standOff(distance: number, orientation: Orientation = 'portrait'
 // Carry a fixed view across a change of orientation. A named position
 // becomes the same position for the new frame; a custom view keeps its
 // lens and angle and stands as much closer or farther as the presets do.
-export function reorient(view: View, from: Orientation, to: Orientation): View {
-  if (from === to) return view
-  const preset = presetOf(view, from)
-  if (preset) return { ...viewsFor(to)[preset] }
-  return clampView({ ...view, distance: (view.distance * viewsFor(to).crane.distance) / viewsFor(from).crane.distance })
+export function reorient(
+  view: View,
+  from: Orientation,
+  to: Orientation,
+  fromAxis: Axis = 'across',
+  toAxis: Axis = fromAxis,
+): View {
+  if (from === to && fromAxis === toAxis) return view
+  const preset = presetOf(view, from, fromAxis)
+  const target = viewsFor(to, toAxis)
+  if (preset) return { ...target[preset] }
+  const before = viewsFor(from, fromAxis).crane
+  let orbit = view.orbit + turn(toAxis) - turn(fromAxis)
+  if (orbit > 180) orbit -= 360
+  return clampView({ ...view, orbit, distance: (view.distance * target.crane.distance) / before.distance })
 }
 
 // How the operator carries the camera through the film.

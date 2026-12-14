@@ -80,7 +80,8 @@ const seconds = (v: number) => v.toFixed(1) + 's'
 // director can trust them over its impression of a small thumbnail.
 export function checks(film: Film, frames: Frame[], { vertical, scout }: { vertical: boolean; scout: boolean }) {
   const found: string[] = []
-  if (film.firstSand > 2)
+  // A short vertical feed is judged at once. A long landscape film can take its time.
+  if (vertical && film.firstSand > 2)
     found.push('Sand first meets the glass at ' + seconds(film.firstSand) + '. Most viewers decide in the first two seconds.')
   for (const f of frames) {
     if (f.kind !== 'pip' || !scout) continue

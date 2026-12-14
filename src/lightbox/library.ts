@@ -1,8 +1,11 @@
+import type { Axis } from './camera.ts'
 import { createElement, ScanLine, ShieldCheck, Sparkles, Trash2, type IconNode } from 'lucide'
 import type { Answer, Brief } from '../studio/contract.ts'
 import { assessImage, isGoodFit, type PhotoFit } from './suitability.ts'
 
-export type PhotoPlan = { answer: Answer; crop: number; provider: Brief['provider']; model?: string; direction: string }
+// Region and mark positions in the answer are percentages of the photo as
+// the director saw it, laid across or along the tray. Older plans were across.
+export type PhotoPlan = { answer: Answer; crop: number; provider: Brief['provider']; model?: string; direction: string; axis?: Axis }
 // A record of the last drawing made from a photo. Only a small preview is
 // kept: drawings regenerate quickly, and a saved plan replays offline.
 export type PhotoOutput = { method: string; strokes: number; seconds: number; thumbnail: string; created: number }

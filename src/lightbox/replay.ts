@@ -17,7 +17,7 @@ import { bowlProgress, scooped, timeline } from './prelude.ts'
 import { drive } from './machine.ts'
 import { supplyForFilm } from './deposition.ts'
 import { fallingSand } from './stream.ts'
-import { travel, viewsFor, type Move, type View } from './camera.ts'
+import { travel, viewsFor, type Axis, type Move, type View } from './camera.ts'
 import { createSet } from './set.ts'
 import { loadScenery } from './stage/scenery.ts'
 import { defaults, gateCloseTime, pivotPath, pourHeight, type Elbow, type Pivot } from './pivot.ts'
@@ -39,6 +39,8 @@ export type FilmSettings = {
   view?: View
   // The frame the camera films. Vertical unless set.
   orientation?: Orientation
+  // How the drawing lies on the tray, and so where the camera stands.
+  axis?: Axis
   move?: Move
   // Show the drawing machine in the 3D set.
   machine?: boolean
@@ -199,12 +201,17 @@ export async function replay(
       next.cue !== old.cue
     )
       plan()
-    else if (next.orientation !== old.orientation || next.tracking !== old.tracking || next.move !== old.move || next.storySpeed !== old.storySpeed || next.story !== old.story) take = undefined
+    else if (next.orientation !== old.orientation || next.axis !== old.axis || next.tracking !== old.tracking || next.move !== old.move || next.storySpeed !== old.storySpeed || next.story !== old.story) take = undefined
   }
   function cameraAt(progress: number, seconds: number, preview: Preview) {
     if (!settings.view) return
     const landscape = settings.orientation === 'landscape'
-    if (preview.drawing) return { ...viewsFor(settings.orientation).crane, tilt: 90, distance: landscape ? 126 : 164, y: 0 }
+    if (preview.drawing) {
+      const along = settings.axis === 'along'
+      // Look straight down with the drawing upright, the tray filling the frame.
+      const distance = landscape ? (along ? 165 : 126) : along ? 126 : 164
+      return { ...viewsFor(settings.orientation, settings.axis).crane, tilt: 90, distance, y: 0, x: 0 }
+    }
     if (preview.fixed) return preview.fixed
     // Inspection overrides the camera only. Rebuild the underlying story
     // after a machine edit so the playhead retains its timed holds.
@@ -220,6 +227,7 @@ export async function replay(
         settings.machine ? (usesPivot(settings) ? 'pivot' : 'bridge') : 'sand',
         settings.story,
         settings.orientation,
+        settings.axis,
       )
     }
     if (film.toolPlan && (preview.inspect || settings.tracking === 'film')) {

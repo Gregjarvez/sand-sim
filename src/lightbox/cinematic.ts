@@ -1,4 +1,4 @@
-import { fitHead, required, standOff, travel, views, viewsFor, type Move, type View } from './camera.ts'
+import { fitHead, required, standOff, travel, turn, views, viewsFor, type Axis, type Move, type View } from './camera.ts'
 import type { Orientation } from './delivery.ts'
 import { scale } from './film.ts'
 import { preparation, release, spoutAt, streamDuration } from './prelude.ts'
@@ -132,9 +132,12 @@ export function cinematicTake(
   opening?: (progress: number) => View,
   story?: Story,
   orientation: Orientation = 'portrait',
+  axis: Axis = 'across',
 ) {
   const { duration, firstContact } = clock
-  const presets = viewsFor(orientation)
+  const presets = viewsFor(orientation, axis)
+  // A drawing laid along the tray is filmed from its right end.
+  const spin = turn(axis)
   const rate = seconds / duration
   const bend = elbow === 'right' ? -1 : 1
   const pivot = subject === 'pivot'
@@ -186,7 +189,7 @@ export function cinematicTake(
     // A steep side view projects the hopper rim onto the visor even
     // when they clear each other in 3D. Keep both silhouettes on detail cuts.
     const orbits = detail && pivot && path.scout ? [8, 18] : angles
-    const candidates = orbits.map((a) => ({ orbit: a * side, widen: 1 }))
+    const candidates = orbits.map((a) => ({ orbit: spin + a * side, widen: 1 }))
     const steps = Math.max(count, Math.ceil(length * 50))
     for (let i = 0; i <= steps; i++) {
       const u = i / steps
@@ -261,7 +264,7 @@ export function cinematicTake(
   }
 
   // Cut on the final lift and let the arm fold away in the wide view.
-  const reveal = { ...views.crane, x: centreX, y: centreY, distance: 74, stop: 16 }
+  const reveal = { ...views.crane, orbit: spin, x: centreX, y: centreY, distance: 74, stop: 16 }
   for (const x of [box.x0, box.x1])
     for (const y of [box.y0, box.y1]) reveal.distance = Math.max(reveal.distance, required(reveal, x, y, 0, 1.8, orientation))
 

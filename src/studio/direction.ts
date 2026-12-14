@@ -4,6 +4,58 @@ import type { FilmScore, Material } from '../lightbox/film.ts'
 import { height, width, type Stroke } from '../lightbox/sand.ts'
 import type { Cue, Marker } from '../lightbox/story.ts'
 import type { Answer, PhotoPalette, Region } from './contract.ts'
+import type { Axis } from '../lightbox/camera.ts'
+
+// The director works on the picture as it is filmed: upright from the near
+// side for a drawing across the tray, upright from the right end for one
+// along it. Positions are percentages from the top left of that picture.
+// Along the tray, the picture's top is the tray's left end and its left
+// edge is the near side.
+export function toGlass(x: number, y: number, axis: Axis = 'across') {
+  return axis === 'along' ? { x: y, y: 100 - x } : { x, y }
+}
+export function fromGlass(x: number, y: number, axis: Axis = 'across') {
+  return axis === 'along' ? { x: 100 - y, y: x } : { x, y }
+}
+// The picture's width, in glass widths.
+const across = (axis: Axis) => (axis === 'along' ? height / width : 1)
+
+// Where the fitted photo lies in a picture laid on the given axis, as
+// fractions of that picture. aspect is the trimmed photo's width / height.
+function fit(aspect: number, axis: Axis) {
+  const box = axis === 'along' ? height / width : width / height
+  const w = Math.min(1, aspect / box),
+    h = Math.min(1, box / aspect)
+  return { x: (1 - w) / 2, y: (1 - h) / 2, w, h }
+}
+
+// Move a director's regions and marks from the picture it saw to the
+// glass, through a change of axis if its plan asks for one. The photo is
+// fitted afresh for the new axis, so positions follow the photo itself.
+export function onGlass(answer: Answer, seen: Axis, axis: Axis, aspect: number): Answer {
+  const from = fit(aspect, seen),
+    to = fit(aspect, axis)
+  const clamp = (v: number) => Math.max(0, Math.min(1, v))
+  const point = (x: number, y: number) => {
+    const u = seen === axis ? x / 100 : to.x + to.w * clamp((x / 100 - from.x) / from.w)
+    const v = seen === axis ? y / 100 : to.y + to.h * clamp((y / 100 - from.y) / from.h)
+    return toGlass(100 * u, 100 * v, axis)
+  }
+  // A radius is a share of the picture's width, then of the glass width.
+  const radius = (r: number) => {
+    const scaled = seen === axis ? r : (r * to.w) / from.w
+    return Math.max(3, Math.min(50, scaled * across(axis)))
+  }
+  const marks = (answer.marks ?? []).map(mark => ({
+    ...mark,
+    points: mark.points.map(({ x, y }) => point(x, y)),
+  }))
+  const artist = answer.artist && {
+    ...answer.artist,
+    regions: answer.artist.regions.map(r => ({ ...r, ...point(r.x, r.y), radius: radius(r.radius) })),
+  }
+  return { ...answer, marks, artist }
+}
 
 export function emphasis(x: number, y: number, region: Region) {
   const distance = Math.hypot(x - (width * region.x) / 100, y - (height * region.y) / 100)
@@ -33,7 +85,7 @@ function phaseOf(score: FilmScore, progress: number): [Phase, number] {
 
 // Describe contacts in the same units the model uses for its inserts.
 // Bound the context even for photographs with hundreds of thousands of samples.
-export function describe(score: FilmScore, shots: Cue[] | undefined, position: number) {
+export function describe(score: FilmScore, shots: Cue[] | undefined, position: number, axis: Axis = 'across') {
   const { samples, duration, firstContact } = score
   const first = samples[0]?.t ?? 0,
     last = samples.at(-1)?.t ?? first
@@ -42,12 +94,8 @@ export function describe(score: FilmScore, shots: Cue[] | undefined, position: n
   const actions = []
   for (let i = 0; i < samples.length; i += Math.ceil(samples.length / 48)) {
     const p = samples[i]
-    actions.push([
-      percent(p.t + firstContact),
-      p.attachment,
-      Math.round((100 * p.x) / width),
-      Math.round((100 * p.y) / height),
-    ])
+    const at = fromGlass((100 * p.x) / width, (100 * p.y) / height, axis)
+    actions.push([percent(p.t + firstContact), p.attachment, Math.round(at.x), Math.round(at.y)])
   }
   const span = phases(score)
   const seconds = (phase: Phase) => +((span[phase][1] - span[phase][0]) * duration).toFixed(2)
