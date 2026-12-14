@@ -57,7 +57,7 @@ export const looks: Record<Setting, Look> = {
     grade: { lift: [0.012, 0.008, 0.002], gain: [1.02, 1.0, 0.95], gamma: [1, 1, 1.03], saturation: 1.02 },
     bloom: { threshold: 0.86, strength: 0.32 },
     sandLight: [0.14, 0.11, 0.08],
-    pane: 0.72,
+    pane: 0.96,
   },
   rain: {
     exposure: 0.92,
@@ -70,7 +70,7 @@ export const looks: Record<Setting, Look> = {
     grade: { lift: [0.0, 0.008, 0.018], gain: [0.96, 0.99, 1.04], gamma: [1.03, 1, 0.97], saturation: 0.9 },
     bloom: { threshold: 0.86, strength: 0.34 },
     sandLight: [0.07, 0.08, 0.095],
-    pane: 0.66,
+    pane: 0.92,
   },
   studio: {
     exposure: 0.95,
@@ -83,7 +83,7 @@ export const looks: Record<Setting, Look> = {
     grade: { lift: [0.01, 0.004, 0.0], gain: [1.04, 0.98, 0.9], gamma: [0.98, 1, 1.06], saturation: 0.9 },
     bloom: { threshold: 0.84, strength: 0.4 },
     sandLight: [0.04, 0.025, 0.012],
-    pane: 0.74,
+    pane: 0.98,
   },
 }
 

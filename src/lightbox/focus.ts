@@ -68,7 +68,9 @@ void main() {
   // glow's mip chain is a wider, fainter halo.
   vec3 halo = textureLod(glow, st, 1.).rgb * .3 + textureLod(glow, st, 2.).rgb * .26
     + textureLod(glow, st, 3.).rgb * .2 + textureLod(glow, st, 4.).rgb * .14 + textureLod(glow, st, 5.).rgb * .1;
-  colour += halo * bloom;
+  // Screen the halo into the remaining headroom of each display channel.
+  // A bright reflection keeps its colour even against the lit glass.
+  colour += (1. - colour) * halo * bloom;
   // The grade of each room, in display colours.
   colour = pow(max(vec3(0.), colour * gain + lift * (1. - colour)), gamma);
   float luma = dot(colour, vec3(.2126, .7152, .0722));

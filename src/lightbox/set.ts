@@ -1,11 +1,10 @@
 import { diffuser, warmLight, type Backlight } from './backlight.ts'
-import { illuminate } from './stage/lighting.ts'
+import { illuminate, paneMeter } from './stage/lighting.ts'
 import { crystals } from './stage/crystals.ts'
 import { raisedSand } from './stage/clumps.ts'
 import type { Clump } from './clumps.ts'
 import {
   ACESFilmicToneMapping,
-  AdditiveBlending,
   CanvasTexture,
   Color,
   DirectionalLight,
@@ -155,8 +154,7 @@ export function createSet() {
   const uplight = new RectAreaLight(0xffffff, 0, width, height)
   uplight.position.set(left + width / 2, -top - height / 2, 2)
   uplight.lookAt(left + width / 2, -top - height / 2, 100)
-  const meter = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!
-  meter.canvas.width = meter.canvas.height = 1
+  const paneLevel = paneMeter()
 
   const flameLight = new PointLight('#ff922b', 0, 199, 1.24)
   flameLight.castShadow = true
@@ -170,7 +168,8 @@ export function createSet() {
   let row: ReturnType<typeof supplyTurntable> | undefined
   const scattered = spills()
 
-  // The pane is its own light. Show the sand exactly as the bed lit it.
+  // Keep scattered light on the pane. The lens blooms the visible parts
+  // of the glass after the arm and the rim have occluded it.
   const lit = new CanvasTexture(surface(1, 1).canvas)
   // The shader reads the display colours of the backlit bed directly.
   lit.minFilter = LinearMipmapLinearFilter
@@ -180,26 +179,6 @@ export function createSet() {
   const pane = new Mesh(new PlaneGeometry(width, height), grains.material)
   pane.position.set(left + width / 2, -top - height / 2, 0)
 
-  // Bright glass flares in the lens, over the rim of the tray and the edge
-  // of anything that passes in front of it.
-  const margin = 0.26
-  const flare = surface(Math.round((width * (1 + margin)) / 12), Math.round((height * (1 + margin)) / 12))
-  const veil = new CanvasTexture(flare.canvas)
-  veil.colorSpace = SRGBColorSpace
-  const halation = new Mesh(
-    new PlaneGeometry(width * (1 + margin), height * (1 + margin)),
-    new MeshBasicMaterial({
-      map: veil,
-      blending: AdditiveBlending,
-      toneMapped: false,
-      depthTest: false,
-      depthWrite: false,
-      transparent: true,
-      opacity: 0.3,
-    }),
-  )
-  halation.position.copy(pane.position)
-  halation.renderOrder = 20
   // The corners of the lens gather less light.
   const corners = surface(270, 480)
   const falloff = corners.createRadialGradient(135, 240, 150, 135, 240, 300)
@@ -277,7 +256,6 @@ export function createSet() {
     pane,
     cast,
     receiver,
-    halation,
     scattered,
     supply.group,
     arm.group,
@@ -302,20 +280,11 @@ export function createSet() {
     const look = photographs.get(shot.setting ?? 'morning')?.look
     const brightness = shot.brightness ?? 1
     grains.update(material, lamp, look?.sandLight, (look?.pane ?? 1) * brightness, shot.impact, shot.composition)
-    halation.material.opacity = 0.3 * brightness
     // The bounce on the underside of the arm follows the glass. Keep
     // its deeper colour relative to the bright, exposed diffuser.
     const [r, g, b] = diffuser(lamp).map(value => Math.max(0, 1 - (268 - value) / 159))
     uplight.color.setRGB(r, g, b, SRGBColorSpace)
-    const fw = flare.canvas.width,
-      fh = flare.canvas.height
-    flare.filter = 'none'
-    flare.fillStyle = '#000'
-    flare.fillRect(0, 0, fw, fh)
-    flare.filter = 'blur(5px)'
-    const inset = margin / (2 * (1 + margin))
-    flare.drawImage(shot.halo, fw * inset, fh * inset, fw * (1 - 2 * inset), fh * (1 - 2 * inset))
-    veil.needsUpdate = true
+    uplight.intensity = brightness * (shot.armLayout ? 0.56 : 2.6) * paneLevel(shot.halo)
 
     const prop = typeof artifact === 'string' && artifact !== 'none' ? props[artifact] : undefined
     for (const p of Object.values(props)) p.group.visible = p === prop
@@ -336,9 +305,6 @@ export function createSet() {
       model = typeof artifact === 'string' ? undefined : artifact.mount()
       if (model) corner.add(model.instance)
     }
-    meter.drawImage(shot.halo, 0, 0, 1, 1)
-    const [red, green, blue] = meter.getImageData(0, 0, 1, 1).data
-    uplight.intensity = (brightness * (shot.armLayout ? 0.56 : 2.6) * (0.3 * red + 0.6 * green + 0.1 * blue)) / 255
 
     const { rig, pivot } = shot
     arm.group.visible = receiver.visible = !!pivot
@@ -463,7 +429,7 @@ export function createSet() {
     optics.dispose()
     renderer.dispose()
     if (!renderer.getContext().isContextLost()) renderer.forceContextLoss()
-    flare.canvas.width = corners.canvas.width = penumbra.canvas.width = 0
+    corners.canvas.width = penumbra.canvas.width = 0
   }
   return { render, dispose, camera, lost: () => context.isContextLost() }
 }

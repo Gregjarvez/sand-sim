@@ -178,6 +178,10 @@ export function crystals(map: CanvasTexture) {
         // The room lights the top of the sand as well as the lamp below.
         // Clear glass shows only the lamp.
         colour = colour * gain + cover * localAlbedo * ambient;
+        // Roll the top tenth of each channel gently towards white so
+        // turning the lamp past 100% still shows thin layers of sand.
+        vec3 highlights = max(colour - .9, vec3(0.));
+        colour -= highlights * highlights / (.1 + highlights);
         gl_FragColor = vec4(colour, 1.);
       }`,
   })
