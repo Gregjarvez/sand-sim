@@ -1,11 +1,34 @@
-// Where a Lightbox film is posted. Every format is cut from the same
-// vertical 1080 × 1920 picture, so the camera and drawing never change.
+// Where a Lightbox film is posted. A film is framed either upright or
+// across, by its own camera. The feed and square formats are centre crops
+// of the film's picture, so the camera and drawing never change between them.
+export const orientations = {
+  portrait: { name: 'Vertical 9:16', width: 1080, height: 1920 },
+  landscape: { name: 'Landscape 16:9', width: 1920, height: 1080 },
+} as const
+export type Orientation = keyof typeof orientations
+
+// Each format belongs to one orientation, except square, which is cut from
+// either. The first format of an orientation is its full picture.
 export const formats = {
-  vertical: { name: 'Vertical 9:16', width: 1080, height: 1920, platforms: 'TikTok · Reels · Shorts' },
-  feed: { name: 'Feed 4:5', width: 1080, height: 1350, platforms: 'Instagram and Facebook feed · centre crop' },
-  square: { name: 'Square 1:1', width: 1080, height: 1080, platforms: 'Square posts · centre crop' },
+  vertical: { name: 'Vertical 9:16', width: 1080, height: 1920, platforms: 'TikTok · Reels · Shorts', from: 'portrait' },
+  landscape: { name: 'Landscape 16:9', width: 1920, height: 1080, platforms: 'YouTube · desktop, TV and embeds', from: 'landscape' },
+  feed: { name: 'Feed 4:5', width: 1080, height: 1350, platforms: 'Instagram and Facebook feed · centre crop', from: 'portrait' },
+  square: { name: 'Square 1:1', width: 1080, height: 1080, platforms: 'Square posts · centre crop', from: 'either' },
 } as const
 export type Format = keyof typeof formats
+
+export const fullFormat = { portrait: 'vertical', landscape: 'landscape' } as const satisfies Record<Orientation, Format>
+
+export function fits(format: Format, orientation: Orientation) {
+  const from = formats[format].from
+  return from === 'either' || from === orientation
+}
+
+// The orientation a format is cut from, given the film's current one.
+export function orientationOf(format: Format, current: Orientation): Orientation {
+  const from = formats[format].from
+  return from === 'either' ? current : from
+}
 
 export const qualities = {
   final: { name: '1080p · 60 fps', scale: 1, fps: 60 },
@@ -22,23 +45,37 @@ export const timelapse = {
 } as const
 export type Speed = keyof typeof timelapse
 
+const even = (n: number) => 2 * Math.round(n / 2)
+
 // Pixel size of a format at a quality. H.264 needs even dimensions.
 export function frameSize(format: Format, quality: Quality) {
   const { width, height } = formats[format]
-  const even = (n: number) => 2 * Math.round((n * qualities[quality].scale) / 2)
-  return { width: even(width), height: even(height) }
+  const { scale } = qualities[quality]
+  return { width: even(width * scale), height: even(height * scale) }
 }
 
-// The part of the 1080 × 1920 picture that a format keeps, centred.
-export function crop(format: Format) {
+// The whole picture a format is cut from, at a quality.
+export function pictureSize(orientation: Orientation, quality: Quality) {
+  const { width, height } = orientations[orientation]
+  const { scale } = qualities[quality]
+  return { width: even(width * scale), height: even(height * scale) }
+}
+
+// The part of the film's 1080p picture that a format keeps, centred.
+export function crop(format: Format, orientation: Orientation = orientationOf(format, 'portrait')) {
+  const picture = orientations[orientation]
   const { width, height } = formats[format]
-  return { x: 0, y: (1920 - height) / 2, width, height }
+  return { x: (picture.width - width) / 2, y: (picture.height - height) / 2, width, height }
 }
 
-// Rough H.264 size for the summary, using the encoder's own bitrate rule.
+// The encoder's bitrate rule, shared with the summary's size estimate.
+export function videoBitrate(width: number, height: number, fps: number) {
+  return Math.round(Math.min(80_000_000, Math.max(1_000_000, width * height * fps * 0.4)))
+}
+
+// Rough H.264 size for the summary.
 export function estimateBytes(width: number, height: number, fps: number, seconds: number, audio: boolean) {
-  const video = Math.min(80_000_000, Math.max(1_000_000, width * height * fps * 0.4))
-  return ((video + (audio ? 192_000 : 0)) * seconds) / 8
+  return ((videoBitrate(width, height, fps) + (audio ? 192_000 : 0)) * seconds) / 8
 }
 
 export function formatBytes(bytes: number) {
@@ -54,6 +91,8 @@ export function formatTime(seconds: number) {
   return h ? `${h}:${String(m).padStart(2, '0')}:${s}` : `${m}:${s}`
 }
 
+const ratios: Record<Format, string> = { vertical: '9x16', landscape: '16x9', feed: '4x5', square: '1x1' }
+
 // A file name that sorts by date and says what is inside.
 export function fileName(title: string, format: Format, extension: string, date = new Date(), suffix = '') {
   const slug =
@@ -66,6 +105,5 @@ export function fileName(title: string, format: Format, extension: string, date 
       .slice(0, 40) || 'lightbox'
   const pad = (n: number) => String(n).padStart(2, '0')
   const stamp = `${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}-${pad(date.getHours())}${pad(date.getMinutes())}`
-  const ratio = { vertical: '9x16', feed: '4x5', square: '1x1' }[format]
-  return `sand-${slug}-${ratio}${suffix ? '-' + suffix : ''}-${stamp}.${extension}`
+  return `sand-${slug}-${ratios[format]}${suffix ? '-' + suffix : ''}-${stamp}.${extension}`
 }

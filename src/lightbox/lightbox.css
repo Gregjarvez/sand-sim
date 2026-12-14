@@ -241,8 +241,13 @@
   padding: 0 10px 0 16px;
 }
 .stagebar .format {
+  padding: 3px 6px;
+  border-radius: 6px;
   font: 11px var(--mono);
   color: var(--muted);
+}
+.stagebar .format:hover {
+  color: var(--text);
 }
 .stagebar .mode {
   margin-left: 10px;
@@ -292,6 +297,10 @@
 .paper canvas.watch {
   cursor: pointer;
   touch-action: manipulation;
+}
+.paper .frame.landscape {
+  width: min(calc(100cqh * 16 / 9), 100cqw);
+  aspect-ratio: 16 / 9;
 }
 #overlay {
   position: absolute;

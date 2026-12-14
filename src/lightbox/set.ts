@@ -51,10 +51,14 @@ import { rooms } from './stage/scenery.ts'
 import type { Light } from './dial.ts'
 import { lightboxConsole, twist } from './stage/console.ts'
 import { tea } from './stage/tea.ts'
-import { frameHeight, frameWidth, left, top } from './stage/wood.ts'
+import { frameWidth, left, top } from './stage/wood.ts'
+import type { Orientation } from './delivery.ts'
 
 export type Shot = {
   view: View
+  // The film's frame. The picture fills whichever canvas it is drawn into,
+  // at that canvas's own resolution.
+  orientation?: Orientation
   setting?: Setting
   tray?: Tray
   backlight?: Backlight
@@ -93,7 +97,10 @@ export function createSet() {
   if (!context) return
 
   const renderer = new WebGLRenderer({ canvas, context, antialias: true })
-  renderer.setSize(1080, 1920, false)
+  // Render at the resolution of the picture it fills, so a landscape or
+  // larger film is framed and resolved by its own camera, never stretched.
+  const size = { width: 1080, height: 1920 }
+  renderer.setSize(size.width, size.height, false)
   renderer.debug.onShaderError = () => {
     throw Error('Unable to compile the lightbox shaders')
   }
@@ -106,7 +113,15 @@ export function createSet() {
   const painted = scene.environment
   const photographs = rooms(renderer)
   const camera = new PerspectiveCamera()
-  const optics = lens(renderer, 1080, 1920)
+  let optics = lens(renderer, size.width, size.height)
+  function resize(width: number, height: number) {
+    if (width === size.width && height === size.height) return
+    size.width = width
+    size.height = height
+    renderer.setSize(width, height, false)
+    optics.dispose()
+    optics = lens(renderer, width, height)
+  }
   const focusPoint = new Vector3()
 
   const key = new DirectionalLight()
@@ -179,14 +194,19 @@ export function createSet() {
   const pane = new Mesh(new PlaneGeometry(width, height), grains.material)
   pane.position.set(left + width / 2, -top - height / 2, 0)
 
-  // The corners of the lens gather less light.
-  const corners = surface(270, 480)
-  const falloff = corners.createRadialGradient(135, 240, 150, 135, 240, 300)
-  falloff.addColorStop(0, '#0000')
-  falloff.addColorStop(0.6, '#0301011a')
-  falloff.addColorStop(1, '#03010150')
-  corners.fillStyle = falloff
-  corners.fillRect(0, 0, 270, 480)
+  // The corners of the lens gather less light, in each frame's own shape.
+  const vignette = (w: number, h: number) => {
+    const corners = surface(w, h)
+    const r = Math.min(w, h) / 2
+    const falloff = corners.createRadialGradient(w / 2, h / 2, (150 / 135) * r, w / 2, h / 2, (300 / 135) * r)
+    falloff.addColorStop(0, '#0000')
+    falloff.addColorStop(0.6, '#0301011a')
+    falloff.addColorStop(1, '#03010150')
+    corners.fillStyle = falloff
+    corners.fillRect(0, 0, w, h)
+    return corners
+  }
+  const corners = { portrait: vignette(270, 480), landscape: vignette(480, 270) }
 
   // Soft shadows of the machine on the sand. The glass shines through them.
   const penumbra = surface(width / 2, height / 2)
@@ -273,7 +293,8 @@ export function createSet() {
     }
     clumps?.update(shot.pieces ?? [], material)
     lightTable(shot.armLayout, shot.setting, shot.tray)
-    aim(camera, shot.view)
+    resize(c.canvas.width, c.canvas.height)
+    aim(camera, shot.view, shot.orientation)
     if (lit.image !== shot.glass) lit.image = shot.glass
     lit.needsUpdate = true
     const lamp = shot.backlight ?? warmLight
@@ -384,10 +405,10 @@ export function createSet() {
     }
     if (airborne) {
       const material = airborne.material as { uniforms?: Record<string, { value: number }> }
-      material.uniforms!.zoom.value = 1920 * camera.projectionMatrix.elements[5] * 0.5
+      material.uniforms!.zoom.value = size.height * camera.projectionMatrix.elements[5] * 0.5
     }
 
-    const { distance, blur } = focus(shot.view)
+    const { distance, blur } = focus(shot.view, Math.max(size.width, size.height))
     renderer.render(scene, camera)
     const focal =
       shot.trackFocus && pivot
@@ -398,8 +419,11 @@ export function createSet() {
     // The pulled-back overhead reveal keeps the whole drawing sharp.
     const aperture = shot.trackFocus ? blur * (1 - ease(shot.view.tilt, 65, 78)) : blur
     optics.develop(scene, camera, focal, aperture, time, photographs.get(shot.setting ?? 'morning')?.look)
-    c.drawImage(canvas, 0, 0, frameWidth, frameHeight)
-    c.drawImage(corners.canvas, 0, 0, frameWidth, frameHeight)
+    c.save()
+    c.setTransform(1, 0, 0, 1, 0, 0)
+    c.drawImage(canvas, 0, 0, size.width, size.height)
+    c.drawImage(corners[size.width > size.height ? 'landscape' : 'portrait'].canvas, 0, 0, size.width, size.height)
+    c.restore()
   }
 
   function dispose() {
@@ -429,7 +453,7 @@ export function createSet() {
     optics.dispose()
     renderer.dispose()
     if (!renderer.getContext().isContextLost()) renderer.forceContextLoss()
-    corners.canvas.width = penumbra.canvas.width = 0
+    corners.portrait.canvas.width = corners.landscape.canvas.width = penumbra.canvas.width = 0
   }
   return { render, dispose, camera, lost: () => context.isContextLost() }
 }

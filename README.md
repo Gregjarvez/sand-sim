@@ -1,6 +1,6 @@
 # Sand Studio
 
-A local browser tool for short sand-art films. A drawing machine works a backlit 58 × 39 cm tray filmed in portrait. Only the film and its soundtrack appear in the exported video.
+A local browser tool for sand-art films. A drawing machine works a backlit 58 × 39 cm tray, filmed upright for TikTok, Reels and Shorts or across for YouTube. Only the film and its soundtrack appear in the exported video.
 
 ## Open Sand Studio
 
@@ -10,7 +10,7 @@ Use a recent desktop Chrome with hardware acceleration and Node 22.13+ (or Node 
 
 ### The workspace
 
-The film fills the middle. The header names the current drawing, shows that it is saved in this browser and holds undo, redo, the light or dark theme and **Export**. Above the picture, **Guides** (G) overlays the areas that TikTok, Reels and Shorts cover with their own buttons and captions, the 4:5 and 1:1 crops and a rule-of-thirds grid. The guides never appear in an export. **Still** (S) saves the current frame. The transport below the picture holds play, the clock, the timeline with the camera's shots, preview speed, sound and repeat.
+The film fills the middle. The header names the current drawing, shows that it is saved in this browser and holds undo, redo, the light or dark theme and **Export**. Above the picture, the frame label (for example `9:16 · 1080 × 1920`) switches the film between vertical and landscape (O). **Guides** (G) overlays the areas that TikTok, Reels and Shorts cover with their own buttons and captions, the 4:5 and 1:1 crops and a rule-of-thirds grid. On a landscape film it shows where YouTube's title, player controls and end screen sit, the 1:1 crop and the thirds. The guides never appear in an export. **Still** (S) saves the current frame. The transport below the picture holds play, the clock, the timeline with the camera's shots, preview speed, sound and repeat.
 
 The Inspector on the right has six tabs. Press 1 to 6 to switch.
 
@@ -31,7 +31,7 @@ Run `npm run dev` on this computer. Open **Photo**, select **Codex CLI** or **Cl
 
 - Open a photo and choose **Ask Studio** to prepare a message with its fitted image. Review the attachment and choose **Send**. Try “Build the silhouette first, leave the eyes for later and give the last pass a close-up.”
 - Choose **Ask Studio** in Camera to discuss the cut. In Studio chat, **Current frame** includes a still of the visible canvas when you send, including any tracing guide. **No image** sends text and scene context only.
-- Try “Dim the table to 70%, then dial in a soft blue at the reveal” with **No image**. Studio can adjust hue, tint, brightness and when the light is dialled in, room, tray, sand, table objects, machine settings, camera, sound mix and export preferences. You still start exports and choose local files yourself.
+- Try “Dim the table to 70%, then dial in a soft blue at the reveal” with **No image**. Studio can adjust hue, tint, brightness and when the light is dialled in, room, tray, sand, table objects, machine settings, the frame, camera, sound mix and export preferences. Try “Make this a landscape film for YouTube.” You still start exports and choose local files yourself.
 - Ask for small additions to the current drawing. Studio can use the stylus, ball, rake, blade and brush. Layered drawings also support suction, three pouring nozzles and the clump chute. The proposal lists the marks and settings before **Apply edits**. One Undo reverses the combined edit.
 - Review the proposed changes. **Apply drawing** replaces the drawing using the current Photo conversion method. Region priorities influence detail and drawing order within each tool pass. Late regions are held back and drawn, through every pass, after the rest of the picture. A region can also pin one sand. **Apply story** adds inserts to Story cut. Each insert names a phase (opening, drawing or reveal) and a percentage within it. It lands exactly there, even over a tool change or the reveal, and the existing cut resumes after it. Undo is available after applying.
 - Follow up in the same conversation. Reattach a photo for another drawing proposal. Reloading, clearing chat or switching providers clears the conversation in the tab. Applied art and story settings persist separately.
@@ -40,13 +40,16 @@ Run `npm run dev` on this computer. Open **Photo**, select **Codex CLI** or **Cl
 
 ### Export for social
 
-**Export** (E) opens one sheet for video and stills. Every format is cut from the same vertical picture, so the camera and drawing never change.
+**Export** (E) opens one sheet for video and stills. A film is framed either vertical or landscape by its own camera. The feed and square formats are centre crops of that picture, so the camera and drawing never change between them.
 
 | Format | Size | For |
 | --- | --- | --- |
 | Vertical 9:16 | 1080 × 1920 | TikTok, Instagram and Facebook Reels, YouTube Shorts |
-| Feed 4:5 | 1080 × 1350 | Instagram and Facebook feed posts, as a centre crop |
-| Square 1:1 | 1080 × 1080 | Square posts, as a centre crop |
+| Landscape 16:9 | 1920 × 1080 | YouTube, on desktop, TV and embeds |
+| Feed 4:5 | 1080 × 1350 | Instagram and Facebook feed posts, as a centre crop of a vertical film |
+| Square 1:1 | 1080 × 1080 | Square posts, as a centre crop of either frame |
+
+Choosing **Landscape 16:9** turns the film to landscape, and choosing **Vertical** or **Feed** turns it back, so one drawing can go out as a long YouTube film and a vertical cut. The frame is also under **Camera → Frame**. Landscape is not a crop of the vertical picture. The lens turns with the frame, the fixed views stand closer, and every automatic shot is framed again, so the wide tray fills the screen. Story markers, Pip's performance and lighting are kept.
 
 Choose **1080p · 60 fps** for the final film, **1080p · 30 fps** for a smaller file or **720p · 30 fps · draft** for a quick check. **Speed** renders a 2×, 4× or 8× time-lapse of long drawings, such as photo conversions. Time-lapses are silent, so add music in your editor. The sheet shows the length, size and file name before you start. Progress and the time left appear in the sheet and the tab title. You can close the sheet while it renders and reopen it from the header. **Cancel export** stops it.
 
@@ -159,9 +162,9 @@ With **AI Director** or **Local AI** photo conversion, the director compares seq
 | Above the tray | Looks almost straight down, with the tray across the full width of the picture. |
 | Three-quarter | From the near left corner, across the tray. |
 | Low across the sand | Close to the table, with the room behind. |
-| Flat plate | The original orthographic picture, without the 3D set. |
+| Flat plate | The original orthographic picture, without the 3D set. A landscape film shows the plate's full width, which trims a few millimetres off the far and near rails. |
 
-Choose a fixed view to show the manual sliders. Each slider moves one camera setting. **Orbit** walks around the table and **Height angle** raises the camera until it looks straight down at 90°. **Distance** and **Lens** set how close the camera stands and how much it sees. **Slide right**, **Slide away** and **Aim above glass** move the point the camera looks at, in centimetres from the centre of the glass. **Roll** tips the horizon. **Aperture** sets the depth of field. The lens focuses on the point the camera looks at, so the near and far ends of the table soften at f/2.8 and everything is sharp at f/16. Moving any slider turns the view into **Custom**, which is saved on this device with the other film settings.
+Choose a fixed view to show the manual sliders. Each slider moves one camera setting. **Lens** is the focal length on a full-frame sensor whose 36 mm side runs along the long side of the picture, so the same lens sees as much across a vertical film as up a landscape one. **Orbit** walks around the table and **Height angle** raises the camera until it looks straight down at 90°. **Distance** and **Lens** set how close the camera stands and how much it sees. **Slide right**, **Slide away** and **Aim above glass** move the point the camera looks at, in centimetres from the centre of the glass. **Roll** tips the horizon. **Aperture** sets the depth of field. The lens focuses on the point the camera looks at, so the near and far ends of the table soften at f/2.8 and everything is sharp at f/16. Moving any slider turns the view into **Custom**, which is saved on this device with the other film settings.
 
 Hold Option and drag the picture to orbit. Add Shift to slide the camera along the table. Hold Option and scroll to move in or out. On a custom drawing, the pointer meets the sand through the active camera.
 

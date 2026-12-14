@@ -11,12 +11,13 @@ import { flatBed, physicalBed, type Bed, type Edit } from './bed.ts'
 import { createStage, left, top, type Artifact } from './stage.ts'
 import type { TableModel } from './model.ts'
 import { gestures } from './gesture.ts'
-import { frameHeight, frameWidth, type Material, type Setting, type Tray } from './film.ts'
+import { plateWindow, type Material, type Setting, type Tray } from './film.ts'
+import type { Orientation } from './delivery.ts'
 import { bowlProgress, scooped, timeline } from './prelude.ts'
 import { drive } from './machine.ts'
 import { supplyForFilm } from './deposition.ts'
 import { fallingSand } from './stream.ts'
-import { travel, views, type Move, type View } from './camera.ts'
+import { travel, viewsFor, type Move, type View } from './camera.ts'
 import { createSet } from './set.ts'
 import { loadScenery } from './stage/scenery.ts'
 import { defaults, gateCloseTime, pivotPath, pourHeight, type Elbow, type Pivot } from './pivot.ts'
@@ -36,6 +37,8 @@ export type FilmSettings = {
   // Where the camera stands in the 3D set. Leave it out for the flat,
   // perfectly overhead plate.
   view?: View
+  // The frame the camera films. Vertical unless set.
+  orientation?: Orientation
   move?: Move
   // Show the drawing machine in the 3D set.
   machine?: boolean
@@ -196,11 +199,12 @@ export async function replay(
       next.cue !== old.cue
     )
       plan()
-    else if (next.tracking !== old.tracking || next.move !== old.move || next.storySpeed !== old.storySpeed || next.story !== old.story) take = undefined
+    else if (next.orientation !== old.orientation || next.tracking !== old.tracking || next.move !== old.move || next.storySpeed !== old.storySpeed || next.story !== old.story) take = undefined
   }
   function cameraAt(progress: number, seconds: number, preview: Preview) {
     if (!settings.view) return
-    if (preview.drawing) return { ...views.crane, tilt: 90, distance: 164, y: 0 }
+    const landscape = settings.orientation === 'landscape'
+    if (preview.drawing) return { ...viewsFor(settings.orientation).crane, tilt: 90, distance: landscape ? 126 : 164, y: 0 }
     if (preview.fixed) return preview.fixed
     // Inspection overrides the camera only. Rebuild the underlying story
     // after a machine edit so the playhead retains its timed holds.
@@ -215,6 +219,7 @@ export async function replay(
         settings.tracking === 'story' ? seconds / (settings.storySpeed ?? 1) : seconds,
         settings.machine ? (usesPivot(settings) ? 'pivot' : 'bridge') : 'sand',
         settings.story,
+        settings.orientation,
       )
     }
     if (film.toolPlan && (preview.inspect || settings.tracking === 'film')) {
@@ -269,7 +274,10 @@ export async function replay(
     const dial = lightAt(film.dial, time - firstContact, target)
     bed.seek(contactTime, range, settings.material, lamp)
     c.save()
-    c.scale(canvas.width / frameWidth, canvas.height / frameHeight)
+    // The flat plate is drawn in table pixels. The 3D set fills the canvas.
+    const plate = plateWindow(settings.orientation === 'landscape')
+    c.scale(canvas.width / plate.width, canvas.height / plate.height)
+    c.translate(-plate.x, -plate.y)
     const seconds = duration
     const screenTime = time
     const armLayout = usesPivot(settings)
@@ -325,6 +333,7 @@ export async function replay(
       }
       scene.render(c, {
         view,
+        orientation: settings.orientation,
         armLayout,
         pivot,
         impact: visible && !preview.lift ? arm.impact(time) : undefined,
@@ -364,7 +373,7 @@ export async function replay(
     stage ??= createStage()
     // The overhead fallback can draw twice when the 3D camera is lost.
     // Start clean so the arm's thin highlights match a later seek.
-    if (settings.overheadArm) c.clearRect(0, 0, frameWidth, frameHeight)
+    if (settings.overheadArm) c.clearRect(plate.x, plate.y, plate.width, plate.height)
     stage.draw(
       c,
       screenTime,

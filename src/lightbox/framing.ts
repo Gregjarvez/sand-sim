@@ -1,7 +1,8 @@
 import type { Story, Marker } from './story.ts'
 import { dock, exchangeAt } from './changer.ts'
 import { bowlView, cinematicTake, cinematicViews, pourTake, type CameraSubject, type ShotCue } from './cinematic.ts'
-import { fitHead, required, travel, views, type Move, type View } from './camera.ts'
+import { fitHead, required, standOff, travel, views, viewsFor, type Move, type View } from './camera.ts'
+import type { Orientation } from './delivery.ts'
 import { scale } from './film.ts'
 import { clamp, ease, mix, type Clock, type Elbow, type PivotPath, type Spindle } from './pivot.ts'
 import { height, width } from './sand.ts'
@@ -76,15 +77,16 @@ export function framing(
   seconds: number,
   subject: CameraSubject = 'pivot',
   story?: Story,
+  orientation: Orientation = 'portrait',
 ): Take {
   const box = path.bounds()
   if (mode === 'film' || mode === 'follow')
-    return trackingTake(path, clock, box, mode === 'follow', elbow, move, seconds)
+    return trackingTake(path, clock, box, mode === 'follow', elbow, move, seconds, orientation)
 
   // Keep the bowl pickup and preparation common to all the drawing films.
-  const opening = clock.lead ? trackingTake(path, clock, box, false, elbow, move, seconds) : undefined
-  if (!box && mode !== 'story') return opening ? pourTake(clock, move, seconds, opening) : () => views.crane
-  return cinematicTake(path, clock, box ?? { x0: 0, x1: width, y0: 0, y1: height }, mode, elbow, move, seconds, subject, opening, story)
+  const opening = clock.lead ? trackingTake(path, clock, box, false, elbow, move, seconds, orientation) : undefined
+  if (!box && mode !== 'story') return opening ? pourTake(clock, move, seconds, opening, orientation) : () => viewsFor(orientation).crane
+  return cinematicTake(path, clock, box ?? { x0: 0, x1: width, y0: 0, y1: height }, mode, elbow, move, seconds, subject, opening, story, orientation)
 }
 
 function trackingTake(
@@ -95,6 +97,7 @@ function trackingTake(
   elbow: Elbow,
   move: Move,
   seconds: number,
+  orientation: Orientation,
 ) {
   const { duration, firstContact, lead } = clock
   const poses = Array.from({ length: frames + 1 }, (_, i) => path.spindle((duration * i) / frames))
@@ -126,9 +129,9 @@ function trackingTake(
       ? 1
       : mix(mix(close ? 0.86 : 0.82, close ? 0 : 0.37, opening) * (1 - reveal), 0.19 + 0.73 * pickup, preparing)
     const wide = close ? 112 : 122
-    const distance = follow
+    const distance = standOff(follow
       ? 65
-      : mix(mix(mix(52, wide, opening), close ? 104 : 159, reveal), mix(154, 85, pickup), preparing)
+      : mix(mix(mix(52, wide, opening), close ? 104 : 159, reveal), mix(154, 85, pickup), preparing), orientation)
     const tilt = follow ? 47 : mix(mix(mix(39, 58, opening), 82, reveal), mix(54, 41, pickup), preparing)
     const orbit = follow
       ? -12
@@ -145,14 +148,14 @@ function trackingTake(
       stop: mix(4, 6.3, ease(distance, 60, 146)),
     }
     const view = travel(raw, move, seconds * progress, progress)
-    let minimum = fitHead(view, tip, path.head, path.scout)
+    let minimum = fitHead(view, tip, path.head, path.scout, orientation)
     // A push or orbit can clip the finished drawing even with a perfectly
     // framed spindle. Leave room for all four corners as the tip parks.
     if (box && !follow && reveal > 0) {
       let entire = 0
       for (const x of [box.x0, box.x1])
         for (const y of [box.y0, box.y1]) {
-          entire = Math.max(entire, required(view, x, y, 0, 0.9))
+          entire = Math.max(entire, required(view, x, y, 0, 0.9, orientation))
         }
       minimum = Math.max(minimum, mix(view.distance, entire, reveal))
     }

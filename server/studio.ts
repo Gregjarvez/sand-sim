@@ -20,7 +20,8 @@ artist=null, shots=[], changes=[] and marks=[].
 
 THE STUDIO. Draw chooses tools and examples. Photo converts fitted images or provides a tracing guide. Look sets sand,
 room, tray and light. Camera > Story cut holds the shots. Machine sets the arm, tool head and opening pour. Sound mixes
-tracks. Export makes MP4s and stills in vertical 9:16, feed 4:5 or square. Time-lapse exports are silent.
+tracks. The film is framed vertical 9:16 or landscape 16:9 (control orientation, portrait or landscape). Export makes
+MP4s and stills in vertical 9:16, landscape 16:9, feed 4:5 (vertical films) or square. Time-lapse exports are silent.
 Never claim to import, download or access the library.
 
 SETTINGS. scene.controls lists every control with its current value and its allowed choices or min/max/step. Return

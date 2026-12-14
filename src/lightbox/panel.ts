@@ -51,7 +51,7 @@ import { cinematicViews } from './cinematic.ts'
 import { trackingViews } from './framing.ts'
 import { defaults } from './pivot.ts'
 import { artifacts } from './stage.ts'
-import { formats, qualities, timelapse } from './delivery.ts'
+import { formats, orientations, qualities, timelapse } from './delivery.ts'
 import { cues } from './dial.ts'
 
 const labels: Record<Channel, string> = { sand: 'Sand pour', joints: 'Robot joints', drawing: 'Drawing' }
@@ -88,6 +88,7 @@ const shortcuts: [string, string[]][] = [
   ['Preview sound', ['M']],
   ['Inspect the arm', ['I']],
   ['Safe-zone guides', ['G']],
+  ['Vertical or landscape', ['O']],
   ['Save a still', ['S']],
   ['Export', ['E']],
   ['Film only', ['F']],
@@ -128,7 +129,7 @@ export function mountPanel() {
 <main inert>
   <section class="film" aria-label="Film preview">
     <div class="stagebar">
-      <span class="format" id="format-chip" title="Preview frame">9:16 · 1080 × 1920</span>
+      <button class="format" id="format-chip" title="Switch the film between vertical and landscape (O)">9:16 · 1080 × 1920</button>
       <span id="mode" class="mode" hidden></span>
       <div class="spacer"></div>
       <button id="guides" aria-pressed="false" title="Safe zones and crops (G)"><i data-lucide="scan"></i><span>Guides</span></button>
@@ -141,12 +142,21 @@ export function mountPanel() {
       <div class="frame">
         <canvas width="1080" height="1920" tabindex="0" aria-label="Draw on the illuminated glass"></canvas>
         <svg id="overlay" viewBox="0 0 1080 1920" preserveAspectRatio="none" aria-hidden="true" hidden>
-          <g class="zone"><rect x="0" y="0" width="1080" height="190"/><text x="540" y="118">Status and tabs</text></g>
-          <g class="zone"><rect x="0" y="1520" width="1080" height="400"/><text x="540" y="1735">Caption, sound and handle</text></g>
-          <g class="zone"><rect x="924" y="830" width="156" height="690"/><text x="1002" y="1175" transform="rotate(-90 1002 1175)">Like · share</text></g>
-          <g class="crop"><rect x="1" y="285" width="1078" height="1350"/><text x="22" y="330">4:5 feed</text></g>
-          <g class="crop square"><rect x="1" y="420" width="1078" height="1080"/><text x="22" y="465">1:1</text></g>
-          <g class="thirds"><path d="M360 0V1920M720 0V1920M0 640H1080M0 1280H1080"/></g>
+          <g class="portrait-guides">
+            <g class="zone"><rect x="0" y="0" width="1080" height="190"/><text x="540" y="118">Status and tabs</text></g>
+            <g class="zone"><rect x="0" y="1520" width="1080" height="400"/><text x="540" y="1735">Caption, sound and handle</text></g>
+            <g class="zone"><rect x="924" y="830" width="156" height="690"/><text x="1002" y="1175" transform="rotate(-90 1002 1175)">Like · share</text></g>
+            <g class="crop"><rect x="1" y="285" width="1078" height="1350"/><text x="22" y="330">4:5 feed</text></g>
+            <g class="crop square"><rect x="1" y="420" width="1078" height="1080"/><text x="22" y="465">1:1</text></g>
+            <g class="thirds"><path d="M360 0V1920M720 0V1920M0 640H1080M0 1280H1080"/></g>
+          </g>
+          <g class="landscape-guides" hidden>
+            <g class="zone"><rect x="0" y="0" width="1920" height="120"/><text x="960" y="78">Title and channel while paused</text></g>
+            <g class="zone"><rect x="0" y="950" width="1920" height="130"/><text x="960" y="1030">Player controls and captions</text></g>
+            <g class="zone"><rect x="1536" y="702" width="384" height="216"/><text x="1728" y="820">End screen</text></g>
+            <g class="crop square"><rect x="420" y="1" width="1080" height="1078"/><text x="442" y="46">1:1</text></g>
+            <g class="thirds"><path d="M640 0V1080M1280 0V1080M0 360H1920M0 720H1920"/></g>
+          </g>
         </svg>
         <div id="drop" hidden><i data-lucide="image-up"></i><strong>Drop to turn this photo into sand</strong><span>Import saves a local copy</span></div>
       </div>
@@ -436,6 +446,11 @@ export function mountPanel() {
             </optgroup>
           </select>
         </div>
+        <div class="field"><label for="orientation">Frame</label>
+          <select id="orientation" aria-describedby="orientation-note">${Object.entries(orientations)
+            .map(([key, o]) => `<option value="${key}">${o.name}</option>`)
+            .join('')}</select></div>
+        <p id="orientation-note" class="note">Vertical for TikTok, Reels and Shorts. Landscape fills a YouTube or TV screen with the whole tray.</p>
         <p id="camera-note" class="note" hidden></p>
         <div id="camera-shots" class="chips" role="group" aria-label="Jump to shot" hidden></div>
       </div>

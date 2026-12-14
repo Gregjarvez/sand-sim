@@ -1,4 +1,5 @@
 import { Euler, PerspectiveCamera, Quaternion, Vector3 } from 'three'
+import type { Orientation } from './delivery.ts'
 import { hopperReach, type Head } from './dispenser.ts'
 import { left, scale, top } from './film.ts'
 import { visorHeight, visorZ, type Pivot, type Spindle } from './pivot.ts'
@@ -13,7 +14,8 @@ export interface View {
   // Above the table. Ninety looks straight down.
   tilt: number
   distance: number
-  // Focal length on a full-frame sensor turned to portrait.
+  // Focal length on a full-frame sensor, turned with the film: its 36 mm
+  // side runs along the long side of the picture.
   lens: number
   x: number
   y: number
@@ -34,6 +36,22 @@ export const views = {
   overhead: { orbit: 0, tilt: 90, distance: 268.9, lens: 85, x: 0, y: -11.1, z: 0, roll: 0, stop: 2.8 },
 } satisfies Record<string, View>
 export type Preset = keyof typeof views
+
+// The same positions for a landscape film. The tray is wider than it is
+// deep, so each view stands closer to frame it as fully as the vertical
+// film does. The overhead keeps the landscape flat plate's framing: its
+// full width, centred on the glass.
+export const landscapeViews = {
+  crane: { ...views.crane, distance: 122 },
+  near: { ...views.near, distance: 93 },
+  side: { ...views.side, distance: 90 },
+  low: { ...views.low, distance: 62 },
+  overhead: { ...views.overhead, distance: 151.3, y: 0 },
+} satisfies Record<Preset, View>
+
+export function viewsFor(orientation: Orientation = 'portrait'): Record<Preset, View> {
+  return orientation === 'landscape' ? landscapeViews : views
+}
 
 // Keep legacy positions readable as custom views in saved films.
 export const viewNames = {
@@ -77,10 +95,30 @@ export function parseView(saved: unknown): View | undefined {
   return clampView(view)
 }
 
-export function presetOf(view: View) {
+export function presetOf(view: View, orientation: Orientation = 'portrait') {
+  const presets = viewsFor(orientation)
   return (Object.keys(viewNames) as Preset[]).find((name) =>
-    (Object.keys(limits) as (keyof View)[]).every((key) => views[name][key] === view[key]),
+    (Object.keys(limits) as (keyof View)[]).every((key) => presets[name][key] === view[key]),
   )
+}
+
+// How far an automatic camera stands for a landscape film. Close shots
+// keep the subject across the same short side of the picture; wide shots
+// move in as far as the presets do, since the tray fills a landscape frame.
+export function standOff(distance: number, orientation: Orientation = 'portrait') {
+  if (orientation !== 'landscape') return distance
+  const u = Math.max(0, Math.min(1, (distance - 60) / 60))
+  return distance * (1 - 0.24 * u * u * (3 - 2 * u))
+}
+
+// Carry a fixed view across a change of orientation. A named position
+// becomes the same position for the new frame; a custom view keeps its
+// lens and angle and stands as much closer or farther as the presets do.
+export function reorient(view: View, from: Orientation, to: Orientation): View {
+  if (from === to) return view
+  const preset = presetOf(view, from)
+  if (preset) return { ...viewsFor(to)[preset] }
+  return clampView({ ...view, distance: (view.distance * viewsFor(to).crane.distance) / viewsFor(from).crane.distance })
 }
 
 // How the operator carries the camera through the film.
@@ -130,7 +168,7 @@ export const centre = { x: left + width / 2, y: -top - height / 2 }
 const radians = Math.PI / 180
 const target = new Vector3()
 
-export function aim(camera: PerspectiveCamera, view: View) {
+export function aim(camera: PerspectiveCamera, view: View, orientation: Orientation = 'portrait') {
   const o = view.orbit * radians
   const t = view.tilt * radians
   const r = view.roll * radians
@@ -149,8 +187,9 @@ export function aim(camera: PerspectiveCamera, view: View) {
     Math.cos(t) * Math.cos(r),
   )
   camera.lookAt(target)
-  camera.fov = (2 * Math.atan(18 / view.lens)) / radians
-  camera.aspect = 9 / 16
+  const { up, aspect } = gate(orientation)
+  camera.fov = (2 * Math.atan(up / view.lens)) / radians
+  camera.aspect = aspect
   camera.near = 60
   camera.far = 16000
   camera.updateProjectionMatrix()
@@ -159,13 +198,13 @@ export function aim(camera: PerspectiveCamera, view: View) {
 }
 
 // How far away the lens is focused, in world units, and the radius in
-// pixels of the disc that a point at infinity spreads into. The film gate
-// is 36 mm tall across the 1920 pixels of the picture.
-export function focus(view: View) {
+// pixels of the disc that a point at infinity spreads into. The 36 mm side
+// of the gate spans the long side of the picture, 1920 pixels at 1080p.
+export function focus(view: View, long = 1920) {
   const distance = view.distance * cm
   const subject = view.distance * 10
   const blur =
-    view.stop >= 16 ? 0 : ((view.lens * view.lens) / (view.stop * (subject - view.lens))) * (1920 / 36) * 0.5
+    view.stop >= 16 ? 0 : ((view.lens * view.lens) / (view.stop * (subject - view.lens))) * (long / 36) * 0.5
   return { distance, blur }
 }
 
@@ -219,12 +258,22 @@ export function visorInFrame(camera: PerspectiveCamera, p: Pivot, lift = p.scout
   across.setFromMatrixColumn(camera.matrixWorld, 0).multiplyScalar(60)
   const edge = inFrame(camera, x + across.x, y - across.y, z + across.z)
   if (!centre || !edge) return
-  return { eyes, x: centre[0], y: centre[1], width: 2 * Math.hypot(edge[0] - centre[0], (edge[1] - centre[1]) * 16 / 9) }
+  return { eyes, x: centre[0], y: centre[1], width: 2 * Math.hypot(edge[0] - centre[0], (edge[1] - centre[1]) / camera.aspect) }
 }
 
-// The 36 mm gate is vertical. Project the foot and the cap of the
+// The 36 mm side of the gate runs along the long side of the picture. A
+// vertical film is 20.25 mm across, a landscape film 20.25 mm tall.
+export function gate(orientation: Orientation = 'portrait') {
+  const short = (18 * 9) / 16
+  return orientation === 'landscape'
+    ? { across: 18, up: short, aspect: 16 / 9 }
+    : { across: short, up: 18, aspect: 9 / 16 }
+}
+
+// Project the foot and the cap of the
 // spindle onto the camera axes to find a safe distance for the lens.
-export function required(v: View, x: number, y: number, z: number, margin: number) {
+export function required(v: View, x: number, y: number, z: number, margin: number, orientation: Orientation = 'portrait') {
+  const { across: sideGate, up } = gate(orientation)
   const dx = (x - width / 2) / cm - v.x,
     dy = (height / 2 - y) / cm - v.y
   const yaw = (v.orbit * Math.PI) / 180,
@@ -232,18 +281,18 @@ export function required(v: View, x: number, y: number, z: number, margin: numbe
   const across = dx * Math.cos(yaw) + dy * Math.sin(yaw)
   const depth = dx * Math.sin(yaw) - dy * Math.cos(yaw)
   const cap = z / cm - v.z
-  const side = ((Math.abs(across) + margin) * v.lens) / (((18 * 9) / 16) * 0.94)
-  const high = ((Math.abs(-depth * Math.sin(pitch) + cap * Math.cos(pitch)) + margin) * v.lens) / (18 * 0.94)
-  const low = ((Math.abs(-depth * Math.sin(pitch) - v.z * Math.cos(pitch)) + margin) * v.lens) / (18 * 0.94)
+  const side = ((Math.abs(across) + margin) * v.lens) / (sideGate * 0.94)
+  const high = ((Math.abs(-depth * Math.sin(pitch) + cap * Math.cos(pitch)) + margin) * v.lens) / (up * 0.94)
+  const low = ((Math.abs(-depth * Math.sin(pitch) - v.z * Math.cos(pitch)) + margin) * v.lens) / (up * 0.94)
   return Math.max(side, high, low) + depth * Math.cos(pitch) + cap * Math.sin(pitch)
 }
 
-export function fitHead(view: View, tip: Spindle, head: Head, scout = false) {
-  const minimum = required(view, tip.x, tip.y, 200 + tip.z + 42 * tip.nozzle, 1.8)
+export function fitHead(view: View, tip: Spindle, head: Head, scout = false, orientation: Orientation = 'portrait') {
+  const minimum = required(view, tip.x, tip.y, 200 + tip.z + 42 * tip.nozzle, 1.8, orientation)
   const metered = head === 'wheel'
   const hopperX = tip.x + (metered ? hopperReach : -hopperReach)
-  const hopper = required(view, hopperX, tip.y + (metered ? 0 : 17), 246 + tip.z, 2)
+  const hopper = required(view, hopperX, tip.y + (metered ? 0 : 17), 246 + tip.z, 2, orientation)
   // Include the visor at the top of its bounce, with room for both fins.
-  const ears = scout ? required(view, tip.x, tip.y, visorHeight + 50 + tip.z, 3.8) : 0
+  const ears = scout ? required(view, tip.x, tip.y, visorHeight + 50 + tip.z, 3.8, orientation) : 0
   return Math.max(minimum, hopper, ears)
 }
