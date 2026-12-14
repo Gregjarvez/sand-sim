@@ -351,6 +351,9 @@ export async function replay(
       return
     }
     stage ??= createStage()
+    // The overhead fallback can draw twice when the 3D camera is lost.
+    // Start clean so the arm's thin highlights match a later seek.
+    if (settings.overheadArm) c.clearRect(0, 0, frameWidth, frameHeight)
     stage.draw(
       c,
       screenTime,

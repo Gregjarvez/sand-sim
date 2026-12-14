@@ -230,6 +230,92 @@ test('cinematic shot buttons seek the current edit and the selected view survive
   await expect(page.locator('#manual-camera')).toBeVisible()
 })
 
+test('Pip blocks the glass behind the visor even at full brightness', async ({ page }) => {
+  await page.route('**/visor-test', (route) => route.fulfill({ contentType: 'text/html', body: '<main></main>' }))
+  await page.goto('/visor-test')
+  const result = await page.evaluate(async () => {
+    const root = '/src/lightbox/'
+    const { replay }: typeof import('../src/lightbox/replay.ts') = await import(root + 'replay.ts')
+    const { views, visorInFrame }: typeof import('../src/lightbox/camera.ts') = await import(root + 'camera.ts')
+    const canvas = document.createElement('canvas')
+    canvas.width = 1080
+    canvas.height = 1920
+    const c = canvas.getContext('2d', { alpha: false, willReadFrequently: true })!
+    const film = await replay(canvas, 0, '2d')
+    const settings = {
+      view: { ...views.near, stop: 16 },
+      material: 'river' as const,
+      artifact: 'none' as const,
+      pour: false,
+      machine: true,
+      scout: true,
+    }
+    film.configure(settings)
+    // Hold the same pose halfway across a bare pane as the lamp changes.
+    film.reset(
+      [{ action: 'pour', tool: 'finger', radius: 40, points: [[230, 490], [1130, 490]] }],
+      'replace',
+      true,
+    )
+    const { firstContact, samples } = film.score
+    const time = (firstContact + samples[Math.floor(samples.length / 2)].t) / film.duration
+    function measure(brightness: number) {
+      film.configure({ ...settings, brightness })
+      film.draw(time)
+      const p = film.pivot!
+      const face = visorInFrame(film.camera!, p, p.scout!.lift)!
+      const x = face.x * canvas.width
+      const y = face.y * canvas.height
+      // Sample between the eyes and on unobstructed glass above the head.
+      function level(cy: number) {
+        const pixels = c.getImageData(x - 4, cy - 4, 8, 8).data
+        let sum = 0
+        for (let i = 0; i < pixels.length; i += 4) {
+          sum += 0.3 * pixels[i] + 0.6 * pixels[i + 1] + 0.1 * pixels[i + 2]
+        }
+        return (4 * sum) / pixels.length
+      }
+      return { visor: level(y), glass: level(y - face.width * canvas.width) }
+    }
+    try {
+      return { dim: measure(0.5), normal: measure(1), bright: measure(1.25) }
+    } finally {
+      film.dispose()
+    }
+  })
+  expect(result.normal.glass).toBeGreaterThan(200)
+  expect(result.bright.glass - result.normal.glass).toBeGreaterThan(8)
+  expect(result.bright.glass - result.dim.glass).toBeGreaterThan(90)
+  expect(result.bright.visor).toBeLessThan(40)
+  expect(Math.abs(result.bright.visor - result.dim.visor)).toBeLessThan(12)
+})
+
+test('light reflected onto the arm follows the exposed area across the whole pane', async ({ page }) => {
+  await page.route('**/meter-test', (route) =>
+    route.fulfill({ contentType: 'text/html', body: '<canvas width="340" height="231"></canvas>' }),
+  )
+  await page.goto('/meter-test')
+  const levels = await page.evaluate(async () => {
+    const path = '/src/lightbox/stage/lighting.ts'
+    const { paneMeter }: typeof import('../src/lightbox/stage/lighting.ts') = await import(path)
+    const meter = paneMeter()
+    const canvas = document.querySelector('canvas')!
+    const c = canvas.getContext('2d')!
+    function cover(left: number, width: number) {
+      c.fillStyle = 'white'
+      c.fillRect(0, 0, canvas.width, canvas.height)
+      c.fillStyle = 'black'
+      c.fillRect(left, 0, width, canvas.height)
+      return meter(canvas)
+    }
+    return [cover(0, 0), cover(0, 170), cover(85, 170), cover(0, 340)]
+  })
+  expect(levels[0]).toBeCloseTo(1)
+  expect(levels[1]).toBeCloseTo(0.5)
+  expect(levels[2]).toBeCloseTo(0.5)
+  expect(levels[3]).toBeCloseTo(0)
+})
+
 test('a close camera resolves sand facets while clear glass stays smooth', async ({ page }) => {
   await page.route('**/grain-test', (route) => route.fulfill({ contentType: 'text/html', body: '<main></main>' }))
   await page.goto('/grain-test')

@@ -2,6 +2,26 @@ import type { DirectionalLight, HemisphereLight, Scene, SpotLight, WebGLRenderer
 import type { Setting } from '../film.ts'
 import type { Look } from './scenery.ts'
 
+// The area light needs the average over the whole diffuser. Shrinking
+// directly to one pixel can sample just the centre, making the brass
+// flash when a stroke crosses it. A small grid suffices on the blurred bed.
+export function paneMeter() {
+  const meter = document.createElement('canvas').getContext('2d', { alpha: false, willReadFrequently: true })!
+  const width = 40, height = 28
+  meter.canvas.width = width
+  meter.canvas.height = height
+  meter.globalCompositeOperation = 'copy'
+  return (halo: HTMLCanvasElement) => {
+    meter.drawImage(halo, 0, 0, width, height)
+    const rgba = meter.getImageData(0, 0, width, height).data
+    let total = 0
+    for (let i = 0; i < rgba.length; i += 4) {
+      total += 0.3 * rgba[i] + 0.6 * rgba[i + 1] + 0.1 * rgba[i + 2]
+    }
+    return total / (255 * width * height)
+  }
+}
+
 export interface Lights {
   key: DirectionalLight
   fill: HemisphereLight
