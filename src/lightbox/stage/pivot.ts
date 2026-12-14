@@ -436,7 +436,10 @@ export function pivotArm() {
   ring(funnel, 0, 0, 52, 44, 2.4, edge)
   ring(funnel, 0, 0, 8, 30, 2, copper)
   const contents = texture(sandMaps.river)
+  // The texture already carries the sand's colour, as in the dishes. A
+  // further tint would turn every warm sand red, so only shade the hopper.
   const grain = new T.MeshStandardMaterial({ map: contents, roughness: 0.88 })
+  grain.color.setScalar(0.9)
   const load = mesh(funnel, new T.CircleGeometry(1, 48), grain, 0, 0, 0)
   load.castShadow = false
   const nozzle = group(piston)
@@ -623,7 +626,6 @@ export function pivotArm() {
     if (previous !== kind) {
       contents.image = sandMaps[kind]
       contents.needsUpdate = true
-      grain.color.set(grainTone[kind]).multiplyScalar(0.9)
       previous = kind
     }
     load.visible = held > 0.001
