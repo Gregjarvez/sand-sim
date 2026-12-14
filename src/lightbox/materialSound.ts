@@ -1,12 +1,44 @@
 import { resonance } from '../audio/grains.ts'
 import { sampleRate } from '../audio/track.ts'
-import { fallTime } from './gesture.ts'
+import { fallTime, type Contact } from './gesture.ts'
 import { height, randomSource, width } from './sand.ts'
+import { teeth, tine } from './tips.ts'
 import type { FilmScore } from './film.ts'
 
 // A sheet impact sits well below the airborne sift. Share this attenuation
 // with the opening pour, before the preview and export mixers diverge.
 export const landingGain = 0.2
+
+// A brief touch excites two damped modes of the pane. During travel the
+// same modes carry smooth friction without a sustained pitched squeak.
+export function glassContact(track: Float32Array, start: number, seed: number, hit: number, hardness: number) {
+  const random = randomSource(seed)
+  const low = 1320, high = 3120
+  const body = resonance(sampleRate, low, 4.2)
+  const edge = resonance(sampleRate, high, 5.6)
+  // The short ring belongs to the landing only, even when the tool
+  // stays down for a long stroke. Softer tips damp the upper mode.
+  const phase = 2 * Math.PI * random()
+  for (let j = 0; hit && j < 0.04 * sampleRate && start + j < track.length; j++) {
+    const t = j / sampleRate
+    const attack = Math.min(1, t / 0.0004)
+    const ring = Math.sin(2 * Math.PI * low * t) + 0.54 * hardness * Math.sin(2 * Math.PI * high * t + phase)
+    track[start + j] += 0.06 * hit * hardness * attack * Math.exp(-t / 0.0055) * ring
+  }
+  let level = 0, i = start
+  return (end: number, slide: number) => {
+    end = Math.min(track.length, end)
+    for (; i < end; i++) {
+      if (!slide && level < 0.00001) {
+        i = end
+        return
+      }
+      level += (slide - level) / (0.005 * sampleRate)
+      const n = (2 * random() - 1) * 0.021 * level
+      track[i] += hardness * (body(n) + 0.56 * hardness * edge(n))
+    }
+  }
+}
 
 // A coarse acoustic map tracks how much bare glass is left under each pass.
 // Independent of the renderer so offline audio can run before the first frame.
@@ -15,9 +47,41 @@ export function materialSound(score: FilmScore, scale: number, coarse: number) {
   const columns = Math.ceil(width / cell)
   const rows = Math.ceil(height / cell)
   const bed = new Float32Array(columns * rows)
+  if (!score.bare) bed.fill(1)
   const { samples } = score
 
-  return (track: Float32Array, first: number, seed: number) => {
+  // Hear the patch as the tip arrives, then update it for the next contact.
+  function patch(p: { x: number; y: number; r: number }, change: number) {
+    const radius = Math.max(cell, p.r)
+    let weight = 0, depth = 0
+    for (let y = Math.max(0, Math.floor((p.y - radius) / cell)); y < rows && y * cell <= p.y + radius; y++) {
+      for (let x = Math.max(0, Math.floor((p.x - radius) / cell)); x < columns && x * cell <= p.x + radius; x++) {
+        const w = 1 - (((x + 0.5) * cell - p.x) ** 2 + ((y + 0.5) * cell - p.y) ** 2) / radius ** 2
+        if (w <= 0) continue
+        const k = y * columns + x
+        depth += w * bed[k]
+        weight += w
+        bed[k] = Math.min(1, Math.max(0, bed[k] + w * change))
+      }
+    }
+    return weight ? depth / weight : Number(!score.bare)
+  }
+
+  // Scale clearing by distance so closely spaced samples don't strip the
+  // bed faster. A blending brush redistributes grains within its footprint.
+  function sweep(s: Contact, previous?: Contact) {
+    const strength = s.tool === 'blend' ? 0 : s.pressure * (s.tool === 'finger' ? 0.8 : 0.45)
+    function pass(p: { x: number; y: number; r: number }, from?: { x: number; y: number }) {
+      const travel = from ? Math.hypot(p.x - from.x, p.y - from.y) / Math.max(cell, p.r) : 1
+      return patch(p, -strength * Math.min(1, travel))
+    }
+    if (s.tool !== 'finger' || s.tip !== 'rake') return pass(s, previous)
+    let cover = 0
+    for (const index of teeth) cover += pass(tine(s, index), previous && tine(previous, index))
+    return cover / teeth.length
+  }
+
+  function transfer(track: Float32Array, first: number, seed: number) {
     const a = samples[first]
     const vacuum = a.action === 'lift'
     const lumps = a.attachment === 'gravel'
@@ -29,6 +93,7 @@ export function materialSound(score: FilmScore, scale: number, coarse: number) {
     const at = (t: number) => Math.round((score.firstContact + t + (vacuum ? 0 : fallTime)) * scale)
     let i = at(a.t)
     let flow = 0, cover = 0, flutter = 0
+    let seal: ReturnType<typeof glassContact> | undefined
     const render = (end: number, target: number, depth: number) => {
       for (; i < Math.min(track.length, end); i++) {
         flow += (target - flow) / (sampleRate * (target > flow ? 0.006 : 0.012))
@@ -43,7 +108,7 @@ export function materialSound(score: FilmScore, scale: number, coarse: number) {
         const hard = glass(hit)
         const soft = grit(hit + noise * 0.32)
         track[i] += vacuum
-          ? 0.073 * air(noise) + cover * (0.045 * hard + 0.07 * soft)
+          ? (0.032 + 0.041 * cover) * air(noise) + cover * (0.045 * hard + 0.07 * soft)
           : landingGain * (0.112 * (1 - 0.78 * cover) * hard + 0.098 * soft)
       }
     }
@@ -55,26 +120,26 @@ export function materialSound(score: FilmScore, scale: number, coarse: number) {
       const travel = next === first ? s.r * 0.92 : Math.hypot(s.x - previous.x, s.y - previous.y)
       const dose = vacuum ? s.touch * s.r * travel : (s.dose ?? 0) - (previous?.dose ?? 0)
       const load = dose / (radius * radius)
-      let weight = 0, depth = 0
-      for (let y = Math.max(0, Math.floor((s.y - radius) / cell)); y < rows && y * cell <= s.y + radius; y++) {
-        for (let x = Math.max(0, Math.floor((s.x - radius) / cell)); x < columns && x * cell <= s.x + radius; x++) {
-          const w = 1 - (((x + 0.5) * cell - s.x) ** 2 + ((y + 0.5) * cell - s.y) ** 2) / radius ** 2
-          if (w <= 0) continue
-          const k = y * columns + x
-          depth += w * bed[k]
-          weight += w
-          bed[k] = Math.min(1, Math.max(0, bed[k] + w * load * (vacuum ? -2 : 1.4)))
-        }
-      }
+      const depth = patch(s, load * (vacuum ? -2 : 1.4))
       // Spread the initial gate opening over a short pulse, including dots.
       const following = samples[next + 1]
       const end = following && !following.start ? following.t : s.t + (next === first ? 0.042 : 0.012)
+      // Only the suction rim touches the pane. Pour nozzles stay aloft.
+      if (vacuum) {
+        seal ??= glassContact(track, i, seed, a.touch * (1 - depth) * 0.62, 0.61)
+        const distance = following && !following.start ? Math.hypot(following.x - s.x, following.y - s.y) : 0
+        const speed = (distance * sampleRate) / Math.max(1, (end - s.t) * scale)
+        seal(at(end), s.touch * (1 - depth) * Math.sqrt(speed / (550 + speed)))
+      }
       const dt = next === first ? 0.042 : s.t - previous.t
       const flux = Math.sqrt(dose / (dose + 24000 * Math.max(0.001, dt)))
-      render(at(end), flux, depth / (weight || 1))
+      render(at(end), flux, depth)
       next++
     } while (next < samples.length && !samples[next].start)
-    render(i + Math.round(0.095 * sampleRate), 0, cover)
+    const release = i + Math.round(0.095 * sampleRate)
+    render(release, 0, cover)
+    seal?.(release, 0)
     return next
   }
+  return { transfer, sweep }
 }

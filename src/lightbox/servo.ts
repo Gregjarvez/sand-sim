@@ -24,6 +24,8 @@ export function bridgeAxes(pose: (t: number) => Pose | undefined) {
 }
 
 function motor(track: Float32Array, pitch: number, weight: number) {
+  // Keep a quiet fundamental under the gears without weakening their modulation.
+  const shaftGain = 0.235 / 3
   // Give each drive its own repeatable bearing noise for preview and export.
   const noise = randomSource(pitch * 4271)
   const housing = resonance(sampleRate, 320 + pitch * 2.2, 2.1)
@@ -41,8 +43,6 @@ function motor(track: Float32Array, pitch: number, weight: number) {
       const rate = Math.abs(speed)
       const run = rate / (2 + rate)
       phase += (2 * Math.PI * pitch * (1 + 1.25 * run)) / sampleRate
-      // Shaft rotation modulates the gears and bearings without adding
-      // a sustained low note of its own.
       const shaft = Math.sin(phase)
       const gear = Math.sin(phase * 3 + 0.26 * shaft)
       // The housing carries the low rumble. As the shaft speeds up or
@@ -50,14 +50,20 @@ function motor(track: Float32Array, pitch: number, weight: number) {
       const n = noise() * 2 - 1
       const roll =
         housing(n) * (0.19 + 0.07 * run + 0.18 * load) + bearings(n) * (0.038 + 0.062 * run + 0.15 * load)
-      const tone = 0.018 * Math.sin(2 * phase) + (0.046 + 0.06 * load) * gear
+      const tone = shaftGain * shaft + 0.018 * Math.sin(2 * phase) + (0.046 + 0.06 * load) * gear
       track[i] += weight * level * (tone + roll * (1 + 0.16 * shaft))
     }
   }
 }
 
 export function servos(track: Float32Array, axes: NonNullable<FilmScore['axes']>, scale: number) {
-  const drives = [motor(track, 92, 0.019), motor(track, 127, 0.015), motor(track, 178, 0.012), motor(track, 213, 0.009)]
+  // Keep the lift between the two travel motors in pitch and quieter than both.
+  const drives = [
+    motor(track, 92, 0.019),
+    motor(track, 127, 0.015),
+    motor(track, 112, 0.0105),
+    motor(track, 213, 0.009),
+  ]
   const step = sampleRate / 200
   let previous = axes(0)
   for (let i = 0; i < track.length; i += step) {
