@@ -194,6 +194,58 @@ test('photo palettes select minerals by tone and refine the mixed transmission',
   }
 })
 
+test('a warm skyline and its dark silhouettes use exactly the original one-sand drawing', () => {
+  const pixels = image(() => 0)
+  for (let i = 0; i < cols * rows; i++) {
+    const x = i % cols, y = Math.floor(i / cols)
+    const lamp = Math.abs(x - 219) < 3 && y >= 60
+    const skyline = y > 145 + 15 * Math.sin(Math.floor(x / 16))
+    pixels.set(lamp ? [12, 11, 16] : skyline ? [97, 52, 21] : [255, 180, 58], i * 4)
+  }
+  const settings = {
+    ...options, passes: 1,
+    regions: [
+      { label: 'Lamp', x: 64, y: 48, radius: 7, order: 'early', material: 'basalt' },
+      { label: 'Sunset', x: 30, y: 22, radius: 14, order: 'natural', material: 'desert' },
+      { label: 'Tower', x: 32, y: 84, radius: 8, order: 'natural', material: 'garnet' },
+    ],
+    marks: [{ action: 'pour', material: 'starry', tool: 'finger', radius: 4, pressure: 0.4, points: [[880, 290]] }],
+  }
+  const original = interpret(pixels, settings)
+  assert.ok(original.strokes.some(s => s.action === 'pour'))
+  assert.ok(original.strokes.every(s => !s.material))
+  for (const palette of ['mono', 'auto']) assert.deepEqual(interpret(pixels, { ...settings, palette }), original)
+  assert.equal(settings.marks[0].material, 'starry')
+})
+
+test('one distinct feature earns one run of broad pours, even against a background of the same brightness', () => {
+  const pixels = image(() => 88)
+  for (let i = 0; i < cols * rows; i++) {
+    const x = i % cols, y = Math.floor(i / cols)
+    if (Math.hypot(x - 85, y - 115) < 29) pixels.set([213, 55, 45], i * 4)
+    if (Math.hypot(x - 255, y - 115) < 20) pixels.set([42, 52, 200], i * 4)
+  }
+  const blue = { label: 'Blue', x: 75, y: 50, radius: 9, order: 'natural', material: 'starry' }
+  const red = { label: 'Red', x: 25, y: 50, radius: 9, order: 'natural', material: 'garnet' }
+  const settings = { ...options, palette: 'auto', material: 'quartz', regions: [blue, red] }
+  const { strokes, errors, accentRegion } = interpret(pixels, settings)
+  assert.equal(accentRegion, 1)
+  const pours = strokes.filter(s => s.action === 'pour')
+  const accent = pours.filter(s => s.material)
+  assert.ok(accent.length && accent.length < pours.length)
+  assert.ok(accent.every(s => s.material === 'garnet' && toolFor(s) === 'diffuser'))
+  assert.ok(accent.every(s => s.points.every(([x, y]) => Math.hypot(x - 340, y - 462) < 130)))
+  assert.equal(pours.indexOf(accent.at(-1)) - pours.indexOf(accent[0]) + 1, accent.length)
+  assert.ok(errors.at(-1) < errors[0], 'refinement accounts for the Look sand underneath the accent')
+  // A coloured photograph alone never requests a colour. A mismatched
+  // hue, a broad region or the base sand itself cannot add an accent.
+  const ignored = [{ ...red, material: 'starry' }, { ...red, radius: 30 }, { ...red, material: 'quartz' }]
+  for (const regions of [[], ignored]) {
+    const plan = interpret(pixels, { ...settings, regions, passes: 0 })
+    assert.ok(plan.strokes.every(s => !s.material))
+  }
+})
+
 test('colour match distinguishes mineral hues and keeps gravel for clumps', async () => {
   const { layerOrder, pigment } = await import('../src/lightbox/mineral.ts')
   const input = image(() => 0)

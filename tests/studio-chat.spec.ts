@@ -44,7 +44,9 @@ test('Ask Studio applies artist regions and a story to a fitted photo as one dra
       json: {
         message: 'Keep the centre clear.',
         shots: [shot],
+        changes: [{ control: 'material', value: 'basalt' }],
         artist: {
+          palette: 'full',
           detail: 50,
           contrast: 95,
           texture: 50,
@@ -74,9 +76,11 @@ test('Ask Studio applies artist regions and a story to a fitted photo as one dra
   expect(requests).toHaveLength(0)
   await page.locator('#chat-send').click()
   await expect(page.locator('#chat-changes')).toContainText('Centre')
+  await expect(page.locator('#chat-changes')).not.toContainText('basalt')
   expect(requests[0].attachment).toBe('photo')
   await page.locator('#chat-apply').click()
   await expect(page.locator('#image-report')).toContainText('Story edits applied', { timeout: 20000 })
+  await expect(page.locator('#image-report')).toContainText('River sand')
   await expect(page.locator('#image-detail')).toHaveValue('50')
   await expect(page.locator('#story-source')).toHaveText('Edited')
   await page.locator('#undo').click()

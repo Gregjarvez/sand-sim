@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { cliModel, consult, models, registry } from '../server/studio.ts'
 import { brief } from '../src/studio/contract.ts'
 import { tools, toolFor } from '../src/lightbox/changer.ts'
-import { describe, directShots, drawMarks } from '../src/studio/direction.ts'
+import { describe, directShots, drawMarks, respectPalette } from '../src/studio/direction.ts'
 import { cues } from '../src/lightbox/story.ts'
 
 const photo = 'data:image/jpeg;base64,/9j/2Q=='
@@ -170,6 +170,27 @@ test('Studio maps every physical attachment to a compatible stroke and respects 
     assert.equal(stroke.pressure, 0.6)
     if (stroke.action) assert.throws(() => drawMarks([mark], false))
   }
+})
+
+test('new photo plans respect the selected palette across Look, region pins and finishing marks', () => {
+  const choices = ['basalt', 'quartz', 'river', 'coral'].map(material => ({ material }))
+  const tray = { control: 'tray', value: 'oak' }
+  const proposal = {
+    ...reply, artist: { palette: 'full', regions: choices }, marks: choices,
+    changes: [{ control: 'material', value: 'starry' }, tray],
+  }
+  for (const [palette, count] of [['mono', 0], ['duo', 2], ['natural', 3], ['full', 4], ['auto', 0]]) {
+    const result = respectPalette(proposal, palette)
+    assert.deepEqual(result.changes, [tray])
+    assert.equal(result.artist.palette, palette)
+    const allowed = choices.map((pin, index) => index < count ? pin : { material: null })
+    assert.deepEqual(result.marks, allowed)
+    // The image planner can consider regional nominations for one accent.
+    assert.deepEqual(result.artist.regions, palette === 'auto' ? choices : allowed)
+  }
+  assert.equal(proposal.artist.palette, 'full')
+  const manual = { ...proposal, artist: null }
+  assert.equal(respectPalette(manual, 'mono'), manual)
 })
 
 test('Studio can adjust shot lighting, audio, lens and transition without touching other shots', () => {

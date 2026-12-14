@@ -1,8 +1,8 @@
 import { expect, test, type Page } from '@playwright/test'
 import { tab } from './lightbox-ui.ts'
 
-async function loadLines(page: Page, button = '#choose-image') {
-  const png = await page.evaluate(() => {
+async function loadLines(page: Page, withAccent = false) {
+  const png = await page.evaluate((withAccent) => {
     const canvas = document.createElement('canvas')
     canvas.width = 340
     canvas.height = 231
@@ -14,11 +14,17 @@ async function loadLines(page: Page, button = '#choose-image') {
     c.fillRect(240, 40, 3, 150)
     c.fillStyle = 'white'
     c.fillRect(100, 40, 3, 150)
+    if (withAccent) {
+      c.fillStyle = '#dc2722'
+      c.beginPath()
+      c.arc(61, 115, 20, 0, Math.PI * 2)
+      c.fill()
+    }
     return canvas.toDataURL().split(',')[1]
-  })
+  }, withAccent)
   const picker = page.waitForEvent('filechooser')
   await tab(page, 'photo')
-  await page.locator(button).click()
+  await page.locator('#choose-image').click()
   await (await picker).setFiles({ name: 'lines.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') })
 }
 
@@ -159,7 +165,7 @@ test('Photo directs one image, saves its plan and replays it offline after reloa
       message: 'Reveal the stripe last.',
       changes: [{ control: 'light-brightness', value: '70' }],
       marks: [{ tool: 'micro', width: 8, pressure: 45, points: [{ x: 40, y: 50 }] }],
-      artist: { palette: 'duo', detail: 50, contrast: 95, texture: 50, relief: 0, passes: 1,
+      artist: { palette: 'full', detail: 50, contrast: 95, texture: 50, relief: 0, passes: 1,
         regions: [{ label: 'Stripe', x: 30, y: 50, radius: 8, order: 'late' }] },
       shots: [{ at: 40, seconds: 2, angle: 'Side', pip: 'curious', motion: 'still', zoom: 105, light: 'amber', speed: 'slow' }],
     } })
@@ -175,7 +181,7 @@ test('Photo directs one image, saves its plan and replays it offline after reloa
   await page.locator('#image-provider').selectOption('claude')
   await expect(page.locator('#image-model option')).toHaveText(['CLI default', 'Opus (latest)', 'Sonnet (latest)'])
   await page.locator('#image-model').selectOption('opus')
-  await page.locator('#image-palette').selectOption('auto')
+  await page.locator('#image-palette').selectOption('duo')
   await page.locator('#image-brief').fill('Highlight the stripe.')
   await page.locator('#image-crop').fill('3')
   expect(requests).toHaveLength(0)
@@ -184,6 +190,14 @@ test('Photo directs one image, saves its plan and replays it offline after reloa
   expect(requests).toHaveLength(1)
   expect(requests[0]).toMatchObject({ provider: 'claude', model: 'opus', attachment: 'photo', history: [] })
   expect(requests[0].question).toContain('Highlight the stripe.')
+  expect(JSON.parse(requests[0].scene).photoPalette).toBe('duo')
+  await expect(page.locator('#image-report')).toContainText('Duotone')
+  const strokeHash = () => page.evaluate(async () => {
+    const strokes = JSON.parse(localStorage.getItem('sand-lightbox.2')!).strokes
+    const encoded = new TextEncoder().encode(JSON.stringify(strokes))
+    return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', encoded)))
+  })
+  const savedDrawing = await strokeHash()
   const reactions = () => page.evaluate(() => JSON.parse(localStorage.getItem('sand-lightbox.2')!).story.markers
     .map((m: { pip?: string }) => m.pip))
   expect(await reactions()).toContain('curious')
@@ -201,13 +215,23 @@ test('Photo directs one image, saves its plan and replays it offline after reloa
   await page.locator('#photo-list').getByText('lines.png').click()
   await expect(page.locator('#image-summary')).toContainText('Reveal the stripe last.')
   await expect(page.locator('#image-summary')).toContainText('Claude · Opus (latest)')
+  await expect(page.locator('#image-palette')).toHaveValue('mono')
   // Each provider remembers its model on this device.
   await page.locator('#image-provider').selectOption('claude')
   await expect(page.locator('#image-model')).toHaveValue('opus')
+  await page.getByRole('button', { name: 'Rebuild in one sand' }).click()
+  await expect(page.locator('#image-report')).toContainText('Story edits applied', { timeout: 20000 })
+  await expect(page.locator('#image-report')).toContainText('River sand')
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('sand-lightbox.2')!).strokes
+    .every((s: { material?: string }) => !s.material))).toBe(true)
+  expect(await reactions()).toContain('curious')
+  // The one-sand version leaves the original saved colour plan available.
+  await page.locator('#image-crop').fill('5')
   await page.locator('#reuse-plan').click()
   await expect(page.locator('#image-report')).toContainText('Story edits applied', { timeout: 20000 })
   await expect(page.locator('#light-brightness')).toHaveValue('70')
   await expect(page.locator('#image-palette')).toHaveValue('duo')
+  expect(await strokeHash()).toEqual(savedDrawing)
   expect(await reactions()).toContain('curious')
   await expect(page.locator('#image-crop')).toHaveValue('3')
   await expect(page.locator('#image-brief')).toHaveValue('Highlight the stripe.')
@@ -223,23 +247,58 @@ test('Photo directs one image, saves its plan and replays it offline after reloa
   expect(JSON.parse(requests[2].scene).savedPhotoPlan).toBeUndefined()
 })
 
-test('Pip appears in every directed film, even when the plan or a saved setting hides him', async ({ page }) => {
+test('a directed film keeps Pip and the chosen Look sand despite contrary suggestions', async ({ page }) => {
   await page.route('**/api/studio', route => route.fulfill({ json: {
-    message: 'A quiet study.', marks: [], shots: [],
-    changes: [{ control: 'scout', value: 'false' }, { control: 'material', value: 'coral' }],
-    artist: { palette: 'mono', detail: 50, contrast: 95, texture: 50, relief: 0, passes: 1, regions: [] },
+    message: 'A quiet study.', shots: [],
+    marks: [{ tool: 'micro', width: 8, pressure: 45, material: 'starry', points: [{ x: 40, y: 50 }] }],
+    changes: [{ control: 'scout', value: 'false' }, { control: 'material', value: 'coral' }, { control: 'tray', value: 'oak' }],
+    artist: { palette: 'full', detail: 50, contrast: 95, texture: 50, relief: 0, passes: 1,
+      regions: [{ label: 'Shadow', x: 30, y: 50, radius: 8, order: 'early', material: 'basalt' }] },
   } }))
   await page.goto('/?physics=2d')
+  await tab(page, 'look')
+  await page.locator('#material').selectOption('quartz')
   await tab(page, 'machine')
   await page.locator('#scout').uncheck()
   await loadLines(page)
   await page.locator('#convert-image').click()
-  await expect(page.locator('#image-report')).toContainText('AI Director', { timeout: 20000 })
+  await expect(page.locator('#image-report')).toContainText('AI Director · Fine quartz', { timeout: 20000 })
+  await expect(page.locator('#reuse-mono')).toBeHidden()
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('sand-lightbox.2')!).strokes
+    .some((s: { material?: string }) => s.material))).toBe(false)
   await tab(page, 'machine')
   await expect(page.locator('#scout')).toBeChecked()
   await expect(page.locator('#machine')).toBeChecked()
   await expect(page.locator('#mechanism')).toHaveValue('pivot')
-  await expect(page.locator('#material')).toHaveValue('coral')
+  await expect(page.locator('#material')).toHaveValue('quartz')
+  await expect(page.locator('#tray')).toHaveValue('oak')
+})
+
+test('an optional AI accent picks out the red detail and leaves the shadows in River sand', async ({ page }) => {
+  await page.route('**/api/studio', route => route.fulfill({ json: {
+    message: 'Reveal the red dot last.', changes: [], shots: [], marks: [],
+    artist: { palette: 'full', detail: 50, contrast: 100, texture: 50, relief: 0, passes: 1,
+      regions: [
+        { label: 'Shadow', x: 41, y: 50, radius: 8, order: 'early', material: 'basalt' },
+        { label: 'Red dot', x: 18, y: 50, radius: 6, order: 'late', material: 'garnet' },
+      ] },
+  } }))
+  await page.goto('/?physics=2d')
+  await loadLines(page, true)
+  const palette = page.locator('#image-palette')
+  await palette.selectOption('auto')
+  await page.locator('#convert-image').click()
+  await expect(page.locator('#image-report')).toContainText('River sand + Garnet', { timeout: 20000 })
+  const sands = await page.evaluate(() => {
+    const strokes = JSON.parse(localStorage.getItem('sand-lightbox.2')!).strokes
+    return [...new Set(strokes.filter((s: { action: string }) => s.action === 'pour')
+      .map((s: { material?: string }) => s.material ?? 'look'))]
+  })
+  expect(sands).toEqual(['look', 'garnet'])
+  await page.locator('#image-mode').selectOption('classic')
+  await expect(palette).toHaveValue('mono')
+  await page.locator('#image-mode').selectOption('director')
+  await expect(palette).toHaveValue('mono')
 })
 
 test('the director reviews rendered rushes of its plan and its revision applies as one undoable edit', async ({ page }) => {
@@ -267,11 +326,11 @@ test('the director reviews rendered rushes of its plan and its revision applies 
   await page.goto('/?physics=2d')
   await loadLines(page)
   await page.locator('#image-brief').fill('Make Pip curious.')
-  // The director chooses the sands unless you pick a palette.
-  await expect(page.locator('#image-palette')).toHaveValue('auto')
+  await expect(page.locator('#image-palette')).toHaveValue('mono')
   await page.locator('#convert-image').click()
   await expect(page.locator('#image-report')).toContainText('Story edits applied', { timeout: 20000 })
-  expect(requests[0].question).toContain('The sand palette is yours to choose.')
+  expect(requests[0].question).toContain('Use the mono palette.')
+  await expect(page.locator('#image-report')).toContainText('River sand')
   expect(JSON.parse(requests[0].scene).sands.coral).toMatch(/^#dd8777 · salmon pink/)
   // The review runs only on request.
   await expect(page.locator('#image-review')).toBeHidden()
