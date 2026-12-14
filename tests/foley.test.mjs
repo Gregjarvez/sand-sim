@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { pivotPath } from '../src/lightbox/pivot.ts'
 import { armAxes } from '../src/lightbox/servo.ts'
 import { storyTime } from '../src/lightbox/storyTime.ts'
-import { lightboxAudio } from '../src/lightbox/foley.ts'
+import { filmTracks, lightboxAudio } from '../src/lightbox/foley.ts'
 import { sandLevel } from '../src/audio/track.ts'
 import { fallTime, gestures } from '../src/lightbox/gesture.ts'
 import { supplyForFilm } from '../src/lightbox/deposition.ts'
@@ -289,6 +289,28 @@ test('the ball rolls more softly than the stylus and the rake has a distinct con
   assert.deepEqual(rake, render('rake'))
 })
 
+test('steady travel has a quiet bearing texture that matches the trimmed export and fades at rest', () => {
+  const score = film([])
+  score.duration = 2
+  score.axes = (t) => [2 * Math.min(0.75, Math.max(0, t - 0.25)), 0, 0, 0]
+  const track = filmTracks(score, score.duration).joints.pcm
+  const steady = range(track, 0.45, 0.95)
+  assert.equal(rms(range(track, 0, 0.25)), 0)
+  assert.ok(rms(steady) > 0.0015 && rms(steady) < 0.003)
+  assert.ok(brightness(steady) > 0.07 && brightness(steady) < 0.12)
+  // Averaging over 2 ms preserves the ~150 Hz shaft hum while cancelling
+  // most of the faster gear and bearing sound.
+  const span = rate * 0.002
+  const bass = Float32Array.from({ length: steady.length / span }, (_, i) => {
+    const block = steady.subarray(i * span, (i + 1) * span)
+    return block.reduce((sum, sample) => sum + sample, 0) / span
+  })
+  assert.ok(rms(bass) < 0.25 * rms(steady))
+  assert.equal(rms(range(track, 1.3, 2)), 0)
+  const exported = lightboxAudio(score, score.duration, 2048, 1, { sand: 0, joints: 1, drawing: 0 })
+  assert.deepEqual(exported.pcm, track.subarray(0, -2048))
+})
+
 test('motor, sand and drawing can be isolated and recombined on a retimed arm film', () => {
   const motion = gestures([tap, { ...line, tip: 'rake' }])
   const clock = timeline(motion, true, true)
@@ -353,6 +375,10 @@ test('rack catches seat and release in a different order and decay while the arm
   score.clicks = [0.5, 1.3]
   score.firstContact = 0
   const track = play(score)
+  for (const t of score.clicks) {
+    const click = rms(range(track, t - 0.04, t + 0.04))
+    assert.ok(click > 0.001 && click < 0.0025)
+  }
   assert.ok(rms(range(track, 0.47, 0.5)) > 0)
   assert.equal(rms(range(track, 0.56, 1.3)), 0)
   assert.ok(rms(range(track, 1.325, 1.35)) > 0)
