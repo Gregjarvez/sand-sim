@@ -23,7 +23,7 @@ const artist = z.object({
   texture: percent,
   relief: percent,
   passes: z.number().int().min(0).max(3),
-  regions: z.array(region).max(6),
+  regions: z.array(region).max(12),
 })
 const pip = z.enum(Object.keys(reactions) as Reaction[]).nullable()
 const acting = z.array(z.object({
@@ -36,11 +36,15 @@ const acting = z.array(z.object({
   ears: z.enum(Object.keys(fins) as (keyof typeof fins)[]),
   chirp: z.enum(Object.keys(chirps) as (keyof typeof chirps)[]),
 })).max(4).nullable()
+// Where a shot lands: a percentage within the opening, drawing or reveal.
+// Plans saved before phases existed place every shot in the drawing.
+const phase = z.enum(['opening', 'drawing', 'reveal']).nullable()
 const shot = z.object({
+  phase: phase.optional(),
   acting: acting.optional(),
   pip: pip.optional(),
   at: percent,
-  seconds: z.number().min(1).max(6),
+  seconds: z.number().min(1).max(20),
   angle: z.enum(['Wide', 'Above', 'Detail', 'Side', 'Arm', 'Low', 'Keep']),
   motion: z.enum(['still', 'push', 'arc', 'handheld']),
   zoom: z.number().min(60).max(180),
@@ -65,12 +69,12 @@ export const answer = z.object({
   changes: z.array(z.object({ control: z.enum(controls), value: z.string().max(40) })).max(controls.length),
   marks: z.array(mark).max(12),
   artist: artist.nullable(),
-  shots: z.array(shot).max(16),
+  shots: z.array(shot).max(40),
 })
 // Strict provider schemas require every key. Previously saved plans may omit palette.
 export const providerAnswer = answer.extend({
-  shots: z.array(shot.extend({ pip, acting })).max(16),
-  artist: artist.extend({ palette, regions: z.array(region.extend({ material: sand.nullable() })).max(6) }).nullable(),
+  shots: z.array(shot.extend({ phase, pip, acting })).max(40),
+  artist: artist.extend({ palette, regions: z.array(region.extend({ material: sand.nullable() })).max(12) }).nullable(),
   marks: z.array(mark.extend({ material: markMaterial })).max(12),
 })
 // A review of rendered rushes keeps the drawing. It may revise the story,

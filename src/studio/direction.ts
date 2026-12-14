@@ -10,6 +10,27 @@ export function emphasis(x: number, y: number, region: Region) {
   return Math.max(0, 1 - distance / ((region.radius * width) / 100))
 }
 
+// The film has three phases: the opening before the first contact, the
+// drawing between first and last contact, and the reveal after it.
+// Shots are placed by a percentage within one phase.
+export type Phase = 'opening' | 'drawing' | 'reveal'
+export function phases(score: FilmScore) {
+  const { duration, firstContact, samples } = score
+  const first = Math.min(1, (firstContact + (samples[0]?.t ?? 0)) / duration)
+  const last = Math.min(1, (firstContact + (samples.at(-1)?.t ?? 0)) / duration)
+  return { opening: [0, first], drawing: [first, last], reveal: [last, 1] } as Record<Phase, [number, number]>
+}
+export function placeIn(score: FilmScore, phase: Phase | null | undefined, at: number) {
+  const [start, end] = phases(score)[phase ?? 'drawing']
+  return start + ((end - start) * at) / 100
+}
+function phaseOf(score: FilmScore, progress: number): [Phase, number] {
+  const list = phases(score)
+  const phase = progress < list.drawing[0] ? 'opening' : progress > list.drawing[1] ? 'reveal' : 'drawing'
+  const [start, end] = list[phase]
+  return [phase, Math.round(((progress - start) / Math.max(1e-6, end - start)) * 1000) / 10]
+}
+
 // Describe contacts in the same units the model uses for its inserts.
 // Bound the context even for photographs with hundreds of thousands of samples.
 export function describe(score: FilmScore, shots: Cue[] | undefined, position: number) {
@@ -28,41 +49,43 @@ export function describe(score: FilmScore, shots: Cue[] | undefined, position: n
       Math.round((100 * p.y) / height),
     ])
   }
+  const span = phases(score)
+  const seconds = (phase: Phase) => +((span[phase][1] - span[phase][0]) * duration).toFixed(2)
   return {
     durationSeconds: +duration.toFixed(2),
+    phaseSeconds: { opening: seconds('opening'), drawing: seconds('drawing'), reveal: seconds('reveal') },
     playheadPercent: percent(position * duration),
     drawingSeconds: +(last - first).toFixed(2),
     actionColumns: ['drawing percent', 'tool', 'x percent', 'y percent'],
     actions,
-    cutColumns: ['drawing percent', 'angle', 'tool', 'zoom', 'move', 'speed', 'hue', 'brightness', 'volume', 'orbit', 'stop', 'blend', 'pip', 'acting'],
+    cutColumns: ['phase', 'percent of phase', 'angle', 'tool', 'zoom', 'move', 'speed', 'hue', 'brightness', 'volume', 'orbit', 'stop', 'blend', 'pip', 'acting'],
     cuts: shots
       ?.filter((_, i) => i % Math.ceil(shots.length / 60) === 0)
-      .map((s) => [percent(s.start * duration), s.name, s.tool, s.zoom, s.move, s.speed, s.hue, s.brightness, s.volume, s.orbit, s.stop, s.blend, s.pip ?? 'auto', s.acting]),
+      .map((s) => [...phaseOf(score, s.start), s.name, s.tool, s.zoom, s.move, s.speed, s.hue, s.brightness, s.volume, s.orbit, s.stop, s.blend, s.pip ?? 'auto', s.acting]),
   }
 }
 
 const colours = { amber: 35, blue: 195, violet: 285, rose: 350 }
-const protectedShots = new Set(['Tool', 'Pickup', 'Pour', 'Reveal'])
 
-// Fit proposed inserts inside real work intervals. Preserve the original
-// edit outside each insert, including its settings when the shot resumes.
+// Place the director's inserts exactly where it asks, in any phase.
+// Preserve the original edit outside each insert, including its settings
+// when the shot resumes.
 export function directShots(score: FilmScore, shots: Cue[], edits: Answer['shots']): Marker[] | undefined {
-  const { duration, firstContact, samples } = score
+  const { duration, samples } = score
   if (!samples.length || !edits.length) return
-  const first = (firstContact + samples[0].t) / duration
-  const last = (firstContact + samples.at(-1)!.t) / duration
-  const windows = shots.filter((s) => !protectedShots.has(s.name) && s.end > first && s.start <= last)
-  // Keep targets a whole existing shot, even a protected one. No new cut,
-  // speed change or camera movement is needed for a performance note.
+  const at = (edit: Answer['shots'][number]) => placeIn(score, edit.phase, edit.at)
+  // Keep targets a whole existing shot. No new cut, speed change or
+  // camera movement is needed for a performance note.
   const reactions = new Map<Cue, Answer['shots'][number]>()
   for (const edit of edits) {
     if (edit.angle !== 'Keep' || (!edit.pip && !edit.acting)) continue
-    const at = first + ((last - first) * edit.at) / 100
-    const target = edit.at === 0 ? shots[0] : edit.at === 100 ? shots.at(-1)
-      : shots.find(s => at >= s.start && at < s.end)
+    const time = at(edit)
+    const drawing = !edit.phase || edit.phase === 'drawing'
+    const target = drawing && edit.at === 0 ? shots[0] : drawing && edit.at === 100 ? shots.at(-1)
+      : shots.find(s => time >= s.start && time < s.end) ?? shots.at(-1)
     if (target) reactions.set(target, edit)
   }
-  const camera = edits.flatMap(edit => edit.angle === 'Keep' ? [] : [{ ...edit, angle: edit.angle }])
+  const camera = edits.flatMap(edit => edit.angle === 'Keep' ? [] : [{ ...edit, angle: edit.angle, time: at(edit) }])
   const list: Marker[] = []
   let changed = false
   for (const cue of shots) {
@@ -82,18 +105,14 @@ export function directShots(score: FilmScore, shots: Cue[], edits: Answer['shots
       return marker
     }
     const inserts = camera
-      .filter((edit) => {
-        const at = first + ((last - first) * edit.at) / 100
-        const next = windows.find((s) => at < s.end) ?? windows.at(-1)
-        return next === cue
-      })
-      .sort((a, b) => a.at - b.at)
+      .filter(edit => (shots.find(s => edit.time < s.end) ?? shots.at(-1)) === cue)
+      .sort((a, b) => a.time - b.time)
     let cursor = cue.start
     // Never leave a sliver of the old shot beside an insert.
     const gap = 0.8 / duration
     for (const edit of inserts) {
-      const length = Math.min(edit.seconds, edit.angle === 'Detail' ? 2.6 : 6) / duration
-      let start = Math.max(cursor, Math.min(first + ((last - first) * edit.at) / 100, cue.end - length))
+      const length = edit.seconds / duration
+      let start = Math.max(cursor, Math.min(edit.time, cue.end - length))
       if (cue.end - start < gap) continue
       if (start - cursor < gap) start = cursor
       if (start > cursor) list.push(piece(cursor, start))

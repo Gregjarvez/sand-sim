@@ -252,7 +252,7 @@ test('the director reviews rendered rushes of its plan and its revision applies 
   await expect(page.locator('#image-palette')).toHaveValue('auto')
   await page.locator('#convert-image').click()
   await expect(page.locator('#image-report')).toContainText('Story edits applied', { timeout: 20000 })
-  expect(requests[0].question).toContain('Choose the palette and sands that make this subject look its best.')
+  expect(requests[0].question).toContain('The sand palette is yours to choose.')
   expect(JSON.parse(requests[0].scene).sands.coral).toMatch(/^#dd8777 · salmon pink/)
   // The review runs only on request.
   await expect(page.locator('#image-review')).toBeHidden()
