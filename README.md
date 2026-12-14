@@ -72,6 +72,8 @@ Under **Sand type**, choose one of ten sands to fix the mineral for the next str
 
 **Sand palette** controls photo conversion. **Monochrome** follows Look. **Duotone** uses quartz for light areas and basalt for shadows. **Natural** adds river sand in the midtones. **Colour match** picks the closest of all ten sands to the average colour of each path. The planner uses the average brightness along each path and adjusts the flow for how much light that mineral blocks. With **AI Director**, choose **AI selection** to let the Director pick a palette. Reusing a plan restores its palette.
 
+With at least one refinement pass, the Director starts near an early feature and checks the sand after a few seconds. Where the pour has covered a highlight, the suction tip opens it up before the next broad sweep. These tool changes can add time to the film. To guide the opening, try “Start with the eyes and save the background for last.”
+
 The library keeps the latest successful Director plan, trim and direction with the original. **Refine in Chat** opens a draft for follow-up edits. **Reuse plan locally** rebuilds the plan with the current machine and material without contacting the provider. Edits made later on the timeline belong to the current drawing. Deleting the library photo also removes its saved plan.
 
 **Local AI** lets you adjust the settings manually and runs entirely in the browser. It shares the same local vision stage as AI Director. Two [bundled models](public/lightbox/credits.md#local-photo-analysis) find the main subject and contours on your device. Open **AI focus and contours** to see the subject in amber and edges in white. Landscapes may have strong edges without a single main subject.

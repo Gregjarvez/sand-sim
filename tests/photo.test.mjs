@@ -2,7 +2,9 @@ import { extendEdges } from '../src/lightbox/edges.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { traceContours } from '../src/lightbox/contours.ts'
-import { toolFor } from '../src/lightbox/changer.ts'
+import { schedule, toolFor } from '../src/lightbox/changer.ts'
+import { gestures } from '../src/lightbox/gesture.ts'
+import { pourHeight } from '../src/lightbox/pivot.ts'
 import { aiCols, aiRows, cols, rows, interpret } from '../src/lightbox/photo.ts'
 
 const options = { detail: 0.85, contrast: 1.1, texture: 0.6, relief: 0, passes: 3, material: 'river' }
@@ -89,6 +91,46 @@ test('the AI planner rejects misaligned maps and leaves white glass clear', () =
   const contour = new Float32Array(count)
   assert.throws(() => interpret(pixels, options, { focus, contour: contour.subarray(1) }), /AI maps/)
   assert.deepEqual(interpret(pixels, options, { focus, contour }).strokes, [])
+  assert.deepEqual(interpret(pixels, { ...options, regions: [] }, { focus, contour }).strokes, [])
+})
+
+test('the Director carves the early subject before finishing the wide pours', () => {
+  const count = aiCols * aiRows
+  const pixels = new Uint8ClampedArray(count * 4).fill(255)
+  const focus = new Float32Array(count)
+  const contour = new Float32Array(count)
+  // Two shaded discs. The local map favours the left one, the director
+  // asks to start on the right. Both have a thin highlight to open up.
+  for (let i = 0; i < count; i++) {
+    const x = i % aiCols, y = Math.floor(i / aiCols)
+    const dx = x - (x < 340 ? 170 : 510)
+    const r = Math.hypot(dx, y - 231)
+    if (r < 128 && Math.abs(dx) > 4) pixels.fill(42, i * 4, i * 4 + 3)
+    focus[i] = x < 340 ? Math.max(0, 1 - r / 120) : 0
+    contour[i] = Number(Math.abs(r - 128) < 2)
+  }
+  const maps = { focus, contour }
+  const settings = { ...options, passes: 1, detail: 0.35 }
+  const regions = [{ label: 'Right', x: 75, y: 50, radius: 15, order: 'early' }]
+  const directed = { ...settings, regions }
+  const plan = interpret(pixels, directed, maps)
+  const { samples } = gestures(plan.strokes)
+  const { exchanges } = schedule(samples, 'sleeve', pourHeight)
+  assert.deepEqual(exchanges.slice(0, 3).map(e => e.to.attachment), ['diffuser', 'suction', 'diffuser'])
+  assert.ok(exchanges[1].end < 15, 'includes the initial pickup and tool change')
+  assert.ok(exchanges[0].to.x > 680 && exchanges[1].to.x > 680)
+  assert.ok(samples.some(s => s.attachment === 'diffuser' && s.x < 680 && s.t > exchanges[1].end))
+  assert.equal(plan.errors.length, 2)
+  assert.ok(plan.errors[1] < plan.errors[0])
+  assert.deepEqual(interpret(pixels, directed, maps), plan)
+
+  const automatic = interpret(pixels, { ...settings, regions: [] }, maps)
+  assert.ok(automatic.strokes[0].points[0][0] < 680)
+  const local = interpret(pixels, settings, maps)
+  const lastWide = local.strokes.findLastIndex(s => toolFor(s) === 'diffuser')
+  assert.ok(local.strokes.findIndex(s => s.action === 'lift') > lastWide)
+  const broad = interpret(pixels, { ...directed, passes: 0 }, maps)
+  assert.ok(broad.strokes.every(s => toolFor(s) === 'diffuser'))
 })
 
 test('the final detail pass prioritises the subject and separates dark and bright sides', () => {

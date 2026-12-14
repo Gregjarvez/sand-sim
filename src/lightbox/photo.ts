@@ -122,9 +122,12 @@ export function interpret(pixels: Uint8ClampedArray, options: PhotoOptions, guid
   })
   const bed = grains(width, height, bareSeed())
   const strokes: Stroke[] = []
+  // Artist plans supply regions even when the director leaves placement
+  // to the local subject map. Keep manual conversions in whole passes.
+  const directed = guidance && options.regions !== undefined && options.passes > 0
   const measured = new Float32Array(target.length)
   const errors: number[] = []
-  function measure() {
+  function measure(record: boolean) {
     measured.fill(0)
     const channels = bed.layers.flatMap((data, n) => [{ data, weight: weights[n] }])
     for (let y = 0; y < height; y++) {
@@ -136,12 +139,13 @@ export function interpret(pixels: Uint8ClampedArray, options: PhotoOptions, guid
         measured[row + (x >> shift)] += mass / (256 * scale * scale)
       }
     }
+    if (!record) return
     let error = 0
     for (let i = 0; i < target.length; i++)
       error += Math.abs(Math.exp(-extinction * measured[i]) - Math.exp(-extinction * target[i]))
     errors.push(error / target.length)
   }
-  function apply(batch: Stroke[]) {
+  function apply(batch: Stroke[], record = true) {
     let lastX = 0,
       lastY = 0
     for (const s of gestures(batch).samples) {
@@ -151,22 +155,31 @@ export function interpret(pixels: Uint8ClampedArray, options: PhotoOptions, guid
       lastY = s.y
     }
     strokes.push(...batch)
-    measure()
+    measure(record)
+  }
+  const budget = (pass: number) => {
+    const extra = guidance ? [400, 520, 610, 830, 480][pass] : pass === 3 ? 880 : 400
+    return Math.round(120 + options.detail * extra)
   }
   // Walk neighbouring patches of similar required flow. Keep following
   // the same heading until a contour turns or the correction changes sign.
-  function layer(step: number, pass: number) {
+  function layer(pass: number, limit = budget(pass), before?: Float32Array) {
+    const step = Math.max(1, (32 / scale) >> pass)
     const w = Math.ceil(cols / step),
       h = Math.ceil(rows / step)
     const need = new Float32Array(w * h),
       priority = new Float32Array(w * h)
     const size = step * scale
     const fine = size === 2
+    const opening = directed && pass === 0
+    let start: Point | undefined,
+      bestInterest = 0
     for (let i = 0; i < need.length; i++) {
       const x = (i % w) * step,
         y = Math.floor(i / w) * step
       let want = 0,
         have = 0,
+        previous = 0,
         n = 0,
         edge = 0,
         contour = 0,
@@ -176,6 +189,7 @@ export function interpret(pixels: Uint8ClampedArray, options: PhotoOptions, guid
           const k = v * cols + u
           want += target[k]
           have += measured[k]
+          if (before) previous += before[k]
           edge += edges[k]
           if (guidance) {
             contour = Math.max(contour, guidance.contour[k])
@@ -183,6 +197,8 @@ export function interpret(pixels: Uint8ClampedArray, options: PhotoOptions, guid
           }
           n++
         }
+      // Between diffuser runs, only carve glass that just received sand.
+      if (before && (have <= want || have <= previous)) continue
       want /= n
       have /= n
       focus /= n
@@ -195,11 +211,29 @@ export function interpret(pixels: Uint8ClampedArray, options: PhotoOptions, guid
         continue
       priority[i] = change * (1 + (8 * edge) / n) * (want < 0.1 ? 1.7 : 1)
       priority[i] *= 1 + (1.6 * focus + 3.4 * contour) * Math.min(1, 8 / size)
+      const cx = (x + step / 2) * scale,
+        cy = (y + step / 2) * scale
+      let interest = focus + contour
       for (const region of options.regions ?? []) {
-        priority[i] *= 1 + 2 * emphasis((x + step / 2) * scale, (y + step / 2) * scale, region)
+        const weight = emphasis(cx, cy, region)
+        priority[i] *= 1 + 2 * weight
+        interest += weight * (region.order === 'early' ? 3 : region.order === 'late' ? -3 : 1)
+      }
+      if (opening && interest > bestInterest) {
+        bestInterest = interest
+        start = [cx, cy]
       }
       need[i] = diff > 0 ? diff : diff / have
     }
+    // Keep the opening feature reachable as a separate set of strokes,
+    // even when its tones connect to a sweep across the entire background.
+    const feature =
+      start &&
+      Uint8Array.from(need, (_, i) => {
+        const dx = ((i % w) + 0.5) * size - start[0]
+        const dy = (Math.floor(i / w) + 0.5) * size - start[1]
+        return Number(dx * dx + dy * dy < (5 * size) ** 2)
+      })
     const random = randomSource(5172 + step)
     const paths: { stroke: Stroke; rank: number }[] = []
     for (let i = 0; i < need.length; i++) {
@@ -224,12 +258,15 @@ export function interpret(pixels: Uint8ClampedArray, options: PhotoOptions, guid
         total += Math.abs(value)
         rank += priority[at]
         need[at] = 0
+        // Break at roughly one tray width even on a single connected tone.
+        if (opening && points.length >= w) break
         let best = Infinity,
           next = -1
         for (let b = -1; b <= 1; b++)
           for (let a = -1; a <= 1; a++) {
             if (x + a < 0 || x + a >= w || y + b < 0 || y + b >= h) continue
             const k = at + a + b * w
+            if (feature && feature[k] !== feature[at]) continue
             const ratio = need[k] / value
             if (!(ratio > 0.52 && ratio < 1.9)) continue
             const cost = Math.abs(1 - ratio) + 0.27 * ((dx - a) ** 2 + (dy - b) ** 2) + 0.18 * Math.abs(a * b)
@@ -260,13 +297,10 @@ export function interpret(pixels: Uint8ClampedArray, options: PhotoOptions, guid
     }
     // A finite detail budget keeps busy photographs playable. Strong,
     // connected edges take precedence over isolated low-contrast noise.
-    const budget = guidance ? [400, 520, 610, 830, 480][pass] : pass === 3 ? 880 : 400
-    const limit = Math.round(120 + options.detail * budget)
     const selected = paths
       .sort((a, b) => b.rank - a.rank)
       .slice(0, limit)
       .map((p) => p.stroke)
-    // Finish a tool's work across the layer before visiting the rack.
     const batches = new Map<string, Stroke[]>()
     for (const stroke of selected) {
       colour(stroke)
@@ -275,12 +309,38 @@ export function interpret(pixels: Uint8ClampedArray, options: PhotoOptions, guid
       batches.get(tool)!.push(stroke)
     }
     const batch: Stroke[] = []
-    for (const group of batches.values()) batch.push(...route(group, batch.at(-1) ?? strokes.at(-1), options.regions))
-    apply(batch)
+    for (const group of batches.values())
+      batch.push(...route(group, batch.at(-1) ?? strokes.at(-1), options.regions, start))
+    return batch
   }
-  for (let pass = 0; pass <= options.passes; pass++) layer(Math.max(1, (32 / scale) >> pass), pass)
+  const base = layer(0)
+  const refinements = budget(1)
+  let earlyLifts = 0
+  if (directed) {
+    // Time actual moves, including taps and travel. Shape the first feature
+    // promptly, then allow longer sweeps to avoid constant rack changes.
+    const starts = gestures(base).samples.filter((s) => s.start)
+    // Borrow a few marks from the first refinement for each visit. Keep
+    // most of that pass for balancing the picture once the base is down.
+    const perVisit = Math.round(refinements / 30)
+    let from = 0
+    for (let i = 1; i < starts.length; i++) {
+      if (starts[i].t - starts[from].t < (earlyLifts ? 22 : 4)) continue
+      if (starts.at(-1)!.t - starts[i].t < 6) break
+      const before = measured.slice()
+      apply(base.slice(from, i), false)
+      const lifts = layer(1, perVisit, before)
+      if (lifts.length) apply(lifts, false)
+      earlyLifts += lifts.length
+      from = i
+      if (earlyLifts >= refinements / 4) break
+    }
+    apply(base.slice(from))
+  } else apply(base)
+  if (options.passes > 0) apply(layer(1, refinements - earlyLifts))
+  for (let pass = 2; pass <= options.passes; pass++) apply(layer(pass))
   if (guidance && options.passes === 3 && options.detail > 0) {
-    layer(1, 4)
+    apply(layer(4))
     const { dark, light } = traceContours(guidance, luma, options.detail, options.texture)
     dark.forEach(colour)
     const ink = route(dark, strokes.at(-1), options.regions)
@@ -340,7 +400,7 @@ export function interpret(pixels: Uint8ClampedArray, options: PhotoOptions, guid
 
 // Route each pass before simulating it so the preview and replay use the
 // same stream of random grains. Prefer a nearby stroke with the same tool.
-function route(remaining: Stroke[], previous?: Stroke, regions?: Region[]) {
+function route(remaining: Stroke[], previous?: Stroke, regions?: Region[], start?: Point) {
   // Preserve pass and tool dependencies. Within one batch, group the
   // strokes by the strongest matching region before routing nearby marks.
   if (regions?.length) {
@@ -358,12 +418,12 @@ function route(remaining: Stroke[], previous?: Stroke, regions?: Region[]) {
       groups[group].push(stroke)
     }
     const batch: Stroke[] = []
-    for (const group of groups) batch.push(...route(group, batch.at(-1) ?? previous))
+    for (const group of groups) batch.push(...route(group, batch.at(-1) ?? previous, undefined, start))
     return batch
   }
   const ordered: Stroke[] = []
   while (remaining.length) {
-    const [x, y] = previous?.points.at(-1) ?? [0, 0]
+    const [x, y] = previous?.points.at(-1) ?? start ?? [0, 0]
     let best = Infinity,
       index = 0,
       reverse = false
