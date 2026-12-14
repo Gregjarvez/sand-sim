@@ -12,7 +12,7 @@ const allowedMime = new Set(['image/jpeg', 'image/jpg', 'image/png', 'image/webp
 
 const searchSchema = z.object({
   query: z.string().trim().min(1).max(160),
-  bank: z.enum(['all', 'openverse', 'wikimedia', 'cleveland']).default('all'),
+  bank: z.enum(['all', 'openverse', 'wikimedia', 'cleveland', 'nasa']).default('all'),
   page: z.number().int().min(1).max(20).default(1),
 })
 
@@ -207,6 +207,47 @@ export function parseCleveland(payload: unknown): SourceItem[] {
   return items
 }
 
+type NasaLink = { href?: string; rel?: string; width?: number; height?: number }
+
+// NASA's own media is public domain. Prefer the 1920 or 1280 pixel JPEG over
+// originals, which can be large TIFFs.
+export function parseNasa(payload: unknown): SourceItem[] {
+  const rows = (payload as { collection?: { items?: Record<string, unknown>[] } })?.collection?.items
+  if (!Array.isArray(rows)) return []
+  const items: SourceItem[] = []
+  for (const row of rows) {
+    const data = (row.data as Record<string, unknown>[] | undefined)?.[0]
+    const links = ((row.links as NasaLink[] | undefined) ?? []).filter(
+      (link) => typeof link.href === 'string' && /\.jpe?g$/i.test(link.href),
+    )
+    const pick = (size: string) => links.find((link) => link.href!.includes('~' + size + '.'))
+    const image = pick('large') ?? pick('medium') ?? pick('orig')
+    const thumb = pick('small') ?? pick('thumb') ?? image
+    const id = typeof data?.nasa_id === 'string' ? data.nasa_id : ''
+    if (!image || !thumb || !id) continue
+    const width = Number(image.width) || 0
+    const height = Number(image.height) || 0
+    if (width && height && Math.max(width, height) < 400) continue
+    const credit = [data?.photographer, data?.secondary_creator, data?.center].find(
+      (value): value is string => typeof value === 'string' && !!value.trim(),
+    )
+    items.push({
+      id: 'nasa:' + id,
+      title: (typeof data?.title === 'string' && data.title.trim()) || 'NASA image',
+      author: (credit ? (credit.startsWith('NASA') ? credit : 'NASA · ' + credit) : 'NASA').slice(0, 80),
+      license: 'Public Domain (NASA)',
+      bank: 'nasa',
+      bankLabel: 'NASA',
+      sourceUrl: 'https://images.nasa.gov/details/' + encodeURIComponent(id),
+      thumbUrl: thumb.href!,
+      imageUrl: image.href!,
+      width,
+      height,
+    })
+  }
+  return items
+}
+
 async function searchBank(
   bank: Exclude<ImageBank, 'all'>,
   query: string,
@@ -245,6 +286,17 @@ async function searchBank(
     if (!res.ok) throw Error(`Wikimedia returned ${res.status}`)
     return parseWikimedia(await res.json())
   }
+  if (bank === 'nasa') {
+    const params = new URLSearchParams({
+      q: query,
+      media_type: 'image',
+      page: String(page),
+      page_size: String(limit),
+    })
+    const res = await fetch(`https://images-api.nasa.gov/search?${params}`, { headers, signal })
+    if (!res.ok) throw Error(`NASA returned ${res.status}`)
+    return parseNasa(await res.json())
+  }
   const skip = (page - 1) * limit
   const params = new URLSearchParams({
     q: query,
@@ -264,6 +316,7 @@ export async function searchSources(
   page: number,
   signal: AbortSignal,
 ): Promise<{ items: SourceItem[]; warnings: string[] }> {
+  // NASA joins only when chosen, so space photos stay out of other searches.
   const banks: Exclude<ImageBank, 'all'>[] =
     bank === 'all' ? ['openverse', 'wikimedia', 'cleveland'] : [bank]
   const limit = bank === 'all' ? 6 : maxResultsPerBank

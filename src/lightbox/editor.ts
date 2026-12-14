@@ -1825,7 +1825,9 @@ function loadPhoto(image: HTMLImageElement) {
   original = image
   get('image-name').textContent = image.dataset.name ?? ''
   showPlan()
-  direction.value = ''
+  // Photos found through a subject search start with its reveal brief.
+  const brief = image.dataset.brief ?? ''
+  direction.value = brief
   showTab('photo')
   get('image-tools').hidden = false
   input('image-crop').value = '0'
@@ -1833,7 +1835,7 @@ function loadPhoto(image: HTMLImageElement) {
   void photoRecords.get(image)?.then(photo => {
     if (original !== image || lastPlan || !photo?.plan) return
     showPlan(photo.plan)
-    if (planner || directing || direction.value || setting('crop')) return
+    if (planner || directing || direction.value !== brief || setting('crop')) return
     direction.value = photo.plan.direction
     input('image-crop').valueAsNumber = photo.plan.crop
     input('image-crop').dispatchEvent(new Event('input'))
@@ -1880,7 +1882,7 @@ let openingPhoto = 0
 async function openPhoto(
   file: File,
   asGuide: boolean,
-  photo?: { id: string; plan?: PhotoPlan; fit?: PhotoFit },
+  photo?: { id: string; plan?: PhotoPlan; fit?: PhotoFit; credit?: PhotoCredit },
   credit?: PhotoCredit,
 ) {
   const opening = ++openingPhoto
@@ -1892,6 +1894,8 @@ async function openPhoto(
     await image.decode()
     if (opening !== openingPhoto) return
     image.dataset.name = credit?.title || file.name
+    const brief = (credit ?? photo?.credit)?.brief
+    if (brief) image.dataset.brief = brief
     photoRecords.set(image, photo ? Promise.resolve(photo) : library.save(file, image, credit))
     if (asGuide) {
       closePhoto()

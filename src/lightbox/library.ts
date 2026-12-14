@@ -6,7 +6,15 @@ export type PhotoPlan = { answer: Answer; crop: number; provider: Brief['provide
 // A record of the last drawing made from a photo. Only a small preview is
 // kept: drawings regenerate quickly, and a saved plan replays offline.
 export type PhotoOutput = { method: string; strokes: number; seconds: number; thumbnail: string; created: number }
-export type PhotoCredit = { title?: string; author?: string; license?: string; bankLabel?: string; sourceUrl?: string }
+export type PhotoCredit = {
+  title?: string
+  author?: string
+  license?: string
+  bankLabel?: string
+  sourceUrl?: string
+  // AI Director direction suggested by the search the photo came from.
+  brief?: string
+}
 export type PhotoRecord = {
   id: string
   file: File
