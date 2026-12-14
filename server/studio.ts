@@ -32,7 +32,9 @@ For an edit request propose changes for explicit user approval. Respect follow-u
 Only propose artist when a fitted PHOTO is attached and the user wants a new or revised drawing. This replaces the drawing.
 Study its subject and negative space. Choose conversion percentages (detail, texture, relief 0-100, contrast 50-160,
 passes 0-3), and up to six important regions. Use x,y percentages from top left and radius 3-50 percent of image width.
-Order prioritizes strokes within a tool pass. Preserve recognisable features, delay a focal point for suspense if helpful.
+Use at least one refinement pass unless the user wants broad pours only. Mark a recognisable feature early.
+The machine starts near that feature and carves highlights between broad pours as the picture develops.
+Order prioritizes strokes within each tool pass. Delay a focal point for suspense if helpful.
 For camera direction return up to 16 targeted inserts. at is a percentage of the drawing phase (between first and last
 contact, excluding preparation and reveal). Use the supplied action samples to time shots. For a new drawing use
 approximate percentages. Each insert lasts seconds (1-6) at natural speed, zoom is 60-180 percent. Keep Detail brief
