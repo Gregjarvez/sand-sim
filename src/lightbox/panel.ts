@@ -8,6 +8,7 @@ import {
   Camera,
   Check,
   ChevronDown,
+  ChevronLeft,
   Circle,
   Copy,
   Download,
@@ -28,6 +29,7 @@ import {
   Rows3,
   Scan,
   ScanSearch,
+  Search,
   Settings2,
   SkipBack,
   Sun,
@@ -224,32 +226,29 @@ export function mountPanel() {
     </section>
 
     <section class="panel" role="tabpanel" id="panel-photo" aria-labelledby="tab-photo" hidden>
-      <section class="group" aria-labelledby="library-title">
-        <div class="group-head"><h2 id="library-title">Photo library</h2><span id="photo-count"></span></div>
-        <div class="dropzone" id="photo-drop">
-          <i data-lucide="image-up"></i>
-          <strong>Drop a photo here</strong>
-          <span>Saved in this browser. Choose a photo to create a film.</span>
-          <div class="row guide">
-            <button class="primary" id="choose-image">Load image</button>
-            <button class="bordered" id="trace">Trace manually</button>
-          </div>
-          <input type="file" accept="image/*" id="photo" hidden>
-        </div>
-        <button id="remove" class="wide quiet" hidden><i data-lucide="x"></i>Remove guide</button>
-        <div id="photo-filters" class="segmented filters" role="group" aria-label="Show photos" hidden>
-          <button data-filter="all" aria-pressed="true">All <span></span></button>
-          <button data-filter="fit" aria-pressed="false">Best fit <span></span></button>
-          <button data-filter="drawn" aria-pressed="false">Drawn <span></span></button>
-          <button data-filter="new" aria-pressed="false">Not drawn <span></span></button>
-        </div>
-        <div id="photo-list"></div>
-        <p class="note" role="status" id="library-status"></p>
-        <div id="library-storage" class="storage" title="Photos are kept in this browser only" hidden></div>
+      <section id="guide-controls" class="group" aria-labelledby="guide-title" hidden>
+        <div class="group-head"><h2 id="guide-title">Tracing guide</h2><button id="remove" class="link" hidden>Remove</button></div>
+        <div class="field slider"><label for="opacity">Opacity</label><output id="opacity-value"></output>
+          <input type="range" min="0" max="80" value="35" id="opacity"></div>
+        <p class="note">Draw over it on the glass with the Draw tools. Only your strokes appear in the film.</p>
+        <button class="wide" id="guide-to-image">Convert with AI instead</button>
       </section>
-      <section id="image-tools" class="group" hidden>
-        <div class="group-head"><h2>Photo to sand</h2><button class="link" id="discuss-photo">Ask Studio</button></div>
-        <p class="subject" id="image-name"></p>
+      <section id="image-tools" class="group" aria-labelledby="image-name" hidden>
+        <div class="editor-head">
+          <button id="close-image" class="icon" title="Back to photos" aria-label="Back to photos"><i data-lucide="chevron-left"></i></button>
+          <h2 class="subject" id="image-name"></h2>
+          <button id="trace" class="link" title="Use this photo as a guide and draw over it by hand">Trace</button>
+          <button class="link" id="discuss-photo">Ask Studio</button>
+        </div>
+        <div class="image-pair">
+          <figure><canvas id="source-image"></canvas><figcaption>Photo</figcaption></figure>
+          <figure><canvas width="340" height="231" id="sand-image"></canvas><figcaption>Sand</figcaption></figure>
+        </div>
+        <details id="image-analysis" hidden>
+          <summary>What the AI sees</summary>
+          <canvas id="image-map" aria-label="Detected subject in amber and contours in white"></canvas>
+          <p class="note">Amber is the main subject. White lines are the edges the robot draws first.</p>
+        </details>
         <div class="field"><label for="image-mode">Method</label>
           <select id="image-mode">
             <option value="director">AI Director</option>
@@ -258,90 +257,90 @@ export function mountPanel() {
           </select>
         </div>
         <div id="image-director">
-          <label for="image-brief">Creative direction (optional)</label>
-          <textarea id="image-brief" rows="3" maxlength="1200" placeholder="Save the eyes for last. Keep the camera steady."></textarea>
+          <textarea id="image-brief" rows="3" maxlength="1200" aria-label="Creative direction (optional)" placeholder="Direction, optional. Save the eyes for last, keep the camera steady…"></textarea>
           <div id="image-saved" hidden>
             <p class="note" id="image-summary"></p>
-            <button id="reuse-plan" class="wide bordered">Reuse plan locally</button>
+            <button id="reuse-plan" class="link">Reuse saved plan</button>
           </div>
         </div>
-        <div class="image-pair">
-          <figure><canvas id="source-image"></canvas><figcaption>Fitted image</figcaption></figure>
-          <figure><canvas width="340" height="231" id="sand-image"></canvas><figcaption>Sand</figcaption></figure>
-        </div>
-        <details id="image-analysis" hidden>
-          <summary>AI focus and contours</summary>
-          <canvas id="image-map" aria-label="Detected subject in amber and contours in white"></canvas>
-          <p class="note">Amber marks the main subject. White lines show edges the robot prioritises.</p>
-        </details>
         <div class="field slider"><label for="image-crop">Trim border</label><output></output><input id="image-crop" type="range" min="0" max="15" value="0"></div>
-        <div id="image-manual">
-        <div class="field slider"><label for="image-detail">Detail</label><output></output><input id="image-detail" type="range" min="0" max="100" value="85"></div>
-        <div class="field slider"><label for="image-contrast">Contrast</label><output></output><input id="image-contrast" type="range" min="50" max="160" value="110"></div>
-        <div class="field slider"><label for="image-texture">Texture</label><output></output><input id="image-texture" type="range" min="0" max="100" value="60"></div>
-        <div class="field slider"><label for="image-relief">Foreground relief</label><output></output><input id="image-relief" type="range" min="0" max="100" value="35"></div>
-        <div class="field"><label for="image-passes">Refinements</label>
-          <select id="image-passes"><option value="0">Broad only</option><option value="1">1 pass</option><option value="2">2 passes</option><option value="3" selected>3 passes</option></select>
-        </div>
-        </div>
-        <p id="image-method" class="note"></p>
+        <details id="image-manual" class="adjust">
+          <summary>Fine-tune</summary>
+          <div class="field slider"><label for="image-detail">Detail</label><output></output><input id="image-detail" type="range" min="0" max="100" value="85"></div>
+          <div class="field slider"><label for="image-contrast">Contrast</label><output></output><input id="image-contrast" type="range" min="50" max="160" value="110"></div>
+          <div class="field slider"><label for="image-texture">Texture</label><output></output><input id="image-texture" type="range" min="0" max="100" value="60"></div>
+          <div class="field slider"><label for="image-relief">Foreground relief</label><output></output><input id="image-relief" type="range" min="0" max="100" value="35"></div>
+          <div class="field"><label for="image-passes">Refinements</label>
+            <select id="image-passes"><option value="0">Broad only</option><option value="1">1 pass</option><option value="2">2 passes</option><option value="3" selected>3 passes</option></select>
+          </div>
+        </details>
         <p id="image-report" class="report" role="status"></p>
         <div class="row actions">
-          <button id="close-image" class="bordered">Close</button>
           <button id="cancel-image" class="bordered" hidden>Cancel</button>
           <button class="primary" id="convert-image">Create drawing</button>
         </div>
-        <p class="note">Replaces the drawing in one undoable step.</p>
+        <p id="image-method" class="note"></p>
       </section>
-      <section id="source-finder" class="group" aria-labelledby="sources-title">
-        <div class="group-head">
-          <h2 id="sources-title">Find free photos</h2>
-          <span class="chip-mini">Open banks · No key</span>
+      <section id="photo-browse" class="group" aria-label="Photos">
+        <div id="photo-views" class="segmented views" role="group" aria-label="Photo source">
+          <button data-view="library" aria-pressed="true">Library <span id="photo-count"></span></button>
+          <button data-view="find" aria-pressed="false">Find free photos</button>
         </div>
-        <p class="note">Search public-domain &amp; CC image banks, auto-ranked for backlit sand contrast.</p>
-        <div id="source-presets" class="preset-chips" role="group" aria-label="Sand-friendly presets"></div>
-        <form id="source-form" class="source-search">
-          <input id="source-query" type="search" placeholder="Search silhouettes, portraits, mist…" autocomplete="off">
-          <button id="source-search" class="primary" type="submit">Search</button>
-        </form>
-        <div class="source-bar">
-          <select id="source-bank" aria-label="Image bank">
-            <option value="all">All free banks</option>
-            <option value="openverse">Openverse (CC photos)</option>
-            <option value="wikimedia">Wikimedia Commons</option>
-            <option value="cleveland">Cleveland Museum (CC0)</option>
-          </select>
-          <label class="check source-rank-label" title="Sort results by live backlit sand suitability score">
-            <input type="checkbox" id="source-rank" checked>
-            <span id="source-rank-icon"></span>
-            <span>Rank by sand fit</span>
-          </label>
-        </div>
-        <p class="note" role="status" id="source-status"></p>
-        <div id="source-results" class="source-grid"></div>
-        <button id="source-more" class="wide bordered" type="button" hidden>More results</button>
-        <form id="source-url-form" class="source-url">
-          <input id="source-url" type="url" placeholder="Or paste a direct image URL (Pinterest, web…)" autocomplete="off">
-          <button id="source-url-import" class="bordered" type="submit">Import URL</button>
-        </form>
+        <section id="photo-library" aria-label="Photo library">
+          <div id="photo-filters" class="filters" role="group" aria-label="Show photos" hidden>
+            <button data-filter="all" aria-pressed="true">All</button>
+            <button data-filter="fit" aria-pressed="false">Best for sand</button>
+            <button data-filter="drawn" aria-pressed="false">Drawn</button>
+          </div>
+          <div class="tiles">
+            <div class="dropzone" id="photo-drop">
+              <i data-lucide="image-up"></i>
+              <strong>Add a photo</strong>
+              <span>Drop an image here or choose one. Photos stay in this browser.</span>
+              <button class="primary" id="choose-image">Choose photo</button>
+              <button class="link" id="find-photos" type="button">Or find a free photo</button>
+              <input type="file" accept="image/*" id="photo" hidden>
+            </div>
+            <div id="photo-list"></div>
+          </div>
+          <p class="note" role="status" id="library-status"></p>
+          <div id="library-storage" class="storage" hidden></div>
+        </section>
+        <section id="source-finder" aria-label="Find free photos" hidden>
+          <form id="source-form" class="source-search">
+            <i data-lucide="search"></i>
+            <input id="source-query" type="search" aria-label="Search free photos or paste an image link" placeholder="Search, or paste an image link" autocomplete="off">
+            <button id="source-search" class="primary" type="submit">Search</button>
+          </form>
+          <div id="source-presets" class="preset-chips" role="group" aria-label="Suggested searches"></div>
+          <div class="source-bar">
+            <select id="source-bank" aria-label="Image bank">
+              <option value="all">All free banks</option>
+              <option value="openverse">Openverse</option>
+              <option value="wikimedia">Wikimedia Commons</option>
+              <option value="cleveland">Cleveland Museum</option>
+            </select>
+            <label class="check switch" title="Put the photos that read best as backlit sand first">
+              <span>Best for sand first</span><input type="checkbox" id="source-rank" checked>
+            </label>
+          </div>
+          <p class="note" role="status" id="source-status"></p>
+          <div id="source-results" class="tiles"></div>
+          <button id="source-more" class="wide quiet" type="button" hidden>More results</button>
+          <p class="note fine">Public-domain and Creative Commons images. Check each license before you publish.</p>
+        </section>
       </section>
-      <section class="group" aria-labelledby="ai-title">
+      <section id="studio-ai" class="group" aria-labelledby="ai-title">
         <div class="group-head"><h2 id="ai-title">Studio AI</h2></div>
-        <div class="field"><label for="image-provider">AI provider</label><select id="image-provider">
-          <option value="codex">Codex CLI</option><option value="claude">Claude Code CLI</option>
-        </select></div>
-        <div class="field"><label for="image-model">Model</label><select id="image-model">
-          <option value="">CLI default</option>
-        </select></div>
-        <p class="note">Used by AI Director and Studio chat. Model access depends on your CLI account.</p>
-      </section>
-      ${chatPanel}
-      <section id="guide-controls" class="group" hidden>
-        <div class="group-head"><h2>Tracing guide</h2></div>
-        <div class="field slider"><label for="opacity">Guide opacity</label><output id="opacity-value"></output>
-          <input type="range" min="0" max="80" value="35" id="opacity"></div>
-        <p class="note">Draw over the guide on the glass. Only your strokes appear in the film. The Draw tab holds the tools.</p>
-        <button class="wide" id="guide-to-image">Use photo for AI drawing</button>
+        <div class="ai-pick" title="Used by AI Director and Studio chat. Model access depends on your CLI account.">
+          <select id="image-provider" aria-label="AI provider">
+            <option value="codex">Codex CLI</option><option value="claude">Claude Code CLI</option>
+          </select>
+          <select id="image-model" aria-label="Model">
+            <option value="">CLI default</option>
+          </select>
+        </div>
+        ${chatPanel}
       </section>
     </section>
 
@@ -601,6 +600,7 @@ export function mountPanel() {
       Camera,
       Check,
       ChevronDown,
+  ChevronLeft,
       Circle,
       Copy,
       Download,
@@ -621,6 +621,7 @@ export function mountPanel() {
       Rows3,
       Scan,
       ScanSearch,
+  Search,
       Settings2,
       SkipBack,
       Sun,

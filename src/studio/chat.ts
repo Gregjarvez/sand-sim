@@ -2,16 +2,14 @@ import { requestStudio, thumbnail } from './client.ts'
 import type { Answer, Brief } from './contract.ts'
 
 export const chatPanel = `
-<details class="group" id="photo-chat">
-    <summary>Studio chat</summary>
-    <div class="row"><button id="chat-clear" class="link">Clear chat</button></div>
-    <p class="note">Send shares recent messages, scene settings, tool positions and the selected attachment (including its saved plan for a fitted photo) with this provider using your CLI account. Usage limits may apply.</p>
+<details class="chat" id="photo-chat">
+    <summary>Chat <button id="chat-clear" class="link" type="button">Clear</button></summary>
     <div id="chat-log" role="log" aria-label="Studio conversation"></div>
     <div id="chat-ideas">
-      <button class="bordered">Plan a drawing from this photo</button>
-      <button class="bordered">Give this story a stronger opening</button>
-      <button class="bordered">Critique the current frame</button>
-      <button class="bordered">Change the table light at the reveal</button>
+      <button class="idea">Plan a drawing from this photo</button>
+      <button class="idea">Give this story a stronger opening</button>
+      <button class="idea">Critique the current frame</button>
+      <button class="idea">Change the table light at the reveal</button>
     </div>
     <section id="chat-proposal" hidden>
       <div class="group-head"><h2>Proposed edit</h2></div>
@@ -20,12 +18,12 @@ export const chatPanel = `
     </section>
     <p class="note" id="chat-state" role="status"></p>
     <form id="chat-form">
-      <div class="field"><label for="chat-attach">Attach</label><select id="chat-attach">
-        <option value="none">No image</option><option value="photo">Fitted photo</option><option value="frame">Current frame</option>
-      </select></div>
-      <textarea id="chat-question" rows="4" maxlength="2000" aria-label="Message Studio" required placeholder="Ask for drawing, lighting, machine, camera, sound or export edits…"></textarea>
-      <div class="row"><span class="note">Shift + Enter for a new line</span><button class="primary" id="chat-send">Send</button></div>
+      <textarea id="chat-question" rows="3" maxlength="2000" aria-label="Message Studio" required placeholder="Ask for drawing, lighting, camera, sound or export edits…"></textarea>
+      <div class="row"><select id="chat-attach" aria-label="Attach an image">
+        <option value="none">No image</option><option value="photo">Attach photo</option><option value="frame">Attach frame</option>
+      </select><button class="primary" id="chat-send">Send</button></div>
     </form>
+    <p class="note fine">Send shares recent messages, scene settings, tool positions and the attached image (with a photo's saved plan) with your CLI provider. Usage limits may apply. Shift + Enter adds a line.</p>
 </details>`
 
 type Session = {
@@ -62,7 +60,11 @@ export function studioChat(open: () => void, session: () => Session) {
     question.value = ''
   }
   provider.onchange = clear
-  get('clear').onclick = clear
+  // Clear sits in the summary, so it must not also fold the chat.
+  get('clear').onclick = (event) => {
+    event.preventDefault()
+    clear()
+  }
   get('dismiss').onclick = () => {
     proposal.hidden = true
     get('apply').onclick = null

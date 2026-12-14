@@ -1,4 +1,4 @@
-import { createElement, BookmarkPlus, Check, ExternalLink, Link2, Search, Sparkles, type IconNode } from 'lucide'
+import { createElement, BookmarkPlus, Check, ExternalLink, type IconNode } from 'lucide'
 import type { PhotoCredit } from './library.ts'
 import { sourcePresets, type ImageBank, type SourceItem, type SourceSearchResponse } from './sourceTypes.ts'
 import { assessImage, type PhotoFit } from './suitability.ts'
@@ -66,9 +66,6 @@ export function sourceFinder(actions: ImportActions) {
   const resultsWrap = document.getElementById('source-results')!
   const status = document.getElementById('source-status')!
   const moreButton = document.getElementById('source-more') as HTMLButtonElement
-  const urlForm = document.getElementById('source-url-form') as HTMLFormElement
-  const urlInput = document.getElementById('source-url') as HTMLInputElement
-  const urlButton = document.getElementById('source-url-import') as HTMLButtonElement
 
   let activePreset = ''
   let currentQuery = ''
@@ -110,47 +107,51 @@ export function sourceFinder(actions: ImportActions) {
     resultsWrap.replaceChildren(...ordered.map((entry) => entry.card))
   }
 
+  // A result tile matches a library tile: open it, or save it for later.
   function buildCard(item: SourceItem, order: number): RankedEntry {
     const card = document.createElement('article')
-    card.className = 'source-card'
+    card.className = 'source-card tile'
 
-    const media = document.createElement('div')
-    media.className = 'source-media'
+    const openButton = document.createElement('button')
+    openButton.type = 'button'
+    openButton.className = 'open'
+    openButton.title = `Open “${item.title}” in Photo to sand`
+    const media = document.createElement('span')
+    media.className = 'pictures'
     const img = new Image()
     img.loading = 'lazy'
     img.decoding = 'async'
     img.alt = item.title
     img.src = '/api/sources/thumb?url=' + encodeURIComponent(item.thumbUrl)
-
-    const badge = document.createElement('span')
-    badge.className = 'source-badge pending'
+    const badge = document.createElement('em')
+    badge.className = 'badge pending'
     badge.textContent = 'Scoring…'
     media.append(img, badge)
-
-    const body = document.createElement('div')
-    body.className = 'source-body'
+    const info = document.createElement('span')
+    info.className = 'info'
     const title = document.createElement('strong')
     title.textContent = item.title
-    title.title = item.title
+    info.append(title)
+    openButton.append(media, info)
+
     const meta = document.createElement('small')
+    meta.className = 'meta'
     const link = document.createElement('a')
     link.href = item.sourceUrl
     link.target = '_blank'
     link.rel = 'noopener noreferrer'
-    link.title = `Open source on ${item.bankLabel}`
+    link.title = `${item.author} · open the source on ${item.bankLabel}`
     link.append(document.createTextNode(`${item.bankLabel} · ${item.license}`), icon(ExternalLink))
-    meta.append(document.createTextNode(item.author + ' · '), link)
+    meta.append(link)
 
-    const row = document.createElement('div')
-    row.className = 'source-actions'
+    const tools = document.createElement('div')
+    tools.className = 'tools'
     const saveButton = document.createElement('button')
     saveButton.type = 'button'
-    saveButton.className = 'bordered'
-    saveButton.append(icon(BookmarkPlus), document.createTextNode('Save'))
-    const openButton = document.createElement('button')
-    openButton.type = 'button'
-    openButton.className = 'primary'
-    openButton.textContent = 'Open'
+    saveButton.title = 'Save to library'
+    saveButton.setAttribute('aria-label', `Save “${item.title}” to library`)
+    saveButton.append(icon(BookmarkPlus))
+    tools.append(saveButton)
 
     const credit: PhotoCredit = {
       title: item.title,
@@ -163,8 +164,6 @@ export function sourceFinder(actions: ImportActions) {
     async function importItem(openAfter: boolean) {
       saveButton.disabled = true
       openButton.disabled = true
-      const previous = openAfter ? openButton.textContent : ''
-      if (openAfter) openButton.textContent = 'Loading…'
       status.textContent = `Importing “${item.title}”…`
       try {
         const file = await fetchRemoteFile(item.imageUrl, item.title)
@@ -174,41 +173,39 @@ export function sourceFinder(actions: ImportActions) {
         } else {
           const ok = await actions.saveImported(file, credit)
           status.textContent = ok
-            ? `Saved “${item.title}” to your local library.`
+            ? `Saved “${item.title}” to your library.`
             : 'Saved for this session only. Check browser storage.'
         }
-        saveButton.replaceChildren(icon(Check), document.createTextNode('Saved'))
+        saveButton.replaceChildren(icon(Check))
+        saveButton.title = 'In your library'
+        card.classList.add('saved')
       } catch (error) {
         status.textContent = error instanceof Error ? error.message : 'Could not import this photo.'
         saveButton.disabled = false
       } finally {
         openButton.disabled = false
-        if (openAfter && previous) openButton.textContent = previous
       }
     }
 
     saveButton.onclick = () => void importItem(false)
     openButton.onclick = () => void importItem(true)
-    row.append(saveButton, openButton)
-    body.append(title, meta, row)
-    card.append(media, body)
+    card.append(openButton, meta, tools)
 
     const entry: RankedEntry = { item, order, card, badge, saveButton }
     img.onload = () => {
       try {
         const fit = assessImage(img)
         entry.fit = fit
-        badge.className = `source-badge fit-${fit.tier}`
+        badge.className = `badge fit-${fit.tier}`
         badge.textContent = `${fit.label} · ${fit.score}`
         badge.title = [fit.reasons.join(', '), fit.suggestion].filter(Boolean).join(' · ')
         if (rankToggle.checked) applyOrder()
       } catch {
-        badge.className = 'source-badge'
-        badge.textContent = 'Preview'
+        badge.remove()
       }
     }
     img.onerror = () => {
-      badge.className = 'source-badge'
+      badge.className = 'badge'
       badge.textContent = 'No preview'
     }
     return entry
@@ -217,7 +214,7 @@ export function sourceFinder(actions: ImportActions) {
   async function runSearch(query: string, bank: ImageBank, nextPage: number) {
     const trimmed = query.trim()
     if (!trimmed) {
-      status.textContent = 'Pick a preset or enter a search term.'
+      status.textContent = 'Pick a suggestion or type a search.'
       return
     }
     searchAbort?.abort()
@@ -233,7 +230,7 @@ export function sourceFinder(actions: ImportActions) {
       resultsWrap.replaceChildren()
     }
     status.textContent =
-      nextPage === 1 ? 'Searching free public image banks…' : `Loading page ${nextPage}…`
+      nextPage === 1 ? 'Searching free image banks…' : `Loading page ${nextPage}…`
     try {
       const response = await fetch('/api/sources/search', {
         method: 'POST',
@@ -265,7 +262,7 @@ export function sourceFinder(actions: ImportActions) {
         const note = data.warnings.length ? ` (${data.warnings.join(', ')})` : ''
         status.textContent =
           `${entries.length} ${entries.length === 1 ? 'result' : 'results'}` +
-          (rankToggle.checked ? ' · ranked by Sand fit' : '') +
+          (rankToggle.checked ? ' · best for sand first' : '') +
           note
       }
     } catch (error) {
@@ -280,7 +277,9 @@ export function sourceFinder(actions: ImportActions) {
     e.preventDefault()
     activePreset = ''
     renderPresetButtons()
-    void runSearch(queryInput.value, bankSelect.value as ImageBank, 1)
+    // A pasted link imports that image instead of searching for it.
+    if (/^https?:\/\/\S+$/i.test(queryInput.value.trim())) void importLink(queryInput.value.trim())
+    else void runSearch(queryInput.value, bankSelect.value as ImageBank, 1)
   }
 
   bankSelect.onchange = () => {
@@ -292,7 +291,7 @@ export function sourceFinder(actions: ImportActions) {
     if (entries.length) {
       status.textContent =
         `${entries.length} ${entries.length === 1 ? 'result' : 'results'}` +
-        (rankToggle.checked ? ' · ranked by Sand fit' : '')
+        (rankToggle.checked ? ' · best for sand first' : '')
     }
   }
 
@@ -300,11 +299,8 @@ export function sourceFinder(actions: ImportActions) {
     if (currentQuery) void runSearch(currentQuery, currentBank, page + 1)
   }
 
-  urlForm.onsubmit = async (e) => {
-    e.preventDefault()
-    const raw = urlInput.value.trim()
-    if (!raw) return
-    urlButton.disabled = true
+  async function importLink(raw: string) {
+    searchButton.disabled = true
     status.textContent = 'Importing image from link…'
     try {
       const parsed = new URL(raw)
@@ -315,17 +311,14 @@ export function sourceFinder(actions: ImportActions) {
         bankLabel: parsed.hostname.replace(/^www\./, ''),
         sourceUrl: raw,
       })
-      urlInput.value = ''
-      status.textContent = 'Imported from link and scored in your library.'
+      queryInput.value = ''
+      status.textContent = 'Imported from link and saved to your library.'
     } catch (error) {
-      status.textContent = error instanceof Error ? error.message : 'Paste a direct image link (PNG, JPEG, or WebP).'
+      status.textContent = error instanceof Error ? error.message : 'Paste a direct image link (PNG, JPEG or WebP).'
     } finally {
-      urlButton.disabled = false
+      searchButton.disabled = false
     }
   }
 
-  searchButton.replaceChildren(icon(Search), document.createTextNode('Search'))
-  urlButton.replaceChildren(icon(Link2), document.createTextNode('Import URL'))
-  document.getElementById('source-rank-icon')?.replaceChildren(icon(Sparkles))
   renderPresetButtons()
 }

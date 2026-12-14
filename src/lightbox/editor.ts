@@ -1296,14 +1296,12 @@ function showGuide(image?: HTMLImageElement) {
   if (image) showTab('photo')
   refresh()
   button('remove').hidden = get('guide-controls').hidden = !guide
-  button('trace').textContent = guide ? 'Change photo' : 'Trace manually'
   updateRange(input('opacity'))
   get('opacity-value').textContent = input('opacity').value + '%'
   draw(1, true)
   stop()
   markPhoto()
 }
-let tracing = false
 let original: HTMLImageElement | undefined
 let planner: Worker | undefined
 const method = select('image-mode')
@@ -1352,6 +1350,19 @@ function showAnalysis(maps: Guidance) {
   analysis.hidden = false
 }
 
+// What the selected method does, and who it talks to.
+function describeMethod() {
+  const director = method.value === 'director'
+  const ai = method.value !== 'classic'
+  convert.textContent = director ? 'Generate drawing & story' : 'Create drawing'
+  get('image-method').textContent =
+    (director
+      ? 'Sends the photo, your direction and scene settings to ' + provider.selectedOptions[0].text + ' to plan the drawing and camera.'
+      : ai
+        ? 'Finds the subject and contours on this device.'
+        : 'Matches light and shade on this device.') + ' Replaces the drawing in one undoable step.'
+}
+provider.addEventListener('change', describeMethod)
 function prepareImage() {
   if (!original) return
   guidance = undefined
@@ -1360,10 +1371,7 @@ function prepareImage() {
   const director = method.value === 'director'
   get('image-director').hidden = !director
   get('image-manual').hidden = director
-  convert.textContent = director ? 'Generate drawing & story' : 'Create drawing'
-  get('image-method').textContent = director
-    ? 'Generate sends the fitted photo, direction and scene settings to your selected CLI provider. Usage limits apply.'
-    : ai ? 'Find the subject and contours on this device.' : 'Match light and shade on this device.'
+  describeMethod()
   const wGrid = ai ? aiCols : cols
   const hGrid = ai ? aiRows : rows
   source.width = wGrid
@@ -1396,7 +1404,7 @@ function prepareImage() {
 function busyPhoto(busy: boolean) {
   convert.disabled = button('reuse-plan').disabled = busy
   button('cancel-image').hidden = !busy
-  button('close-image').hidden = busy
+  button('close-image').disabled = button('trace').disabled = busy
   direction.disabled = busy
   button('discuss-photo').disabled = busy
   if (!button('chat-clear').disabled) {
@@ -1819,19 +1827,20 @@ button('guide-to-image').onclick = () => {
   loadPhoto(guide)
   get('image-tools').scrollIntoView({ block: 'nearest' })
 }
-button('choose-image').onclick = () => {
-  tracing = false
-  input('photo').click()
-}
+button('choose-image').onclick = () => input('photo').click()
+// Trace the open photo by hand instead of converting it.
 button('trace').onclick = () => {
-  tracing = true
-  input('photo').click()
+  const image = original
+  if (!image) return
+  closePhoto()
+  showGuide(image)
+  get('guide-controls').scrollIntoView({ block: 'nearest' })
 }
 button('remove').onclick = () => showGuide()
 input('opacity').oninput = () => showGuide(guide)
 input('photo').onchange = () => {
   const file = input('photo').files?.[0]
-  if (file) void openPhoto(file, tracing)
+  if (file) void openPhoto(file, false)
 }
 const library = photoLibrary((file, trace, photo) => void openPhoto(file, trace, photo))
 sourceFinder({
