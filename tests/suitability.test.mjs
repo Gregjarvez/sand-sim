@@ -90,3 +90,28 @@ test('refineSandFit rewards a clear isolated subject and marks fit refined', () 
   assert.equal(refined.tier, 'strong')
   assert.ok(refined.reasons.includes('Clear subject'))
 })
+
+test('refineSandFit flags a subject too small to read on a phone', () => {
+  const base = {
+    score: 68,
+    tier: 'good',
+    label: 'Good fit',
+    reasons: ['High contrast', 'Clear subject'],
+    suggestion: 'Fine quartz · Relief 0',
+  }
+  const n = 1000
+  const focus = new Float32Array(n)
+  const contour = new Float32Array(n)
+  for (let i = 0; i < 40; i++) focus[i] = 0.9
+  for (let i = 0; i < 50; i++) contour[i] = 0.8
+  const refined = refineSandFit(base, { focus, contour })
+  assert.ok(refined.score < base.score)
+  assert.equal(refined.reasons[0], 'Small on a phone')
+  assert.ok(!refined.reasons.includes('Clear subject'))
+  assert.equal(refined.suggestion, 'Trim closer to the subject')
+
+  // A landscape with no single subject is not penalised for it.
+  const open = refineSandFit(base, { focus: new Float32Array(n), contour })
+  assert.ok(open.score >= base.score)
+  assert.ok(!open.reasons.includes('Small on a phone'))
+})

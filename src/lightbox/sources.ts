@@ -1,6 +1,6 @@
 import { createElement, BookmarkPlus, Check, ExternalLink, type IconNode } from 'lucide'
 import type { PhotoCredit } from './library.ts'
-import { sourcePresets, type ImageBank, type SourceItem, type SourceSearchResponse } from './sourceTypes.ts'
+import { presetsFor, type ImageBank, type SourceItem, type SourceSearchResponse } from './sourceTypes.ts'
 import { assessImage, type PhotoFit } from './suitability.ts'
 
 type ImportActions = {
@@ -68,6 +68,7 @@ export function sourceFinder(actions: ImportActions) {
   const moreButton = document.getElementById('source-more') as HTMLButtonElement
 
   let activePreset = ''
+  const presets = presetsFor()
   let currentQuery = ''
   let currentBank: ImageBank = 'all'
   let page = 1
@@ -76,7 +77,7 @@ export function sourceFinder(actions: ImportActions) {
 
   function renderPresetButtons() {
     presetsWrap.replaceChildren(
-      ...sourcePresets.map((preset) => {
+      ...presets.map((preset) => {
         const button = document.createElement('button')
         button.type = 'button'
         button.className = 'preset-chip'
@@ -153,12 +154,15 @@ export function sourceFinder(actions: ImportActions) {
     saveButton.append(icon(BookmarkPlus))
     tools.append(saveButton)
 
+    // A class search carries its reveal brief to AI Director.
+    const brief = presets.find((preset) => preset.id === activePreset)?.brief
     const credit: PhotoCredit = {
       title: item.title,
       author: item.author,
       license: item.license,
       bankLabel: item.bankLabel,
       sourceUrl: item.sourceUrl,
+      ...(brief ? { brief } : {}),
     }
 
     async function importItem(openAfter: boolean) {

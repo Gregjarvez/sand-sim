@@ -332,6 +332,7 @@ export function mountPanel() {
               <option value="openverse">Openverse</option>
               <option value="wikimedia">Wikimedia Commons</option>
               <option value="cleveland">Cleveland Museum</option>
+              <option value="nasa">NASA (space)</option>
             </select>
             <label class="check switch" title="Put the photos that read best as backlit sand first">
               <span>Best for sand first</span><input type="checkbox" id="source-rank" checked>

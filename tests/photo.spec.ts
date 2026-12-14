@@ -325,4 +325,8 @@ test('free photo finder ranks results by Sand fit and tags saved photos in the l
   await expect(page.locator('#photo-list')).toContainText('Backlit Hill Silhouette')
   await expect(page.locator('#photo-list')).toContainText(/Strong fit · \d+/)
   await expect(page.locator('#photo-list')).toContainText('Openverse · CC0')
+
+  // Opening a photo from a subject search starts AI Director with its reveal brief.
+  await cards.first().locator('button.open').click()
+  await expect(page.locator('#image-brief')).toHaveValue(/Lay the dark outline early/)
 })

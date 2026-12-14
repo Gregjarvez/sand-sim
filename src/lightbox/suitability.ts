@@ -225,10 +225,17 @@ export function refineSandFit(base: PhotoFit, guidance: { focus: Float32Array; c
   const subjectShare = subjectPixels / n
   const contourShare = contourPixels / n
   let delta = 0
-  const reasons = [...base.reasons]
-  if (subjectShare >= 0.08 && subjectShare <= 0.72) {
-    delta += 5
+  let reasons = [...base.reasons]
+  let suggestion = base.suggestion
+  // The glass fills about a third of a 9:16 phone frame, so a small subject
+  // turns to a speck in the feed. Landscapes without one are left alone.
+  if (subjectShare >= 0.18 && subjectShare <= 0.72) {
+    delta += 6
     if (!reasons.includes('Clear subject')) reasons.unshift('Clear subject')
+  } else if (subjectShare >= 0.015 && subjectShare < 0.18) {
+    delta -= subjectShare < 0.06 ? 5 : 2
+    reasons = ['Small on a phone', ...reasons.filter((reason) => reason !== 'Clear subject')]
+    suggestion = 'Trim closer to the subject'
   }
   if (contourShare >= 0.02 && contourShare <= 0.22) delta += 3
   else if (contourShare > 0.32) delta -= 6
@@ -245,7 +252,7 @@ export function refineSandFit(base: PhotoFit, guidance: { focus: Float32Array; c
             ? base.label
             : 'Fair fit'
           : base.label
-  return { ...base, score, tier, label, reasons: reasons.slice(0, 3), refined: true }
+  return { ...base, score, tier, label, reasons: reasons.slice(0, 3), suggestion, refined: true }
 }
 
 export function isGoodFit(fit?: PhotoFit) {
