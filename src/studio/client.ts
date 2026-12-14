@@ -1,4 +1,4 @@
-import type { Answer, Brief } from './contract.ts'
+import type { Answer, Brief, ModelChoice } from './contract.ts'
 
 export function thumbnail(source: HTMLCanvasElement) {
   const canvas = document.createElement('canvas')
@@ -23,4 +23,19 @@ export async function requestStudio(request: Brief, signal: AbortSignal): Promis
   const reply = await response.json()
   if (!response.ok) throw Error(reply.error || 'Studio is unavailable.')
   return reply
+}
+
+export type ModelList = Record<Brief['provider'], ModelChoice[]>
+
+// The models each CLI offers, from the local Studio server. Without it
+// (a static build), each CLI keeps its own default.
+export async function studioModels(): Promise<ModelList | undefined> {
+  if (!['localhost', '127.0.0.1', '[::1]'].includes(location.hostname) || location.protocol !== 'http:') return
+  try {
+    const response = await fetch('/api/studio/models', { headers: { 'X-Sand-Studio': 'chat' } })
+    if (!response.ok || !response.headers.get('content-type')?.includes('application/json')) return
+    return await response.json()
+  } catch {
+    return
+  }
 }

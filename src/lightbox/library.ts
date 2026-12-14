@@ -1,7 +1,7 @@
 import { createElement, Brush, ScanLine, ShieldCheck, Sparkles, Trash2, type IconNode } from 'lucide'
 import type { Answer, Brief } from '../studio/contract.ts'
 
-export type PhotoPlan = { answer: Answer; crop: number; provider: Brief['provider']; direction: string }
+export type PhotoPlan = { answer: Answer; crop: number; provider: Brief['provider']; model?: string; direction: string }
 // A record of the last drawing made from a photo. Only a small preview is
 // kept: drawings regenerate quickly, and a saved plan replays offline.
 export type PhotoOutput = { method: string; strokes: number; seconds: number; thumbnail: string; created: number }
@@ -132,7 +132,7 @@ export function photoLibrary(open: (file: File, trace: boolean, photo: Photo) =>
     if (plan) {
       const tag = element('em', 'tag plan')
       tag.append(icon(Sparkles), 'AI plan saved')
-      tag.title = (plan.provider === 'claude' ? 'Claude' : 'Codex') + ' · ' + plan.answer.message
+      tag.title = (plan.provider === 'claude' ? 'Claude' : 'Codex') + (plan.model ? ' · ' + plan.model : '') + ' · ' + plan.answer.message
       tags.append(tag)
     }
     info.append(name, meta, tags)

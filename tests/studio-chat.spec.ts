@@ -97,6 +97,18 @@ test('local bridge rejects foreign origins and malformed requests before provide
     })
     expect(response.status()).toBe(expected)
   }
+  // A model outside the provider's list never reaches the CLI.
+  const unknown = await request.post('/api/studio', {
+    headers: { origin: baseURL!, 'x-sand-studio': 'chat' },
+    data: { provider: 'claude', model: 'claude-unlisted', history: [], question: 'Hi', scene: '{}', attachment: 'none' },
+  })
+  expect(unknown.status()).toBe(400)
+  expect((await unknown.json()).error).toContain('Choose a model')
+  // The model list needs the Studio header, which other sites cannot send.
+  expect((await request.get('/api/studio/models')).status()).toBe(403)
+  const list = await (await request.get('/api/studio/models', { headers: { 'x-sand-studio': 'chat' } })).json()
+  expect(Array.isArray(list.codex)).toBe(true)
+  expect(list.claude.map((m: { id: string }) => m.id)).toContain('opus')
 })
 
 test('the old chat tab and Camera shortcut open Studio inside Photo', async ({ page }) => {

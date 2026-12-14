@@ -159,17 +159,24 @@ test('Photo directs one image, saves its plan and replays it offline after reloa
       shots: [{ at: 40, seconds: 2, angle: 'Side', motion: 'still', zoom: 105, light: 'amber', speed: 'slow' }],
     } })
   })
+  await page.route('**/api/studio/models', route => route.fulfill({ json: {
+    codex: [{ id: 'gpt-test', label: 'GPT Test' }],
+    claude: [{ id: 'opus', label: 'Opus (latest)' }, { id: 'sonnet', label: 'Sonnet (latest)' }],
+  } }))
   await page.goto('/?physics=2d')
   await loadLines(page)
   await expect(page.locator('#image-mode')).toHaveValue('director')
+  await expect(page.locator('#image-model option')).toHaveText(['CLI default', 'GPT Test'])
   await page.locator('#image-provider').selectOption('claude')
+  await expect(page.locator('#image-model option')).toHaveText(['CLI default', 'Opus (latest)', 'Sonnet (latest)'])
+  await page.locator('#image-model').selectOption('opus')
   await page.locator('#image-brief').fill('Highlight the stripe.')
   await page.locator('#image-crop').fill('3')
   expect(requests).toHaveLength(0)
   await page.locator('#convert-image').click()
   await expect(page.locator('#image-report')).toContainText('Story edits applied', { timeout: 20000 })
   expect(requests).toHaveLength(1)
-  expect(requests[0]).toMatchObject({ provider: 'claude', attachment: 'photo', history: [] })
+  expect(requests[0]).toMatchObject({ provider: 'claude', model: 'opus', attachment: 'photo', history: [] })
   expect(requests[0].question).toContain('Highlight the stripe.')
   expect(JSON.parse(requests[0].scene).controls['light-hue'].max).toBe(359)
   await expect(page.locator('#light-brightness')).toHaveValue('70')
@@ -184,6 +191,10 @@ test('Photo directs one image, saves its plan and replays it offline after reloa
   await tab(page, 'photo')
   await page.locator('#photo-list').getByText('lines.png').click()
   await expect(page.locator('#image-summary')).toContainText('Reveal the stripe last.')
+  await expect(page.locator('#image-summary')).toContainText('Claude · Opus (latest)')
+  // Each provider remembers its model on this device.
+  await page.locator('#image-provider').selectOption('claude')
+  await expect(page.locator('#image-model')).toHaveValue('opus')
   await page.locator('#reuse-plan').click()
   await expect(page.locator('#image-report')).toContainText('Story edits applied', { timeout: 20000 })
   await expect(page.locator('#light-brightness')).toHaveValue('70')
