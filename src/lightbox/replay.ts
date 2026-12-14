@@ -21,7 +21,7 @@ import { createSet } from './set.ts'
 import { loadScenery } from './stage/scenery.ts'
 import { defaults, gateCloseTime, pivotPath, pourHeight, type Elbow, type Pivot } from './pivot.ts'
 import { act, type Acting } from './acting.ts'
-import { perform, scoutAt } from './scout.ts'
+import { perform, planGlances, planTravel, scoutAt, type Glance } from './scout.ts'
 import { flatArm } from './stage/pivot-flat.ts'
 import { framing, inspectView, rackView, type AutomaticView } from './framing.ts'
 
@@ -82,6 +82,8 @@ export async function replay(
   let axes = bridgeAxes(film.pose)
   let take: ReturnType<typeof framing> | undefined
   let pivot: Pivot | undefined
+  let looks: Glance[] = []
+  let reaches: ReturnType<typeof planTravel> = []
   let loading: Material | undefined
   let view: View | undefined
   let standard: Bed
@@ -161,6 +163,8 @@ export async function replay(
       },
       settings.overheadArm ? { x: 0, y: 0 } : undefined,
     )
+    looks = arm.scout ? planGlances(motion.samples, film.firstContact, arm.head === 'wheel', film.toolPlan) : []
+    reaches = arm.scout ? planTravel(motion.samples, film.firstContact, film.toolPlan, looks) : []
     const drives = usesPivot(settings) ? armAxes(arm.pose) : bridgeAxes(film.pose)
     const first = film.firstContact
     axes = tools?.tank.rotations.length ? t => [...drives(t), tools.tank.angleAt(t - first)] : drives
@@ -195,11 +199,8 @@ export async function replay(
     if (!settings.view) return
     if (preview.drawing) return { ...views.crane, tilt: 90, distance: 164, y: 0 }
     if (preview.fixed) return preview.fixed
-    if (film.toolPlan && (preview.inspect || settings.tracking === 'film')) {
-      const rack = rackView(film, progress * seconds)
-      if (rack) return rack
-    }
-    if (preview.inspect && pivot) return inspectView(pivot)
+    // Inspection overrides the camera only. Rebuild the underlying story
+    // after a machine edit so the playhead retains its timed holds.
     const move = settings.move ?? 'still'
     if (settings.tracking && (motion.samples.length || film.lead)) {
       take ??= framing(
@@ -212,8 +213,13 @@ export async function replay(
         settings.machine ? (usesPivot(settings) ? 'pivot' : 'bridge') : 'sand',
         settings.story,
       )
-      return take(progress)
     }
+    if (film.toolPlan && (preview.inspect || settings.tracking === 'film')) {
+      const rack = rackView(film, progress * seconds)
+      if (rack) return rack
+    }
+    if (preview.inspect && pivot) return inspectView(pivot)
+    if (take) return take(progress)
     return travel(settings.view, move, seconds * progress, progress)
   }
   // Match the 3D pane gain on the flat plate and drawing thumbnail.
@@ -266,15 +272,17 @@ export async function replay(
     const armLayout = usesPivot(settings)
     const visible = settings.machine && !preview.drawing
     pivot = armLayout && visible ? arm.pose(time, preview.lift) : undefined
+    view = cameraAt(progress, seconds, preview)
     if (pivot && arm.scout) {
-      const base = scoutAt(time, arm.lastContact, film.toolPlan?.clicks ?? [], firstContact)
+      const base = scoutAt(time, arm.approval, film.toolPlan?.clicks ?? [], firstContact, {
+        spindle: arm.spindle, lastMark: arm.lastContact, duration, looks, reaches,
+      })
       const end = markers?.[index + 1]?.start ?? 1
       pivot.scout = marker?.pip
         ? perform(base, marker.pip, time - marker.start * duration, (end - marker.start) * duration)
         : base
-      if (marker && preview.acting) pivot.scout = act(pivot.scout, preview.acting)
+      if (preview.acting) pivot.scout = act(pivot.scout, preview.acting)
     }
-    view = cameraAt(progress, seconds, preview)
     const inventory = bare && film.toolPlan
       ? film.toolPlan.tank.at(contactTime, (pivot ?? arm.spindle(time)).dose ?? 0)
       : undefined
@@ -321,7 +329,7 @@ export async function replay(
           (pivot || (bare && visible)) && !preview.lift && time >= firstContact && motion.samples.length
             ? (age) => {
                 const t = time - age
-                if (t < firstContact || t > arm.lastContact + gateCloseTime) return
+                if (t < firstContact || t > arm.lastContact + 2 * gateCloseTime) return
                 const p = arm.spindle(t)
                 if (t <= arm.lastContact || p.flow) return p
               }
@@ -469,7 +477,10 @@ export async function replay(
       score.bare = bare
       score.metered = wheel
       if (settings.machine && (usesPivot(settings) || settings.view)) score.axes = axes
-      if (arm.scout && motion.samples.length) score.scoutFinish = arm.lastContact
+      if (arm.scout && motion.samples.length) {
+        score.scoutFinish = arm.approval
+        score.glances = looks
+      }
       return score
     },
     get lead() {

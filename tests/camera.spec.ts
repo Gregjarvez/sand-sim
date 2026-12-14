@@ -264,8 +264,8 @@ test('Pip blocks the glass behind the visor even at full brightness', async ({ p
       film.draw(time)
       const p = film.pivot!
       const face = visorInFrame(film.camera!, p, p.scout!.lift)!
-      const x = face.x * canvas.width
-      const y = face.y * canvas.height
+      const x = face.eyes![0] * canvas.width
+      const y = face.eyes![1] * canvas.height
       // Sample between the eyes and on unobstructed glass above the head.
       function level(cy: number) {
         const pixels = c.getImageData(x - 4, cy - 4, 8, 8).data
@@ -374,12 +374,14 @@ test('story markers can be added, retimed, edited, restored, removed and regener
   await expect(page.locator('#runtime')).toContainText('Story timing')
   const mark = track.nth(2)
   await expect(mark).toHaveText('Above')
+  // Slowing this shot changes its share of the timeline with Pip's holds.
+  const beforeDrag = Number(await page.locator('#position').inputValue())
   const box = (await mark.boundingBox())!
   await page.mouse.move(box.x + 3, box.y + 5)
   await page.mouse.down()
   await page.mouse.move(box.x + 15, box.y + 5, { steps: 4 })
   await page.mouse.up()
-  await expect.poll(async () => Number(await page.locator('#position').inputValue())).toBeGreaterThan(0.24)
+  await expect.poll(async () => Number(await page.locator('#position').inputValue())).toBeGreaterThan(beforeDrag)
   await page.reload()
   await tab(page, 'camera')
   await expect(track).toHaveCount(7)
@@ -403,7 +405,7 @@ test('a slow pickup carries its edited timing into the MP4 with sound', async ({
   await tab(page, 'camera')
   await page.locator('.story-effects summary').click()
   await page.locator('#marker-speed').selectOption('0.5')
-  await expect(page.locator('#runtime')).toContainText('20.4s')
+  await expect(page.locator('#runtime')).toContainText('22.5s')
   await page.getByText('Pip performance').click()
   await page.locator('#beat-add').click()
   await page.locator('#marker-pause').fill('0.75')
@@ -412,7 +414,7 @@ test('a slow pickup carries its edited timing into the MP4 with sound', async ({
   await page.locator('#marker-chirp').selectOption('happy')
   await page.locator('#marker-volume').fill('65')
   await page.locator('#marker-hue').selectOption('35')
-  await expect(page.locator('#runtime')).toContainText('21.2s')
+  await expect(page.locator('#runtime')).toContainText('23.2s')
   await page.locator('#export').click()
   await page.locator('#quality').selectOption('draft')
   await page.locator('#sound').check()
@@ -440,7 +442,7 @@ test('a slow pickup carries its edited timing into the MP4 with sound', async ({
       URL.revokeObjectURL(url)
     }
   })
-  expect(seconds).toBeCloseTo(21.18, 1)
+  expect(seconds).toBeCloseTo(23.22, 1)
 })
 
 test('trying a different cut persists the edit and undo returns to the original', async ({ page }) => {

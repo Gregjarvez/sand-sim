@@ -1,5 +1,5 @@
 import { dock, slots } from '../changer.ts'
-import { wheelOffset } from '../dispenser.ts'
+import { hopperReach, wheelOffset } from '../dispenser.ts'
 import { shoulder, type Pivot } from '../pivot.ts'
 import { left, top } from '../film.ts'
 const C = {
@@ -80,7 +80,8 @@ export function flatArm(c: CanvasRenderingContext2D, p: Pivot) {
     c.restore()
   }
 
-  const { ex, ey, z } = p
+  const { ex, ey } = p
+  const z = p.z + (p.extension ?? 0)
   c.save()
   c.translate(left, top)
   if (p.changer) {
@@ -114,10 +115,13 @@ export function flatArm(c: CanvasRenderingContext2D, p: Pivot) {
   disk(p.x, y, 20, C.steel)
   disk(p.x, y, 17)
   disk(p.x, y, 9, C.black)
+  const hopper = p.x + (p.head === 'wheel' ? hopperReach : -hopperReach)
+  bar(p.x, y, hopper, y, 18, C.graphite)
+  bar(p.x, y, hopper, y, 7, C.copper)
+  disk(hopper, y, 38)
+  disk(hopper, y, 32, C.wood)
   if (p.head === 'wheel') {
     const x = p.x + wheelOffset
-    bar(p.x + 26, y, x, y, 18, C.graphite)
-    bar(p.x + 26, y, x, y, 7, C.copper)
     hub(x, y, 32, -p.rotor)
     for (const side of [-1, 1]) disk(p.x + side * 23, y, 5, C.copper)
   } else if (p.nozzle) {
@@ -128,8 +132,12 @@ export function flatArm(c: CanvasRenderingContext2D, p: Pivot) {
   const face = p.scout
   if (face) {
     c.save()
-    c.translate(p.x + face.sway, y - 15 - face.lift - 24 * face.pitch)
-    c.scale(1, Math.cos(face.pitch))
+    const x = p.x + face.sway
+    const cap = p.y - 29 + face.forward - face.lift - 9 * face.pitch
+    bar(p.x, y, x, cap, 19, C.steel)
+    c.translate(x, cap)
+    const facing = Math.cos(face.yaw * (1 - face.viewer))
+    c.scale(0.36 + 0.64 * Math.abs(facing), Math.cos(face.pitch))
     c.rotate(face.tilt)
     function panel(x: number, y: number, w: number, h: number, r: number, fill: string | CanvasGradient) {
       c.beginPath()
@@ -150,9 +158,12 @@ export function flatArm(c: CanvasRenderingContext2D, p: Pivot) {
     panel(-59, -39, 118, 78, 29, finish(0, 0, 53))
     c.shadowColor = 'transparent'
     panel(-54, -34, 108, 68, 25, C.black)
+    if (facing < 0) {
+      for (const x of [-18, -9, 0, 9, 18]) panel(x - 2, -9, 4, 18, 2, C.graphite)
+    }
     c.shadowColor = C.edge
     c.shadowBlur = 10
-    for (const side of [-1, 1]) {
+    if (facing >= 0) for (const side of [-1, 1]) {
       const x = side * 21 + face.gaze
       if (face.smile) {
         c.beginPath()

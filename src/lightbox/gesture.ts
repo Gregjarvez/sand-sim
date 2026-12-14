@@ -37,6 +37,7 @@ export type Contact = Point & {
   material?: Stroke['material']
   action?: Stroke['action']
   clump?: boolean
+  guided?: { open: number; close: number }
   resume?: number
   dose?: number
   tip: Tip

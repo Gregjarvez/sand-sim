@@ -179,8 +179,11 @@ export function cinematicTake(
     // the natural path too, so even very fast time-lapses include the lifts
     // and corners between screen frames. Never zoom in and out per stroke.
     // Face the exposed spring from the opposite side to the feed tube.
-    const side = detail && pivot && mode !== 'story' ? (path.head === 'wheel' ? -1 : 1) : bend
-    const candidates = angles.map((a) => ({ orbit: a * side, widen: 1 }))
+    const side = detail && pivot && (mode !== 'story' || path.scout) ? (path.head === 'wheel' ? -1 : 1) : bend
+    // A steep side view projects the hopper rim onto the visor even
+    // when they clear each other in 3D. Keep both silhouettes on detail cuts.
+    const orbits = detail && pivot && path.scout ? [8, 18] : angles
+    const candidates = orbits.map((a) => ({ orbit: a * side, widen: 1 }))
     const steps = Math.max(count, Math.ceil(length * 50))
     for (let i = 0; i <= steps; i++) {
       const u = i / steps
@@ -204,6 +207,7 @@ export function cinematicTake(
 
   // Follow the tip through a close-up, which may play in slow motion.
   function follow(start: number, end: number, speed: number): ((progress: number) => View) | undefined {
+    const portrait = pivot && path.scout
     const length = end - start
     const count = Math.max(2, Math.ceil((length * rate * panHz) / speed))
     const poses = Array.from({ length: count + 1 }, (_, i) => path.pose(start + (length * i) / count))
@@ -224,7 +228,12 @@ export function cinematicTake(
       // strokes does not rule out the shot.
       const speeds = xs.slice(1).map((x, i) => Math.hypot(x - xs[i], ys[i + 1] - ys[i]) * panHz).sort((a, b) => a - b)
       if ((speeds[Math.floor(0.9 * (speeds.length - 1))] ?? 0) > followLimit) return
-      const view = (u: number) => ({ ...views.crane, ...closeUp, z: pivot ? closeUp.z : 0, orbit, x: at(u, xs), y: at(u, ys) })
+      // Put the focal plane halfway between the eyes and the sand.
+      const view = (u: number) => ({
+        ...views.crane, ...closeUp, orbit, x: at(u, xs), y: at(u, ys),
+        z: portrait ? 5.6 : pivot ? closeUp.z : 0,
+        stop: portrait ? 11 : closeUp.stop,
+      })
       // One distance for the whole cut that keeps the tip and the sand it
       // touches in frame.
       let widen = 1
@@ -232,9 +241,10 @@ export function cinematicTake(
         const v = view(i / count),
           p = poses[i]
         const margin = Math.max(p.r / cm, 1.2)
+        if (portrait) widen = Math.max(widen, fitHead(v, p, path.head, true) / v.distance)
         widen = Math.max(widen, required(v, p.x, p.y, 0, margin) / v.distance, required(v, p.x, p.y, 70 + p.z, 1) / v.distance)
       }
-      if (widen > 1.6) continue
+      if (widen > (portrait ? 2.15 : 1.6)) continue
       return (progress: number) => {
         const v = view((progress * duration - start) / length)
         v.distance *= widen
@@ -283,8 +293,8 @@ export function cinematicTake(
         orbit: 12,
         tilt: 24,
         stop: 8,
-        z: 4.5,
-        distance: Math.max(39, (Math.abs(target.x - from.x) + 220) / (0.36 * cm)),
+        z: pivot && path.scout ? 6.2 : 4.5,
+        distance: Math.max(pivot && path.scout ? 46 : 39, (Math.abs(target.x - from.x) + 220) / (0.36 * cm)),
         x: ((target.x + from.x) / 2 - width / 2) / cm,
         y: (height / 2 - target.y) / cm,
       }

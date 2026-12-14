@@ -1,7 +1,7 @@
-import { PerspectiveCamera, Vector3 } from 'three'
-import { wheelOffset, type Head } from './dispenser.ts'
+import { Euler, PerspectiveCamera, Quaternion, Vector3 } from 'three'
+import { hopperReach, type Head } from './dispenser.ts'
 import { left, scale, top } from './film.ts'
-import type { Spindle } from './pivot.ts'
+import { visorHeight, visorZ, type Pivot, type Spindle } from './pivot.ts'
 import { height, width } from './sand.ts'
 
 // A camera on a boom over the table. Angles are in degrees and lengths in
@@ -191,16 +191,35 @@ export function inFrame(camera: PerspectiveCamera, x: number, y: number, z = 0):
   return [(point.x + 1) / 2, (1 - point.y) / 2]
 }
 
-// Pip's visor as the camera sees it: its centre, and its width as a share
-// of the picture width. The visor is 118 units wide and faces the lens.
+// Keep the renderer and review crops on the same physical gimbal.
+const swivel = new Euler()
+const roll = new Quaternion()
+const front = new Vector3(0, 0, 1)
+export function visorRotation(out: Quaternion, face: NonNullable<Pivot['scout']>, lens: Quaternion) {
+  out.setFromEuler(swivel.set(Math.PI / 2 - face.pitch, 0, face.yaw, 'ZXY'))
+  if (face.viewer) out.slerp(lens, face.viewer)
+  return out.multiply(roll.setFromAxisAngle(front, -face.tilt))
+}
+
+// Project the actual faceplate between the eyes, not the hinge behind it.
+const orientation = new Quaternion()
+const offset = new Vector3()
 const across = new Vector3()
-export function visorInFrame(camera: PerspectiveCamera, p: Spindle, lift = 0) {
-  const z = p.z + 250 + lift
-  const centre = inFrame(camera, p.x, p.y, z)
-  across.setFromMatrixColumn(camera.matrixWorld, 0).multiplyScalar(59)
-  const edge = inFrame(camera, p.x + across.x, p.y - across.y, z + across.z)
+export function visorInFrame(camera: PerspectiveCamera, p: Pivot, lift = p.scout?.lift ?? 0) {
+  const x = p.x + (p.scout?.sway ?? 0)
+  const y = p.y + (p.scout?.forward ?? 0)
+  const z = visorZ(p, lift)
+  let eyes
+  if (p.scout) {
+    visorRotation(orientation, p.scout, camera.quaternion)
+    offset.set(p.scout.gaze, 0, 27).applyQuaternion(orientation)
+    eyes = inFrame(camera, x + offset.x, y - offset.y, z + offset.z)
+  }
+  const centre = inFrame(camera, x, y, z)
+  across.setFromMatrixColumn(camera.matrixWorld, 0).multiplyScalar(60)
+  const edge = inFrame(camera, x + across.x, y - across.y, z + across.z)
   if (!centre || !edge) return
-  return { x: centre[0], y: centre[1], width: 2 * Math.hypot(edge[0] - centre[0], (edge[1] - centre[1]) * 16 / 9) }
+  return { eyes, x: centre[0], y: centre[1], width: 2 * Math.hypot(edge[0] - centre[0], (edge[1] - centre[1]) * 16 / 9) }
 }
 
 // The 36 mm gate is vertical. Project the foot and the cap of the
@@ -222,9 +241,9 @@ export function required(v: View, x: number, y: number, z: number, margin: numbe
 export function fitHead(view: View, tip: Spindle, head: Head, scout = false) {
   const minimum = required(view, tip.x, tip.y, 200 + tip.z + 42 * tip.nozzle, 1.8)
   const metered = head === 'wheel'
-  const hopperX = tip.x + (metered ? wheelOffset : -78)
+  const hopperX = tip.x + (metered ? hopperReach : -hopperReach)
   const hopper = required(view, hopperX, tip.y + (metered ? 0 : 17), 246 + tip.z, 2)
   // Include the visor at the top of its bounce, with room for both fins.
-  const ears = scout ? required(view, tip.x, tip.y, 308 + tip.z, 3.4) : 0
+  const ears = scout ? required(view, tip.x, tip.y, visorHeight + 50 + tip.z, 3.8) : 0
   return Math.max(minimum, hopper, ears)
 }

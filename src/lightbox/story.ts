@@ -296,9 +296,9 @@ export function direct(
       if (!event.to) break
       const tool = event.to.attachment
       const depart = event.stops.at(-3)!
-      const start = i ? firstContact + event.start + 0.315 : firstContact
+      const start = i ? firstContact + event.cleared : firstContact
       const next = transfers[i + 1]
-      const end = next?.to ? firstContact + next.start + 0.315 : path.lifted
+      const end = next?.to ? firstContact + next.cleared : path.lifted
       const wide = firstContact + depart.t + 0.08
       if ((wide - start) * rate >= 0.65) {
         add(start, 'Tool', tool)
@@ -307,5 +307,86 @@ export function direct(
     }
   } else work(lead ? firstContact : 0, path.lifted)
   add(path.lifted, 'Reveal')
+  if (pivot && path.scout && path.bounds()) directPip(markers, path, clock, rate, variation)
   return markers
+}
+
+
+// Place editable beats on the actual approach, a tricky passage and the
+// retreat. A pause holds the existing source frame, including its sand.
+function directPip(markers: Marker[], path: PivotPath, clock: Clock, rate: number, variation: number) {
+  const { duration, firstContact, toolPlan } = clock
+  function cue(time: number, beat: Omit<Beat, 'at'>) {
+    const index = markers.findLastIndex(m => m.start <= time / duration)
+    const marker = markers[index]
+    if (!marker || time >= duration) return
+    const end = markers[index + 1]?.start ?? 1
+    const at = 100 * (time / duration - marker.start) / (end - marker.start)
+    const beats = marker.acting ??= []
+    if (beats.length < 4 && at < 100 && at > (beats.at(-1)?.at ?? -1)) beats.push({ ...beat, at })
+  }
+
+  const first = firstContact + (toolPlan?.exchanges[0]?.end ?? 0)
+  cue(Math.max(0, first - 0.26), {
+    reaction: 'curious', gesture: 'inspect', gaze: 'scan', ears: 'uneven',
+    chirp: 'curious', pause: 0.72, seconds: 0.94,
+  })
+
+  // Choose on the film clock, keeping the same gestures on replay and
+  // export. Longer drawings get more opportunities, spaced unevenly.
+  const span = path.lastContact - first
+  const random = randomSource(Math.round(span * 1000) + variation * 7919)
+  const moments: Omit<Beat, 'at'>[] = [
+    { reaction: 'curious', gesture: 'auto', gaze: 'scan', ears: 'uneven', chirp: 'curious', pause: 1.08, seconds: 1.08 },
+    { reaction: 'blink', gesture: 'auto', gaze: 'camera', ears: 'perk', chirp: 'none', pause: 0.83, seconds: 0.83 },
+    { reaction: 'nod', gesture: 'auto', gaze: 'sand', ears: 'auto', chirp: 'soft', pause: 0.8, seconds: 0.8 },
+    { reaction: 'focus', gesture: 'inspect', gaze: 'sand', ears: 'twitch', chirp: 'none', pause: 0.95, seconds: 0.95 },
+  ]
+  let choice = 0, rest = 0
+  for (let start = first; start < path.lastContact - 4 / rate;) {
+    const left = path.lastContact - start
+    const length = left * rate < 21 ? left : (11 + 5 * random()) / rate
+    const target = start + length * (0.4 + 0.18 * random())
+    let turn = start, best = -Infinity
+    // Prefer a completed deposit, especially one in a close-up.
+    while (rest < path.rests.length && path.rests[rest] < start + length * 0.88) {
+      const time = path.rests[rest++]
+      if (time < start + length * 0.12) continue
+      const shot = markers.findLast(m => m.start <= time / duration)
+      const score = (shot?.name === 'Detail' ? 0.18 : 0) - Math.abs(time - target) / length
+      if (score > best) { best = score; turn = time }
+    }
+    const deposit = best > -Infinity
+    // For contact tools, look for a change of mind at a bend or lift.
+    if (!deposit) for (let i = 0; i <= 48; i++) {
+      const t = start + length * (0.26 + 0.42 * i / 48)
+      const p = path.spindle(t)
+      if (p.changer?.phase || p.flow || p.pickup || p.nozzle) continue
+      const a = path.spindle(t - 0.17), b = path.spindle(t + 0.17)
+      const dx = p.x - a.x, dy = p.y - a.y, ex = b.x - p.x, ey = b.y - p.y
+      const score = -(dx * ex + dy * ey) / (Math.hypot(dx, dy, 12) * Math.hypot(ex, ey, 12))
+        + (p.z > 10 ? 0.4 : 0)
+      if (score > best) { best = score; turn = t }
+    }
+    if (best > -Infinity) {
+      if (!deposit && start === first) {
+        cue(turn, {
+          reaction: 'focus', gesture: 'shy', gaze: 'sand', ears: 'twitch',
+          chirp: 'nervous', pause: 0.43, seconds: 0.64,
+        })
+        cue(turn + Math.min(0.65, length * 0.12), {
+          reaction: 'surprise', gesture: 'recoil', gaze: 'sand', ears: 'perk',
+          chirp: 'soft', pause: 0, seconds: 0.62,
+        })
+      } else {
+        cue(turn, moments[choice])
+        choice = (choice + 1 + Math.floor(random() * (moments.length - 1))) % moments.length
+      }
+    }
+    start += length
+  }
+  cue(path.approval, {
+    reaction: 'auto', gesture: 'bow', gaze: 'scan', ears: 'uneven',
+    chirp: 'none', pause: 0.92, seconds: 0.92,
+  })
 }

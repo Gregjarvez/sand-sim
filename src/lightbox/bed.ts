@@ -2,6 +2,7 @@ import { warmLight, type Backlight } from './backlight.ts'
 import { bareSeed, rollTime } from './grains.ts'
 import { clusters, type Clump } from './clumps.ts'
 import { createTray } from '../engine/tray.ts'
+import { flight } from './quill.ts'
 import { fallTime, type gestures } from './gesture.ts'
 import { supplyForFilm, transforms, type PourFrame } from './deposition.ts'
 import type { Material } from './film.ts'
@@ -33,7 +34,7 @@ export function flatBed(bare = false): Bed {
   const bed = sand(bare ? bareSeed() : seed)
   const clumps = clusters()
   let samples: Samples = []
-  const arrives = (s: Samples[number]) => s.t + (s.action === 'pour' ? fallTime : 0)
+  const arrives = (s: Samples[number]) => s.t + (s.guided ? flight : s.action === 'pour' ? fallTime : 0)
   let previousTime = -Infinity
   let count = 0
   return {

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { PerspectiveCamera, Vector3 } from 'three'
 import { aim } from '../src/lightbox/camera.ts'
-import { wheelOffset } from '../src/lightbox/dispenser.ts'
+import { hopperReach } from '../src/lightbox/dispenser.ts'
 import { left, top } from '../src/lightbox/film.ts'
 import { framing } from '../src/lightbox/framing.ts'
 import { gestures } from '../src/lightbox/gesture.ts'
@@ -94,7 +94,7 @@ test('framing protects the head, elbow and final marks across drawings, camera m
         // leave the top of the picture.
         const close = mode === 'story' && at.shots.find((s) => f < s.end)?.name === 'Detail'
         visible(p.x, p.y, p.z + (close ? 70 : 200))
-        if (!close) visible(p.x + (head === 'wheel' ? wheelOffset : -78), p.y + (head === 'wheel' ? 0 : 17), p.z + 246)
+        if (!close) visible(p.x + (head === 'wheel' ? hopperReach : -hopperReach), p.y + (head === 'wheel' ? 0 : 17), p.z + 246)
         if (at.shots[0].name === 'Arm' && f < at.shots[0].end) visible(p.ex, p.ey, 250)
       }
       const box = path.bounds()
