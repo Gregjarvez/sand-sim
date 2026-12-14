@@ -1,4 +1,5 @@
 import { defineConfig } from 'vite'
+import { sources } from './server/sources.ts'
 import { studio } from './server/studio.ts'
 
 // Discover the photo worker dependency on startup. Optimising it on the
@@ -9,9 +10,11 @@ export default defineConfig({
       name: 'sand-studio-chat',
       configureServer(server) {
         server.middlewares.use('/api/studio', studio)
+        server.middlewares.use('/api/sources', sources)
       },
       configurePreviewServer(server) {
         server.middlewares.use('/api/studio', studio)
+        server.middlewares.use('/api/sources', sources)
       },
     },
   ],
