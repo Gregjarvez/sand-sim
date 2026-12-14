@@ -269,6 +269,12 @@ test('story markers can be added, retimed, edited, restored, removed and regener
   await expect(page.locator('#camera')).toHaveValue('story')
   const track = page.locator('#shot-marks button')
   await expect(track).toHaveCount(6)
+  // The marks share the scrubber's width, from the first cut to the end.
+  const scrubber = (await page.locator('#position').boundingBox())!
+  const first = (await track.first().boundingBox())!
+  const last = (await track.last().boundingBox())!
+  expect(first.x).toBeCloseTo(scrubber.x, 0)
+  expect(last.x + last.width).toBeCloseTo(scrubber.x + scrubber.width, 0)
   await page.locator('#position').fill('0.24')
   await page.locator('#marker-add').click()
   await expect(track).toHaveCount(7)

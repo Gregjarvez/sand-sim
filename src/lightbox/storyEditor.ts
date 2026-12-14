@@ -143,7 +143,9 @@ export function storyEditor(api: Controls) {
     mark.className = 'story-mark'
     mark.style.left = api.toTrack(cue.start) * 100 + '%'
     mark.style.width = (api.toTrack(cue.end) - api.toTrack(cue.start)) * 100 + '%'
-    mark.textContent = cue.name
+    const label = document.createElement('span')
+    label.textContent = cue.name
+    mark.append(label)
     mark.title = cue.name + ' · ' + (cue.start * api.duration()).toFixed(2) + 's'
     mark.setAttribute('aria-label', mark.title)
     mark.onclick = () => api.jump(cue.start)
@@ -160,13 +162,13 @@ export function storyEditor(api: Controls) {
           next = clamp(api.fromTrack(api.toTrack(cue.start) + (ev.clientX - origin) / width), lo, hi)
           mark.classList.add('moving')
           mark.style.left = api.toTrack(next) * 100 + '%'
-          mark.textContent = (next * api.duration()).toFixed(2) + 's'
+          label.textContent = (next * api.duration()).toFixed(2) + 's'
         }
         mark.onlostpointercapture = () => {
           mark.onpointermove = null
           mark.classList.remove('moving')
           mark.style.left = api.toTrack(cue.start) * 100 + '%'
-          mark.textContent = cue.name
+          label.textContent = cue.name
           if (next !== cue.start && track.contains(mark)) {
             mark.onclick = null
             retime(i, next)
