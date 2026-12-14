@@ -1,11 +1,11 @@
 import { execFile } from 'node:child_process'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import type { LanguageModelV3 } from '@ai-sdk/provider'
-import { generateText, Output } from 'ai'
-import { answer, brief, type Brief } from '../src/studio/contract.ts'
+import { NoSuchModelError, type LanguageModelV3, type ProviderV3 } from '@ai-sdk/provider'
+import { createProviderRegistry, generateText, Output } from 'ai'
+import { answer, brief, claudeModels, modelId, type Brief, type ModelChoice } from '../src/studio/contract.ts'
 
 const instructions = `You are Studio, a concise creative collaborator in Sand Studio, a sand drawing and film editor.
 Only discuss this project, artwork, storytelling, production and its controls. Use only the structured editor proposals below. No external tools, files, web or shell.
@@ -56,11 +56,13 @@ function run(provider: Brief['provider'], args: string[], cwd: string, input: st
 
 // The SDK supplies our response schema and parses the final message. Only
 // this adapter handles CLI syntax. Content goes through stdin, never a shell.
-export function cliModel(provider: Brief['provider'], execute = run): LanguageModelV3 {
+export function cliModel(provider: Brief['provider'], execute = run, model?: string): LanguageModelV3 {
+  // Only a validated id reaches the command line, as its own argument.
+  const choice = model ? ['--model', modelId.parse(model)] : []
   return {
     specificationVersion: 'v3',
     provider,
-    modelId: provider + '-cli',
+    modelId: model ?? provider + '-cli',
     supportedUrls: {},
     doStream() {
       throw Error('Studio uses complete, validated proposals.')
@@ -104,6 +106,7 @@ export function cliModel(provider: Brief['provider'], execute = run): LanguageMo
             'answer.json',
             '--output-last-message',
             'result.json',
+            ...choice,
           ]
           await writeFile(join(dir, 'answer.json'), schema)
           if (image) {
@@ -142,6 +145,7 @@ export function cliModel(provider: Brief['provider'], execute = run): LanguageMo
               '--verbose',
               '--json-schema',
               schema,
+              ...choice,
             ],
             dir,
             stdin,
@@ -171,7 +175,44 @@ export function cliModel(provider: Brief['provider'], execute = run): LanguageMo
   }
 }
 
-export async function consult(request: Brief, signal: AbortSignal, model = cliModel(request.provider)) {
+// Each CLI is an AI SDK provider. "default" leaves the choice to the CLI.
+function cliProvider(provider: Brief['provider']): ProviderV3 {
+  const unsupported = (modelType: 'embeddingModel' | 'imageModel') => (id: string) => {
+    throw new NoSuchModelError({ modelId: id, modelType })
+  }
+  return {
+    specificationVersion: 'v3',
+    languageModel: (id) => cliModel(provider, run, id === 'default' ? undefined : id),
+    embeddingModel: unsupported('embeddingModel'),
+    imageModel: unsupported('imageModel'),
+  }
+}
+export const registry = createProviderRegistry({ codex: cliProvider('codex'), claude: cliProvider('claude') })
+
+// The models each CLI offers this account. Codex keeps the list it shows
+// in its own model cache; Claude Code takes family aliases.
+export async function models(home = process.env.CODEX_HOME ?? join(homedir(), '.codex')) {
+  let codex: ModelChoice[] = []
+  try {
+    const cache = JSON.parse(await readFile(join(home, 'models_cache.json'), 'utf8'))
+    codex = (Array.isArray(cache.models) ? cache.models : [])
+      .filter((m: { slug?: unknown; visibility?: unknown }) => m.visibility === 'list' && modelId.safeParse(m.slug).success)
+      .sort((a: { priority?: number }, b: { priority?: number }) => (a.priority ?? 0) - (b.priority ?? 0))
+      .map((m: { slug: string; display_name?: unknown }) => ({
+        id: m.slug,
+        label: typeof m.display_name === 'string' ? m.display_name.slice(0, 40) : m.slug,
+      }))
+  } catch {
+    // No cache yet: Codex runs its default model.
+  }
+  return { codex, claude: claudeModels }
+}
+
+export async function consult(
+  request: Brief,
+  signal: AbortSignal,
+  model = registry.languageModel(`${request.provider}:${request.model ?? 'default'}`),
+) {
   const { output } = await generateText({
     model,
     system: instructions,
@@ -216,12 +257,18 @@ export async function studio(req: IncomingMessage, res: ServerResponse) {
     res.end(JSON.stringify(data))
   }
   const { host, origin } = req.headers
+  const local =
+    ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress ?? '') &&
+    ['localhost', '127.0.0.1', '[::1]'].some((name) => host === name + ':' + req.socket.localPort) &&
+    req.headers['x-sand-studio'] === 'chat'
+  // A same-origin GET carries no Origin header. The custom header alone
+  // keeps other sites out, since they cannot send it without a preflight.
+  if (req.method === 'GET' && req.url === '/models')
+    return local ? send(200, await models()) : send(403, { error: 'Use Studio on localhost.' })
   if (
     req.method !== 'POST' ||
-    !['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress ?? '') ||
-    !['localhost', '127.0.0.1', '[::1]'].some((name) => host === name + ':' + req.socket.localPort) ||
+    !local ||
     origin !== 'http://' + host ||
-    req.headers['x-sand-studio'] !== 'chat' ||
     req.headers['content-type'] !== 'application/json'
   )
     return send(403, { error: 'Use Studio chat on localhost.' })
@@ -240,6 +287,8 @@ export async function studio(req: IncomingMessage, res: ServerResponse) {
   } catch {
     return send(400, { error: 'Check your message and attachment.' })
   }
+  if (request.model && !(await models())[request.provider].some((m) => m.id === request.model))
+    return send(400, { error: 'Choose a model ' + request.provider + ' offers.' })
   if (busy) return send(429, { error: 'Studio is busy.' })
   busy = true
   try {
@@ -247,7 +296,11 @@ export async function studio(req: IncomingMessage, res: ServerResponse) {
   } catch {
     if (!res.destroyed)
       send(502, {
-        error: 'No valid reply from ' + request.provider + '. Check CLI sign-in or try a shorter request.',
+        error:
+          'No valid reply from ' +
+          request.provider +
+          (request.model ? ' (' + request.model + ')' : '') +
+          '. Check CLI sign-in, model access or try a shorter request.',
       })
   } finally {
     busy = false

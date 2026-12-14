@@ -48,9 +48,21 @@ export const answer = z.object({
 export type Answer = z.infer<typeof answer>
 export type Region = z.infer<typeof region>
 
+// A model the CLI is asked to run. Left out, each CLI uses its own default.
+export type ModelChoice = { id: string; label: string }
+export const modelId = z.string().regex(/^[a-z0-9][a-z0-9._-]{0,63}$/)
+// Claude Code resolves these aliases to the latest model of each family.
+export const claudeModels: ModelChoice[] = [
+  { id: 'fable', label: 'Fable (latest)' },
+  { id: 'opus', label: 'Opus (latest)' },
+  { id: 'sonnet', label: 'Sonnet (latest)' },
+  { id: 'claude-haiku-5-5', label: 'Haiku 5.5' },
+]
+
 export const brief = z
   .object({
     provider: z.enum(['codex', 'claude']),
+    model: modelId.optional(),
     history: z.array(z.object({ role: z.enum(['user', 'assistant']), text: z.string().max(3000) })).max(10),
     question: z.string().trim().min(1).max(2000),
     scene: z.string().max(32000),

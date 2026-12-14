@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { readFile, stat, writeFile } from 'node:fs/promises'
-import { cliModel, consult } from '../server/studio.ts'
+import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { cliModel, consult, models, registry } from '../server/studio.ts'
 import { brief } from '../src/studio/contract.ts'
 import { tools, toolFor } from '../src/lightbox/changer.ts'
 import { directShots, drawMarks } from '../src/studio/direction.ts'
@@ -17,6 +19,7 @@ for (const provider of ['codex', 'claude']) {
       temp = directory
       assert.equal(cli, provider)
       assert.ok(!args.join(' ').includes(request.question))
+      assert.ok(!args.includes('--model'))
       assert.ok(input.includes(request.question))
       if (provider === 'codex') {
         assert.equal((await readFile(directory + '/image.jpg')).toString('base64'), photo.split(',')[1])
@@ -36,6 +39,59 @@ for (const provider of ['codex', 'claude']) {
     await assert.rejects(stat(temp), { code: 'ENOENT' })
   })
 }
+
+test('a chosen model reaches each CLI as its own argument, through the registry', async () => {
+  for (const [provider, id] of [['codex', 'gpt-6.3-astra'], ['claude', 'opus']]) {
+    let passed
+    const model = cliModel(
+      provider,
+      async (cli, args, directory) => {
+        passed = args[args.indexOf('--model') + 1]
+        if (provider === 'codex') {
+          await writeFile(directory + '/result.json', JSON.stringify(reply))
+          return ''
+        }
+        return JSON.stringify({ type: 'result', structured_output: reply })
+      },
+      id,
+    )
+    assert.equal(model.modelId, id)
+    assert.deepEqual(await consult({ ...request, provider, model: id }, new AbortController().signal, model), reply)
+    assert.equal(passed, id)
+  }
+  assert.equal(registry.languageModel('claude:opus').modelId, 'opus')
+  assert.equal(registry.languageModel('codex:default').modelId, 'codex-cli')
+  assert.throws(() => cliModel('claude', undefined, '--dangerously-skip-permissions'))
+  assert.throws(() => cliModel('codex', undefined, 'gpt 6; rm'))
+  assert.equal(brief.safeParse({ ...request, provider: 'claude', model: 'Opus Latest' }).success, false)
+  assert.equal(brief.safeParse({ ...request, provider: 'claude', model: 'opus' }).success, true)
+})
+
+test('Codex models come from its own cache: listed, valid and in its order', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'codex-home-'))
+  try {
+    assert.deepEqual((await models(home)).codex, [])
+    await writeFile(
+      join(home, 'models_cache.json'),
+      JSON.stringify({
+        models: [
+          { slug: 'gpt-b', display_name: 'GPT B', visibility: 'list', priority: 2 },
+          { slug: 'gpt-hidden', display_name: 'Hidden', visibility: 'hide', priority: 0 },
+          { slug: 'gpt-a', display_name: 'GPT A', visibility: 'list', priority: 1 },
+          { slug: 'Bad Slug', visibility: 'list', priority: 3 },
+        ],
+      }),
+    )
+    const list = await models(home)
+    assert.deepEqual(list.codex, [
+      { id: 'gpt-a', label: 'GPT A' },
+      { id: 'gpt-b', label: 'GPT B' },
+    ])
+    assert.ok(list.claude.some((m) => m.id === 'opus'))
+  } finally {
+    await rm(home, { recursive: true, force: true })
+  }
+})
 
 test('only a photo can trigger an artist proposal and invalid replies cannot be applied', async () => {
   assert.equal(brief.safeParse({ ...request, provider: 'codex', attachment: 'none' }).success, false)

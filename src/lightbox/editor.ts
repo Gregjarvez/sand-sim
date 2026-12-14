@@ -7,6 +7,7 @@ import { attentionMap, openingShots, readStory, type Marker, type Story } from '
 import { storyTime, type StoryTime } from './storyTime.ts'
 import { storyEditor } from './storyEditor.ts'
 import { studioChat } from '../studio/chat.ts'
+import { modelPicker } from '../studio/models.ts'
 import type { Answer } from '../studio/contract.ts'
 import { panel, validateChanges, type Control, type Values } from '../studio/controls.ts'
 import { describe, directShots, drawMarks } from '../studio/direction.ts'
@@ -1305,6 +1306,7 @@ let original: HTMLImageElement | undefined
 let planner: Worker | undefined
 const method = select('image-mode')
 const provider = select('image-provider')
+const models = modelPicker()
 const direction = get<HTMLTextAreaElement>('image-brief')
 const photoRecords = new WeakMap<HTMLImageElement, Promise<{ id: string; plan?: PhotoPlan } | undefined>>()
 let lastPlan: PhotoPlan | undefined
@@ -1314,7 +1316,10 @@ function showPlan(plan?: PhotoPlan) {
   button('discuss-photo').textContent = plan ? 'Refine in Chat' : 'Ask Studio'
   get('image-saved').hidden = !plan
   get('image-summary').textContent = plan
-    ? (plan.provider === 'claude' ? 'Claude' : 'Codex') + ' · ' + plan.answer.message
+    ? (plan.provider === 'claude' ? 'Claude' : 'Codex') +
+      (plan.model ? ' · ' + models.label(plan.provider, plan.model) : '') +
+      ' · ' +
+      plan.answer.message
     : ''
 }
 const analysis = get('image-analysis')
@@ -1390,7 +1395,7 @@ function busyPhoto(busy: boolean) {
   direction.disabled = busy
   button('discuss-photo').disabled = busy
   if (!button('chat-clear').disabled) {
-    provider.disabled = busy
+    provider.disabled = select('image-model').disabled = busy
     button('chat-send').disabled = busy
   }
 }
@@ -1481,13 +1486,18 @@ async function generatePhoto() {
   const plan = {
     direction: direction.value.trim(),
     provider: provider.value as PhotoPlan['provider'],
+    model: models.get(),
     crop: input('image-crop').valueAsNumber,
   }
   busyPhoto(true)
-  report.textContent = provider.selectedOptions[0].text + ' is planning the drawing and camera…'
+  report.textContent =
+    provider.selectedOptions[0].text +
+    (plan.model ? ' · ' + models.label(plan.provider, plan.model) : '') +
+    ' is planning the drawing and camera…'
   try {
     const answer = await requestStudio({
       provider: plan.provider,
+      model: plan.model,
       question: 'Create a new sand drawing and camera story for this fitted photo. Return an artist plan with subject-specific regions and camera shots. Choose the order and pacing creatively for this image. Show tool context between brief close-ups and save a clear reveal. ' + plan.direction,
       scene: JSON.stringify(scene),
       history: [],
@@ -1746,7 +1756,7 @@ studioChat(openChat, () => {
         showTab('photo')
         get('image-tools').scrollIntoView({ block: 'nearest' })
         createDrawing(answer, method.value === 'director' ? {
-          answer, provider: provider.value as PhotoPlan['provider'],
+          answer, provider: provider.value as PhotoPlan['provider'], model: models.get(),
           crop: input('image-crop').valueAsNumber, direction: direction.value,
         } : undefined)
       } else {

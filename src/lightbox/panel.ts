@@ -297,7 +297,10 @@ export function mountPanel() {
         <div class="field"><label for="image-provider">AI provider</label><select id="image-provider">
           <option value="codex">Codex CLI</option><option value="claude">Claude Code CLI</option>
         </select></div>
-        <p class="note">Used by AI Director and Studio chat.</p>
+        <div class="field"><label for="image-model">Model</label><select id="image-model">
+          <option value="">CLI default</option>
+        </select></div>
+        <p class="note">Used by AI Director and Studio chat. Model access depends on your CLI account.</p>
       </section>
       ${chatPanel}
       <section id="guide-controls" class="group" hidden>

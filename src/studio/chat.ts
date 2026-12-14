@@ -42,6 +42,7 @@ export function studioChat(open: () => void, session: () => Session) {
   const form = get('form') as HTMLFormElement
   const question = get('question') as HTMLTextAreaElement
   const provider = document.getElementById('image-provider') as HTMLSelectElement
+  const model = document.getElementById('image-model') as HTMLSelectElement
   const attach = get('attach') as HTMLSelectElement
   const log = get('log')
   const send = get('send') as HTMLButtonElement
@@ -190,17 +191,19 @@ export function studioChat(open: () => void, session: () => Session) {
         savedPhotoPlan: attachment === 'photo' ? current.photoPlan : undefined,
       }),
       provider: provider.value as Brief['provider'],
+      model: model.value || undefined,
       history: history.slice(-10),
       attachment,
       image,
     }
     const controller = new AbortController()
     pending = controller
-    question.disabled = provider.disabled = attach.disabled = (get('clear') as HTMLButtonElement).disabled = true
+    question.disabled = provider.disabled = model.disabled = attach.disabled = (get('clear') as HTMLButtonElement).disabled = true
     send.textContent = 'Cancel'
     ideas.hidden = true
     proposal.hidden = true
-    state.textContent = 'Waiting for ' + provider.selectedOptions[0].text + '…'
+    state.textContent =
+      'Waiting for ' + provider.selectedOptions[0].text + (model.value ? ' · ' + model.selectedOptions[0].text : '') + '…'
     try {
       const answer = await requestStudio(request, controller.signal)
       message('user', text + (image ? ' · ' + attach.selectedOptions[0].text : ''))
@@ -221,6 +224,7 @@ export function studioChat(open: () => void, session: () => Session) {
       pending = undefined
       question.disabled =
         provider.disabled =
+        model.disabled =
         attach.disabled =
         (get('clear') as HTMLButtonElement).disabled =
           false
