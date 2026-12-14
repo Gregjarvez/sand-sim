@@ -346,20 +346,20 @@ export function mountPanel() {
           <div id="source-presets" class="preset-chips" role="group" aria-label="Suggested searches"></div>
           <div class="source-bar">
             <select id="source-bank" aria-label="Image bank">
-              <option value="all">All free banks</option>
-              <option value="openverse">Openverse</option>
-              <option value="wikimedia">Wikimedia Commons</option>
-              <option value="cleveland">Cleveland Museum</option>
+              <option value="all">Pixabay + Unsplash</option>
+              <option value="pixabay">Pixabay</option>
+              <option value="unsplash">Unsplash</option>
               <option value="nasa">NASA (space)</option>
             </select>
             <label class="check switch" title="Put the photos that read best as backlit sand first">
               <span>Best for sand first</span><input type="checkbox" id="source-rank" checked>
             </label>
           </div>
+          <p class="note fine" id="source-keys" hidden>Photo finder needs a free Pixabay or Unsplash key. Add one to <code>.env.local</code> (see <code>.env.example</code>) and restart the dev server.</p>
           <p class="note" role="status" id="source-status"></p>
           <div id="source-results" class="tiles"></div>
           <button id="source-more" class="wide quiet" type="button" hidden>More results</button>
-          <p class="note fine">Public-domain and Creative Commons images. Check each license before you publish.</p>
+          <p class="note fine">Pixabay and Unsplash photos are free to use, including commercially, without attribution. NASA images are public domain. Check each license before you publish.</p>
         </section>
       </section>
       <section id="studio-ai" class="group" aria-labelledby="ai-title">

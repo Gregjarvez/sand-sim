@@ -355,12 +355,12 @@ test('free photo finder ranks results by Sand fit and tags saved photos in the l
         warnings: [],
         items: [
           {
-            id: 'ov:flat',
+            id: 'px:flat',
             title: 'Flat Foggy Sky',
             author: 'Tester',
-            license: 'CC0',
-            bank: 'openverse',
-            bankLabel: 'Openverse',
+            license: 'Pixabay License',
+            bank: 'pixabay',
+            bankLabel: 'Pixabay',
             sourceUrl: 'https://example.org/flat',
             thumbUrl: 'https://example.org/flat.png',
             imageUrl: 'https://example.org/flat.png',
@@ -368,12 +368,12 @@ test('free photo finder ranks results by Sand fit and tags saved photos in the l
             height: 1000,
           },
           {
-            id: 'ov:crisp',
+            id: 'px:crisp',
             title: 'Backlit Hill Silhouette',
             author: 'Tester',
-            license: 'CC0',
-            bank: 'openverse',
-            bankLabel: 'Openverse',
+            license: 'Pixabay License',
+            bank: 'pixabay',
+            bankLabel: 'Pixabay',
             sourceUrl: 'https://example.org/crisp',
             thumbUrl: 'https://example.org/crisp.png',
             imageUrl: 'https://example.org/crisp.png',
@@ -405,7 +405,7 @@ test('free photo finder ranks results by Sand fit and tags saved photos in the l
   await cards.first().getByRole('button', { name: 'Save' }).click()
   await expect(page.locator('#photo-list')).toContainText('Backlit Hill Silhouette')
   await expect(page.locator('#photo-list')).toContainText(/Strong fit · \d+/)
-  await expect(page.locator('#photo-list')).toContainText('Openverse · CC0')
+  await expect(page.locator('#photo-list')).toContainText('Pixabay · Pixabay License')
 
   // Opening a photo from a subject search starts AI Director with its reveal brief.
   await cards.first().locator('button.open').click()

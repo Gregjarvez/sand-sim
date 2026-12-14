@@ -2,12 +2,13 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { EventEmitter } from 'node:events'
 import {
+  bankStatus,
   isPrivateIp,
-  parseCleveland,
+  searchSources,
   parseNasa,
-  parseOpenverse,
+  parsePixabay,
   parsePublicImageUrl,
-  parseWikimedia,
+  parseUnsplash,
   sources,
 } from '../server/sources.ts'
 import { presetsFor, seasonalPreset, sourcePresets } from '../src/lightbox/sourceTypes.ts'
@@ -32,88 +33,6 @@ test('private IPs and unsafe URLs are blocked by SSRF guards', () => {
   assert.equal(ok.hostname, 'live.staticflickr.com')
 })
 
-test('Openverse parser filters SVGs and small images and formats licenses', () => {
-  const items = parseOpenverse({
-    results: [
-      {
-        id: '1',
-        title: 'Sunset Ridge',
-        creator: 'Jane Doe',
-        license: 'by-sa',
-        license_version: '2.0',
-        url: 'https://example.org/ridge.jpg',
-        thumbnail: 'https://api.openverse.org/v1/images/1/thumb/',
-        foreign_landing_url: 'https://example.org/p/1',
-        width: 1200,
-        height: 800,
-      },
-      { id: '2', title: 'Vector', url: 'https://example.org/icon.svg', width: 1200, height: 800 },
-      { id: '3', title: 'Tiny', url: 'https://example.org/tiny.jpg', width: 200, height: 150 },
-    ],
-  })
-  assert.equal(items.length, 1)
-  assert.equal(items[0].license, 'CC BY-SA 2.0')
-  assert.equal(items[0].bank, 'openverse')
-})
-
-test('Wikimedia parser strips HTML metadata and prefers responsive thumbnails over huge originals', () => {
-  const items = parseWikimedia({
-    query: {
-      pages: {
-        10: {
-          pageid: 10,
-          index: 1,
-          title: 'File:Mountain_silhouette_dawn.jpg',
-          imageinfo: [
-            {
-              mime: 'image/jpeg',
-              size: 18_000_000,
-              width: 6000,
-              height: 4000,
-              thumburl: 'https://thumb.wikimedia.org/640px.jpg',
-              responsiveUrls: { '2': 'https://thumb.wikimedia.org/1280px.jpg' },
-              url: 'https://upload.wikimedia.org/original.jpg',
-              descriptionurl: 'https://commons.wikimedia.org/wiki/File:Mountain_silhouette_dawn.jpg',
-              extmetadata: {
-                Artist: { value: '<a href="//commons.wikimedia.org/wiki/User:Test">Alex &amp; Co</a>' },
-                LicenseShortName: { value: 'CC BY-SA 4.0' },
-              },
-            },
-          ],
-        },
-        11: {
-          pageid: 11,
-          index: 2,
-          title: 'File:Vector.svg',
-          imageinfo: [{ mime: 'image/svg+xml', width: 1000, height: 1000, url: 'https://upload.wikimedia.org/v.svg' }],
-        },
-      },
-    },
-  })
-  assert.equal(items.length, 1)
-  assert.equal(items[0].title, 'Mountain silhouette dawn')
-  assert.equal(items[0].author, 'Alex & Co')
-  assert.equal(items[0].imageUrl, 'https://thumb.wikimedia.org/1280px.jpg')
-})
-
-test('Cleveland Museum parser returns CC0 web images', () => {
-  const items = parseCleveland({
-    data: [
-      {
-        id: 77,
-        title: 'Moonlit Wave',
-        creators: [{ description: 'Hokusai' }],
-        url: 'https://clevelandart.org/art/77',
-        images: { web: { url: 'https://openaccess-cdn.clevelandart.org/77_web.jpg', width: '900', height: '600' } },
-      },
-      { id: 78, title: 'No Image', images: {} },
-    ],
-  })
-  assert.equal(items.length, 1)
-  assert.equal(items[0].license, 'CC0 Public Domain')
-  assert.equal(items[0].width, 900)
-})
-
 test('source presets are well-formed and unique, each with a reveal brief', () => {
   const presets = presetsFor(new Date(2026, 11, 14))
   const ids = new Set(presets.map((p) => p.id))
@@ -122,7 +41,8 @@ test('source presets are well-formed and unique, each with a reveal brief', () =
   for (const preset of presets) {
     assert.ok(preset.query.trim().length > 0)
     assert.ok(preset.brief.trim().length > 20)
-    assert.ok(['all', 'openverse', 'wikimedia', 'cleveland', 'nasa'].includes(preset.bank))
+    assert.ok(['all', 'nasa'].includes(preset.bank))
+    assert.ok(preset.query.split(' ').length <= 4, `${preset.id} query should be short for Pixabay tags`)
   }
   assert.equal(presets[0].id, 'season')
   assert.equal(sourcePresets.find((p) => p.id === 'space')?.bank, 'nasa')
@@ -182,4 +102,72 @@ test('sources middleware rejects non-loopback or cross-origin requests', async (
   await sources(req, res)
   assert.equal(status, 403)
   assert.match(body, /localhost/)
+})
+
+test('Pixabay parser credits the photographer and titles photos from tags', () => {
+  const items = parsePixabay({
+    hits: [
+      {
+        id: 195893,
+        pageURL: 'https://pixabay.com/photos/dog-195893/',
+        tags: 'dog, puppy, pet, animal',
+        webformatURL: 'https://pixabay.com/get/a_640.jpg',
+        largeImageURL: 'https://pixabay.com/get/a_1280.jpg',
+        imageWidth: 4000,
+        imageHeight: 2667,
+        user: 'Kerstin',
+      },
+      { id: 2, tags: 'broken' },
+    ],
+  })
+  assert.equal(items.length, 1)
+  assert.equal(items[0].title, 'Dog, puppy, pet')
+  assert.equal(items[0].imageUrl, 'https://pixabay.com/get/a_1280.jpg')
+  assert.equal(items[0].author, 'Kerstin')
+  assert.equal(items[0].license, 'Pixabay License')
+})
+
+test('Unsplash parser sizes raw links, keeps the download ping and skips Unsplash+', () => {
+  const items = parseUnsplash({
+    results: [
+      {
+        id: 'Ab_12',
+        width: 6000,
+        height: 4000,
+        alt_description: 'brown dog on black background',
+        urls: { raw: 'https://images.unsplash.com/photo-1?ixid=x', small: 'https://images.unsplash.com/photo-1?w=400' },
+        links: {
+          html: 'https://unsplash.com/photos/Ab_12',
+          download_location: 'https://api.unsplash.com/photos/Ab_12/download?ixid=x',
+        },
+        user: { name: 'Ana Lee' },
+      },
+      { id: 'paid', premium: true, urls: { raw: 'https://plus.unsplash.com/p' }, links: {} },
+    ],
+  })
+  assert.equal(items.length, 1)
+  assert.equal(items[0].title, 'Brown dog on black background')
+  assert.equal(items[0].imageUrl, 'https://images.unsplash.com/photo-1?ixid=x&w=1600&fm=jpg&q=85&fit=max')
+  assert.equal(items[0].downloadPing, 'https://api.unsplash.com/photos/Ab_12/download?ixid=x')
+  assert.match(items[0].sourceUrl, /utm_source=sand_studio/)
+  assert.equal(items[0].author, 'Ana Lee')
+})
+
+test('bank status reports which keys exist without exposing them', () => {
+  assert.deepEqual(bankStatus({}), { pixabay: false, unsplash: false })
+  assert.deepEqual(bankStatus({ PIXABAY_API_KEY: ' abc ', UNSPLASH_ACCESS_KEY: '  ' }), { pixabay: true, unsplash: false })
+})
+
+test('searching every bank without a key asks for one instead of calling out', async () => {
+  const saved = { p: process.env.PIXABAY_API_KEY, u: process.env.UNSPLASH_ACCESS_KEY }
+  delete process.env.PIXABAY_API_KEY
+  delete process.env.UNSPLASH_ACCESS_KEY
+  try {
+    const result = await searchSources('dog portrait', 'all', 1, new AbortController().signal)
+    assert.equal(result.items.length, 0)
+    assert.match(result.warnings[0], /\.env\.local/)
+  } finally {
+    if (saved.p !== undefined) process.env.PIXABAY_API_KEY = saved.p
+    if (saved.u !== undefined) process.env.UNSPLASH_ACCESS_KEY = saved.u
+  }
 })

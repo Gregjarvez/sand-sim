@@ -2,7 +2,7 @@ import { lookup } from 'node:dns/promises'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { isIP } from 'node:net'
 import { z } from 'zod'
-import type { ImageBank, SourceItem } from '../src/lightbox/sourceTypes.ts'
+import { stockBanks, type BankStatus, type ImageBank, type SourceItem } from '../src/lightbox/sourceTypes.ts'
 
 const userAgent = 'SandStudio/0.1 (local backlit sand art studio)'
 const maxResultsPerBank = 12
@@ -12,30 +12,43 @@ const allowedMime = new Set(['image/jpeg', 'image/jpg', 'image/png', 'image/webp
 
 const searchSchema = z.object({
   query: z.string().trim().min(1).max(160),
-  bank: z.enum(['all', 'openverse', 'wikimedia', 'cleveland', 'nasa']).default('all'),
+  bank: z.enum(['all', 'pixabay', 'unsplash', 'nasa']).default('all'),
   page: z.number().int().min(1).max(20).default(1),
 })
 
+const unsplashPing = /^https:\/\/api\.unsplash\.com\/photos\/[A-Za-z0-9_-]+\/download(\?[^#\s]*)?$/
+
 const fetchSchema = z.object({
   url: z.string().trim().url().max(2048),
+  ping: z.string().regex(unsplashPing).max(512).optional(),
 })
 
-const stripHtml = (text: string) =>
-  text
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/&nbsp;/g, ' ')
-    .replace(/&amp;/g, '&')
-    .replace(/&quot;/g, '"')
-    .replace(/&#039;/g, "'")
-    .replace(/\s+/g, ' ')
-    .trim()
+// Free keys from .env.local, which vite.config.ts copies into the environment.
+export function stockKeys(env: NodeJS.ProcessEnv = process.env) {
+  return {
+    pixabay: env.PIXABAY_API_KEY?.trim() || '',
+    unsplash: env.UNSPLASH_ACCESS_KEY?.trim() || '',
+  }
+}
 
-function cleanFilenameTitle(name: string) {
-  return name
-    .replace(/^File:/i, '')
-    .replace(/\.[a-z0-9]{2,5}$/i, '')
-    .replace(/[_]+/g, ' ')
-    .trim()
+export function bankStatus(env: NodeJS.ProcessEnv = process.env): BankStatus {
+  const keys = stockKeys(env)
+  return { pixabay: !!keys.pixabay, unsplash: !!keys.unsplash }
+}
+
+// Pixabay requires search results to be cached for 24 hours, and Unsplash's
+// demo key allows 50 requests an hour, so both are served from memory.
+const stockCache = new Map<string, { at: number; items: SourceItem[] }>()
+const stockCacheMs = 24 * 3600_000
+
+function tidyTags(tags: string) {
+  const words = tags
+    .split(',')
+    .map((tag) => tag.trim())
+    .filter(Boolean)
+    .slice(0, 3)
+  const text = words.join(', ')
+  return text ? text[0].toUpperCase() + text.slice(1) : ''
 }
 
 export function isPrivateIp(address: string): boolean {
@@ -96,78 +109,26 @@ async function assertPublicHost(url: URL) {
     throw Error('Host resolves to a private network address.')
 }
 
-function formatOpenverseLicense(license?: string, version?: string) {
-  if (!license) return 'Open license'
-  const upper = license.toUpperCase()
-  if (upper === 'CC0') return 'CC0'
-  if (upper === 'PDM') return 'Public Domain'
-  return `CC ${upper}${version ? ' ' + version : ''}`
-}
-
-export function parseOpenverse(payload: unknown): SourceItem[] {
-  const results = (payload as { results?: Record<string, unknown>[] })?.results
-  if (!Array.isArray(results)) return []
+// Pixabay returns a 1280 pixel large image and a 640 pixel web image. Both
+// links last 24 hours, long enough to import from a search.
+export function parsePixabay(payload: unknown): SourceItem[] {
+  const hits = (payload as { hits?: Record<string, unknown>[] })?.hits
+  if (!Array.isArray(hits)) return []
   const items: SourceItem[] = []
-  for (const row of results) {
-    const url = typeof row.url === 'string' ? row.url : ''
-    const thumb = typeof row.thumbnail === 'string' ? row.thumbnail : url
-    if (!url || /\.svg(\?|$)/i.test(url)) continue
-    const width = Number(row.width) || 0
-    const height = Number(row.height) || 0
-    if (width && height && Math.max(width, height) < 400) continue
+  for (const hit of hits) {
+    const imageUrl = typeof hit.largeImageURL === 'string' ? hit.largeImageURL : ''
+    const thumbUrl = typeof hit.webformatURL === 'string' ? hit.webformatURL : imageUrl
+    if (!imageUrl || hit.id == null) continue
+    const width = Number(hit.imageWidth) || 0
+    const height = Number(hit.imageHeight) || 0
     items.push({
-      id: 'ov:' + String(row.id ?? url),
-      title: (typeof row.title === 'string' && row.title.trim()) || 'Untitled photo',
-      author: (typeof row.creator === 'string' && row.creator.trim()) || 'Unknown artist',
-      license: formatOpenverseLicense(
-        typeof row.license === 'string' ? row.license : undefined,
-        typeof row.license_version === 'string' ? row.license_version : undefined,
-      ),
-      bank: 'openverse',
-      bankLabel: 'Openverse',
-      sourceUrl: typeof row.foreign_landing_url === 'string' ? row.foreign_landing_url : url,
-      thumbUrl: thumb,
-      imageUrl: url,
-      width,
-      height,
-    })
-  }
-  return items
-}
-
-export function parseWikimedia(payload: unknown): SourceItem[] {
-  const pages = (payload as { query?: { pages?: Record<string, Record<string, unknown>> } })?.query?.pages
-  if (!pages || typeof pages !== 'object') return []
-  const items: SourceItem[] = []
-  const sorted = Object.values(pages).sort((a, b) => Number(a.index ?? 0) - Number(b.index ?? 0))
-  for (const page of sorted) {
-    const infoList = page.imageinfo as Record<string, unknown>[] | undefined
-    const info = infoList?.[0]
-    if (!info) continue
-    const mime = typeof info.mime === 'string' ? info.mime.toLowerCase() : ''
-    if (mime && !allowedMime.has(mime)) continue
-    const width = Number(info.width) || 0
-    const height = Number(info.height) || 0
-    if (width && height && Math.max(width, height) < 400) continue
-    const thumbUrl = typeof info.thumburl === 'string' ? info.thumburl : ''
-    const responsive = info.responsiveUrls as Record<string, string> | undefined
-    const rawUrl = typeof info.url === 'string' ? info.url : ''
-    const size = Number(info.size) || 0
-    // Prefer Wikimedia's 2x thumbnail (1280px) over huge 20MB originals for fast local import.
-    const imageUrl = (size > 4_000_000 && responsive?.['2']) || responsive?.['2'] || rawUrl || thumbUrl
-    if (!thumbUrl || !imageUrl) continue
-    const meta = (info.extmetadata ?? {}) as Record<string, { value?: string }>
-    const artist = stripHtml(meta.Artist?.value ?? '') || 'Wikimedia contributor'
-    const license = stripHtml(meta.LicenseShortName?.value ?? '') || 'Wikimedia'
-    const title = cleanFilenameTitle(typeof page.title === 'string' ? page.title : 'Wikimedia image')
-    items.push({
-      id: 'wm:' + String(page.pageid ?? imageUrl),
-      title,
-      author: artist.slice(0, 80),
-      license,
-      bank: 'wikimedia',
-      bankLabel: 'Wikimedia',
-      sourceUrl: typeof info.descriptionurl === 'string' ? info.descriptionurl : rawUrl,
+      id: 'px:' + String(hit.id),
+      title: tidyTags(typeof hit.tags === 'string' ? hit.tags : '') || 'Pixabay photo',
+      author: ((typeof hit.user === 'string' && hit.user.trim()) || 'Pixabay contributor').slice(0, 80),
+      license: 'Pixabay License',
+      bank: 'pixabay',
+      bankLabel: 'Pixabay',
+      sourceUrl: typeof hit.pageURL === 'string' ? hit.pageURL : imageUrl,
       thumbUrl,
       imageUrl,
       width,
@@ -177,29 +138,44 @@ export function parseWikimedia(payload: unknown): SourceItem[] {
   return items
 }
 
-export function parseCleveland(payload: unknown): SourceItem[] {
-  const rows = (payload as { data?: Record<string, unknown>[] })?.data
+const utm = 'utm_source=sand_studio&utm_medium=referral'
+
+// Unsplash serves any size from its raw link. Unsplash+ photos are paid, so
+// they are skipped.
+export function parseUnsplash(payload: unknown): SourceItem[] {
+  const rows = (payload as { results?: Record<string, unknown>[] })?.results
   if (!Array.isArray(rows)) return []
   const items: SourceItem[] = []
   for (const row of rows) {
-    const images = row.images as { web?: { url?: string; width?: string | number; height?: string | number } } | undefined
-    const web = images?.web
-    const url = web?.url
-    if (!url) continue
-    const width = Number(web?.width) || 0
-    const height = Number(web?.height) || 0
-    const creators = row.creators as { description?: string }[] | undefined
-    const author = creators?.[0]?.description?.trim() || 'Cleveland Museum of Art'
+    if (row.premium === true || row.plus === true) continue
+    const urls = (row.urls ?? {}) as Record<string, string | undefined>
+    const links = (row.links ?? {}) as Record<string, string | undefined>
+    const user = (row.user ?? {}) as { name?: string; links?: { html?: string } }
+    const raw = urls.raw
+    const id = typeof row.id === 'string' ? row.id : ''
+    if (!raw || !id) continue
+    const sized = (w: number) => raw + (raw.includes('?') ? '&' : '?') + `w=${w}&fm=jpg&q=85&fit=max`
+    // The alt text is a plain description. The photographer's own caption can
+    // hold social handles, so it is only a fallback.
+    const text = [row.alt_description, row.description]
+      .map((value) => (typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() : ''))
+      .find(Boolean)
+    const title = text ? text[0].toUpperCase() + text.slice(1, 90) : 'Unsplash photo'
+    const width = Number(row.width) || 0
+    const height = Number(row.height) || 0
     items.push({
-      id: 'cma:' + String(row.id ?? url),
-      title: (typeof row.title === 'string' && row.title.trim()) || 'Untitled artwork',
-      author: author.slice(0, 80),
-      license: 'CC0 Public Domain',
-      bank: 'cleveland',
-      bankLabel: 'Cleveland CC0',
-      sourceUrl: typeof row.url === 'string' ? row.url : url,
-      thumbUrl: url,
-      imageUrl: url,
+      id: 'us:' + id,
+      title,
+      author: (user.name?.trim() || 'Unsplash photographer').slice(0, 80),
+      license: 'Unsplash License',
+      bank: 'unsplash',
+      bankLabel: 'Unsplash',
+      sourceUrl: (links.html ?? 'https://unsplash.com/photos/' + id) + '?' + utm,
+      ...(links.download_location && unsplashPing.test(links.download_location)
+        ? { downloadPing: links.download_location }
+        : {}),
+      thumbUrl: urls.small ?? sized(480),
+      imageUrl: sized(1600),
       width,
       height,
     })
@@ -256,58 +232,56 @@ async function searchBank(
   signal: AbortSignal,
 ): Promise<SourceItem[]> {
   const headers = { 'User-Agent': userAgent, Accept: 'application/json' }
-  if (bank === 'openverse') {
-    const params = new URLSearchParams({
-      q: query,
-      page: String(page),
-      page_size: String(limit),
-      aspect_ratio: 'wide',
-      mature: 'false',
-    })
-    const res = await fetch(`https://api.openverse.org/v1/images/?${params}`, { headers, signal })
-    if (!res.ok) throw Error(`Openverse returned ${res.status}`)
-    return parseOpenverse(await res.json())
+  if (bank === 'pixabay' || bank === 'unsplash') {
+    const key = stockKeys()[bank]
+    if (!key) throw Error(`Add a ${bank === 'pixabay' ? 'Pixabay' : 'Unsplash'} key to .env.local`)
+    const cacheKey = [bank, query.toLowerCase(), page, limit].join('|')
+    const cached = stockCache.get(cacheKey)
+    if (cached && Date.now() - cached.at < stockCacheMs) return cached.items
+    let items: SourceItem[]
+    if (bank === 'pixabay') {
+      // The tray is landscape, so horizontal photos fill it without cropping.
+      const params = new URLSearchParams({
+        key,
+        q: query.slice(0, 100),
+        image_type: 'photo',
+        orientation: 'horizontal',
+        safesearch: 'true',
+        min_width: '1000',
+        page: String(page),
+        per_page: String(Math.max(3, limit)),
+      })
+      const res = await fetch(`https://pixabay.com/api/?${params}`, { headers, signal })
+      if (!res.ok) throw Error(`Pixabay returned ${res.status}`)
+      items = parsePixabay(await res.json())
+    } else {
+      const params = new URLSearchParams({
+        query,
+        page: String(page),
+        per_page: String(limit),
+        orientation: 'landscape',
+        content_filter: 'high',
+      })
+      const res = await fetch(`https://api.unsplash.com/search/photos?${params}`, {
+        headers: { ...headers, Authorization: 'Client-ID ' + key, 'Accept-Version': 'v1' },
+        signal,
+      })
+      if (!res.ok) throw Error(`Unsplash returned ${res.status}`)
+      items = parseUnsplash(await res.json())
+    }
+    if (stockCache.size > 500) stockCache.clear()
+    stockCache.set(cacheKey, { at: Date.now(), items })
+    return items
   }
-  if (bank === 'wikimedia') {
-    const offset = (page - 1) * limit
-    const params = new URLSearchParams({
-      action: 'query',
-      format: 'json',
-      generator: 'search',
-      gsrnamespace: '6',
-      gsrlimit: String(limit),
-      gsroffset: String(offset),
-      gsrsearch: `${query} filetype:bitmap`,
-      prop: 'imageinfo',
-      iiprop: 'url|size|mime|extmetadata',
-      iiurlwidth: '640',
-    })
-    const res = await fetch(`https://commons.wikimedia.org/w/api.php?${params}`, { headers, signal })
-    if (!res.ok) throw Error(`Wikimedia returned ${res.status}`)
-    return parseWikimedia(await res.json())
-  }
-  if (bank === 'nasa') {
-    const params = new URLSearchParams({
-      q: query,
-      media_type: 'image',
-      page: String(page),
-      page_size: String(limit),
-    })
-    const res = await fetch(`https://images-api.nasa.gov/search?${params}`, { headers, signal })
-    if (!res.ok) throw Error(`NASA returned ${res.status}`)
-    return parseNasa(await res.json())
-  }
-  const skip = (page - 1) * limit
   const params = new URLSearchParams({
     q: query,
-    has_image: '1',
-    cc0: '1',
-    limit: String(limit),
-    skip: String(skip),
+    media_type: 'image',
+    page: String(page),
+    page_size: String(limit),
   })
-  const res = await fetch(`https://openaccess-api.clevelandart.org/api/artworks/?${params}`, { headers, signal })
-  if (!res.ok) throw Error(`Cleveland Museum returned ${res.status}`)
-  return parseCleveland(await res.json())
+  const res = await fetch(`https://images-api.nasa.gov/search?${params}`, { headers, signal })
+  if (!res.ok) throw Error(`NASA returned ${res.status}`)
+  return parseNasa(await res.json())
 }
 
 export async function searchSources(
@@ -316,10 +290,13 @@ export async function searchSources(
   page: number,
   signal: AbortSignal,
 ): Promise<{ items: SourceItem[]; warnings: string[] }> {
-  // NASA joins only when chosen, so space photos stay out of other searches.
-  const banks: Exclude<ImageBank, 'all'>[] =
-    bank === 'all' ? ['openverse', 'wikimedia', 'cleveland'] : [bank]
-  const limit = bank === 'all' ? 6 : maxResultsPerBank
+  // All searches every keyed stock bank. NASA joins only when chosen, so space
+  // photos stay out of other searches.
+  const keyed = stockBanks.filter((b) => bankStatus()[b])
+  if (bank === 'all' && !keyed.length)
+    return { items: [], warnings: ['Add a Pixabay or Unsplash key to .env.local and restart the dev server'] }
+  const banks: Exclude<ImageBank, 'all'>[] = bank === 'all' ? keyed : [bank]
+  const limit = bank === 'all' ? 10 : maxResultsPerBank
   const settled = await Promise.allSettled(
     banks.map((b) => searchBank(b, query, page, limit, AbortSignal.any([signal, AbortSignal.timeout(10000)]))),
   )
@@ -327,7 +304,7 @@ export async function searchSources(
   const warnings: string[] = []
   settled.forEach((result, i) => {
     if (result.status === 'fulfilled') lists.push(result.value)
-    else warnings.push(`${banks[i]} unavailable`)
+    else warnings.push(result.reason instanceof Error ? result.reason.message : `${banks[i]} unavailable`)
   })
   // Interleave results across banks and deduplicate by URL.
   const seen = new Set<string>()
@@ -403,11 +380,19 @@ export async function sources(req: IncomingMessage, res: ServerResponse) {
   const controller = new AbortController()
   res.on('close', () => controller.abort())
 
+  const site = req.headers['sec-fetch-site']
+  const referer = req.headers.referer
+  const sameOrigin =
+    site === 'same-origin' || (typeof referer === 'string' && referer.startsWith('http://' + req.headers.host + '/'))
+
+  // Which stock banks have a key. Never the keys themselves.
+  if (req.method === 'GET' && url.pathname === '/banks') {
+    if (!sameOrigin) return send(403, { error: 'Same-origin requests only.' })
+    return send(200, bankStatus())
+  }
+
   // Same-origin thumbnail proxy so the browser can score thumbnails cleanly on canvas.
   if (req.method === 'GET' && url.pathname === '/thumb') {
-    const site = req.headers['sec-fetch-site']
-    const referer = req.headers.referer
-    const sameOrigin = site === 'same-origin' || (typeof referer === 'string' && referer.startsWith('http://' + req.headers.host + '/'))
     if (!sameOrigin) return send(403, { error: 'Same-origin thumbnail requests only.' })
     const target = url.searchParams.get('url') ?? ''
     try {
@@ -468,6 +453,13 @@ export async function sources(req: IncomingMessage, res: ServerResponse) {
     }
     try {
       const { buffer, contentType } = await downloadPublicImage(parsed.url, maxImageBytes, controller.signal)
+      const key = stockKeys().unsplash
+      // Unsplash counts downloads for its photographers. A failed ping never blocks the import.
+      if (parsed.ping && key)
+        void fetch(parsed.ping, {
+          headers: { 'User-Agent': userAgent, Authorization: 'Client-ID ' + key, 'Accept-Version': 'v1' },
+          signal: AbortSignal.timeout(8000),
+        }).catch(() => {})
       res.writeHead(200, {
         'Content-Type': contentType,
         'Cache-Control': 'no-store',
