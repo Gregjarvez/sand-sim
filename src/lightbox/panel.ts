@@ -268,7 +268,7 @@ export function mountPanel() {
             <option value="duo">Duotone · Quartz &amp; basalt</option>
             <option value="natural">Natural · Three sands</option>
             <option value="full">Colour match · All ten</option>
-            <option value="auto">AI selection</option>
+            <option value="auto" selected>AI selection</option>
           </select>
         </div>
         <div id="image-director">
@@ -278,7 +278,7 @@ export function mountPanel() {
             <button id="reuse-plan" class="link">Reuse saved plan</button>
           </div>
           <div class="review-options">
-            <label class="check"><input type="checkbox" id="review-auto" checked><span>Review the rushes</span></label>
+            <span class="note">Render key frames for the director to critique.</span>
             <button id="review-cut" class="link" title="Render key frames and ask the director to critique the current cut">Review cut</button>
           </div>
         </div>

@@ -247,3 +247,14 @@ test('a review asks for a verdict on the rushes and can never replace the drawin
   })
   await consult({ ...request, provider: 'claude' }, new AbortController().signal, plain)
 })
+
+test('an insert never leaves a sliver of the old shot beside it', () => {
+  const score = { duration: 20, firstContact: 0, samples: [{ t: 0 }, { t: 20 }] }
+  const insert = { angle: 'Side', seconds: 2, motion: 'still', speed: 'natural', zoom: 100, light: 'keep' }
+  // A 2 s insert starting 0.6 s into a shot would leave a 0.6 s remnant.
+  const edit = directShots(score, [{ start: 0, end: 0.5, name: 'Wide' }, { start: 0.5, end: 1, name: 'Reveal' }],
+    [{ ...insert, at: 3 }])
+  const lengths = edit.map((m, i) => ((edit[i + 1]?.start ?? 1) - m.start) * score.duration)
+  assert.deepEqual(edit.map(m => m.name), ['Side', 'Wide', 'Reveal'])
+  assert.ok(lengths.every(s => s >= 0.8), lengths.join())
+})

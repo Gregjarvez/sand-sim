@@ -66,3 +66,21 @@ export const pigment: Record<Material, [number, number, number]> = {
   ivory: [222, 197, 149], marble: [228, 227, 222], desert: [194, 106, 51],
   coral: [221, 135, 119], garnet: [133, 42, 40], gravel: [127, 109, 99], starry: [34, 36, 60],
 }
+
+// How each sand reads on film, for choosing sands by appearance.
+const character: Record<Material, string> = {
+  quartz: 'pale gold, translucent, soft glow',
+  river: 'warm mid brown, the classic sand look',
+  basalt: 'near black, opaque, crisp outlines',
+  ivory: 'cream, bright and gentle',
+  marble: 'clean white with sparkle',
+  desert: 'burnt orange',
+  coral: 'salmon pink, warm glow when thin',
+  garnet: 'deep red, glittering',
+  gravel: 'grey brown clumps for texture only',
+  starry: 'deep navy with strong sparkle',
+}
+const hex = (rgb: readonly number[]) => '#' + rgb.map(v => v.toString(16).padStart(2, '0')).join('')
+export const sandGuide = Object.fromEntries(
+  layerOrder.map(kind => [kind, hex(pigment[kind]) + ' · ' + character[kind]]),
+) as Record<Material, string>

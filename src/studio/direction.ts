@@ -89,7 +89,8 @@ export function directShots(score: FilmScore, shots: Cue[], edits: Answer['shots
       })
       .sort((a, b) => a.at - b.at)
     let cursor = cue.start
-    const gap = 0.45 / duration
+    // Never leave a sliver of the old shot beside an insert.
+    const gap = 0.8 / duration
     for (const edit of inserts) {
       const length = Math.min(edit.seconds, edit.angle === 'Detail' ? 2.6 : 6) / duration
       let start = Math.max(cursor, Math.min(first + ((last - first) * edit.at) / 100, cue.end - length))
