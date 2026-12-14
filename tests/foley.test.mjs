@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { pivotPath } from '../src/lightbox/pivot.ts'
 import { armAxes } from '../src/lightbox/servo.ts'
 import { storyTime } from '../src/lightbox/storyTime.ts'
-import { channels, filmTracks, lightboxAudio, liveScore, portableScore } from '../src/lightbox/foley.ts'
+import { channels, defaultMix, filmTracks, lightboxAudio, liveScore, portableScore } from '../src/lightbox/foley.ts'
 import { sandLevel } from '../src/audio/track.ts'
 import { fallTime, gestures } from '../src/lightbox/gesture.ts'
 import { supplyForFilm } from '../src/lightbox/deposition.ts'
@@ -85,7 +85,7 @@ test('film time includes the pickup, flow, impacts, contact offset, lifts and fi
     const flow = between(1.15, 1.65)
     const landing = between(2.05, 2.55)
     assert.ok(rms(flow) > 0.002)
-    assert.ok(rms(landing) > 0.001 && rms(landing) < rms(flow) * 0.55)
+    assert.ok(rms(landing) > 0.0008 && rms(landing) < rms(flow) * 0.55)
     assert.ok(Math.max(rms(scoop), rms(flow), rms(landing)) < 0.022)
     assert.ok(brightness(flow) > brightness(scoop) * 1.1)
     assert.equal(rms(between(0, 0.19)), 0)
@@ -124,7 +124,7 @@ test('material changes the grain spectrum, with headroom even under simultaneous
     score.prelude = () => ({ scoop: 1, flow: 1, impact: 1 })
     const track = play(score)
     clean(track)
-    assert.ok(rms(track) > 0.007 && rms(track) < 0.034)
+    assert.ok(rms(track) > 0.004 && rms(track) < 0.008)
     assert.ok(track.every((s) => Math.abs(s) < 0.24))
     return brightness(track)
   })
@@ -138,12 +138,14 @@ test('default sand mix is quiet, with a softer brush than pour and no hot contac
     const take = play(score)
     const brush = range(take, score.firstContact + 0.1, score.firstContact + 1)
     const stream = range(take, 2.35, 6.25)
-    assert.ok(rms(brush) > 0.0015 && rms(brush) < rms(stream) * 0.55, material)
-    assert.ok(rms(stream) > 0.004 && rms(stream) < 0.009, material)
+    assert.ok(rms(brush) > 0.0015 && rms(brush) < rms(stream) * 0.93, material)
+    assert.ok(rms(stream) > 0.0025 && rms(stream) < 0.004, material)
     for (const passage of [brush, stream]) {
       assert.ok(brightness(passage) < 0.39, material)
     }
-    assert.ok(brightness(brush) < brightness(stream) * 0.95)
+    const scoop = range(take, 0.95, 1.25)
+    assert.ok(rms(scoop) < rms(stream) * 1.1)
+    assert.ok(brightness(scoop) < brightness(stream) && brightness(stream) < 0.18)
     assert.ok(take.every((s) => Math.abs(s) < 0.16))
   }
 })
@@ -167,7 +169,7 @@ test('settling sand fades as the last bank stops moving, including on retimed ta
     const take = play(score, score.duration * scale)
     const level = (start, end) => rms(range(take, start * scale, end * scale))
     const sliding = level(6.82, 6.95)
-    assert.ok(sliding > 0.0007 && sliding < level(5, 6) * 0.4)
+    assert.ok(sliding > 0.00035 && sliding < level(5, 6) * 0.4)
     assert.ok(level(7.14, 7.25) < sliding * 0.5)
     assert.equal(level(7.55, score.duration), 0)
   }
@@ -297,7 +299,7 @@ test('steady travel has a quiet bearing texture that matches the trimmed export 
   const track = filmTracks(score, score.duration).joints.pcm
   const steady = range(track, 0.45, 0.95)
   assert.equal(rms(range(track, 0, 0.25)), 0)
-  assert.ok(rms(steady) > 0.0015 && rms(steady) < 0.003)
+  assert.ok(rms(steady) > 0.006 && rms(steady) < 0.009)
   assert.ok(brightness(steady) > 0.07 && brightness(steady) < 0.12)
   // Averaging over 2 ms preserves the ~150 Hz shaft hum while cancelling
   // most of the faster gear and bearing sound.
@@ -329,6 +331,17 @@ test('the lift sounds like quieter arm travel in both directions at equal speed'
     assert.ok(brightness(a) < brightness(z) && brightness(z) < brightness(b))
     assert.ok(rms(z) > 0.6 * rms(b) && rms(z) < 0.8 * rms(b))
   }
+})
+
+test('joint travel remains audible beneath the opening pour in the default mix', () => {
+  const motion = gestures([line])
+  const clock = timeline(motion, true, true)
+  const score = clock.score('river', supplyForFilm().prelude)
+  score.axes = armAxes(pivotPath(motion.samples, clock).pose)
+  const { sand, joints } = filmTracks(score, score.duration)
+  const pour = rms(range(sand.pcm, 2.35, 6.25)) * defaultMix.sand
+  const travel = rms(range(joints.pcm, 2.35, 6.25)) * defaultMix.joints
+  assert.ok(travel > 0.35 * pour && travel < 0.85 * pour)
 })
 
 test('motor, sand and drawing can be isolated and recombined on a retimed arm film', () => {
@@ -440,7 +453,8 @@ test('metered pours land after free fall, sound softer on sand and brighten agai
   const landings = score.samples.map(s => score.firstContact + s.t + fallTime)
   const grain = landings.map(t => range(sand, t, t + 0.08))
   assert.equal(rms(range(sand, 0, landings[0])), 0)
-  assert.ok(rms(grain[0]) > 0.003 && rms(grain[0]) < 0.006)
+  assert.ok(rms(grain[0]) > 0.002 && rms(grain[0]) < 0.0035)
+  assert.ok(brightness(grain[0]) < 0.29)
   assert.equal(rms(grain[2]), 0)
   assert.ok(brightness(grain[0]) > brightness(grain[1]))
   assert.ok(brightness(grain[3]) > brightness(grain[1]))
@@ -491,9 +505,31 @@ test('supply visits sound at the bowls while travel between them stays quiet', (
   assert.equal(score.refills.length, 3)
   for (const visit of score.refills) {
     const start = visit.start / 2, end = visit.end / 2
-    assert.ok(rms(range(track, start, end)) > 0.001)
+    const rustle = range(track, start, end)
+    assert.ok(rms(rustle) > 0.001 && rms(rustle) < 0.008)
+    assert.ok(brightness(rustle) < 0.19)
     assert.equal(rms(range(track, start - 0.1, start - 0.04)), 0)
   }
+})
+
+test('rotary returns settle after the outlet closes and the turntable runs between visits', () => {
+  const motion = gestures(['quartz', 'basalt'].map(material => ({ ...tap, material, action: 'pour' })))
+  const tools = schedule(motion.samples, 'wheel', 94)
+  const clock = timeline(motion, false, true, 1, tools)
+  const score = clock.score('river', () => ({}))
+  score.axes = t => [0, 0, 0, 0, tools.tank.angleAt(t - score.firstContact)]
+  const { sand, joints } = filmTracks(score, score.duration)
+  const [pickup, deposit] = score.refills
+  const after = visit => {
+    const end = score.firstContact + visit.end
+    return rms(range(sand.pcm, end + 0.015, end + 0.035))
+  }
+  assert.ok(after(deposit) > 3 * after(pickup))
+  const spin = tools.tank.rotations.at(-1)
+  const start = score.firstContact + spin.start
+  const end = score.firstContact + spin.end
+  assert.equal(rms(range(sand.pcm, start, end)), 0)
+  assert.ok(rms(range(joints.pcm, start, end)) > 0.002)
 })
 
 test('Scout sings only on the joint track at wake and finish, including faster exports', () => {

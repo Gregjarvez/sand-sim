@@ -46,10 +46,10 @@ function prelude(track: Float32Array, score: FilmScore, scale: number, seed: num
   for (let i = 0; i < track.length; i += step) {
     const t = i / scale
     const { scoop, flow, impact, roll = 0, position } = score.prelude(t)
-    pickup(i + step, 0.72 * scoop, 0.16, 0.57)
-    stream(i + step, 0.4 * flow, 0.85, 0.46)
-    landing(i + step, landingGain * 0.79 * impact, 0.83, 1.23)
-    sliding(i + step, 0.39 * roll, 0.24, 0.64)
+    pickup(i + step, 0.18 * scoop, 0.1, 0.32)
+    stream(i + step, 0.21 * flow, 0.64, 0.32)
+    landing(i + step, landingGain * 0.48 * impact, 0.58, 0.68)
+    sliding(i + step, 0.18 * roll, 0.18, 0.42)
     const drawTime = t - score.firstContact
     let x = position ?? 0.5
     if (drawTime >= 0 && samples.length) {
@@ -61,21 +61,37 @@ function prelude(track: Float32Array, score: FilmScore, scale: number, seed: num
     }
     balance[i / step] = Math.max(-0.26, Math.min(0.26, 0.56 * (x - 0.5)))
   }
-  // The inlet scrapes a short furrow during pickup. A return falls freely
-  // into the dish, with a brighter attack and a brief settling tail.
+  // The inlet moves through packed grains. Returns fall onto the sand
+  // already in the bowl, which damps the sharper grain impacts.
   for (const [index, visit] of (score.refills ?? []).entries()) {
     const begin = Math.round((score.firstContact + visit.start) * scale)
     const end = Math.round((score.firstContact + visit.end) * scale)
     const pouring = visit.amount < 0
-    const sound = texture(track, sampleRate, seed ^ Math.imul(index + 1, 673), coarse[visit.material], begin)
+    const grain = coarse[visit.material]
+    const visitSeed = seed ^ Math.imul(index + 1, 673)
+    const sound = texture(track, sampleRate, visitSeed, grain, begin)
+    // A return starts at the raised outlet. The grains reach the soft bed
+    // just after the stream starts, with a lower rustle as they settle.
+    const delay = Math.round(0.035 * scale)
+    const bed = pouring ? texture(track, sampleRate, visitSeed ^ 9311, grain, begin + delay) : undefined
     const gain = Math.sqrt(Math.abs(visit.amount) / capacity)
     const pan = 0.56 * (inlet.x - width / 2) / frameWidth
     for (let i = begin; i < end && i < track.length; i += step) {
-      const pulse = Math.sin(Math.PI * (i - begin) / (end - begin))
-      sound(Math.min(i + step, end), 0.72 * gain * pulse, pouring ? 0.86 : 0.22, pouring ? 1.2 : 0.65)
-      balance[Math.floor(i / step)] = pan
+      const stop = Math.min(i + step, end)
+      const u = ((i + stop) / 2 - begin) / (end - begin)
+      // Normalized rate of change of the bowl level in reservoir.at.
+      const flow = gain * 4 * u * (1 - u)
+      if (bed) {
+        sound(stop, 0.09 * flow, 0.5, 0.46)
+        bed(stop + delay, 0.1 * flow, 0.15, 0.32)
+      } else {
+        sound(stop, 0.14 * flow, 0.1, 0.3)
+      }
     }
-    sound(end + Math.round(0.12 * sampleRate), 0, 0, 0)
+    balance.fill(pan, Math.floor(begin / step), Math.ceil((end + (bed ? delay : 0)) / step))
+    const tail = end + Math.round(0.12 * sampleRate)
+    sound(tail, 0, 0, 0)
+    bed?.(tail + delay, 0, 0, 0)
   }
   return { balance, step }
 }
@@ -267,6 +283,17 @@ export function filmTracks(score: FilmScore, seconds: number, trim = 0, clips: R
     }
     score.clicks?.forEach((t, index) => latch(motors, Math.round((score.firstContact + t) * scale), index))
     master(motors)
+  }
+  // Round off sharp grain impacts while preserving the body of the pour.
+  // Filter only synthesized sand, leaving recordings and the drives alone.
+  if (!clips.sand?.length) {
+    const follow = 1 - Math.exp(-2 * Math.PI * 2200 / sampleRate)
+    let low = 0
+    for (let i = 0; i < track.length; i++) {
+      low += follow * (track[i] - low)
+      if (Math.abs(low) < 1e-12) low = 0
+      track[i] = 0.75 * low + 0.25 * track[i]
+    }
   }
   replaceTexture(track, clips.sand)
   replaceTexture(marks, clips.drawing)

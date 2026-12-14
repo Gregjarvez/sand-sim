@@ -89,16 +89,16 @@ export function materialSound(score: FilmScore, scale: number) {
     const lumps = a.attachment === 'gravel'
     const random = randomSource(seed)
     const size = (1.22 - 0.54 * gritSize) * (lumps ? 0.56 : 1)
-    const glass = resonance(sampleRate, 4850 * size, 1.28)
-    const grit = resonance(sampleRate, 2110 * size, 0.88)
-    const air = resonance(sampleRate, 840, 0.72)
+    const glass = resonance(sampleRate, 3200 * size, 1.05)
+    const grit = resonance(sampleRate, 1380 * size, 0.88)
+    const air = resonance(sampleRate, 620, 0.72)
     const at = (t: number) => Math.round((score.firstContact + t + (vacuum ? 0 : fallTime)) * scale)
     let i = at(a.t)
     let flow = 0, cover = 0, flutter = 0
     let seal: ReturnType<typeof glassContact> | undefined
     const render = (end: number, target: number, depth: number) => {
       for (; i < Math.min(track.length, end); i++) {
-        flow += (target - flow) / (sampleRate * (target > flow ? 0.006 : 0.012))
+        flow += (target - flow) / (sampleRate * (target > flow ? 0.012 : 0.016))
         cover += (depth - cover) / (sampleRate * 0.009)
         flutter += (random() - 0.5 - flutter) / 510
         const flux = flow * Math.max(0.25, 1 + 11 * flutter)
@@ -110,8 +110,8 @@ export function materialSound(score: FilmScore, scale: number) {
         const hard = glass(hit)
         const soft = grit(hit + noise * 0.32)
         track[i] += vacuum
-          ? (0.032 + 0.041 * cover) * air(noise) + cover * (0.045 * hard + 0.07 * soft)
-          : landingGain * (0.112 * (1 - 0.78 * cover) * hard + 0.098 * soft)
+          ? (0.016 + 0.018 * cover) * air(noise) + cover * (0.006 * hard + 0.032 * soft)
+          : landingGain * (0.044 * (1 - 0.85 * cover) * hard + 0.078 * soft)
       }
     }
     let next = first
@@ -128,10 +128,10 @@ export function materialSound(score: FilmScore, scale: number) {
       const end = following && !following.start && !following.resume ? following.t : s.t + (next === first ? 0.042 : 0.012)
       // Only the suction rim touches the pane. Pour nozzles stay aloft.
       if (vacuum) {
-        seal ??= glassContact(track, i, seed, a.touch * (1 - depth) * 0.62, 0.61)
+        seal ??= glassContact(track, i, seed, a.touch * (1 - depth) * 0.36, 0.42)
         const distance = following && !following.start && !following.resume ? Math.hypot(following.x - s.x, following.y - s.y) : 0
         const speed = (distance * sampleRate) / Math.max(1, (end - s.t) * scale)
-        seal(at(end), s.touch * (1 - depth) * Math.sqrt(speed / (550 + speed)))
+        seal(at(end), 0.55 * s.touch * (1 - depth) * Math.sqrt(speed / (550 + speed)))
       }
       const dt = next === first ? 0.042 : s.t - (s.resume ?? previous.t)
       const flux = Math.sqrt(dose / (dose + 24000 * Math.max(0.001, dt)))
