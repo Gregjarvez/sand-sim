@@ -72,13 +72,14 @@ export function proposalLines(answer: Answer) {
           ' · gaze ' + b.gaze + ' · ears ' + b.ears + (b.pause ? ' · pause ' + b.pause + 's' : '') +
           (b.chirp === 'none' ? '' : ' · ' + b.chirp + ' chirp'))
     }
+    const where = (s.phase && s.phase !== 'drawing' ? s.phase + ' ' : '') + s.at
     if (s.angle === 'Keep') {
-      line(s.at + '% · Pip · ' + (s.pip ?? 'acting') + ' · keep existing shot')
+      line(where + '% · Pip · ' + (s.pip ?? 'acting') + ' · keep existing shot')
       acting()
       continue
     }
     line(
-      s.at +
+      where +
         '% · ' +
         s.angle +
         ' · ' +

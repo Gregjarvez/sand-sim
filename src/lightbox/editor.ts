@@ -1563,10 +1563,11 @@ async function generatePhoto() {
     const answer = await requestStudio({
       provider: plan.provider,
       model: plan.model,
-      question: 'Create a new sand drawing and camera story for this fitted photo. Return an artist plan with subject-specific regions and camera shots. Choose the order and pacing creatively for this image. Show tool context between brief close-ups and save a clear reveal. When Scout is visible, use acting to direct one or two brief Pip gestures with intentional gaze and ear movement that fit the subject unless the brief asks otherwise. ' +
+      question: 'Direct a new sand film of this fitted photo. You have complete creative freedom: return the artist plan, and any shots, Pip performance, marks and setting changes (sands, light, room, tray, machine, sound, format) your vision needs. ' +
         (select('image-palette').value === 'auto'
-          ? 'Choose the palette and sands that make this subject look its best. '
-          : 'The user chose the ' + select('image-palette').value + ' palette. ') + plan.direction,
+          ? 'The sand palette is yours to choose. '
+          : 'The user chose the ' + select('image-palette').value + ' palette. ') +
+        (plan.direction ? 'The user\'s brief: ' + plan.direction : 'There is no brief beyond the photo.'),
       scene: JSON.stringify(scene),
       history: [],
       attachment: 'photo',
@@ -1576,7 +1577,8 @@ async function generatePhoto() {
     if (current !== strokes || story !== edit || controller || pointer !== undefined ||
       JSON.stringify(scene) !== JSON.stringify(studioScene()))
       throw Error('The scene changed. Generate again when ready.')
-    if (!answer.artist || !answer.shots.length) throw Error('The provider returned an incomplete plan.')
+    // The shots are optional: the director may keep the automatic cut.
+    if (!answer.artist) throw Error('The provider returned no drawing plan.')
     directing = undefined
     createDrawing(answer, { ...plan, answer })
   } catch (error) {

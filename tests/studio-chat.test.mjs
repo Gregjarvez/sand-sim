@@ -6,7 +6,8 @@ import { join } from 'node:path'
 import { cliModel, consult, models, registry } from '../server/studio.ts'
 import { brief } from '../src/studio/contract.ts'
 import { tools, toolFor } from '../src/lightbox/changer.ts'
-import { directShots, drawMarks } from '../src/studio/direction.ts'
+import { describe, directShots, drawMarks } from '../src/studio/direction.ts'
+import { cues } from '../src/lightbox/story.ts'
 
 const photo = 'data:image/jpeg;base64,/9j/2Q=='
 const request = { history: [], scene: '{}', question: 'What stands out?', attachment: 'photo', image: photo }
@@ -30,6 +31,7 @@ for (const provider of ['codex', 'claude']) {
         assert.ok(schema.properties.marks.items.required.includes('material'))
         assert.ok(schema.properties.shots.items.required.includes('pip'))
         assert.ok(schema.properties.shots.items.required.includes('acting'))
+        assert.deepEqual(schema.properties.shots.items.properties.phase.anyOf[0].enum, ['opening', 'drawing', 'reveal'])
         assert.ok(schema.properties.changes.items.properties.control.enum.includes('light-brightness'))
         assert.deepEqual(schema.properties.marks.items.properties.tool.enum, Object.keys(tools))
         await writeFile(directory + '/result.json', JSON.stringify(reply))
@@ -120,26 +122,42 @@ test('only a photo can trigger an artist proposal and invalid replies cannot be 
   await assert.rejects(consult({ ...request, provider: 'claude' }, new AbortController().signal, invalid))
 })
 
-test('camera inserts respect machine exchanges, retain the reveal and preserve neighbouring edits', () => {
+test('the director places shots exactly where it asks, in the opening, over a tool change and in the reveal', () => {
   const score = { duration: 20, firstContact: 0, samples: [{ t: 2 }, { t: 18 }] }
   const shots = [
     { start: 0, end: 0.1, name: 'Tool' },
     { start: 0.1, end: 0.4, name: 'Wide', stop: 8 },
     { start: 0.4, end: 0.6, name: 'Tool' },
     { start: 0.6, end: 0.9, name: 'Side' },
-    { start: 0.9, end: 1, name: 'Reveal' },
+    { start: 0.9, end: 1, name: 'Reveal', pip: 'auto' },
   ]
-  const shot = { at: 50, seconds: 2, angle: 'Detail', motion: 'still', speed: 'slow', zoom: 110, light: 'keep' }
-  const edit = directShots(score, shots, [shot])
-  assert.deepEqual(
-    edit.map((m) => m.name),
-    ['Tool', 'Wide', 'Tool', 'Detail', 'Side', 'Reveal'],
-  )
-  assert.equal(edit[1].stop, 8)
-  assert.equal(edit[2].start, 0.4)
-  assert.equal(edit[3].start, 0.6)
+  const shot = { seconds: 2, angle: 'Detail', motion: 'still', speed: 'slow', zoom: 110, light: 'keep' }
+  const edit = directShots(score, shots, [
+    { ...shot, phase: 'opening', at: 0, seconds: 1, angle: 'Above' },
+    // Longer than the old 2.6 s cap on close-ups.
+    { ...shot, at: 12.5, seconds: 4 },
+    // Over a tool change, which the editor used to protect.
+    { ...shot, phase: 'drawing', at: 50 },
+    { ...shot, phase: 'reveal', at: 0, seconds: 1, angle: 'Low' },
+    { ...shot, phase: 'reveal', at: 80, angle: 'Keep', pip: 'celebrate' },
+  ])
+  const at = (m, i) => Math.round(m.start * 100) + '-' + Math.round((edit[i + 1]?.start ?? 1) * 100)
+  assert.deepEqual(edit.map((m, i) => m.name + ' ' + at(m, i)), [
+    'Above 0-5', 'Tool 5-10', 'Wide 10-20', 'Detail 20-40', 'Tool 40-50', 'Detail 50-60', 'Side 60-90', 'Low 90-95', 'Reveal 95-100',
+  ])
+  assert.equal(edit[2].stop, 8)
   assert.equal(edit[3].speed, 0.5)
-  assert.equal(edit.at(-1).start, 0.9)
+  assert.deepEqual([edit[7].pip, edit[8].pip], ['celebrate', 'celebrate'])
+  // Saved plans from before phases still land in the drawing.
+  assert.equal(directShots(score, shots, [{ ...shot, at: 50 }])[3].start, 0.5)
+})
+
+test('the director reads the current cut by phase', () => {
+  const score = { duration: 20, firstContact: 0, samples: [{ t: 2 }, { t: 18 }] }
+  const scene = describe(score, cues([{ start: 0, name: 'Tool' }, { start: 0.5, name: 'Side' }, { start: 0.95, name: 'Reveal' }]), 0)
+  assert.deepEqual(scene.phaseSeconds, { opening: 2, drawing: 16, reveal: 2 })
+  const phase = scene.cutColumns.indexOf('phase'), percent = scene.cutColumns.indexOf('percent of phase')
+  assert.deepEqual(scene.cuts.map(c => [c[phase], c[percent]]), [['opening', 0], ['drawing', 50], ['reveal', 50]])
 })
 
 test('Studio maps every physical attachment to a compatible stroke and respects the surface', () => {
@@ -193,7 +211,7 @@ test('a camera insert carries its own Pip reaction and preserves neighbours and 
     volume: null, stop: null, blend: null, orbit: null, brightness: null }
   assert.ok(answer.safeParse({ ...reply, shots: [shot] }).success)
   assert.ok(!answer.safeParse({ ...reply, shots: [{ ...shot, pip: 'unknown' }] }).success)
-  const plan = providerAnswer.parse({ ...reply, shots: [{ ...shot, pip: 'surprise', acting: null }] })
+  const plan = providerAnswer.parse({ ...reply, shots: [{ ...shot, phase: null, pip: 'surprise', acting: null }] })
   const score = { duration: 10, firstContact: 0, samples: [{ t: 0 }, { t: 10 }] }
   const markers = directShots(score, [{ start: 0, end: 1, name: 'Arm', pip: 'focus' }], plan.shots)
   assert.deepEqual(readStory({ markers }).markers.map(m => m.pip), ['focus', 'surprise', 'focus'])
