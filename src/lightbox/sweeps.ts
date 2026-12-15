@@ -1,3 +1,4 @@
+import { rollBlade } from '../engine/blade.ts'
 import { wakeSteps, type Sweep } from '../engine/tray.ts'
 import { bearing, type gestures } from './gesture.ts'
 import { teeth, tine } from './tips.ts'
@@ -30,14 +31,26 @@ export function sweeps(samples: Samples, drawing = false) {
     if (live && start.tip === 'rake' && first === end) break
     // Keep simultaneous teeth adjacent on the solver clock. Seek always
     // commits a whole group, never a partially drawn rake.
-    const emit = (a: Sweep['a'], b: Sweep['b'], time: number) => {
-      steps.push({ a, b, tool, pressure, angle: bearing(b.x, b.y) })
-      times.push(time)
-    }
     function advance(a: Samples[number], b: Samples[number]) {
+      if (tool === 'palm' && b.velocity !== undefined) {
+        rollBlade(a, b, (from, to, u) => {
+          steps.push({ a: from, b: to, tool, pressure: to.pressure, angle: to.angle ?? 0, velocity: to.velocity })
+          times.push(a.t + (b.t - a.t) * u)
+        })
+        return
+      }
+      function emit(from: Sweep['a'], to: Sweep['b'], u: number) {
+        const step: Sweep = { a: from, b: to, tool, pressure, angle: bearing(to.x, to.y) }
+        if (b.velocity !== undefined) {
+          step.velocity = b.velocity
+          step.pressure = a.pressure + (b.pressure - a.pressure) * u
+        }
+        steps.push(step)
+        times.push(u === 1 ? b.t : a.t + (b.t - a.t) * u)
+      }
       // Most stylus moves already fit in one step. Keep the two original
       // contacts in that case and avoid allocations while drawing.
-      if (a.tip !== 'rake' && intervals(a, b) === 1) return emit(a, b, b.t)
+      if (a.tip !== 'rake' && intervals(a, b) === 1) return emit(a, b, 1)
       const traces = a.tip === 'rake' ? teeth.map((i) => ({ p: tine(a, i), q: tine(b, i) })) : [{ p: a, q: b }]
       let count = 1
       for (const { p, q } of traces) count = Math.max(count, intervals(p, q))
@@ -46,7 +59,7 @@ export function sweeps(samples: Samples, drawing = false) {
         for (const { p, q } of traces) {
           const from = j === 1 ? p : interpolate(p, q, (j - 1) / count)
           const to = j === count ? q : interpolate(p, q, u)
-          emit(from, to, a.t + (b.t - a.t) * u)
+          emit(from, to, u)
         }
       }
     }
@@ -60,6 +73,7 @@ export function sweeps(samples: Samples, drawing = false) {
       const d = Math.hypot(b.x - a.x, b.y - a.y)
       const spacing = Math.min(5, Math.max(1.8, 0.75 * b.r))
       if (
+        b.velocity === undefined &&
         d < spacing &&
         Math.abs(b.r - a.r) < 1 &&
         (i < end || live) &&

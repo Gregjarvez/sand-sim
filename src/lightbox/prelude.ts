@@ -256,7 +256,9 @@ export function timeline(
   const span = motion.samples.at(-1)?.t ?? 0
   const away = pivot && toolPlan && !toolPlan.bridge ? retreatTime : 0
   const drawing = toolPlan ? toolPlan.end + 1.6 + away : pivot ? Math.max(span + 1.6, span / 0.864) : motion.duration
-  const duration = lead + (motion.samples.length ? drawing + extra : 1)
+  // Unscheduled motion already includes its final hold in motion.duration.
+  const hold = toolPlan || pivot ? motion.samples.at(-1)?.hold ?? 0 : 0
+  const duration = lead + (motion.samples.length ? drawing + hold + extra : 1)
   function pose(t: number): Pose | undefined {
     if (t < 0) return
     if (t < lead) return pickup(t, target)
@@ -264,7 +266,12 @@ export function timeline(
       const visit = toolPlan.at(t - firstContact)
       if (visit) {
         const { x, y, z, nozzle } = visit.pose
-        return { ...leave, x, y, outlet: nozzle, serviceHeight: z }
+        const contact = visit.pose.phase === 'Lower' ? visit.event.to : visit.event.from
+        return {
+          ...leave, x, y, outlet: nozzle, serviceHeight: z,
+          bladeAngle: contact?.tool === 'palm' ? contact.angle : undefined,
+          lift: visit.event.from?.hold ? Math.min(1, z / 46) : leave.lift,
+        }
       }
     }
     return motion.pose(t - lead - (startsAtBowl ? 0 : motion.intro))

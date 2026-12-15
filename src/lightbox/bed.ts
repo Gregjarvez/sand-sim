@@ -1,6 +1,6 @@
 import { warmLight, type Backlight } from './backlight.ts'
 import { evenLight, type GlowField } from './localLight.ts'
-import { bareSeed, rollTime } from './grains.ts'
+import { applyContact, bareSeed, rollTime } from './grains.ts'
 import { clusters, type Clump } from './clumps.ts'
 import { createTray } from '../engine/tray.ts'
 import { flight } from './quill.ts'
@@ -9,7 +9,6 @@ import { supplyForFilm, transforms, type PourFrame } from './deposition.ts'
 import type { Material } from './film.ts'
 import { bloom, height, sand, width } from './sand.ts'
 import { sweeps } from './sweeps.ts'
-import { teeth, tine } from './tips.ts'
 import { transmission } from './transmission.ts'
 
 type Samples = ReturnType<typeof gestures>['samples']
@@ -80,24 +79,8 @@ export function flatBed(bare = false): Bed {
         const prev = s.start ? s : samples[count - 2]
         if (s.clump && s.action === 'pour') clumps.add(s, Math.hypot(s.x - prev.x, s.y - prev.y), count)
         else if (clumps.pieces.length) clumps.disturb(s)
-        if (s.action === 'pour') {
-          const impact = arrives(s)
-          bed.sprinkle(
-            s.x, s.y, s.r,
-            Math.hypot(s.x - prev.x, s.y - prev.y),
-            s.touch, s.attachment,
-            time - impact < rollTime ? impact : undefined,
-            s.material,
-          )
-        } else if (s.action === 'lift') {
-          bed.push(s.x, s.y, s.r, 0, 0, 'finger', s.touch, true)
-        } else if (s.tip === 'rake') {
-          for (const index of teeth) {
-            const a = tine(prev, index),
-              b = tine(s, index)
-            bed.push(b.x, b.y, b.r, b.x - a.x, b.y - a.y, s.tool, s.pressure)
-          }
-        } else bed.push(s.x, s.y, s.r, s.x - prev.x, s.y - prev.y, s.tool, s.pressure)
+        const impact = arrives(s)
+        applyContact(bed, s, prev, time - impact < rollTime ? impact : undefined)
       }
       bed.paint(material, backlight, time, glow)
     },

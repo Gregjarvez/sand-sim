@@ -417,7 +417,9 @@ export function pivotPath(
     }
     return { x0: clamp(x0, 0, width), x1: clamp(x1, 0, width), y0: clamp(y0, 0, height), y1: clamp(y1, 0, height) }
   }
-  const finalExchange = toolPlan?.exchanges.at(-1)
+  // A bridge has no final rack return. Its last transfer may precede an
+  // entire scene, so anchor the reveal to the actual last contact.
+  const finalExchange = toolPlan?.bridge ? undefined : toolPlan?.exchanges.at(-1)
   const liftTime = finalExchange ? firstContact + finalExchange.cleared : lastContact + lifted * tail
   // Stop partway back to the rack, before the tool is set down.
   const approach = finalExchange?.stops.find(s => s.phase === 'Approach')

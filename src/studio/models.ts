@@ -5,9 +5,10 @@ const key = (provider: string) => 'sand-studio.model.' + provider
 
 // The Model menu follows the AI provider. Each provider remembers its own
 // choice on this device; "CLI default" leaves the choice to the CLI.
-export function modelPicker() {
-  const provider = document.getElementById('image-provider') as HTMLSelectElement
-  const model = document.getElementById('image-model') as HTMLSelectElement
+let available: ReturnType<typeof studioModels> | undefined
+export function modelPicker(prefix = 'image') {
+  const provider = document.getElementById(prefix + '-provider') as HTMLSelectElement
+  const model = document.getElementById(prefix + '-model') as HTMLSelectElement
   let list: ModelList | undefined
   function fill() {
     const choices = list?.[provider.value as Brief['provider']] ?? []
@@ -29,7 +30,7 @@ export function modelPicker() {
     }
   })
   fill()
-  void studioModels().then((models) => {
+  void (available ??= studioModels()).then((models) => {
     list = models
     fill()
   })

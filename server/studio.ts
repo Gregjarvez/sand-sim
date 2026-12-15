@@ -1,3 +1,4 @@
+import { directions, sequencePlan } from '../src/studio/sequence.ts'
 import { execFile } from 'node:child_process'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
@@ -315,6 +316,19 @@ export async function consult(
   signal: AbortSignal,
   model = registry.languageModel(`${request.provider}:${request.model ?? 'default'}`),
 ) {
+  if (request.intent === 'compose') {
+    const { output } = await generateText({
+      model, system: directions, maxRetries: 0, abortSignal: signal,
+      output: Output.object({ schema: sequencePlan }),
+      messages: [{ role: 'user', content: [
+        { type: 'text', text: request.question },
+        ...(request.image ? [{
+          type: 'image' as const, image: Buffer.from(request.image.split(',')[1], 'base64'), mediaType: 'image/jpeg',
+        }] : []),
+      ] }],
+    })
+    return output
+  }
   const rushes = request.attachment === 'review'
   const task = tasks[rushes ? 'review' : request.intent ?? 'chat']
   const { output } = await generateText({

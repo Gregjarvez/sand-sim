@@ -1,0 +1,62 @@
+import type { Stroke } from './sand.ts'
+import type { Contact } from './gesture.ts'
+
+// A scene ends on a real stroke. Its timing follows refills, tool changes
+// and machine settings. No extra bed, bitmap or scene clock is required.
+type Mark = Stroke & { scene?: string; composition?: string }
+export type Scene = { title: string; end: number; hold: number }
+export function scenes(strokes: Mark[]): Scene[] {
+  const result: Scene[] = []
+  strokes.forEach(({ scene, hold }, end) => {
+    if (strokes[end].points.length && typeof scene === 'string' && scene.trim()) result.push({ title: scene, end, hold: hold ?? 2 })
+  })
+  return result
+}
+
+export function compositionTitle(strokes: Mark[]) {
+  return strokes[0]?.composition
+}
+
+export function finishScene(strokes: Mark[], title: string, hold = 3, end = strokes.length - 1, name = 'My composition'): Stroke[] {
+  if (!strokes[end]?.points.length) return strokes
+  const next = strokes.slice()
+  next[0] = { ...next[0], composition: compositionTitle(next) ?? name }
+  next[end] = { ...next[end], scene: title.trim().slice(0, 48) || 'Untitled', hold: Math.max(1, Math.min(12, hold)) }
+  return next
+}
+
+export function appendScene(previous: Stroke[], marks: Stroke[], title?: string) {
+  if (!marks.length) return previous
+  const list = scenes(previous)
+  const current = previous.length && list.at(-1)?.end !== previous.length - 1
+    ? finishScene(previous, 'Scene ' + (list.length + 1)) : previous
+  return finishScene(current.concat(marks), title ?? 'Scene ' + (scenes(current).length + 1))
+}
+
+export function compose(name: string, parts: { title: string; strokes: Stroke[] }[]) {
+  let result: Stroke[] = []
+  for (const part of parts) {
+    if (!part.strokes.length) continue
+    result = finishScene(result.concat(part.strokes), part.title, 4, result.length + part.strokes.length - 1, name)
+  }
+  return result
+}
+
+export function sceneTimes(strokes: Stroke[], samples: Contact[], first: number, duration: number) {
+  const list = scenes(strokes)
+  if (!list.length) return []
+  const ends: number[] = []
+  for (let i = 0; i < samples.length; i++)
+    if (!samples[i + 1] || samples[i + 1].start) ends.push(i)
+  let index = -1
+  const byStroke = strokes.map(s => s.points.length ? ends[++index] : -1)
+  return list.map(scene => {
+    const i = byStroke[scene.end]
+    const last = samples[i]
+    const next = samples[i + 1]
+    const until = next ? first + next.t : duration
+    const from = Math.min(until, first + (last.parkedAt ?? (last.t + 0.35)))
+    const reveal = next ? Math.min(until, from + scene.hold / 2) / duration : 1
+    return { ...scene, from: from / duration, until: until / duration, reveal }
+  })
+}

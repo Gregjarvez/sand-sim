@@ -16,7 +16,7 @@ The Inspector on the right has six tabs. Press 1 to 6 to switch.
 
 | Tab | What it holds |
 | --- | --- |
-| Draw | Example drawings, a blank tray, **Draw a path** and the tool for the next mark |
+| Draw | Compositions, example drawings, a blank tray, **Draw a path** and gestures for the next mark |
 | Photo | **Photo library**, AI Director, Studio chat, local conversion and manual tracing. Drop a photo anywhere on the window to start |
 | Look | Setting, table object, table light, tray and sand |
 | Camera | Story timeline, shot settings and manual camera |
@@ -56,6 +56,28 @@ Choosing **Landscape 16:9** turns the film to landscape, and choosing **Vertical
 Choose **1080p · 60 fps** for the final film, **1080p · 30 fps** for a smaller file or **720p · 30 fps · draft** for a quick check. **4K · 2160p** renders 3840 × 2160, or 2160 × 3840 for a vertical film, at 60 or 30 fps, mainly for YouTube, which gives 4K uploads a better codec and bitrate that also helps 1080p viewers. TikTok and Reels play at 1080p. At 4K, Mica, the machine, the tray and the room are drawn at full resolution, and the sand shows its individual grain faces in wide shots too. The light through the sand comes from the same 1360 × 924 field at every size, so the shapes of the marks are no sharper than at 1080p. On an M5 Pro a 10-minute photo film took about 6 minutes at 1080p · 60 fps, about 17 minutes at 4K · 30 fps and about 40 minutes at 4K · 60 fps. **Speed** renders a 2×, 4×, 8× or 12× time-lapse of long drawings, such as photo conversions. A 12× photo film runs about a minute, for a Short. Time-lapses are silent, so add music in your editor. The sheet shows the length, size and file name before you start. Progress and the time left appear in the sheet and the tab title. You can close the sheet while it renders and reopen it from the header. **Cancel export** stops it.
 
 Under **Still**, save **This frame** or the **Finished** drawing as PNG or JPEG in the same formats, or **Copy** it to paste into another tool. Files are named after the drawing, format and time, for example `sand-bloom-9x16-20261213-0905.mp4`.
+
+### Compose a sand film
+
+Open **Draw → Compositions → The Last Light** for a landscape performance. The skiff sails under a sun that becomes a lighthouse beacon, then an owl’s eye. All three scenes use one tray. The robot parks at each break to show the picture. Selecting this example sets the film to 16:9, across the tray, with river sand and the pivot arm. Undo restores the previous drawing and settings.
+
+#### Compose with AI
+
+Under **Draw → Compositions → Compose with AI**, select an **AI example** to preview it locally. In *The Shape of Sound*, a drop becomes a bead on a vibrating string, then the breast of a bird. *The Flower Sees* was generated from two reference drawings. The centre of a flower becomes a pupil.
+
+For a new performance, run the dev server and sign in to Codex CLI or Claude Code CLI. Choose **Conceptual** for a story driven by a changing symbol or **Abstract** for rhythm, geometry and negative space. Enter an idea, add up to four reference images, or do both. Try “An eclipse becomes a clock, then a seed. Keep the first two scenes quiet and let the last one burst open.”
+
+**Generate composition** sends the brief, approach and optional reduced JPEG contact sheet to the selected provider. Images appear in selection order, left to right and top to bottom. The AI interprets them together and chooses one recurring shape, a circle, seed, diamond or crescent. It plans two to five scenes with original curves, gestures, repetitions and transitions. The robot works around the shared shape on one bed of sand. The reference pictures are never placed on the tray.
+
+Review the simulated reveals in warm light. **Apply composition** replaces the film in one undoable edit, using landscape framing, river sand and the pivot arm. Existing light settings can change its appearance. Scene names, holds and physical strokes save with the drawing. The reference sheet and unaccepted proposal stay in the current page. Cancel leaves the open film unchanged.
+
+#### Build scenes by hand or from individual photos
+
+For your own film, choose **Landscape 16:9** for YouTube. Start from **Bare glass**, a layered example or a converted photo. You can keep any of these as a single drawing or continue on the same tray.
+
+- **Draw by hand.** After placing the first marks, select **Finish scene 1** in Draw. Select **Draw a path** to continue over the last picture. The **Gesture** menu includes Dust, Sprinkle, Pour and Dab for deposits, Sweep and Bank for broad cuts, Feather and Smudge for shading, and Carve, Comb and Flick for detail. Adjust the width and peak pressure or flow. On release the robot fits the pressure and speed changes to the completed path. Finish each new scene when its picture is ready.
+- **Continue with a photo.** Select **Choose next photo** in Draw, then **Transform into next scene** in Photo. Local AI or Classic reconstructs the existing tray and plans the changes in light and shade. This closes any unfinished scene and adds the new one. For a shared detail like the beacon, align it in the fitted images or shape it by hand. The planner compares sand coverage and does not identify shared objects. **Replace drawing** and AI Director generation start a separate drawing.
+- **Review and export.** Select a time in Draw to jump to the completed picture. Rename scenes and set each pause between 1 and 12 seconds. The automatic Story cut shows the tray during scene breaks. An edited camera track takes priority. Scene names stay in the editor. Export renders the entire performance, including transitions and holds.
 
 ### Draw
 

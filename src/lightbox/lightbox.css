@@ -2348,6 +2348,7 @@
 .art #photo-chat .row select {
   width: auto;
 }
+#artist-idea,
 #image-brief,
 #chat-question {
   width: 100%;
@@ -2424,3 +2425,62 @@
 #chat-state:empty {
   display: none;
 }
+
+.kit #performance {
+  width: 100%;
+  align-items: center;
+  padding: 8px;
+}
+.kit #performance > svg { margin-left: auto; width: 15px; }
+.kit .sequence { display: flex; gap: 2px; width: 40%; overflow: hidden; border-radius: 5px; }
+.kit .sequence canvas { width: calc((100% - 4px) / 3); height: 42px; object-fit: cover; }
+.kit #scene-list > div {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 6px;
+  align-items: center;
+  margin-top: 8px;
+}
+.kit #scene-list button {
+  font: 11px var(--mono, monospace);
+  padding: 6px;
+  color: var(--soft);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.kit #scene-list [aria-current=true] button {
+  color: var(--accent-text);
+  background: var(--accent-soft);
+  border-color: var(--accent-line);
+}
+.kit #scene-list input {
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  min-width: 0;
+  padding: 6px 4px;
+  border: 1px solid transparent;
+  background: transparent;
+  border-radius: 5px;
+}
+.kit #scene-list input:is(:hover,:focus) { border-color: var(--line-strong); }
+.kit #scene-list select { width: 66px; font-size: 11px; }
+
+#ai-artist {
+  margin: 10px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+}
+#ai-artist summary { color: var(--accent-text); cursor: pointer; }
+#artist-fields { min-width: 0; margin: 0; padding: 0; border: none; }
+#ai-artist .primary { width: 100%; min-height: 36px; margin-top: 10px; border-radius: 8px; }
+#artist-sheet, #artist-preview canvas {
+  display: block;
+  width: 100%;
+  border-radius: 8px;
+  margin: 10px 0 6px;
+}
+#artist-preview figure { margin: 14px 0; font-size: 12px; }
+#artist-preview figcaption { margin-top: 4px; line-height: 1.45; color: var(--soft); }
+#artist-status:empty { display: none; }

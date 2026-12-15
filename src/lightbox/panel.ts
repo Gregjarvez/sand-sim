@@ -1,3 +1,4 @@
+import { sequencePanel } from '../studio/sequenceEditor.ts'
 import { chatPanel } from '../studio/chat.ts'
 import { defaultHue, defaultTint } from './backlight.ts'
 import { heads } from './dispenser.ts'
@@ -201,6 +202,19 @@ export function mountPanel() {
     <div class="panels">
     <section class="panel" role="tabpanel" id="panel-draw" aria-labelledby="tab-draw">
       <div class="group">
+        <div class="group-head"><h2>Compositions</h2><small>16:9 · YouTube</small></div>
+        <button id="performance" class="option" aria-pressed="false">
+          <span class="sequence" aria-hidden="true"></span>
+          <span><strong>The Last Light</strong><small>One sun, three scenes</small></span>
+          <i data-lucide="play"></i>
+        </button>
+        ${sequencePanel}
+        <div id="scene-list" role="group" aria-label="Scenes"></div>
+        <button id="finish-scene" class="wide quiet" hidden>Finish scene</button>
+        <button id="next-photo" class="wide" hidden>Choose next photo</button>
+        <p id="scene-note" class="note" hidden></p>
+      </div>
+      <div class="group">
         <div class="group-head"><h2>Start from an example</h2></div>
         <div class="cards examples" role="group" aria-label="Example drawings">
           ${card('bloom', 'Bloom', 'Stylus · one line')}
@@ -224,6 +238,9 @@ export function mountPanel() {
       </div>
       <div class="group">
         <div class="group-head"><h2>Tool</h2></div>
+        <div class="field" id="gesture-field" hidden><label for="gesture">Gesture</label>
+          <select id="gesture"><option value="">Manual</option></select>
+        </div>
         <div class="field" id="contact-label"><label for="contact">Stroke</label>
           <select id="contact"><option value="pour" disabled>Pour sand</option><option value="lift" disabled>Lift sand</option><option value="finger" selected>Clear</option><option value="palm">Soft sweep</option><option value="blend">Blend</option></select>
         </div>
@@ -316,6 +333,7 @@ export function mountPanel() {
           <button id="cancel-image" class="bordered" hidden>Cancel</button>
           <button class="primary" id="convert-image">Create drawing</button>
         </div>
+        <button id="append-image" class="wide" hidden>Transform into next scene</button>
         <section id="image-review" aria-labelledby="review-title" hidden>
           <div class="group-head"><h2 id="review-title">Director’s review</h2><span id="review-verdict"></span></div>
           <p id="review-message"></p>

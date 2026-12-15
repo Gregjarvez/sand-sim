@@ -1,3 +1,6 @@
+import { bladeThickness, momentum, rollBlade } from '../engine/blade.ts'
+import type { Contact as Sample } from './gesture.ts'
+import { teeth, tine } from './tips.ts'
 import { banks, layerOrder, mineral } from './mineral.ts'
 import type { Material } from './film.ts'
 import type { Tool } from './changer.ts'
@@ -286,14 +289,31 @@ export function grains(width: number, height: number, seed = initialSand(width, 
     tool: Contact,
     pressure = 1,
     lift = false,
+    velocity?: number,
+    angle = 0,
   ) {
     // A new contact takes ownership of the grains and can recycle IDs.
     rolling.length = 0
     const blend = tool === 'blend'
-    const l = Math.max(0, Math.floor((cx - r) / cell)),
-      h = Math.min(columns - 1, Math.floor((cx + r) / cell))
-    const t = Math.max(0, Math.floor((cy - r) / cell)),
-      b = Math.min(rows - 1, Math.floor((cy + r) / cell))
+    const pickup = velocity === undefined ? 0.32 : pressure * 0.44
+    const blade = tool === 'palm' && velocity !== undefined
+    const throwScale = velocity === undefined ? 1 : 0.55 + 1.25 * momentum(velocity)
+    const pad = blade ? r * bladeThickness : r
+    const half = r - pad
+    const axisX = blade ? Math.cos(angle) : 0, axisY = blade ? Math.sin(angle) : 0
+    const spanX = pad + half * Math.abs(axisX), spanY = pad + half * Math.abs(axisY)
+    const l = Math.max(0, Math.floor((cx - spanX) / cell)),
+      h = Math.min(columns - 1, Math.floor((cx + spanX) / cell))
+    const t = Math.max(0, Math.floor((cy - spanY) / cell)),
+      b = Math.min(rows - 1, Math.floor((cy + spanY) / cell))
+    // Project onto the straight section, allowing sand at the ends to
+    // flow around the rounded corners instead of striking a circular pad.
+    const along = (u: number, v: number) => Math.max(-half, Math.min(half, u * axisX + v * axisY))
+    function distanceSquared(u: number, v: number) {
+      if (!blade) return u * u + v * v
+      const offset = along(u, v)
+      return (u - offset * axisX) ** 2 + (v - offset * axisY) ** 2
+    }
     let moved = -1
     for (let j = t; j <= b; j++)
       for (let i = l; i <= h; i++) {
@@ -303,17 +323,17 @@ export function grains(width: number, height: number, seed = initialSand(width, 
           const after = next[id],
             u = x[id] / unit - cx,
             v = y[id] / unit - cy
-          const d2 = u * u + v * v
+          const d2 = distanceSquared(u, v)
           // A flat hand catches the upper layers and leaves some grains below.
-          const fraction = d2 / (r * r)
-          const firm = tool === 'finger' ? Math.min(1, (1 - fraction) * 4.6) : 0.84 - 0.45 * fraction
+          const fraction = d2 / (pad * pad)
+          const firm = blade || tool === 'finger' ? Math.min(1, (1 - fraction) * 4.6) : 0.84 - 0.45 * fraction
           // A grazing contact catches only loose grains at the centre.
           // Interpolate into the full contact profile near firm pressure.
           const fade = Math.max(0, (pressure - 0.55) / 0.45)
           const chance = lift
             ? pressure * Math.min(1, 2.4 * (1 - fraction))
             : blend
-              ? 0.32
+              ? pickup
               : pressure === 1
                 ? firm
                 : pressure * (1 - fraction) ** 2 * (1 - fade) + fade * firm
@@ -332,6 +352,11 @@ export function grains(width: number, height: number, seed = initialSand(width, 
       }
     const distance = Math.sqrt(dx * dx + dy * dy)
     const drag = distance ? Math.min(1, (r * 0.22) / distance) : 0
+    // Only the normal component pushes the bank. Friction also carries
+    // some sand along the edge when the blade travels obliquely.
+    const slide = blade ? dx * axisX + dy * axisY : 0
+    const biasX = blade ? (dx - slide * axisX) * 0.75 : dx * drag * 0.46
+    const biasY = blade ? (dy - slide * axisY) * 0.75 : dy * drag * 0.46
     while (moved !== -1) {
       const id = moved
       moved = next[id]
@@ -343,8 +368,10 @@ export function grains(width: number, height: number, seed = initialSand(width, 
       }
       const px = x[id] / unit,
         py = y[id] / unit
-      let nx = px - cx + dx * drag * 0.46,
-        ny = py - cy + dy * drag * 0.46
+      const offset = blade ? along(px - cx, py - cy) : 0
+      const ox = cx + axisX * offset, oy = cy + axisY * offset
+      let nx = px - ox + biasX,
+        ny = py - oy + biasY
       let norm = Math.sqrt(nx * nx + ny * ny)
       if (norm < 0.001) {
         const a = 6.2831853 * random()
@@ -358,13 +385,13 @@ export function grains(width: number, height: number, seed = initialSand(width, 
       // the finger. Loose grains slip sideways and roll down crowded banks.
       const kind = kinds[id]
       const runout = kind ? mineral[layerOrder[kind - 1]].runout : 1
-      const reach = r + 0.25 + random() * (0.65 + 0.046 * r) * runout
-      const ax = blend ? px + dx * drag : cx + nx * reach
-      const ay = blend ? py + dy * drag : cy + ny * reach
+      const reach = pad + 0.25 + random() * (0.65 + 0.046 * r) * runout * throwScale
+      const ax = blend ? px + dx * drag : ox + nx * reach + slide * axisX * 0.32
+      const ay = blend ? py + dy * drag : oy + ny * reach + slide * axisY * 0.32
       let qx = x[id],
         qy = y[id],
         score = Infinity
-      const spread = blend ? r * 0.8 : 2.7 + 0.32 * r
+      const spread = (blend ? r * 0.8 : 2.7 + 0.32 * r) * throwScale
       for (let k = 0; k < 5; k++) {
         const out = blend ? 0 : spread * runout * random() * random()
         const side = spread * (random() - 0.5) * (k === 0 ? 0.18 : 1.27)
@@ -378,7 +405,7 @@ export function grains(width: number, height: number, seed = initialSand(width, 
         if (tx < 0 || ty < 0 || tx > xmax || ty > ymax) continue
         const ux = tx / unit - cx,
           uy = ty / unit - cy
-        const trapped = !blend && ux * ux + uy * uy < r * r
+        const trapped = !blend && distanceSquared(ux, uy) < pad * pad
         const cost = loads[bucket(tx, ty)] + out * 2.1 + (trapped ? 1000 : 0)
         if (cost < score) {
           score = cost
@@ -411,5 +438,32 @@ export function grains(width: number, height: number, seed = initialSand(width, 
     get y() {
       return y
     },
+  }
+}
+
+// Playback and the photo planner must agree on both the displaced grains
+// and RNG state. Only playback supplies an impact time for animated rolls.
+export function applyContact(
+  bed: Pick<ReturnType<typeof grains>, 'push' | 'sprinkle'>,
+  s: Sample,
+  prev: Sample,
+  impact?: number,
+) {
+  if (s.start) prev = s
+  if (s.action === 'pour') {
+    bed.sprinkle(s.x, s.y, s.r, Math.hypot(s.x - prev.x, s.y - prev.y), s.touch, s.attachment, impact, s.material)
+  } else if (s.action === 'lift') {
+    bed.push(s.x, s.y, s.r, 0, 0, 'finger', s.touch, true)
+  } else if (s.tip === 'rake') {
+    for (const index of teeth) {
+      const a = tine(prev, index), b = tine(s, index)
+      bed.push(b.x, b.y, b.r, b.x - a.x, b.y - a.y, s.tool, s.pressure, false, s.velocity)
+    }
+  } else if (s.tool === 'palm' && s.velocity !== undefined) {
+    rollBlade(prev, s, (a, b) => {
+      bed.push(b.x, b.y, b.r, b.x - a.x, b.y - a.y, s.tool, b.pressure, false, b.velocity, b.angle)
+    })
+  } else {
+    bed.push(s.x, s.y, s.r, s.x - prev.x, s.y - prev.y, s.tool, s.pressure, false, s.velocity)
   }
 }

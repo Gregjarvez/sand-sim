@@ -1,0 +1,106 @@
+import type { SequencePlan } from './sequence.ts'
+
+// Saved scores from the AI Artist. Rehearsing them uses the same robot and
+// local grain simulation as a new proposal, without another provider call.
+export const examples: SequencePlan[] = [
+  {
+    title: 'The Shape of Sound',
+    motif: {shape: 'circle', x: 50, y: 50, radius: 5.5},
+    scenes: [
+      {
+        title: 'Before the Ripple', transition: 'continue', hold: 4,
+        meaning: 'A point of light hangs in a falling drop.',
+        marks: [
+          { gesture: 'dust', width: 145, copies: 1, rotate: 0, grow: 0,
+            points: [{x: 47, y: 22}, {x: 42, y: 39}, {x: 41, y: 53}, {x: 48, y: 62}, {x: 57, y: 57}] },
+          { gesture: 'pour', width: 34, copies: 1, rotate: 0, grow: 0,
+            points: [{x: 50, y: 8}, {x: 48, y: 24}, {x: 41, y: 42}, {x: 40, y: 54}, {x: 44, y: 62}, {x: 50, y: 65}] },
+          { gesture: 'pour', width: 20, copies: 1, rotate: 0, grow: 0,
+            points: [{x: 50, y: 8}, {x: 52, y: 24}, {x: 59, y: 42}, {x: 60, y: 54}, {x: 56, y: 62}, {x: 50, y: 65}] },
+          { gesture: 'bank', width: 64, copies: 1, rotate: 0, grow: 0,
+            points: [{x: 7, y: 81}, {x: 25, y: 78}, {x: 42, y: 80}, {x: 57, y: 80}, {x: 76, y: 78}, {x: 93, y: 81}] },
+          { gesture: 'carve', width: 12, copies: 1, rotate: 0, grow: 0,
+            points: [{x: 49, y: 22}, {x: 46, y: 34}, {x: 43, y: 45}, {x: 43, y: 53}, {x: 46, y: 59}] },
+          { gesture: 'carve', width: 9, copies: 2, rotate: 0, grow: 6,
+            points: [{x: 19, y: 82}, {x: 32, y: 86}, {x: 50, y: 87}, {x: 68, y: 86}, {x: 81, y: 82}] },
+        ],
+      },
+      {
+        title: 'A Single Note', transition: 'tides', hold: 4,
+        meaning: 'The point becomes a bead on a vibrating string.',
+        marks: [
+          { gesture: 'sweep', width: 115, copies: 2, rotate: 180, grow: 0,
+            points: [{x: 8, y: 48}, {x: 23, y: 33}, {x: 36, y: 35}, {x: 45, y: 46}] },
+          { gesture: 'pour', width: 32, copies: 2, rotate: 180, grow: 0,
+            points: [{x: 7, y: 50}, {x: 17, y: 39}, {x: 27, y: 30}, {x: 36, y: 32}, {x: 45, y: 45}] },
+          { gesture: 'pour', width: 8, copies: 2, rotate: 180, grow: 0,
+            points: [{x: 7, y: 50}, {x: 20, y: 54}, {x: 32, y: 60}, {x: 40, y: 58}, {x: 45, y: 53}] },
+          { gesture: 'carve', width: 16, copies: 2, rotate: 180, grow: 0,
+            points: [{x: 7, y: 49}, {x: 18, y: 37}, {x: 28, y: 28}, {x: 37, y: 31}, {x: 45, y: 44}] },
+          { gesture: 'comb', width: 15, copies: 2, rotate: 180, grow: 0,
+            points: [{x: 10, y: 45}, {x: 19, y: 28}, {x: 28, y: 18}, {x: 37, y: 22}, {x: 44, y: 36}] },
+          { gesture: 'flick', width: 6, copies: 2, rotate: 180, grow: 0,
+            points: [{x: 13, y: 55}, {x: 25, y: 66}, {x: 35, y: 69}, {x: 44, y: 60}] },
+        ],
+      },
+      {
+        title: 'Airborne', transition: 'radiate', hold: 6,
+        meaning: 'The string opens into wings around the bird’s luminous breast.',
+        marks: [
+          { gesture: 'dust', width: 105, copies: 1, rotate: 0, grow: 0,
+            points: [{x: 14, y: 22}, {x: 27, y: 28}, {x: 37, y: 39}, {x: 43, y: 50}, {x: 48, y: 60}] },
+          { gesture: 'pour', width: 42, copies: 1, rotate: 0, grow: 0,
+            points: [{x: 8, y: 16}, {x: 20, y: 19}, {x: 33, y: 27}, {x: 42, y: 39}, {x: 45, y: 51}, {x: 49, y: 60}, {x: 57, y: 55}] },
+          { gesture: 'pour', width: 29, copies: 1, rotate: 0, grow: 0,
+            points: [{x: 54, y: 44}, {x: 61, y: 28}, {x: 71, y: 16}, {x: 83, y: 10}, {x: 92, y: 9}, {x: 81, y: 23}, {x: 68, y: 35}] },
+          { gesture: 'pour', width: 24, copies: 1, rotate: 0, grow: 0,
+            points: [{x: 48, y: 61}, {x: 58, y: 54}, {x: 63, y: 44}, {x: 67, y: 39}, {x: 71, y: 39}, {x: 76, y: 42}] },
+          { gesture: 'carve', width: 14, copies: 3, rotate: -8, grow: 1,
+            points: [{x: 12, y: 20}, {x: 23, y: 29}, {x: 34, y: 39}, {x: 41, y: 52}] },
+          { gesture: 'flick', width: 19, copies: 3, rotate: -10, grow: 0,
+            points: [{x: 46, y: 60}, {x: 40, y: 70}, {x: 29, y: 79}, {x: 15, y: 86}] },
+        ],
+      },
+    ],
+  },
+  {
+    title: 'The Flower Sees',
+    motif: {shape: 'circle', x: 50, y: 43, radius: 8.5},
+    scenes: [
+      {
+        title: 'First Light', transition: 'continue', hold: 4,
+        meaning: 'The luminous circle becomes the heart of a flower opening to the world.',
+        marks: [
+          { gesture: 'dust', width: 56, copies: 2, rotate: 180, grow: 0,
+            points: [{x: 42.4, y: 43}, {x: 44.6, y: 35.1}, {x: 50, y: 31.8}, {x: 55.4, y: 35.1}, {x: 57.6, y: 43}] },
+          { gesture: 'pour', width: 15, copies: 1, rotate: 0, grow: 0,
+            points: [{x: 50, y: 76.5}, {x: 49.3, y: 82}, {x: 47.8, y: 88}, {x: 46.5, y: 94}] },
+          { gesture: 'pour', width: 12, copies: 12, rotate: 30, grow: 0,
+            points: [{x: 48.1, y: 32.8}, {x: 45.9, y: 23.4}, {x: 46.7, y: 14.5}, {x: 50, y: 9}, {x: 53.3, y: 14.5}, {x: 54.1, y: 23.4}, {x: 51.9, y: 32.8}] },
+          { gesture: 'pour', width: 23, copies: 2, rotate: 180, grow: 0,
+            points: [{x: 43, y: 43}, {x: 45, y: 35.7}, {x: 50, y: 32.7}, {x: 55, y: 35.7}, {x: 57, y: 43}] },
+          { gesture: 'feather', width: 10, copies: 12, rotate: 30, grow: 0,
+            points: [{x: 50, y: 31.5}, {x: 49.4, y: 27}, {x: 50, y: 21}] },
+        ],
+      },
+      {
+        title: 'Looking Back', transition: 'tides', hold: 6,
+        meaning: 'The same luminous circle becomes the pupil of an eye looking back at us.',
+        marks: [
+          { gesture: 'sweep', width: 105, copies: 2, rotate: 180, grow: 0,
+            points: [{x: 8, y: 43}, {x: 19, y: 26}, {x: 34, y: 17}, {x: 50, y: 14}, {x: 66, y: 17}, {x: 81, y: 26}, {x: 92, y: 43}] },
+          { gesture: 'dust', width: 53, copies: 2, rotate: 180, grow: 0,
+            points: [{x: 42.5, y: 43}, {x: 44.7, y: 35.2}, {x: 50, y: 32}, {x: 55.3, y: 35.2}, {x: 57.5, y: 43}] },
+          { gesture: 'pour', width: 17, copies: 2, rotate: 180, grow: 0,
+            points: [{x: 8, y: 43}, {x: 17, y: 31}, {x: 32, y: 23}, {x: 50, y: 20}, {x: 68, y: 23}, {x: 83, y: 31}, {x: 92, y: 43}] },
+          { gesture: 'pour', width: 12, copies: 2, rotate: 180, grow: 0,
+            points: [{x: 36.8, y: 43}, {x: 38.6, y: 33.3}, {x: 43.4, y: 26.2}, {x: 50, y: 23.6}, {x: 56.6, y: 26.2}, {x: 61.4, y: 33.3}, {x: 63.2, y: 43}] },
+          { gesture: 'pour', width: 25, copies: 2, rotate: 180, grow: 0,
+            points: [{x: 43, y: 43}, {x: 45, y: 35.7}, {x: 50, y: 32.7}, {x: 55, y: 35.7}, {x: 57, y: 43}] },
+          { gesture: 'carve', width: 8, copies: 2, rotate: 180, grow: 0,
+            points: [{x: 12, y: 43}, {x: 22, y: 33.5}, {x: 31, y: 29.8}, {x: 36, y: 29}] },
+        ],
+      },
+    ],
+  },
+]
