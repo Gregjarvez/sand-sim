@@ -7,6 +7,7 @@ import { toolFor } from './changer.ts'
 import { gestures } from './gesture.ts'
 import { grains, bareSeed } from './grains.ts'
 import { layerOrder, mineral, pigment } from './mineral.ts'
+import { revealZones } from './reveal.ts'
 import { height, width, randomSource, type Stroke, type Point } from './sand.ts'
 import type { Material } from './film.ts'
 
@@ -26,6 +27,8 @@ export type PhotoOptions = {
   relief: number
   passes: number
   material: Material
+  // Hold the subject's key detail back for a reveal. On unless set false.
+  reveal?: boolean
 }
 const clamp = (v: number) => Math.max(0, Math.min(1, v))
 
@@ -180,12 +183,28 @@ export function interpret(pixels: Uint8ClampedArray, options: PhotoOptions, guid
     measure(record)
   }
   // Late regions are held back until the rest of the picture is done, so
-  // their colour or feature arrives last instead of in every pass.
+  // their colour or feature arrives last instead of in every pass. Without
+  // a director's plan, the setting goes down before the subject and the
+  // subject's key detail lands last, for a reveal.
   const late = directed ? lateZone(options.regions!, cols, rows, scale) : undefined
-  const budget = (pass: number) => {
-    const extra = guidance ? [400, 520, 610, 830, 480][pass] : pass === 3 ? 880 : 400
-    return Math.round(120 + options.detail * extra)
-  }
+  const zones = late ? { mask: late.mask, shares: [1 - late.share, late.share] }
+    : options.regions === undefined && options.passes > 0 && options.reveal !== false
+      ? revealZones(luma, edges, cols, rows, guidance?.focus, guidance?.contour) : undefined
+  // Samples within a coarse pour of each zone, one bit per zone.
+  const margins = zones && reach(zones.mask, Math.ceil(40 / scale), cols, rows)
+  // Strokes per pass, before and with detail. A local conversion spends
+  // them where the film shows a change: the base, broad blade sweeps,
+  // the 8 px pass that carries most of the picture, then the
+  // contour-guided micro pass. The 16 px pours and the 4 px pass took
+  // minutes for corrections nobody saw. A director's plan keeps every
+  // pass for its timed opening.
+  const [fixed, extra] = directed ? [[120, 120, 120, 120, 120], [400, 520, 610, 830, 480]]
+    : guidance ? [[100, 20, 120, 0, 60], [300, 60, 450, 0, 60]]
+      : [[100, 60, 100, 60], [350, 150, 350, 250]]
+  const budget = (pass: number) => Math.round(fixed[pass] + options.detail * extra[pass])
+  // Refinement passes for each setting of Refinements.
+  const refinements = guidance && !directed ? [1, 2, 4].slice(0, options.passes && options.passes + 1)
+    : Array.from({ length: options.passes }, (_, i) => i + 1)
   // Walk neighbouring patches of similar required flow. Keep following
   // the same heading until a contour turns or the correction changes sign.
   function layer(pass: number, limit = budget(pass), before?: Float32Array, zone?: number) {
@@ -201,14 +220,21 @@ export function interpret(pixels: Uint8ClampedArray, options: PhotoOptions, guid
     const size = step * scale
     const fine = size === 2
     const opening = directed && pass === 0
+    // A local conversion's 16 px pass only clears, with the blade.
+    const sweeps = pass === 1 && !!guidance && !directed
     let start: Point | undefined,
       bestInterest = 0
     for (let i = 0; i < need.length; i++) {
       const x = (i % w) * step,
         y = Math.floor(i / w) * step
-      if (late && zone !== undefined) {
+      let spill = false
+      if (zones && zone !== undefined) {
         const centre = Math.min(rows - 1, y + (step >> 1)) * cols + Math.min(cols - 1, x + (step >> 1))
-        if (late.mask[centre] !== zone) continue
+        if (zones.mask[centre] !== zone) {
+          // Refinements may lift what this zone's pours spilled next door.
+          if (!pass || !((margins![centre] >> zone) & 1)) continue
+          spill = true
+        }
       }
       let want = 0,
         have = 0,
@@ -244,6 +270,7 @@ export function interpret(pixels: Uint8ClampedArray, options: PhotoOptions, guid
       // fine structure within the subject, never individual grain noise.
       if (fine && contour + focus * Math.min(0.5, edge * 4) < 0.18) continue
       const diff = want - have
+      if ((spill || sweeps) && diff >= 0) continue
       const change = Math.abs(Math.exp(-extinction * want) - Math.exp(-extinction * have))
       if (change < (pass === 0 ? 0.02 : 0.045 + (0.1 - options.detail * 0.09) / step) || Math.abs(diff) < 0.045)
         continue
@@ -339,11 +366,18 @@ export function interpret(pixels: Uint8ClampedArray, options: PhotoOptions, guid
     }
     // A finite detail budget keeps busy photographs playable. Strong,
     // connected edges take precedence over isolated low-contrast noise.
+    // A lone fine dab costs a full approach for a few pixels nobody sees
+    // in the film. Keep it only if it ranks with the connected paths.
+    const runs = paths.filter(p => p.stroke.points.length > 1).map(p => p.rank).sort((a, b) => a - b)
+    const tapFloor = pass >= 2 ? runs[Math.floor(runs.length / 2)] ?? 0 : 0
     const selected = paths
+      .filter(p => p.stroke.points.length > 1 || p.rank >= tapFloor)
       .sort((a, b) => b.rank - a.rank)
       .slice(0, limit)
       .map((p) => p.stroke)
-    const batches = new Map<string, Stroke[]>()
+    // Start with the tool already on the arm to save a trip to the rack.
+    const mounted = strokes.at(-1) && toolFor(strokes.at(-1)!)
+    const batches = new Map<string, Stroke[]>(mounted ? [[mounted, []]] : [])
     for (const stroke of selected) {
       colour(stroke)
       const tool = toolFor(stroke)
@@ -358,7 +392,7 @@ export function interpret(pixels: Uint8ClampedArray, options: PhotoOptions, guid
   function stage(zone?: number, share = 1) {
     const limit = (pass: number) => Math.max(1, Math.round(budget(pass) * share))
     const base = layer(0, limit(0), undefined, zone)
-    const refinements = limit(1)
+    const first = limit(1)
     let earlyLifts = 0
     if (directed) {
       // Time actual moves, including taps and travel. Shape the first feature
@@ -366,7 +400,7 @@ export function interpret(pixels: Uint8ClampedArray, options: PhotoOptions, guid
       const starts = gestures(base).samples.filter((s) => s.start)
       // Borrow a few marks from the first refinement for each visit. Keep
       // most of that pass for balancing the picture once the base is down.
-      const perVisit = Math.round(refinements / 30)
+      const perVisit = Math.round(first / 30)
       let from = 0
       for (let i = 1; i < starts.length; i++) {
         if (starts[i].t - starts[from].t < (earlyLifts ? 22 : 4)) continue
@@ -377,15 +411,15 @@ export function interpret(pixels: Uint8ClampedArray, options: PhotoOptions, guid
         if (lifts.length) apply(lifts, false)
         earlyLifts += lifts.length
         from = i
-        if (earlyLifts >= refinements / 4) break
+        if (earlyLifts >= first / 4) break
       }
       apply(base.slice(from))
     } else apply(base)
-    if (options.passes > 0) apply(layer(1, refinements - earlyLifts, undefined, zone))
-    for (let pass = 2; pass <= options.passes; pass++) apply(layer(pass, limit(pass), undefined, zone))
+    for (const pass of refinements)
+      apply(layer(pass, pass === 1 ? first - earlyLifts : limit(pass), undefined, zone))
     // Each stage finishes its own fine detail, so a late reveal stays last.
     if (contours) {
-      apply(layer(4, limit(4), undefined, zone))
+      if (!refinements.includes(4)) apply(layer(4, limit(4), undefined, zone))
       const within = (stroke: Stroke) => zone === undefined || zoneOf(stroke) === zone
       const dark = contours.dark.filter(within),
         light = contours.light.filter(within)
@@ -397,22 +431,20 @@ export function interpret(pixels: Uint8ClampedArray, options: PhotoOptions, guid
   }
   const contours =
     guidance && options.passes === 3 && options.detail > 0
-      ? traceContours(guidance, luma, options.detail, options.texture)
+      ? traceContours(guidance, luma, options.detail, options.texture, directed ? 360 : 200)
       : undefined
   // A contour belongs to the zone holding most of its points.
   function zoneOf(stroke: Stroke) {
-    let inside = 0
+    const count = [0, 0, 0]
     for (const [x, y] of stroke.points) {
       const u = Math.min(cols - 1, Math.max(0, x >> shift))
       const v = Math.min(rows - 1, Math.max(0, y >> shift))
-      inside += late!.mask[v * cols + u]
+      count[zones!.mask[v * cols + u]]++
     }
-    return inside * 2 > stroke.points.length ? 1 : 0
+    return count.indexOf(Math.max(...count))
   }
-  if (late) {
-    stage(0, 1 - late.share)
-    stage(1, late.share)
-  } else stage()
+  if (zones) zones.shares.forEach((share, zone) => share > 0 && stage(zone, share))
+  else stage()
   // Reserve relief for small bright flecks against dark textured material.
   // Space the deposits so a continuous light edge cannot turn into a wall.
   const accents: Stroke[] = []
@@ -464,6 +496,25 @@ export function interpret(pixels: Uint8ClampedArray, options: PhotoOptions, guid
   })
   const accentRegion = accent && strokes.some(s => s.material) ? options.regions?.indexOf(accent.region) : undefined
   return { strokes: strokes.concat(route(accents, strokes.at(-1), options.regions), marks), errors, accentRegion }
+}
+
+// Mark every sample within a distance of each zone, one bit per zone.
+function reach(mask: Uint8Array, radius: number, cols: number, rows: number) {
+  const across = new Uint8Array(mask.length),
+    out = new Uint8Array(mask.length)
+  for (let y = 0; y < rows; y++)
+    for (let x = 0; x < cols; x++) {
+      let bits = 0
+      for (let u = Math.max(0, x - radius); u <= Math.min(cols - 1, x + radius); u++) bits |= 1 << mask[y * cols + u]
+      across[y * cols + x] = bits
+    }
+  for (let y = 0; y < rows; y++)
+    for (let x = 0; x < cols; x++) {
+      let bits = 0
+      for (let v = Math.max(0, y - radius); v <= Math.min(rows - 1, y + radius); v++) bits |= across[v * cols + x]
+      out[y * cols + x] = bits
+    }
+  return out
 }
 
 // Clear light the way a sand artist would. A sweep blade opens broad

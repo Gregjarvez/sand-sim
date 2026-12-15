@@ -308,6 +308,7 @@ export function mountPanel() {
           <div class="field"><label for="image-passes">Refinements</label>
             <select id="image-passes"><option value="0">Broad only</option><option value="1">1 pass</option><option value="2">2 passes</option><option value="3" selected>3 passes</option></select>
           </div>
+          <label class="check switch" title="Draw the setting first and the subject's key detail last"><input id="image-reveal" type="checkbox" checked><span>Save the subject for a reveal</span></label>
         </details>
         <p id="image-report" class="report" role="status"></p>
         <div class="row actions">
