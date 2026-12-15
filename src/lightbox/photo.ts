@@ -2,6 +2,7 @@ import type { PhotoPalette, Region } from '../studio/contract.ts'
 import { emphasis } from '../studio/direction.ts'
 import { chooseAccent } from './accent.ts'
 import { traceContours } from './contours.ts'
+import { tones } from './tone.ts'
 import { toolFor } from './changer.ts'
 import { gestures } from './gesture.ts'
 import { grains, bareSeed } from './grains.ts'
@@ -39,10 +40,8 @@ export function interpret(pixels: Uint8ClampedArray, options: PhotoOptions, guid
   if (pixels.length !== count * 4) throw Error('Invalid image size')
   if (guidance && (guidance.focus.length !== count || guidance.contour.length !== count))
     throw Error('AI maps do not match the fitted image')
-  const luma = Float32Array.from(
-    { length: cols * rows },
-    (_, i) => (0.2126 * pixels[i * 4] + 0.7152 * pixels[i * 4 + 1] + 0.0722 * pixels[i * 4 + 2]) / 255,
-  )
+  // Luma, with colour that stands apart from the background turned into tone.
+  const { luma } = tones(pixels, cols, rows)
   const matchPaths = options.palette === 'duo' || options.palette === 'natural' || options.palette === 'full'
   const accent = options.palette === 'auto'
     ? chooseAccent(pixels, cols, options.regions ?? [], options.material) : undefined
