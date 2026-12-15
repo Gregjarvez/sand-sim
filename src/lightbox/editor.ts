@@ -1,3 +1,4 @@
+import { storyboardEditor } from '../studio/storyboardEditor.ts'
 import { sequenceEditor } from '../studio/sequenceEditor.ts'
 import { artist, techniqueWidths, type TechniqueName } from './artist.ts'
 import { appendScene, compose, compositionTitle, finishScene } from './composition.ts'
@@ -1540,6 +1541,7 @@ const palette = select('image-palette')
 const provider = select('image-provider')
 const models = modelPicker()
 modelPicker('artist')
+storyboardEditor(startComposition)
 sequenceEditor(startComposition)
 const direction = get<HTMLTextAreaElement>('image-brief')
 const photoRecords = new WeakMap<

@@ -42,7 +42,7 @@ To practise, open **Bare glass → Draw a path → Gesture**. Build a dark patch
 
 ## Plan the film as a sequence of images
 
-**The AI artist makes the pictures. Sand Studio works out how to draw them.** The proposed workflow starts with a story brief and produces one ordinary image per scene. A portrait, a landscape or a simple ink illustration can all work. The test is whether someone can recognise the subject and action at a glance, even in greyscale.
+**The AI artist makes the pictures. Sand Studio works out how to draw them.** The workflow starts with a story brief and produces one ordinary image per scene. A portrait, a landscape or a simple ink illustration can all work. The test is whether someone can recognise the subject and action at a glance, even in greyscale.
 
 Ask for clear silhouettes, distinct areas of light and shade and a quiet background. Keep telling details such as a child's eyelashes or the rigging of a ship. Leave sand texture, glowing glass, the drawing arm and its shadows to the simulator. If the source image already shows a lightbox covered in grains, the photo planner will spend strokes trying to draw those grains.
 
@@ -60,16 +60,12 @@ For the second image, edit the first around the bird. Reuse the bird and perch f
 
 ### How the images reach the robot
 
-**Today**, generate the images separately or use your own. Set **Landscape 16:9**, convert the first image in **Photo** and check the simulated drawing. For each later image, use **Draw → Choose next photo**, then **Photo → Transform into next scene** with Local AI or Classic. Keep the crop consistent. The planner reconstructs the existing tray and compares sand coverage with the next target. It has no way to know which pixels belong to the robin. Even a small shift can make the robot redraw the bird.
+1. In **Draw → Compositions → Compose from images**, choose **Plan story** and review the prompts. Name the subject, action and part of the previous picture to preserve. You can also import a finished sequence.
+2. Generate the images in order. Each new scene uses the preceding picture as a reference. Open **Align image** and check the robin against the previous frame. If the beak or feet appear doubled, adjust the crop or regenerate that scene.
+3. Choose **Preview in sand**. The photo planner builds the first drawing, reconstructs the tray and compares its sand coverage with the next image. It has no way to know which pixels belong to the robin. Even a small shift can make the robot redraw the bird.
+4. **Apply composition** and watch the robot perform the transitions. If the bird disappears and gets drawn again, inspect the fitted images and the robot's path. Matching end frames alone can't tell us whether the transition worked. Undo restores the previous film.
 
-**The next milestone** is to bring that process into the composer.
-
-1. Turn the brief into a storyboard. For each scene, name the subject, action and part of the previous picture to preserve.
-2. Generate an actual image for each scene. Use the previous image to guide the next one. Let the artist review the images side by side, align them and regenerate a single scene.
-3. Feed the approved images into the same photo pipeline used for a single drawing. Build the first scene once and plan each subsequent change from the sand left behind.
-4. Preview the robot performing the transitions. If the bird disappears and gets drawn again, inspect the fitted images and the robot's path before accepting the film. Matching end frames alone can't tell us whether the transition worked.
-
-The current **Compose with AI** tool generates curves around a recurring shape. Its reference images guide that interpretation. It does not yet generate or convert the scene images described here.
+See the [composer setup and image data flow](../README.md#compose-from-images) for provider requirements and local options.
 
 ## Review the film with the sound off
 

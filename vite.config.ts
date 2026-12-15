@@ -8,7 +8,7 @@ export default defineConfig(({ mode }) => {
   // Stock photo keys stay on the server. Without the VITE_ prefix they never
   // reach the browser bundle.
   const env = loadEnv(mode, process.cwd(), '')
-  for (const name of ['PIXABAY_API_KEY', 'UNSPLASH_ACCESS_KEY'])
+  for (const name of ['PIXABAY_API_KEY', 'UNSPLASH_ACCESS_KEY', 'OPENAI_API_KEY', 'OPENAI_IMAGE_MODEL'])
     if (env[name] && !process.env[name]) process.env[name] = env[name]
   return {
     plugins: [

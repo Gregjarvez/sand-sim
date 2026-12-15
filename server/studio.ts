@@ -1,3 +1,5 @@
+import { illustrate } from './illustrate.ts'
+import { imageStory, storyDirections } from '../src/studio/storyboard.ts'
 import { directions, sequencePlan } from '../src/studio/sequence.ts'
 import { execFile } from 'node:child_process'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
@@ -320,6 +322,14 @@ export async function consult(
   signal: AbortSignal,
   model = registry.languageModel(`${request.provider}:${request.model ?? 'default'}`),
 ) {
+  if (request.intent === 'illustrate') return illustrate(request, signal)
+  if (request.intent === 'storyboard') {
+    const { output } = await generateText({
+      model, system: storyDirections, prompt: request.question, maxRetries: 0,
+      abortSignal: signal, output: Output.object({ schema: imageStory }),
+    })
+    return output
+  }
   if (request.intent === 'compose') {
     const { output } = await generateText({
       model, system: directions, maxRetries: 0, abortSignal: signal,
@@ -418,6 +428,8 @@ export async function studio(req: IncomingMessage, res: ServerResponse) {
     send(200, await consult(request, controller.signal))
   } catch (error) {
     if (res.destroyed) return
+    if (request.intent === 'illustrate')
+      return send(502, { error: error instanceof Error ? error.message : 'Image generation failed.' })
     const provider = (request.provider === 'claude' ? 'Claude Code' : 'Codex') +
       (request.model ? ' (' + request.model + ')' : '')
     if (request.intent === 'generate' && NoObjectGeneratedError.isInstance(error)) {
