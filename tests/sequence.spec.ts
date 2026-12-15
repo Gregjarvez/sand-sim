@@ -1,10 +1,12 @@
 import { expect, test } from '@playwright/test'
+import { tab } from './lightbox-ui.ts'
 import { examples } from '../src/studio/sequenceExamples.ts'
 
 test('the local AI examples preview without a request, apply as one edit and restore', async ({ page }) => {
   let requests = 0
   page.on('request', request => { if (request.url().endsWith('/api/studio')) requests++ })
   await page.goto('/?physics=2d')
+  await tab(page, 'compose')
   await page.locator('#ai-artist summary').click()
   const title = page.locator('#drawing-name')
   const initial = await title.innerText()
@@ -35,6 +37,7 @@ test('prompt, reference sheet, invalid replies and cancellation leave the open f
     } else await route.fulfill({json: jobs.length === 1 ? {} : examples[0]})
   })
   await page.goto('/?physics=2d')
+  await tab(page, 'compose')
   await page.locator('#ai-artist summary').click()
   const initial = await page.locator('#drawing-name').innerText()
   await page.locator('#artist-style').selectOption('Abstract')

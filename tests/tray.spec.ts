@@ -211,7 +211,7 @@ test('the default 3D Lightbox replays a live stroke and reopens the same settled
     })
   const before = await image()
   // Test the old settled-bed entry point independently of the opening film.
-  await tab(page, 'machine')
+  await tab(page, 'stage')
   await page.locator('#pour').uncheck()
   const box = (await canvas.boundingBox())!
   const drag = (x: number, y: number, steps = 1) =>
@@ -226,10 +226,10 @@ test('the default 3D Lightbox replays a live stroke and reopens the same settled
   await page.locator('#position').fill('1')
   const settled = await image()
   expect(settled).not.toBe(before)
-  await tab(page, 'look')
+  await tab(page, 'stage')
   await page.locator('#light-hue').fill('215')
   expect(await image()).not.toBe(settled)
-  await tab(page, 'look')
+  await tab(page, 'stage')
   await page.locator('#reset-light').click()
   expect(await image()).toBe(settled)
   await page.locator('#position').fill('0')

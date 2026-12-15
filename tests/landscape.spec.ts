@@ -7,7 +7,7 @@ test('a landscape film is framed by its own camera, keeps the pointer on the gla
   })
   await page.goto('/?physics=2d')
   await expect(page.locator('body.art main:not([inert])')).toBeVisible({ timeout: 15000 })
-  await tab(page, 'machine')
+  await tab(page, 'stage')
   await page.locator('#pour').uncheck()
   await tab(page, 'camera')
   await page.locator('#camera').selectOption('side')

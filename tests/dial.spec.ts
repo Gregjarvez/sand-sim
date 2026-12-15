@@ -5,7 +5,7 @@ test('the arm dials the table light in at the reveal and the film replays it exa
   await page.goto('/?physics=2d')
   await expect(page.locator('body.art main:not([inert])')).toBeVisible({ timeout: 15000 })
   const runtime = await page.locator('#runtime').textContent()
-  await tab(page, 'look')
+  await tab(page, 'stage')
   await page.locator('#light-hue').evaluate((el: HTMLInputElement) => {
     el.value = '195'
     el.dispatchEvent(new Event('input'))
@@ -44,7 +44,7 @@ test('the arm can dial the table light in before it draws', async ({ page }) => 
   await page.goto('/?physics=2d')
   await expect(page.locator('body.art main:not([inert])')).toBeVisible({ timeout: 15000 })
   const runtime = await page.locator('#runtime').textContent()
-  await tab(page, 'look')
+  await tab(page, 'stage')
   await page.locator('#light-cue').selectOption('opening')
   await expect(page.locator('#cue-note')).toContainText('Before drawing, the arm turns the colour and tint knobs')
   await expect(page.locator('#runtime')).not.toHaveText(runtime!)

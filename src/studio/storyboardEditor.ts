@@ -1,20 +1,17 @@
 import { requestStudio, thumbnail } from './client.ts'
 import { imageStory } from './storyboard.ts'
-import { modelPicker } from './models.ts'
+import { chosenModel, modelLink } from './models.ts'
 import { fitFrame, planFilm, type Frame } from './imageFilm.ts'
 import { previewScenes } from './sequenceEditor.ts'
-import type { Brief } from './contract.ts'
 import type { Stroke } from '../lightbox/sand.ts'
 
 export const storyPanel = `
-<details id="board">
+<details id="board" class="composer" name="composer">
   <summary>Compose from images</summary>
   <fieldset id="board-fields">
     <p class="note">Plan a story with AI or import 2–5 images in scene order. Drafts stay in this tab until you reload.</p>
     <textarea id="board-idea" aria-label="Story idea" rows="3" maxlength="1600" placeholder="A child watches a robin through a window. Move outside with the robin, then show it taking flight."></textarea>
-    <div class="field"><label for="board-provider">Story planner</label>
-      <select id="board-provider"><option value="codex">Codex CLI</option><option value="claude">Claude Code CLI</option></select></div>
-    <div class="field"><label for="board-model">Model</label><select id="board-model"></select></div>
+    ${modelLink}
     <div class="row"><button class="wide" id="board-plan">Plan story</button>
       <button class="wide" id="board-import">Import images</button></div>
     <input id="board-files" type="file" accept="image/*" multiple hidden>
@@ -54,7 +51,6 @@ async function decode(source: string | File) {
 
 export function storyboardEditor(apply: (marks: Stroke[]) => void) {
   const get = <T extends HTMLElement = HTMLButtonElement>(name: string) => document.getElementById('board-' + name) as T
-  const models = modelPicker('board')
   const status = get('status')
   const fields = get<HTMLFieldSetElement>('fields')
   const title = get<HTMLInputElement>('title')
@@ -87,13 +83,12 @@ export function storyboardEditor(apply: (marks: Stroke[]) => void) {
     }
   }
   get('cancel').onclick = () => pending?.abort()
-  const provider = () => get<HTMLSelectElement>('provider').value as Brief['provider']
   get('plan').onclick = () => run(async signal => {
     if (!idea.value.trim()) throw Error('Describe a story first.')
     status.textContent = 'Planning the scenes…'
     const plan = imageStory.safeParse(await requestStudio({
       intent: 'storyboard', question: idea.value.trim(), attachment: 'none',
-      history: [], scene: '{}', provider: provider(), model: models.get(),
+      history: [], scene: '{}', ...chosenModel(),
     }, signal))
     signal.throwIfAborted()
     if (!plan.success) throw Error('Invalid storyboard. Try a shorter idea.')
@@ -124,7 +119,7 @@ export function storyboardEditor(apply: (marks: Stroke[]) => void) {
     status.textContent = 'Illustrating scene ' + (index + 1) + ' of ' + frames.length + '…'
     const result = await requestStudio({
       imageProvider: get<HTMLSelectElement>('images').value === 'gemini' ? 'gemini' : 'openai',
-      intent: 'illustrate', question: frame.prompt, provider: provider(), history: [], scene: '{}',
+      intent: 'illustrate', question: frame.prompt, provider: chosenModel().provider, history: [], scene: '{}',
       attachment: index ? 'photo' : 'none', image: index ? thumbnail(fitFrame(frames[index - 1])) : undefined,
     }, signal)
     if (!/^data:image\/(jpeg|png|webp);base64,/.test(result.image)) throw Error('Invalid image response.')
