@@ -223,6 +223,9 @@ const leave = {
   elbowY: height + 220,
 }
 
+// Seconds the arm takes to fold back behind the rack after its last stop.
+export const retreatTime = 1.4
+
 export function timeline(
   motion: Motion,
   withPour: boolean,
@@ -246,9 +249,11 @@ export function timeline(
   const startsAtBowl = toolPlan?.bridge && toolPlan.exchanges[0] && !toolPlan.exchanges[0].from
   const firstContact = lead + (pivot || startsAtBowl ? 0 : motion.intro)
   const target = motion.pose(-motion.intro) ?? leave
-  // The rack sequence includes the final return. Leave a short still hold.
+  // The rack sequence includes the final return. Leave a short still hold,
+  // after the arm has folded back behind the rack.
   const span = motion.samples.at(-1)?.t ?? 0
-  const drawing = toolPlan ? toolPlan.end + 1.6 : pivot ? Math.max(span + 1.6, span / 0.864) : motion.duration
+  const away = pivot && toolPlan && !toolPlan.bridge ? retreatTime : 0
+  const drawing = toolPlan ? toolPlan.end + 1.6 + away : pivot ? Math.max(span + 1.6, span / 0.864) : motion.duration
   const duration = lead + (motion.samples.length ? drawing + extra : 1)
   function pose(t: number): Pose | undefined {
     if (t < 0) return

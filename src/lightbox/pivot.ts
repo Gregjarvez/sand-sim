@@ -3,7 +3,7 @@ import { dialAt, type DialPlan, type Knob } from './dial.ts'
 import { wheelAngle, wheelOffset, type Head } from './dispenser.ts'
 import { bowl, left, scale, top } from './film.ts'
 import { fallTime, type Contact } from './gesture.ts'
-import { release, scooped, spoutAt, stream, streamDuration } from './prelude.ts'
+import { release, retreatTime, scooped, spoutAt, stream, streamDuration } from './prelude.ts'
 import { drain, flight, gap, gateTime, longMove, stroke, strokeTime } from './quill.ts'
 import { height, width } from './sand.ts'
 import type { Tip } from './tips.ts'
@@ -16,6 +16,9 @@ export const shoulder = { x: width / 2, y: -185 }
 // Leave the far rim clear for the folded links.
 export const supplyOffset = { x: 116, y: -188 }
 const stow = 53
+// Behind the tool rack and off to the right, where the key light throws
+// the head's shadow away from the tray.
+const aside = { x: 980, y: -340, z: 96 }
 const lifted = 0.105
 const fold = 0.464
 
@@ -269,7 +272,10 @@ export function pivotPath(
     const rim = !s.action && s.tip !== 'rake' ? s.r : 0
     return { x: s.x, y: s.y, age, strength, rim }
   }
-  function spindle(time: number) {
+  // The last stop, at the rack or the knobs, in seconds from first contact.
+  const reveal = clock.dial && toolPlan && clock.dial.start >= toolPlan.end ? clock.dial.end : 0
+  const settled = toolPlan && !toolPlan.bridge && samples.length ? Math.max(toolPlan.end, reveal) : undefined
+  function spindle(time: number): Spindle {
     if (lead && time < firstContact) {
       const p = prepare(
         pourTime(time),
@@ -285,6 +291,14 @@ export function pivotPath(
       return p
     }
     const t = Math.max(0, time - firstContact)
+    if (settled !== undefined && t > settled) {
+      // Rise, then fold back behind the rack, so neither the head nor the
+      // links shade the finished drawing on the glass.
+      const from = spindle(firstContact + settled)
+      const u = ease(t, settled, settled + retreatTime)
+      const up = ease(t, settled, settled + 0.35)
+      return { ...from, x: mix(from.x, aside.x, u), y: mix(from.y, aside.y, u), z: mix(from.z, aside.z, up) }
+    }
     const visit = clock.dial && dialAt(clock.dial, t)
     if (visit)
       return {

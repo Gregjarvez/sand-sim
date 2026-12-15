@@ -46,6 +46,7 @@ export const timelapse = {
   2: 'Time-lapse 2×',
   4: 'Time-lapse 4×',
   8: 'Time-lapse 8×',
+  12: 'Time-lapse 12×',
 } as const
 export type Speed = keyof typeof timelapse
 

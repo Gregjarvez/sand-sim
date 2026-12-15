@@ -39,7 +39,10 @@ export type Marker = {
 // Close-ups play in slow motion. The camera rides with the nozzle, and
 // at full speed the sand streams past too fast to read.
 export const closeSpeed = 0.5
-export type Story = { variation?: number; markers?: Marker[]; attention?: number[] }
+// The photo's subject and its key detail on the glass, as x0, y0, x1, y1
+// in pixels. The reveal pushes in on them.
+export type Subject = { body: number[]; key: number[] }
+export type Story = { variation?: number; markers?: Marker[]; attention?: number[]; subject?: Subject }
 export type Cue = Marker & { end: number }
 
 // Keep a small registered map with the drawing. No model or source photo
@@ -90,6 +93,9 @@ export function readStory(data?: Story): Story {
       Array.isArray(attention) && attention.length === columns * rows && attention.every(Number.isFinite)
         ? attention
         : undefined,
+    subject: [data?.subject?.body, data?.subject?.key].every(
+      box => Array.isArray(box) && box.length === 4 && box.every(Number.isFinite) && box[2] > box[0] && box[3] > box[1],
+    ) ? data!.subject : undefined,
   }
 }
 

@@ -187,9 +187,9 @@ export function interpret(pixels: Uint8ClampedArray, options: PhotoOptions, guid
   // a director's plan, the setting goes down before the subject and the
   // subject's key detail lands last, for a reveal.
   const late = directed ? lateZone(options.regions!, cols, rows, scale) : undefined
+  const found = revealZones(luma, edges, cols, rows, guidance?.focus, guidance?.contour)
   const zones = late ? { mask: late.mask, shares: [1 - late.share, late.share] }
-    : options.regions === undefined && options.passes > 0 && options.reveal !== false
-      ? revealZones(luma, edges, cols, rows, guidance?.focus, guidance?.contour) : undefined
+    : options.regions === undefined && options.passes > 0 && options.reveal !== false ? found : undefined
   // Samples within a coarse pour of each zone, one bit per zone.
   const margins = zones && reach(zones.mask, Math.ceil(40 / scale), cols, rows)
   // Strokes per pass, before and with detail. A local conversion spends
@@ -495,7 +495,25 @@ export function interpret(pixels: Uint8ClampedArray, options: PhotoOptions, guid
     return stroke
   })
   const accentRegion = accent && strokes.some(s => s.material) ? options.regions?.indexOf(accent.region) : undefined
-  return { strokes: strokes.concat(route(accents, strokes.at(-1), options.regions), marks), errors, accentRegion }
+  // Where the camera frames the finished subject and its key detail.
+  const subject = found && { body: bounds(found.mask, 1, cols, scale), key: bounds(found.mask, 2, cols, scale) }
+  return { strokes: strokes.concat(route(accents, strokes.at(-1), options.regions), marks), errors, accentRegion, subject }
+}
+
+// The glass rectangle around the samples in a zone or any later one.
+export type Box = [number, number, number, number]
+function bounds(mask: Uint8Array, zone: number, cols: number, scale: number): Box {
+  const box: Box = [width, height, 0, 0]
+  for (let k = 0; k < mask.length; k++) {
+    if (mask[k] < zone) continue
+    const x = (k % cols) * scale,
+      y = Math.floor(k / cols) * scale
+    box[0] = Math.min(box[0], x)
+    box[1] = Math.min(box[1], y)
+    box[2] = Math.max(box[2], x + scale)
+    box[3] = Math.max(box[3], y + scale)
+  }
+  return box[2] > box[0] ? box : [0, 0, width, height]
 }
 
 // Mark every sample within a distance of each zone, one bit per zone.
