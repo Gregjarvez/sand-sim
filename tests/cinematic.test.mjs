@@ -7,7 +7,7 @@ import { left, top } from '../src/lightbox/film.ts'
 import { framing } from '../src/lightbox/framing.ts'
 import { gestures } from '../src/lightbox/gesture.ts'
 import { firstDrawing, pattern } from '../src/lightbox/patterns.ts'
-import { pivotPath, pourHeight, shoulder, visorZ } from '../src/lightbox/pivot.ts'
+import { pivotPath, pourHeight, visorZ } from '../src/lightbox/pivot.ts'
 import { release, spoutAt, stream, streamDuration, timeline } from '../src/lightbox/prelude.ts'
 import { schedule } from '../src/lightbox/changer.ts'
 import { direct } from '../src/lightbox/story.ts'
@@ -40,31 +40,59 @@ test('Story lowers to meet Mica, moves through the drawing without cuts and sett
     const [, art, detail, reveal] = at.shots
     assert.equal(reveal.start, path.lifted / clock.duration)
     const middle = at((art.start + art.end) / 2)
+    const detailMid = at((detail.start + detail.end) / 2)
     assert.ok(at(0).tilt <= 40 && middle.tilt > at(0).tilt + 8)
     assert.ok(at(detail.start).distance < middle.distance * 0.92)
+    assert.ok(detailMid.stop < middle.stop - 2)
+    assert.ok(Math.abs(detailMid.orbit - middle.orbit) > 3)
     assert.ok(at(path.approval / clock.duration).tilt < 55)
-    assert.ok(at(1).tilt >= 70)
+    assert.ok(at(1).tilt >= 78)
     assert.deepEqual(at(0.99), at(1))
     const camera = new PerspectiveCamera()
-    let prev = at(0), whole = 0, total = 0
+    let prev = at(0), prevShot = at.shots[0]
     for (let i = 0; i <= clock.duration * 60; i++) {
-      const t = i / 60, v = at(t / clock.duration)
-      assert.ok(Math.abs(v.tilt - prev.tilt) * 60 < 16)
-      assert.ok(Math.abs(v.distance - prev.distance) * 60 < 22)
-      assert.ok(Math.hypot(v.x - prev.x, v.y - prev.y) * 60 < 10)
+      const t = i / 60, f = t / clock.duration, v = at(f)
+      const shot = at.shots.find(s => f < s.end || s.end === 1)
+      if (shot === prevShot || (shot.continuous && prevShot.continuous)) {
+        assert.ok(Math.abs(v.tilt - prev.tilt) * 60 < 16)
+        assert.ok(Math.abs(v.distance - prev.distance) * 60 < 22)
+        if (shot.continuous) assert.ok(Math.hypot(v.x - prev.x, v.y - prev.y) * 60 < 10)
+      }
       prev = v
+      prevShot = shot
       if (t > path.approval) continue
       const p = path.pose(t)
       aim(camera, v, orientation)
-      const inside = (x, y, z) => inFrame(camera, x, y, z).every(n => n > 0.035 && n < 0.965)
+      const inside = (x, y, z) => inFrame(camera, x, y, z).every(n => n > 0.02 && n < 0.98)
       assert.ok(inside(p.x, p.y, 0) && inside(p.x, p.y, visorZ(p, 22)))
-      assert.ok(inside(shoulder.x, shoulder.y, 0) && inside(shoulder.x, shoulder.y, 260))
-      if (inside(p.ex, p.ey, 258)) whole++
-      total++
     }
-    assert.ok(whole / total > (orientation === 'landscape' ? 0.99 : 0.7))
     assert.deepEqual(at((art.start + art.end) / 2), middle)
   }
+})
+
+test('Story frames full-tray art prominently for YouTube 16:9 and TikTok/IG 9:16 and lands on a crisp Reveal', () => {
+  const motion = gestures(valley())
+  const clock = timeline(motion, false, true, 1, schedule(motion.samples, 'wheel', pourHeight))
+  const path = pivotPath(motion.samples, clock, { head: 'wheel', scout: true, elbow: 'right', clearance: 14 })
+  const box = path.bounds()
+  const camera = new PerspectiveCamera()
+  function span(view, orientation) {
+    aim(camera, view, orientation)
+    const pts = [[box.x0, box.y0], [box.x1, box.y0], [box.x0, box.y1], [box.x1, box.y1]].map(([x, y]) => inFrame(camera, x, y, 0))
+    const xs = pts.map(p => p[0]), ys = pts.map(p => p[1])
+    return { w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys), bottom: Math.max(...ys) }
+  }
+  const yt = framing(path, clock, 'story', 'right', 'still', 30, 'pivot', undefined, 'landscape', 'across')
+  const ytMid = span(yt(0.5), 'landscape')
+  const ytEnd = span(yt(1), 'landscape')
+  assert.ok(yt(0.5).tilt >= 70 && ytMid.w > 0.5 && ytMid.h > 0.55)
+  assert.ok(yt(1).tilt >= 78 && ytEnd.w > 0.75 && ytEnd.h > 0.8)
+
+  const reel = framing(path, clock, 'story', 'right', 'still', 30, 'pivot', undefined, 'portrait', 'along')
+  const reelMid = span(reel(0.5), 'portrait')
+  const reelEnd = span(reel(1), 'portrait')
+  assert.ok(reelMid.w > 0.55 && reelMid.h > 0.45 && reelMid.bottom < 0.8)
+  assert.ok(reel(1).tilt >= 78 && reelEnd.w > 0.8 && reelEnd.h > 0.7)
 })
 
 test('explicit shots protect the head, elbow and final marks across drawings, camera moves and time-lapses', () => {

@@ -19,15 +19,19 @@ export type CameraSubject = 'pivot' | 'bridge' | 'sand'
 export type ShotCue = Cue
 
 const compositions = {
-  pickup: { tilt: 42, z: 6, distance: 78, stop: 8, angles: [13] },
+  pickup: { tilt: 36, z: 6, distance: 78, stop: 8, angles: [13] },
   pour: { tilt: 12, z: 5, distance: 54, stop: 8, angles: [90] },
   side: { tilt: 27, z: 3, distance: 56, stop: 6.3, angles: [42, 58] },
   arm: { tilt: 29, z: 5, distance: 70, stop: 5.6, angles: [39, 55, 68] },
   detail: { tilt: 18, z: 4, distance: 40, stop: 4, angles: [12, 32, 52, 64] },
   context: { tilt: 50, z: 2, distance: 82, stop: 8, angles: [12] },
 }
-// Keep the close-up on the grains and on the same side of the drawing.
-const closeUp = { tilt: 44, distance: 28, lens: 50, stop: 5, z: 0.4, roll: 0 }
+// Keep the focus near the grains as the camera moves with the nozzle.
+const closeUp = { tilt: 30, distance: 28, lens: 50, stop: 5, z: 0.4, roll: 0 }
+// The fastest the close-up camera may travel, in cm per second, before
+// the sand streams past too quickly to read. Faster inserts keep the
+// ordinary Detail framing.
+const followLimit = 34
 type Shot = keyof typeof compositions
 type Bounds = NonNullable<ReturnType<PivotPath['bounds']>>
 const cm = 10 * scale
@@ -270,6 +274,59 @@ export function cinematicTake(
     return name === 'Detail' ? 'detail' : name === 'Wide' ? 'context' : name === 'Side' ? 'side' : 'arm'
   }
 
+  // Smooth tracking nozzle close-up in screen time so the camera glides right
+  // beside the tip and falling/carved sand grains while keeping Mica's face clear.
+  function follow(start: number, end: number, speed: number, push: boolean): ((progress: number) => View) | undefined {
+    const portrait = pivot && path.scout
+    const length = end - start
+    const count = Math.max(2, Math.ceil((length * rate * panHz) / speed))
+    const poses = Array.from({ length: count + 1 }, (_, i) => path.pose(start + (length * i) / count))
+    // Keep the angle the Detail framing found clear of the arm and hopper.
+    const orbit = compose('detail', start, end, 'still')((start + end) / 2 / duration).orbit
+    const at = (u: number, keys: number[]) => {
+      const f = clamp(u) * (keys.length - 1)
+      const i = Math.min(keys.length - 2, Math.floor(f))
+      return mix(keys[i], keys[i + 1], f - i)
+    }
+    const steps = Math.max(count, Math.ceil(length * 50))
+    for (const window of [16, 10, 6, 3]) {
+      const xs = smooth(smooth(poses.map((p) => (p.x - width / 2) / cm), window), window)
+      const ys = smooth(smooth(poses.map((p) => (height / 2 - p.y) / cm), window), window)
+      const speeds = xs.slice(1).map((x, i) => Math.hypot(x - xs[i], ys[i + 1] - ys[i]) * panHz).sort((a, b) => a - b)
+      if ((speeds[Math.floor(0.9 * (speeds.length - 1))] ?? 0) > followLimit) return
+      const view = (u: number) => ({
+        ...views.crane,
+        ...closeUp,
+        orbit,
+        x: at(u, xs),
+        y: at(u, ys),
+        z: portrait ? 6.2 : pivot ? closeUp.z : 0,
+        stop: portrait ? 7.1 : closeUp.stop,
+      })
+      let widen = 1
+      for (let i = 0; i <= steps; i++) {
+        const u = i / steps
+        const v = view(u), p = steps === count ? poses[i] : path.pose(start + u * length)
+        const margin = Math.max(p.r / cm, 1.2)
+        // Let the hopper leave the frame while protecting the nozzle tip, grains and Mica's face.
+        if (portrait) widen = Math.max(widen, required(v, p.x, p.y, visorHeight + 50 + p.z, 3.8, orientation) / v.distance)
+        widen = Math.max(
+          widen,
+          required(v, p.x, p.y, 0, margin, orientation) / v.distance,
+          required(v, p.x, p.y, 70 + p.z, 1, orientation) / v.distance,
+        )
+      }
+      const limit = portrait ? (orientation === 'landscape' ? 3.2 : 2.65) : 2.2
+      if (widen > limit) continue
+      return (progress: number) => {
+        const u = (progress * duration - start) / length
+        const v = view(u)
+        v.distance *= widen * (push ? 1 + 0.08 * (1 - ease(u)) : 1)
+        return v
+      }
+    }
+  }
+
   // Fit the marks once for the entire film. The machine can leave the
   // picture without pulling the camera away from the drawing.
   function fitDrawing(view: View, margin: number) {
@@ -280,7 +337,7 @@ export function cinematicTake(
     return { ...view, distance }
   }
   const centre = { ...views.crane, orbit: spin, x: centreX, y: centreY, stop: 16 }
-  const artwork = fitDrawing({ ...centre, tilt: 74, distance: 44 }, 0.7)
+  const artwork = fitDrawing({ ...centre, tilt: 80, distance: 44 }, 0.7)
   // A requested move gets one extra allowance for the whole film, so
   // corners stay visible without the camera breathing between strokes.
   const positions = new Map<Move, View>([['still', artwork]])
@@ -345,7 +402,12 @@ export function cinematicTake(
           },
           { name: 'Reveal' as const, start: path.lifted / duration },
         ]
-  if (mode === 'story') for (const marker of generated) marker.continuous = true
+  // Keep Artwork, Reveal and smooth Tool transitions on the art-first Story boom,
+  // while Pickup, low Pour streams and up-close tracking Detail shots use their
+  // dedicated nozzle cameras.
+  if (mode === 'story')
+    for (const marker of generated)
+      if (!['Pickup', 'Pour', 'Detail'].includes(marker.name)) marker.continuous = true
   const shots = cues(mode === 'story' && story?.markers ? story.markers : generated)
   const continuous = mode === 'story' && shots.some(followsStory)
     ? storyCamera(path, clock, seconds, shots, artwork, box, orientation, pivot) : undefined
@@ -400,7 +462,8 @@ export function cinematicTake(
       const fixed = name === 'Above' ? presets.crane : name === 'Low' ? presets.low : reveal
       camera = (p) => travel(fixed, movement ?? 'still', seconds * p, p)
     } else {
-      camera = compose(workAngle(name), a, b, motion)
+      const kind = workAngle(name)
+      camera = (kind === 'detail' && mode === 'story' && follow(a, b, shot.speed ?? 1, movement !== 'still')) || compose(kind, a, b, motion)
     }
     return (p: number) => {
       const view = camera(p)

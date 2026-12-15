@@ -298,6 +298,7 @@ test('Studio can adjust shot lighting, audio, lens and transition without touchi
   assert.equal(edit[1].speed, 0.75)
   assert.equal(edit[1].orbit, -20)
   assert.equal(edit[2].brightness, 1)
+  assert.equal(edit[2].blend, 0.4)
 })
 
 test('Mica-only direction can change protected shots without cutting the camera or retiming', () => {

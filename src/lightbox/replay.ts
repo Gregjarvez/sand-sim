@@ -1,7 +1,7 @@
 import { sceneTimes } from './composition.ts'
 import { fullBowls } from './reservoir.ts'
 import { followsStory, type Story } from './story.ts'
-import { backlight, type Backlight } from './backlight.ts'
+import { backlight, blendLamp, type Backlight } from './backlight.ts'
 import { park, schedule } from './changer.ts'
 import { dialVisit, glowKnob, lampAt, lightAt, opening, type Cue, type DialPlan, type Light } from './dial.ts'
 import { evenLight, glowField, type GlowFilm, type GlowSettings } from './glow.ts'
@@ -335,12 +335,28 @@ export async function replay(
       ? settings.story?.markers : undefined
     const index = markers?.findLastIndex(m => m.start <= progress) ?? -1
     const marker = markers?.[index]
-    const target = marker?.hue ? { hue: marker.hue, tint: 60 } : settings.light ?? opening
-    const colour = marker?.hue ? backlight(target.hue, target.tint) : settings.backlight
-    let lamp = colour && lampAt(film.dial, time - firstContact, target, colour)
-    if (lamp && marker?.brightness !== undefined) {
-      const gain = marker.brightness
-      lamp = [lamp[0] * gain, lamp[1] * gain, lamp[2] * gain]
+    const lampFor = (m: typeof marker) => {
+      const target = m?.hue ? { hue: m.hue, tint: 60 } : settings.light ?? opening
+      const colour = m?.hue ? backlight(target.hue, target.tint) : settings.backlight
+      let out = colour && lampAt(film.dial, time - firstContact, target, colour)
+      if (out && m?.brightness !== undefined) {
+        const gain = m.brightness
+        out = [out[0] * gain, out[1] * gain, out[2] * gain]
+      }
+      return { target, lamp: out }
+    }
+    const current = lampFor(marker)
+    const target = current.target
+    let lamp = current.lamp
+    // Smoothly crossfade backlight colour and brightness alongside blended camera moves.
+    if (index > 0 && marker?.blend && lamp) {
+      const prev = markers![index - 1]
+      const end = markers![index + 1]?.start ?? 1
+      const span = Math.min(end - marker.start, (marker.blend * (marker.speed ?? 1)) / Math.max(1e-6, duration))
+      if (span > 0 && progress < marker.start + span && (prev.hue !== marker.hue || prev.brightness !== marker.brightness)) {
+        const before = lampFor(prev).lamp
+        if (before) lamp = blendLamp(before, lamp, (progress - marker.start) / span)
+      }
     }
     const dial = lightAt(film.dial, time - firstContact, target)
     const local = lighting && settings.glow ? glowField(settings.glow, lighting, time) : evenLight

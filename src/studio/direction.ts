@@ -208,8 +208,8 @@ export function directShots(score: FilmScore, shots: Cue[], edits: Insert[]): Ma
       if (note.acting) original.acting = note.acting
       changed = true
     }
-    const piece = (start: number, end: number) => {
-      const marker = start === cue.start ? { ...original } : { ...original, start, blend: 0 }
+    const piece = (start: number, end: number, exitBlend = 0) => {
+      const marker = start === cue.start ? { ...original } : { ...original, start, blend: exitBlend }
       const span = cue.end - cue.start
       if (original.acting)
         marker.acting = sliceBeats(original.acting, (start - cue.start) / span, (end - cue.start) / span)
@@ -219,6 +219,7 @@ export function directShots(score: FilmScore, shots: Cue[], edits: Insert[]): Ma
       .filter(edit => (shots.find(s => edit.time < s.end) ?? shots.at(-1)) === cue)
       .sort((a, b) => a.time - b.time)
     let cursor = cue.start
+    let lastBlend = 0
     // Never leave a sliver of the old shot beside an insert.
     const gap = 0.8 / duration
     for (const edit of inserts) {
@@ -226,9 +227,10 @@ export function directShots(score: FilmScore, shots: Cue[], edits: Insert[]): Ma
       let start = Math.max(cursor, Math.min(edit.time, cue.end - length))
       if (cue.end - start < gap) continue
       if (start - cursor < gap) start = cursor
-      if (start > cursor) list.push(piece(cursor, start))
+      if (start > cursor) list.push(piece(cursor, start, lastBlend))
       cursor = Math.min(cue.end, start + length)
       if (cue.end - cursor < gap) cursor = cue.end
+      const blend = Number(edit.blend ?? 0)
       list.push({
         ...piece(start, cursor),
         name: edit.angle,
@@ -238,15 +240,17 @@ export function directShots(score: FilmScore, shots: Cue[], edits: Insert[]): Ma
         move: edit.motion,
         hue: edit.light === 'keep' ? original.hue : colours[edit.light],
         speed: { slow: 0.5, fast: 2, natural: 1, '0.75': 0.75, '1.5': 1.5 }[edit.speed],
-        blend: Number(edit.blend ?? 0),
+        blend,
         ...(edit.brightness != null && { brightness: edit.brightness / 100 }),
         ...(edit.volume != null && { volume: edit.volume / 100 }),
         ...(edit.orbit != null && { orbit: edit.orbit }),
         ...(edit.stop != null && { stop: edit.stop === 'auto' ? undefined : Number(edit.stop) }),
       })
+      // Glide smoothly back out when an insert glided smoothly in.
+      lastBlend = blend > 0 ? Math.min(0.8, blend) : 0
       changed = true
     }
-    if (cursor < cue.end) list.push(piece(cursor, cue.end))
+    if (cursor < cue.end) list.push(piece(cursor, cue.end, lastBlend))
   }
   return changed ? list : undefined
 }

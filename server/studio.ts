@@ -103,24 +103,42 @@ scene.actions samples the drawing (percent of the drawing phase, tool, x, y). sc
 and percent of phase. For a new drawing these do not exist yet, so estimate from your regions and passes.
 Shots: return up to 40 inserts. phase is opening, drawing or reveal (null means drawing) and at is a percentage within
 that phase. An insert replaces the camera from that moment for seconds (1-20) of film time, staying within the shot it
-lands in, and the existing cut resumes after it. Angles: Artwork (fits the drawing), Wide, Above, Detail (frames the contact area), Side, Arm, Low.
+lands in, and the existing cut resumes after it. Angles: Artwork (fits the drawing cleanly at a steep backlit angle),
+Wide, Above, Detail (intimate close-up on the active mark and Mica), Side, Arm, Low.
 motion still, push, arc or handheld. zoom 60-180 percent. light keep, amber, blue, violet or rose. speed natural,
 slow (0.5), 0.75, 1.5 or fast (2). Optional brightness 40-110 and volume 0-100 percent, orbit -60 to 60 degrees, stop
-(auto, 2.8, 5.6, 8, 16) and blend (0, 0.4, 0.8 or 1.5 seconds of glide from the previous shot); set unused ones to null. The automatic cut shows tool pickups, changes and the reveal;
-cover any of them if you have a better idea.
-Prefer shots=[] to preserve the continuous automatic move from Mica to the artwork. Let the viewer see
-Mica react to a mark. Only add a brief Detail when it reveals something the automatic camera misses.
-Leave broad strokes uninterrupted. Reserve Wide for a moment that needs the surrounding machine or tray.
-Avoid extra cuts for routine tool changes and short fragments around inserts. When reviewing, check that the
-drawing stays easy to follow. Honour explicit requests for different framing, motion or timing.
+(auto, 2.8, 5.6, 8, 16) and blend (0, 0.4, 0.8 or 1.5 seconds of glide from the previous shot); set unused ones to null.
+When blend is 0.4, 0.8 or 1.5, both camera framing and backlight colour/brightness crossfade smoothly in and back out.
+The automatic Story cut already keeps the glowing artwork large and crisp during broad work, lowers smoothly for Mica's
+opening and reactions, glides into tactile Detail close-ups with shallow focus, and finishes on a full-frame Reveal.
+Build on that craft with purposeful direction:
+- Keep broad sweeps, silhouette reveals and scene transformations on steady, high Artwork framing so the viewer never
+  loses spatial orientation as the picture magically emerges.
+- Add smooth gliding Detail or Side inserts (blend "0.8" or "1.5", shallow stop "5.6" or "2.8", optional subtle orbit
+  -18 to 18) for key emotional craft moments (eyes, faces, hero contours, calligraphy or Mica reacting), then let the
+  camera glide back out so the viewer feels how the detail transformed the whole picture.
+- Choreograph emotional backlight colour arcs (e.g. cool blue or violet during build-up crossfading with blend "1.5"
+  into warm amber or rose at the climax or Reveal) and use glow-source "both" or "glass" when a soft bloom behind the
+  subject will make the reveal sing.
+- Give the Reveal a clean, striking hold—or a gentle motion "push" with blend "0.8" or "1.5"—so the completed glowing
+  art lands memorably. Avoid extra cuts for routine tool changes, jarring blend "0" snaps mid-stroke, or short fragments.
+Honour explicit requests for different framing, motion or timing.
 
 ${performanceNotes}
 
-KNOWLEDGE, NOT RULES. Short vertical videos are judged in the first two seconds, so early movement helps. TikTok draws
-captions over the bottom fifth and buttons down the right edge. A long landscape film on YouTube (often 10-20 minutes
-of a photo drawing) is watched to relax on a large screen: calm, longer shots, gentle moves and the natural sound
-carry it, and its title and player controls cover the top and bottom edges while paused. Mica's expressions are hard to read when Mica is small in
-the frame. A held-back subject makes a reveal land. Very short shots can feel like glitches. Use or break any of this.
+KNOWLEDGE, NOT RULES. Design camera rhythm and framing for where the film will be watched:
+- Short-form vertical (TikTok, Instagram Reels, YouTube Shorts · orientation portrait 9:16): viewers judge in the first
+  two seconds, so get glowing sand and Mica moving immediately. Pair drawing-axis "along" with portrait for tall subjects
+  so the art fills the phone screen. TikTok and Reels cover the bottom 20% with captions and the right 14% with buttons,
+  so keep Mica's face and the finished artwork clear of those edges. Use brisk, engaging pacing: crisp full-canvas
+  Artwork stretches punctuated by 1-2 tactile gliding Detail close-ups (blend "0.8", stop "5.6", zoom 110-130) and a
+  bold, screenshot-worthy Reveal that loops cleanly.
+- Widescreen YouTube (orientation landscape 16:9, from short showcases to 10-20 minute photo drawings): let the luminous
+  backlit sand fill the widescreen frame with gallery clarity. Calm, longer Artwork holds, unhurried blend "1.5" crane
+  glides into Detail or Side moments, evolving backlight colour chapters, gentle push reveals and natural grain sound
+  carry it; player controls cover the top and bottom edges while paused.
+Mica's expressions are hard to read when Mica is small in the frame. A held-back subject makes a reveal land. Very short
+shots can feel like glitches. Use or break any of this.
 
 An attached FRAME is the current render, not a source photo. No attachment means you cannot see the picture.
 Return only the requested JSON object.`
@@ -129,17 +147,20 @@ const chatting = `The user reviews and applies what you propose. For advice, cri
 artist=null, shots=[], changes=[] and marks=[].`
 const generating = `GENERATE. The user chose Generate drawing & story for the attached fitted PHOTO. Always return a
 complete artist object for a new drawing, even if the brief is empty or phrased as a question. The drawing starts
-on layered glass with no opening pour or feed settings. Use shots=[] to keep the automatic cut. Studio applies a
-valid plan automatically. In message, summarise the main choices in two short sentences without asking for approval.`
+on layered glass with no opening pour or feed settings. Leave shots=[] when the automatic Story cut already serves the
+piece, or add 1-4 motivated blended inserts (e.g. a shallow-focus Detail glide on the focal subject, a smooth emotional
+backlight colour shift, or a Reveal push) when they make the film more striking. Studio applies a valid plan
+automatically. In message, summarise the main choices in two short sentences without asking for approval.`
 
 // Appended for a review. The director sees rendered rushes of its own plan.
 const reviewing = `REVIEW. The attached image is a contact sheet rendered by the engine from the current film,
 not a source photo. scene.review explains its layout, numbers every frame, lists measured facts (screen seconds,
 Mica's position and size, how much drawing is in the picture) and the results of automatic checks. Measurements
 are exact, so trust them over your impression of a small thumbnail. Judge a vertical film as a phone viewer on
-TikTok, and a landscape film as a YouTube viewer relaxing in front of a large screen: does something move early,
-can you read Mica's acting, does the finished sand resemble the reference,
-is the subject held back for a clear reveal, does the pacing vary, is anything under the caption or buttons?
+TikTok or Instagram Reels, and a landscape film as a YouTube viewer on a large screen: does glowing art command the
+frame (not dwarfed by empty table), does something move in the first two seconds on vertical, can you read Mica's
+acting, does the finished sand resemble the reference, is the subject held back for a clear reveal, do camera and
+backlight transitions flow smoothly with engaging pacing, and is anything under the caption or buttons?
 Return verdict keep when the film works, or when the only fixes need a new drawing (say what to change in notes).
 Otherwise return revise with the fewest shots and changes that fix the most important problems. Edits apply on top
 of the current cut, exactly as in a normal proposal: an insert replaces the camera where it lands and Keep changes
