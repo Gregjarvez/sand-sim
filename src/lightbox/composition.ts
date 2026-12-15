@@ -3,7 +3,8 @@ import type { Contact } from './gesture.ts'
 
 // A scene ends on a real stroke. Its timing follows refills, tool changes
 // and machine settings. No extra bed, bitmap or scene clock is required.
-type Mark = Stroke & { scene?: string; composition?: string }
+// The first stroke names the film and the library composition it came from.
+type Mark = Stroke & { scene?: string; composition?: string; board?: string }
 export type Scene = { title: string; end: number; hold: number }
 export function scenes(strokes: Mark[]): Scene[] {
   const result: Scene[] = []
@@ -15,6 +16,20 @@ export function scenes(strokes: Mark[]): Scene[] {
 
 export function compositionTitle(strokes: Mark[]) {
   return strokes[0]?.composition
+}
+
+export const compositionId = (strokes: Mark[]) => strokes[0]?.board
+
+// Give a finished film its library id and current titles and holds. The
+// strokes stay the same, so renaming a scene never needs a new drawing.
+export function labelFilm(strokes: Mark[], id: string | undefined, name: string, parts: { title: string; hold: number }[] = []): Stroke[] {
+  let result: Mark[] = strokes.slice()
+  if (!result.length) return result
+  const list = scenes(strokes)
+  if (list.length === parts.length)
+    list.forEach(({ end }, i) => { result = finishScene(result, parts[i].title, parts[i].hold, end) })
+  result[0] = { ...result[0], composition: name.trim().slice(0, 48) || 'My composition', board: id }
+  return result
 }
 
 export function finishScene(strokes: Mark[], title: string, hold = 3, end = strokes.length - 1, name = 'My composition'): Stroke[] {

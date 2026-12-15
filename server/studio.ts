@@ -1,5 +1,5 @@
 import { illustrate, illustrateGemini } from './illustrate.ts'
-import { imageStory, storyDirections, sceneDirection, directScene } from '../src/studio/storyboard.ts'
+import { boardDirections, boardReply, sceneDirection, directScene } from '../src/studio/storyboard.ts'
 import { directions, sequencePlan } from '../src/studio/sequence.ts'
 import { execFile } from 'node:child_process'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
@@ -332,10 +332,20 @@ export async function consult(
 ) {
   if (request.intent === 'illustrate')
     return request.imageProvider === 'gemini' ? illustrateGemini(request, signal) : illustrate(request, signal)
-  if (request.intent === 'storyboard') {
+  const picture = request.image ? [{
+    type: 'image' as const, image: Buffer.from(request.image.split(',')[1], 'base64'), mediaType: 'image/jpeg',
+  }] : []
+  if (request.intent === 'board') {
     const { output } = await generateText({
-      model, system: storyDirections, prompt: request.question, maxRetries: 0,
-      abortSignal: signal, output: Output.object({ schema: imageStory }),
+      model, system: boardDirections, maxRetries: 0, abortSignal: signal,
+      output: Output.object({ schema: boardReply }),
+      messages: [
+        ...request.history.map(({ role, text }) => ({ role, content: text })),
+        { role: 'user', content: [
+          { type: 'text', text: 'board: ' + request.scene + '\nrequest: ' + request.question },
+          ...picture,
+        ] },
+      ],
     })
     return output
   }
@@ -345,7 +355,7 @@ export async function consult(
       output: Output.object({ schema: sceneDirection }),
       messages: [{ role: 'user', content: [
         { type: 'text', text: request.question + '\n' + request.scene },
-        { type: 'image', image: Buffer.from(request.image!.split(',')[1], 'base64'), mediaType: 'image/jpeg' },
+        ...picture,
       ] }],
     })
     return output
@@ -356,9 +366,7 @@ export async function consult(
       output: Output.object({ schema: sequencePlan }),
       messages: [{ role: 'user', content: [
         { type: 'text', text: request.question },
-        ...(request.image ? [{
-          type: 'image' as const, image: Buffer.from(request.image.split(',')[1], 'base64'), mediaType: 'image/jpeg',
-        }] : []),
+        ...picture,
       ] }],
     })
     return output
@@ -384,15 +392,7 @@ export async function consult(
               request: request.question,
             }),
           },
-          ...(request.image
-            ? [
-                {
-                  type: 'image' as const,
-                  image: Buffer.from(request.image.split(',')[1], 'base64'),
-                  mediaType: 'image/jpeg',
-                },
-              ]
-            : []),
+          ...picture,
         ],
       },
     ],
@@ -402,8 +402,10 @@ export async function consult(
   return output
 }
 
-// Bind the local CLI bridge to same-origin loopback requests only.
-let busy = false
+// Bind the local CLI bridge to same-origin loopback requests only. One CLI
+// reply and one picture can run at a time, so the board's chat still answers
+// while its pictures are being made.
+const busy = new Set<'cli' | 'pictures'>()
 export async function studio(req: IncomingMessage, res: ServerResponse) {
   function send(status: number, data: unknown) {
     res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
@@ -425,7 +427,7 @@ export async function studio(req: IncomingMessage, res: ServerResponse) {
     req.headers['content-type'] !== 'application/json'
   )
     return send(403, { error: 'Use Studio chat on localhost.' })
-  if (busy) return send(429, { error: 'Studio is busy. Try again in a moment.' })
+  if (busy.size === 2) return send(429, { error: 'Studio is busy. Try again in a moment.' })
   const controller = new AbortController()
   res.on('close', () => controller.abort())
   let request: Brief
@@ -442,8 +444,9 @@ export async function studio(req: IncomingMessage, res: ServerResponse) {
   }
   if (request.model && !(await models())[request.provider].some((m) => m.id === request.model))
     return send(400, { error: 'Choose a model ' + request.provider + ' offers.' })
-  if (busy) return send(429, { error: 'Studio is busy.' })
-  busy = true
+  const lane = request.intent === 'illustrate' ? 'pictures' : 'cli'
+  if (busy.has(lane)) return send(429, { error: 'Studio is busy. Try again in a moment.' })
+  busy.add(lane)
   try {
     send(200, await consult(request, controller.signal))
   } catch (error) {
@@ -462,6 +465,6 @@ export async function studio(req: IncomingMessage, res: ServerResponse) {
     }
     send(502, { error: 'No valid reply from ' + provider + '. Check CLI sign-in, model access or try a shorter request.' })
   } finally {
-    busy = false
+    busy.delete(lane)
   }
 }

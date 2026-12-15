@@ -1,5 +1,4 @@
-import { storyPanel } from '../studio/storyboardEditor.ts'
-import { sequencePanel } from '../studio/sequenceEditor.ts'
+import { storyboardPage } from '../studio/storyboardPanel.ts'
 import { modelLink } from '../studio/models.ts'
 import { studioSheet } from '../studio/sheet.ts'
 import { foldSections } from './folds.ts'
@@ -22,13 +21,16 @@ import {
   ImageUp,
   Keyboard,
   LampDesk,
+  LayoutGrid,
   Maximize,
   Minimize,
+  Minus,
   Moon,
   Pause,
   PencilLine,
   PenTool,
   Play,
+  Plus,
   Redo2,
   Repeat2,
   RotateCcw,
@@ -38,6 +40,7 @@ import {
   Search,
   SkipBack,
   Sparkles,
+  StickyNote,
   Sun,
   Undo2,
   Video,
@@ -75,13 +78,13 @@ export const boom: Record<keyof View, [string, string]> = {
   stop: ['Aperture', ''],
 }
 
-// The Inspector's tabs, in the order a film is usually made: one
-// picture by hand or from a photo, several joined into a film, the stage it
-// is drawn on, how it is filmed and how it sounds. Studio AI is a sheet over them, opened from the app bar.
+// The Inspector's tabs, in the order a film is usually made: a drawing by
+// hand or from a photo, the stage it is drawn on, how it is filmed and how it
+// sounds. The app bar opens Studio AI as a sheet over them, and the
+// storyboard, where films of several pictures are made, as a page.
 export const tabs = {
   draw: ['Draw', 'pencil-line'],
   photo: ['Photo', 'image'],
-  compose: ['Compose', 'clapperboard'],
   stage: ['Stage', 'lamp-desk'],
   camera: ['Camera', 'video'],
   sound: ['Sound', 'audio-lines'],
@@ -99,8 +102,9 @@ const shortcuts: [string, string[]][] = [
   ['Vertical or landscape', ['O']],
   ['Save a still', ['S']],
   ['Export', ['E']],
+  ['Storyboard', ['B']],
   ['Studio AI', ['A']],
-  ['Inspector tabs', ['1', '–', '6']],
+  ['Inspector tabs', ['1', '–', '5']],
   ['Film only', ['F']],
   ['Wide settings', ['W']],
   ['Undo / redo', ['⌘', 'Z', '⇧']],
@@ -135,6 +139,7 @@ export function mountPanel() {
       <i data-lucide="sun"></i><i data-lucide="moon"></i>
     </button>
   </div>
+  <button disabled id="storyboard-open" class="studio-button" title="Plan a film of several pictures with AI (B)"><i data-lucide="clapperboard"></i><span>Storyboard</span></button>
   <button disabled id="studio-open" class="studio-button" aria-expanded="false" aria-controls="studio" title="Studio AI: plan, critique and edit with your CLI (A)"><i data-lucide="sparkles"></i><span>Studio</span></button>
   <button disabled id="export" class="primary" title="Export video or still (E)"><i data-lucide="download"></i><span>Export</span></button>
 </header>
@@ -224,6 +229,7 @@ export function mountPanel() {
           ${card('paris', 'Paris', 'Stylus')}
           ${card('valley', 'Valley', 'Layered pours')}
           ${card('crescent', 'Crescent', 'Three tools')}
+          ${card('performance', 'The Last Light', 'Three scenes')}
           <button class="card" id="previous" hidden><canvas class="thumb" data-thumb="previous" width="208" height="141"></canvas><span>Earlier drawing</span><small>Replay with grains</small></button>
         </div>
         <div class="blank" role="group" aria-label="Blank tray">
@@ -241,6 +247,17 @@ export function mountPanel() {
             <button id="next-photo" class="wide">Choose next photo</button>
           </div>
         </div>
+      </div>
+      <div class="group" id="scenes" hidden>
+        <div class="group-head"><h2>Scenes</h2><button id="scenes-board" class="link" title="Open this film’s storyboard">Storyboard</button></div>
+        <div id="scene-list" role="group" aria-label="Scenes"></div>
+        <p class="note">Select a time to see the reveal, or edit a name or hold.</p>
+        <button id="keep-film" class="wide quiet" title="Keep this film and its camera edits as a new composition">Save to my compositions</button>
+      </div>
+      <div class="group">
+        <div class="group-head"><h2>My compositions</h2><button id="shelf-all" class="link" title="Open every composition">Open</button></div>
+        <div id="film-shelf" class="cards" hidden></div>
+        <p id="shelf-empty" class="note">Films you draw from the storyboard are kept here.</p>
       </div>
       <div class="group">
         <div class="group-head"><h2>Hand tool</h2></div>
@@ -411,24 +428,6 @@ export function mountPanel() {
       </section>
     </section>
 
-
-    <section class="panel" role="tabpanel" id="panel-compose" aria-labelledby="tab-compose" hidden>
-      <div class="group" id="scenes" hidden>
-        <div class="group-head"><h2>Scenes</h2></div>
-        <div id="scene-list" role="group" aria-label="Scenes"></div>
-        <p class="note">Select a time to see the reveal, or edit a name or hold. To add a scene, continue on this tray in Draw.</p>
-      </div>
-      <div class="group">
-        <div class="group-head"><h2>New composition</h2><small>16:9 · YouTube</small></div>
-        <button id="performance" class="option" aria-pressed="false">
-          <span class="sequence" aria-hidden="true"></span>
-          <span><strong>The Last Light</strong><small>One sun, three scenes</small></span>
-          <i data-lucide="play"></i>
-        </button>
-        ${storyPanel}
-        ${sequencePanel}
-      </div>
-    </section>
 
     <section class="panel" role="tabpanel" id="panel-stage" aria-labelledby="tab-stage" hidden>
       <div class="group">
@@ -718,6 +717,7 @@ export function mountPanel() {
     <button type="button" data-close aria-label="Close"><i data-lucide="x"></i></button></div>
   <dl>${shortcuts.map(([name, keys]) => `<dt>${name}</dt><dd>${keys.map((k) => `<kbd>${k}</kbd>`).join('')}</dd>`).join('')}</dl>
 </dialog>
+${storyboardPage}
 <div id="status" role="status" aria-live="polite"></div>`
   createIcons({
     icons: {
@@ -735,13 +735,16 @@ export function mountPanel() {
       ImageUp,
       Keyboard,
       LampDesk,
+      LayoutGrid,
       Maximize,
       Minimize,
+      Minus,
       Moon,
       Pause,
       PencilLine,
       PenTool,
       Play,
+      Plus,
       Redo2,
       Repeat2,
       RotateCcw,
@@ -751,6 +754,7 @@ export function mountPanel() {
       Search,
       SkipBack,
       Sparkles,
+      StickyNote,
       Sun,
       Undo2,
       Video,

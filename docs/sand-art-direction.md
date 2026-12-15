@@ -28,7 +28,7 @@ These viewing notes separate what we can see on the lightbox from ways to try it
 
 ## Direct the robot
 
-Start with **Compose → The Last Light**. Follow the same bright circle from sun over a skiff to lighthouse beacon to owl's eye. On a second viewing, ignore the circle and watch what has to change around it for each reading to work.
+Start with **Draw → The Last Light**. Follow the same bright circle from sun over a skiff to lighthouse beacon to owl's eye. On a second viewing, ignore the circle and watch what has to change around it for each reading to work.
 
 | What the viewer should feel | What to try on the tray |
 | --- | --- |
@@ -60,13 +60,13 @@ For the second image, edit the first around the bird. Reuse the bird and perch f
 
 ### How the images reach the robot
 
-1. In **Compose → Compose from images**, choose **Plan story** and review the prompts. Name the subject, action and part of the previous picture to preserve. You can also import a finished sequence.
-2. Generate the images in order. Each new scene uses the preceding picture as a reference. Open **Align image** and check the robin against the previous frame. If the beak or feet appear doubled, adjust the crop or regenerate that scene.
-3. Choose an entrance. **Carry forward** changes the drawing in place. **Clear around** lets you position a circle over the robin to spare it during the clearing passes. **Clear tray** makes a visible break between chapters. With **AI Director**, leave the entrance on **Auto** to let the director choose.
-4. Choose **Preview in sand**. Scrub the transition samples. The photo planner carries the simulated tray forward and compares its sand coverage with the next image. It has no way to know which pixels belong to the robin. Even a small shift can make the robot redraw the bird.
-5. **Apply composition** and watch the robot perform the transitions. If the bird disappears and gets drawn again, inspect the fitted images and the robot's path. Matching end frames alone can't tell us whether the transition worked. Undo restores the previous film.
+1. Open **Storyboard**, describe the film and choose **Plan with AI**. Review the descriptions together. Name the subject, action and part of the previous picture to preserve. You can also drop in a finished sequence.
+2. Choose **Create pictures**. Each new scene uses the preceding picture as a reference. Open **Scene → Crop and line up** and check the robin against the previous picture. If the beak or feet appear doubled, adjust the crop or redo that scene.
+3. Select an arrow to choose how the next scene arrives. **Carry forward** changes the drawing in place. **Clear around** lets you position a circle over the robin to spare it during the clearing passes. **Clear tray** makes a visible break between chapters. With **AI Director**, leave it on **Auto** to let the director choose.
+4. Choose **Draw in sand**. The photo planner carries the simulated tray forward and compares its sand coverage with the next picture. It has no way to know which pixels belong to the robin. Even a small shift can make the robot redraw the bird.
+5. Watch the robot perform the transitions on the lightbox. If the bird disappears and gets drawn again, return to the storyboard and inspect the cropped pictures. Matching end frames alone can't tell us whether the transition worked. Undo restores the previous film.
 
-See the [composer setup and image data flow](../README.md#compose-from-images) for provider requirements and local options.
+See the [storyboard setup and image data flow](../README.md#from-pictures-to-sand) for provider requirements and local options.
 
 ## Review the film with the sound off
 

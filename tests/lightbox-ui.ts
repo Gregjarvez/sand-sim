@@ -1,7 +1,8 @@
+import { rm } from 'node:fs/promises'
 import type { Page } from '@playwright/test'
 
 // The Lightbox Inspector shows one tab at a time.
-export type Tab = 'draw' | 'photo' | 'compose' | 'stage' | 'camera' | 'sound'
+export type Tab = 'draw' | 'photo' | 'stage' | 'camera' | 'sound'
 export async function tab(page: Page, name: Tab) {
   await page.locator('#tab-' + name).click()
 }
@@ -25,3 +26,15 @@ export async function exportFilm(page: Page) {
   await page.locator('#export').click()
   await page.locator('#render').click()
 }
+
+// Open the storyboard page: the library, or a new empty board.
+export async function storyboard(page: Page, board = true) {
+  await page.locator('#storyboard-open').click()
+  if (!board) return
+  await page.locator('#home-blank').click()
+  await page.locator('#board-canvas').waitFor()
+}
+
+// The library lives on the server, so tests share it. Start with none.
+export const library = 'test-results/library'
+export const emptyLibrary = () => rm(library, { recursive: true, force: true })

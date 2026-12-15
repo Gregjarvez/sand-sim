@@ -6,13 +6,6 @@ import { cols, rows, interpret } from '../src/lightbox/photo.ts'
 import { width, height } from '../src/lightbox/sand.ts'
 import { clearTray } from '../src/studio/continuity.ts'
 import { filmShots } from '../src/studio/direction.ts'
-import { imageStory, sceneLimit } from '../src/studio/storyboard.ts'
-
-test('long boards accept 24 illustrations and reject an overlong plan', () => {
-  const frames = Array.from({ length: sceneLimit }, () => ({ title: 'Day', prompt: 'A sunny day' }))
-  assert.ok(imageStory.safeParse({ title: 'Film', scenes: frames }).success)
-  assert.ok(!imageStory.safeParse({ title: 'Film', scenes: frames.concat(frames[0]) }).success)
-})
 
 test('isolating a subject leaves its grains untouched and a full clear empties the tray', () => {
   const bed = grains(width, height, bareSeed())

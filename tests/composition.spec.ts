@@ -5,8 +5,8 @@ test('a landscape performance keeps editable scene reveals through seeking, undo
   const errors: string[] = []
   page.on('pageerror', error => errors.push(error.message))
   await page.goto('/?physics=2d')
-  await tab(page, 'compose')
   const title = page.locator('#drawing-name')
+  await expect(page.locator('#storyboard-open')).toBeEnabled()
   const initial = await title.textContent()
   await page.locator('#performance').click()
   await expect(title).toHaveText('The Last Light')

@@ -1,145 +1,319 @@
 import { expect, test, type Page } from '@playwright/test'
-import { tab } from './lightbox-ui.ts'
+import { readdir } from 'node:fs/promises'
+import { emptyLibrary, library, storyboard } from './lightbox-ui.ts'
 
-async function open(page: Page) {
-  await page.goto('/?physics=2d')
-  await tab(page, 'compose')
-  await page.locator('#board > summary').click()
-  return page.evaluate(() => [0, 1].map(i => {
-    const canvas = document.createElement('canvas')
-    canvas.width = 300
-    canvas.height = 200
-    const ctx = canvas.getContext('2d')!
-    ctx.fillStyle = 'white'
-    ctx.fillRect(0, 0, 300, 200)
-    ctx.fillStyle = '#303030'
+test.beforeEach(emptyLibrary)
+
+const edit = (change: object) =>
+  ({ do: 'add', id: null, after: null, title: null, prompt: null, direction: null, entrance: null, hold: null, text: null, ...change })
+const scenes = (page: Page) => page.locator('#board-scenes .scene')
+const next = (page: Page) => page.locator('#board-next')
+
+// Two signs that differ by a few marks, or pictures full of fine detail.
+const signs = (page: Page, detailed = false) => page.evaluate(detailed => [0, 1].map(i => {
+  const canvas = document.createElement('canvas')
+  canvas.width = detailed ? 900 : 300
+  canvas.height = detailed ? 600 : 200
+  const ctx = canvas.getContext('2d')!
+  ctx.fillStyle = 'white'
+  ctx.fillRect(0, 0, 900, 600)
+  ctx.fillStyle = '#303030'
+  if (detailed) for (let n = 0; n < 2600; n++) {
+    const a = Math.sin((n + 1) * (i ? 12.9898 : 78.233)) * 43758.5453, b = Math.sin((n + 1) * 39.425 + i) * 24634.6345
+    ctx.globalAlpha = 0.25 + 0.6 * Math.abs(a % 1)
+    ctx.fillRect(900 * Math.abs(a % 1), 600 * Math.abs(b % 1), 4 + 30 * Math.abs(b * 7 % 1), 3 + 22 * Math.abs(a * 5 % 1))
+  } else {
     ctx.fillRect(140, 60, 15, 80)
     ctx.fillRect(i ? 20 : 150, 85, 130, 30)
-    return canvas.toDataURL('image/jpeg')
-  }))
+  }
+  return canvas.toDataURL('image/jpeg')
+}), detailed)
+const upload = (images: string[], count = images.length, name = 'Frame') => Array.from({ length: count }, (_, i) => ({
+  name: name + ' ' + (i + 1) + '.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(images[i % images.length].split(',')[1], 'base64'),
+}))
+async function open(page: Page, count = 0) {
+  await page.goto('/?physics=2d')
+  const images = await signs(page)
+  await storyboard(page)
+  if (count) {
+    await page.locator('#board-files').setInputFiles(upload(images, count))
+    await expect(scenes(page)).toHaveCount(count)
+  }
+  return images
 }
+const saved = (page: Page) => expect(page.locator('#board-saved')).toHaveText('Saved')
 
-test('plan, illustrate from the previous image, simulate real photo strokes and undo', async ({ page }) => {
-  const prefixes: number[] = []
-  await page.exposeFunction('recordPrefix', (count: number) => prefixes.push(count))
-  await page.addInitScript(() => {
-    const send = Worker.prototype.postMessage
-    Worker.prototype.postMessage = function(message, ...args: unknown[]) {
-      if (message?.pixels && message.options && message.film)
-        void (window as unknown as { recordPrefix(n: number): void }).recordPrefix(message.options.previous?.length ?? 0)
-      Reflect.apply(send, this, [message, ...args])
-    }
-  })
-  const images = await open(page)
-  const title = page.locator('#drawing-name')
-  const initial = await title.innerText()
-  const calls: { intent: string, question: string, image?: string, imageProvider?: string }[] = []
+test('plan with AI, make the pictures, draw them in sand and find the film again', async ({ page }) => {
+  await page.goto('/?physics=2d')
+  const images = await signs(page)
+  await expect(page.locator('#storyboard-open')).toBeEnabled()
+  const initial = await page.locator('#drawing-name').innerText()
+  const calls: { intent: string; question: string; image?: string; imageProvider?: string }[] = []
   await page.route('**/api/studio', route => {
     calls.push(route.request().postDataJSON())
-    return route.fulfill({ json: calls.length === 1 ? {
-      title: 'Turning', scenes: [{ title: 'East', prompt: 'A sign points right' }, { title: 'West', prompt: 'Turns left' }],
-    } : { image: images[calls.length - 2] } })
+    return route.fulfill({ json: calls.length === 1 ? { message: 'A sign changes its mind.', edits: [
+      edit({ do: 'film', title: 'Turning', text: 'One sign, two directions.' }),
+      edit({ id: 'a', title: 'East', prompt: 'A sign points right' }),
+      edit({ id: 'b', title: 'West', prompt: 'Turns left' }),
+    ] } : { image: images[calls.length - 2] } })
   })
-  await page.locator('#board-idea').fill('A turning sign')
-  await page.locator('#board-plan').click()
-  await page.locator('#board-scenes textarea').last().fill('The same sign points left')
-  await page.locator('#board-generate').click()
-  await expect(page.locator('#board-scenes canvas')).toHaveCount(2)
-  expect(calls.map(c => c.intent)).toEqual(['storyboard', 'illustrate', 'illustrate'])
+  await page.keyboard.press('b')
+  await page.locator('#home-idea').fill('A turning sign')
+  await page.locator('#home-start').click()
+  await expect(scenes(page)).toHaveCount(2)
+  await expect(page.locator('#board-title')).toHaveValue('Turning')
+  await expect(page.locator('#board-log')).toContainText('A sign changes its mind.')
+  // Nothing is billed until the pictures are asked for.
+  expect(calls.map(c => c.intent)).toEqual(['board'])
+  await expect(next(page)).toHaveText('Create 2 pictures')
+  await page.getByLabel('Scene 2 picture description').fill('The same sign points left')
+  await next(page).click()
+  await expect(page.locator('#board-scenes .picture canvas')).toHaveCount(2)
+  expect(calls.map(c => c.intent)).toEqual(['board', 'illustrate', 'illustrate'])
   expect(calls[1].imageProvider).toBe('gemini')
   expect(calls[1].image).toBeUndefined()
   expect(calls[2].image).toMatch(/^data:image\/jpeg;base64,/)
   expect(calls[2].question).toBe('The same sign points left')
-  await page.locator('#board-preview').click()
-  await expect(page.locator('#board-sand canvas')).toHaveCount(2, { timeout: 45000 })
-  expect(prefixes).toHaveLength(2)
-  expect(prefixes[0]).toBe(0)
-  // The film worker now keeps its own tray, so carry needs no history replay.
-  expect(prefixes[1]).toBe(0)
-  await expect(title).toHaveText(initial)
-  await page.locator('#board-apply').click()
+
+  await next(page).click()
+  await expect(page.locator('#storyboard')).toBeHidden({ timeout: 45000 })
+  const title = page.locator('#drawing-name')
   await expect(title).toHaveText('Turning')
   await expect(page.locator('#scene-list button')).toHaveCount(2)
+  await expect(page.locator('#format-chip')).toContainText('16:9')
   await page.locator('#undo').click()
   await expect(title).toHaveText(initial)
+
+  // The film is in the Draw tab after a reload, and on its board.
+  await page.reload()
+  await page.locator('#film-shelf .composition button').click()
+  await expect(title).toHaveText('Turning')
+  await page.locator('#scenes-board').click()
+  await expect(scenes(page)).toHaveCount(2)
+  await expect(page.locator('.scene .in-sand')).toHaveCount(2)
+  await expect(next(page)).toHaveText('Open film')
+  await expect(page.locator('#board-log')).toContainText('A sign changes its mind.')
+  // New names and pauses need no new drawing. New pictures do.
+  await page.getByLabel('Scene 1 title').fill('Sunrise')
+  await expect(next(page)).toHaveText('Open film')
+  await next(page).click()
+  await expect(page.getByLabel('Scene 1 name')).toHaveValue('Sunrise')
+  await page.locator('#scenes-board').click()
+  await page.getByLabel('Scene 2 title').press('Escape')
+  await scenes(page).last().press('Delete')
+  await expect(scenes(page)).toHaveCount(1)
+  await expect(next(page)).toHaveText('Draw again in sand')
+  await expect(next(page)).toBeDisabled()
+  await page.locator('#board-open-film').click()
+  await expect(page.locator('#scene-list button')).toHaveCount(2)
 })
 
-test('import and align offline, cancel rehearsal without touching the film', async ({ page }) => {
-  const images = await open(page)
+test('a film too large for localStorage survives a reload', async ({ page }) => {
+  await page.goto('/?physics=2d')
+  const images = await signs(page, true)
+  await storyboard(page)
+  await page.locator('#board-files').setInputFiles(upload(images, 6))
+  await page.locator('#board-title').fill('Many marks')
+  await next(page).click()
+  await expect(page.locator('#storyboard')).toBeHidden({ timeout: 80000 })
+  await expect(page.locator('#saved')).toHaveText('Saved')
+  expect(await page.evaluate(() => localStorage.getItem('sand-lightbox.2'))).toBe('{"overflow":true}')
+  await page.reload()
+  await expect(page.locator('#drawing-name')).toHaveText('Many marks')
+  await expect(page.locator('#scene-list button')).toHaveCount(6)
+  // A small drawing goes back to localStorage.
+  await page.locator('#bloom').click()
+  await page.reload()
+  await expect(page.locator('#drawing-name')).toHaveText('Bloom')
+})
+
+test('AI edits land on the board as one undoable step and keep the pictures', async ({ page }) => {
+  await open(page, 3)
+  const calls: { question: string; scene: string; image?: string; history: unknown[] }[] = []
+  await page.route('**/api/studio', route => {
+    calls.push(route.request().postDataJSON())
+    const board = JSON.parse(calls.at(-1)!.scene)
+    if (calls.length === 2) return route.fulfill({ status: 502, json: { error: 'No valid reply' } })
+    return route.fulfill({ json: { message: 'Moved it up and left an idea.', edits: [
+      edit({ do: 'change', id: board.selected, title: 'Bolder', prompt: 'One big sign' }),
+      edit({ do: 'move', id: board.selected, after: 'start' }),
+      edit({ do: 'note', text: 'What if it spins?' }),
+    ] } })
+  })
+  await scenes(page).nth(2).locator('header b').click()
+  await expect(page.locator('#board-about')).toContainText('About scene 3')
+  await page.locator('#board-message').fill('Make this open the film')
+  await page.keyboard.press('Enter')
+  await expect(page.getByLabel('Scene 1 title')).toHaveValue('Bolder')
+  await expect(page.getByLabel('Note from Studio AI')).toHaveValue('What if it spins?')
+  await expect(page.locator('#board-scenes .picture canvas')).toHaveCount(3)
+  expect(calls[0].image).toMatch(/^data:image\/jpeg;base64,/)
+  await page.getByRole('button', { name: 'Undo these changes' }).click()
+  await expect(page.getByLabel('Scene 1 title')).toHaveValue('Frame 1')
+  await expect(page.locator('.sticky')).toHaveCount(0)
+  await page.locator('#board-redo').click()
+  await expect(page.getByLabel('Scene 1 title')).toHaveValue('Bolder')
+  // A failed message gives your words back. Pictures can stay private.
+  await page.locator('#board-look').uncheck()
+  await page.locator('#board-message').fill('And again')
+  await page.locator('#board-send').click()
+  await expect(page.locator('#board-chat-state')).toHaveText('No valid reply')
+  await expect(page.locator('#board-message')).toHaveValue('And again')
+  await expect(page.locator('#board-log .user')).toHaveCount(1)
+  expect(calls[1].image).toBeUndefined()
+  expect(calls[1].history).toHaveLength(2)
+})
+
+test('cards move freely, reorder on an arrow, and everything returns after a reload', async ({ page }) => {
+  await open(page, 4)
+  const card = (n: number) => scenes(page).nth(n - 1)
+  const centre = async (locator: ReturnType<typeof card>) => {
+    const box = (await locator.boundingBox())!
+    return [box.x + box.width / 2, box.y + box.height / 2] as const
+  }
+  async function drag(from: readonly [number, number], to: readonly [number, number]) {
+    await page.mouse.move(...from)
+    await page.mouse.down()
+    await page.mouse.move((from[0] + to[0]) / 2, (from[1] + to[1]) / 2, { steps: 4 })
+    await page.mouse.move(...to, { steps: 4 })
+    await page.mouse.up()
+  }
+  await drag(await centre(card(1).locator('header b')), await centre(page.getByLabel('How scene 3 arrives: Auto')))
+  await expect(page.getByLabel('Scene 2 title')).toHaveValue('Frame 1')
+  await expect(page.getByLabel('Scene 1 title')).toHaveValue('Frame 2')
+  await page.locator('#board-undo').click()
+  await expect(page.getByLabel('Scene 1 title')).toHaveValue('Frame 1')
+  await page.locator('#board-redo').click()
+  await expect(page.getByLabel('Scene 1 title')).toHaveValue('Frame 2')
+  await card(1).focus()
+  await page.keyboard.press('Alt+ArrowRight')
+  await expect(page.getByLabel('Scene 2 title')).toHaveValue('Frame 2')
+
+  // Away from the arrows, a card stays where it is put.
+  const before = (await card(4).boundingBox())!
+  const from = await centre(card(4).locator('header b'))
+  await drag(from, [from[0] + 330, from[1] + 20])
+  const after = (await card(4).boundingBox())!
+  expect(Math.abs(after.x - before.x - 330)).toBeLessThan(3)
+  await expect(page.getByLabel('Scene 4 title')).toHaveValue('Frame 4')
+
+  await page.getByLabel('How scene 2 arrives: Auto').click()
+  await page.locator('#scene-entrance').selectOption('isolate')
+  await page.locator('#scene-radius').fill('22')
+  await page.getByLabel('Add a scene after scene 2').click({ force: true })
+  await page.getByLabel('Scene 3 picture description').fill('In between')
+  await page.locator('#board-canvas').dblclick({ position: { x: 12, y: 500 } })
+  await page.keyboard.type('Keep it quiet')
+  await saved(page)
+  await page.reload()
+  await expect(scenes(page)).toHaveCount(5)
+  await expect(page.getByLabel('Scene 3 picture description')).toHaveValue('In between')
+  await expect(page.getByLabel('Note', { exact: true })).toHaveValue('Keep it quiet')
+  await expect(page.locator('#board-scenes .picture canvas')).toHaveCount(4)
+  await page.getByLabel('How scene 2 arrives: Clear around').click()
+  await expect(page.locator('#scene-radius')).toHaveValue('22')
+})
+
+test('your own pictures need no AI, and cancelling leaves the lightbox alone', async ({ page }) => {
+  await open(page, 2)
   const initial = await page.locator('#drawing-name').innerText()
   let requests = 0
   page.on('request', request => { if (request.url().endsWith('/api/studio')) requests++ })
-  await page.locator('#board-files').setInputFiles(images.map((image, i) => ({
-    name: i + '.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(image.split(',')[1], 'base64'),
-  })))
-  await page.locator('#board-scenes summary').last().click()
-  await page.locator('#board-scenes section').last().locator('input[type=range]').first().fill('120')
-  await page.locator('#board-preview').click()
+  await page.getByRole('button', { name: 'Scene settings' }).last().click()
+  await page.locator('#scene-crop summary').click()
+  await page.locator('#scene-zoom').fill('120')
+  await next(page).click()
   await page.locator('#board-cancel').click()
   await expect(page.locator('#board-status')).toContainText('Cancelled')
-  await expect(page.locator('#board-apply')).toBeHidden()
+  await expect(next(page)).toHaveText('Draw in sand')
+  await page.locator('#board-back').click()
   await expect(page.locator('#drawing-name')).toHaveText(initial)
+  await expect(page.locator('#film-shelf .composition')).toHaveCount(0)
   expect(requests).toBe(0)
 })
 
-test('a failed edit keeps its predecessor and retry only generates the missing scene', async ({ page }) => {
+test('a failed picture keeps the others and the next try only makes what is missing', async ({ page }) => {
   const images = await open(page)
   let calls = 0
   await page.route('**/api/studio', route => {
     calls++
-    if (calls === 1) return route.fulfill({ json: { title: 'Signs', scenes: [
-      { title: 'One', prompt: 'Right' }, { title: 'Two', prompt: 'Left' },
-    ] } })
-    if (calls === 3) return route.fulfill({ status: 502, json: { error: 'Image request failed' } })
-    return route.fulfill({ json: { image: images[calls === 2 ? 0 : 1] } })
+    return calls === 2 ? route.fulfill({ status: 502, json: { error: 'Image request failed' } })
+      : route.fulfill({ json: { image: images[calls === 1 ? 0 : 1] } })
   })
-  await page.locator('#board-idea').fill('Signs')
-  await page.locator('#board-plan').click()
-  await page.locator('#board-generate').click()
+  for (const text of ['Right', 'Left']) {
+    await page.locator('#board-add').click()
+    await page.keyboard.type(text)
+  }
+  await next(page).click()
   await expect(page.locator('#board-status')).toContainText('Image request failed')
-  await expect(page.locator('#board-scenes canvas')).toHaveCount(1)
-  await expect(page.locator('#board-preview')).toBeDisabled()
-  await page.locator('#board-generate').click()
-  await expect(page.locator('#board-scenes canvas')).toHaveCount(2)
-  expect(calls).toBe(4)
-  await page.getByRole('button', { name: 'Move earlier' }).click()
-  await expect(page.locator('#board-scenes textarea').first()).toHaveValue('Left')
+  await expect(page.locator('#board-scenes .picture canvas')).toHaveCount(1)
+  await expect(next(page)).toHaveText('Create 1 picture')
+  await next(page).click()
+  await expect(page.locator('#board-scenes .picture canvas')).toHaveCount(2)
+  expect(calls).toBe(3)
+  await page.getByLabel('Scene 1 picture description').fill('Right, at night')
+  await expect(scenes(page).first()).toContainText('Description changed')
 })
 
-test('a long board supports drag, undo, restore and clearing around a chosen subject', async ({ page }) => {
-  const images = await open(page)
-  await page.locator('#board-files').setInputFiles(Array.from({ length: 6 }, (_, i) => ({
-    name: 'Frame ' + (i + 1) + '.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(images[i % 2].split(',')[1], 'base64'),
-  })))
-  const cards = page.locator('#board-scenes section')
-  await expect(cards).toHaveCount(6)
-  await page.locator('#board-overview').click()
-  await cards.first().locator('[draggable]').dragTo(cards.nth(2).locator('[draggable]'))
-  await page.locator('#board-overview').click()
-  const first = page.getByLabel('Scene 1 title')
-  await expect(first).toHaveValue('Frame 2')
-  await page.locator('#board-undo').click()
-  await expect(first).toHaveValue('Frame 1')
-  await page.locator('#board-redo').click()
-  await expect(first).toHaveValue('Frame 2')
-  await cards.nth(1).getByLabel('Entrance').selectOption('isolate')
-  await cards.nth(1).getByLabel('Radius').fill('22')
-  await expect(page.locator('#board-saved')).toHaveText('Saved locally')
+test('the library keeps several compositions, copies and deletes them, and follows the address', async ({ page }) => {
+  await open(page, 2)
+  await page.locator('#board-title').fill('First film')
+  await saved(page)
+  await page.locator('#board-home-link').click()
+  const tiles = page.locator('#home-list .composition')
+  await expect(tiles).toHaveCount(1)
+  // An unused board leaves nothing behind.
+  await page.locator('#home-blank').click()
+  await expect(page.locator('#board-canvas')).toBeVisible()
+  await page.goBack()
+  await expect(tiles).toHaveCount(1)
+  await page.getByRole('button', { name: 'Duplicate “First film”' }).click()
+  await expect(tiles).toHaveCount(2)
+  await tiles.filter({ hasText: 'First film copy' }).locator('.open').click()
+  await expect(page.locator('#board-scenes .picture canvas')).toHaveCount(2)
+  await page.goBack()
+  await expect(tiles).toHaveCount(2)
+  page.once('dialog', dialog => dialog.accept())
+  await page.getByRole('button', { name: 'Delete “First film”' }).click()
+  await expect(tiles).toHaveCount(1)
+  await tiles.locator('.open').click()
+  await expect(page.locator('#board-scenes .picture canvas')).toHaveCount(2)
+  await page.locator('#board-back').click()
+  await expect(page.locator('#storyboard')).toBeHidden()
+  expect(new URL(page.url()).hash).toBe('')
+})
+
+test('the single draft of earlier versions moves into the library', async ({ page }) => {
+  await page.goto('/mark.svg')
+  await page.evaluate(() => new Promise<void>((resolve, reject) => {
+    const request = indexedDB.open('sand-storyboard', 1)
+    request.onerror = () => reject(request.error)
+    request.onupgradeneeded = () => request.result.createObjectStore('drafts')
+    request.onsuccess = () => {
+      const tx = request.result.transaction('drafts', 'readwrite')
+      const image = 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="30" height="20"><rect width="9" height="9"/></svg>'
+      tx.objectStore('drafts').put({ title: 'Old draft', idea: 'A brief', method: 'local', imageProvider: 'openai', frames: [
+        { title: 'One', prompt: 'First', x: 50, y: 50, zoom: 130, image },
+        { title: 'Two', prompt: 'Second', x: 50, y: 50, zoom: 100, entrance: 'clear', hold: 5 },
+      ] }, 'current')
+      tx.oncomplete = () => { request.result.close(); resolve() }
+    }
+  }))
+  await page.goto('/?physics=2d#storyboard')
+  await page.locator('#home-list .open').click()
+  await expect(page.locator('#board-title')).toHaveValue('Old draft')
+  await expect(page.locator('#board-scenes .picture canvas')).toHaveCount(1)
+  await expect(page.getByLabel('How scene 2 arrives: Clear tray')).toBeVisible()
+  await page.locator('#board-tab-film').click()
+  await expect(page.locator('#board-idea')).toHaveValue('A brief')
+  await expect(page.locator('#board-method')).toHaveValue('local')
   await page.reload()
-  await tab(page, 'compose')
-  await page.locator('#board > summary').click()
-  await page.locator('#board-open').click()
-  await expect(first).toHaveValue('Frame 2')
-  await expect(cards.nth(1).getByLabel('Radius')).toHaveValue('22')
-  await expect(page.locator('#board-scenes .picture canvas')).toHaveCount(6)
-  await cards.nth(1).getByText('Remove').click()
-  await expect(cards).toHaveCount(5)
-  await page.locator('#board-undo').click()
-  await expect(cards).toHaveCount(6)
+  await page.locator('#board-home-link').click()
+  await expect(page.locator('#home-list .composition')).toHaveCount(1)
 })
 
-test('Director sees continuity, respects overrides and leaves approval to the artist', async ({ page }) => {
-  const images = await open(page)
+test('the AI Director sees continuity, respects the cards and resumes after an error', async ({ page }) => {
+  await open(page, 2)
   const calls: { image: string; scene: string; intent: string }[] = []
   await page.route('**/api/studio', route => {
     calls.push(route.request().postDataJSON())
@@ -154,38 +328,83 @@ test('Director sees continuity, respects overrides and leaves approval to the ar
         blend: null, acting: null, pip: 'curious' }],
     } })
   })
-  await page.locator('#board-files').setInputFiles(images.map((image, i) => ({
-    name: i + '.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(image.split(',')[1], 'base64'),
-  })))
+  await page.locator('#board-tab-film').click()
   await page.locator('#board-method').selectOption('director')
-  await page.getByLabel('Scene 2 direction').fill('Reveal the sign last')
-  const second = page.locator('#board-scenes section').last()
-  await second.getByLabel('Entrance').selectOption('clear')
-  await second.getByLabel('Hold').selectOption('6')
-  await page.locator('#board-preview').click()
+  await page.getByLabel('How scene 2 arrives: Auto').click()
+  await page.locator('#scene-direction').fill('Reveal the sign last')
+  await page.locator('#scene-entrance').selectOption('clear')
+  await page.locator('#scene-hold').selectOption('6')
+  await next(page).click()
   await expect(page.locator('#board-status')).toContainText('Try again', { timeout: 45000 })
-  await expect(page.locator('#board-apply')).toBeHidden()
-  await page.locator('#board-preview').click()
-  await expect(page.locator('#board-apply')).toBeVisible({ timeout: 45000 })
+  await next(page).click()
+  await expect(page.locator('#storyboard')).toBeHidden({ timeout: 45000 })
   expect(calls.map(c => c.intent)).toEqual(['direct', 'direct', 'direct'])
   expect(calls[2]).toEqual(calls[1])
   expect(calls[1].image).not.toEqual(calls[0].image)
   expect(JSON.parse(calls[1].scene)).toMatchObject({ direction: 'Reveal the sign last', previous: { hold: 4 }, entrance: 'clear' })
-  await expect(page.locator('#board-sand figure').last()).toContainText('clear · 6s hold')
-  await page.getByLabel('Scene 2 transition stages').fill('0')
-  await page.locator('#board-apply').click()
-  await expect(page.locator('#scene-list button')).toHaveCount(2)
+  await expect(page.getByLabel('Scene 1 hold')).toHaveValue('4')
+  await expect(page.getByLabel('Scene 2 hold')).toHaveValue('6')
 })
 
-test('a 24-scene local rehearsal can be reviewed and edited before applying', async ({ page }) => {
-  const images = await open(page)
-  await page.locator('#board-files').setInputFiles(Array.from({ length: 24 }, (_, i) => ({
-    name: 'Scene ' + i + '.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(images[i % 2].split(',')[1], 'base64'),
-  })))
-  await page.locator('#board-preview').click()
-  await expect(page.locator('#board-sand figure')).toHaveCount(24, { timeout: 75000 })
-  await page.getByRole('button', { name: 'Edit scene 24', exact: true }).click()
-  await page.getByLabel('Scene 24 title').fill('New ending')
-  await expect(page.locator('#board-apply')).toBeHidden()
+test('a 24-scene board draws while you keep working, then waits for you', async ({ page }) => {
+  await open(page, 24)
   await expect(page.locator('#board-add')).toBeDisabled()
+  await next(page).click()
+  await page.getByLabel('Scene 24 title').fill('New ending')
+  await expect(page.locator('#board-status')).toContainText('drawn and saved', { timeout: 80000 })
+  await expect(page.locator('#storyboard')).toBeVisible()
+  await expect(page.locator('.scene .in-sand')).toHaveCount(24)
+  await next(page).click()
+  await expect(page.locator('#scene-list button')).toHaveCount(24)
+  await expect(page.getByLabel('Scene 24 name')).toHaveValue('New ending')
+})
+
+test('a film built by hand can be kept in the library', async ({ page }) => {
+  await page.goto('/?physics=2d')
+  await page.locator('#performance').click()
+  await expect(page.locator('#scenes-board')).toBeHidden()
+  await page.locator('#keep-film').click()
+  await expect(page.locator('#film-shelf .composition')).toContainText('The Last Light')
+  await page.locator('#bloom').click()
+  await page.locator('#film-shelf .composition button').click()
+  await expect(page.locator('#drawing-name')).toHaveText('The Last Light')
+})
+
+test('pictures are files on the server, so another browser opens the same library', async ({ page, browser }) => {
+  await open(page, 2)
+  await page.locator('#board-title').fill('Shared film')
+  await saved(page)
+  const [id] = await readdir(library)
+  const files = await readdir(library + '/' + id + '/pictures')
+  expect(files).toHaveLength(2)
+  for (const file of files) expect(file).toMatch(/\.jpg$/)
+  const context = await browser.newContext()
+  const other = await context.newPage()
+  const served: string[] = []
+  other.on('response', response => { if (response.url().includes('/pictures/')) served.push(response.headers()['content-type']) })
+  await other.goto('/?physics=2d#storyboard/' + id)
+  await expect(other.locator('#board-title')).toHaveValue('Shared film')
+  await expect(other.locator('#board-scenes .picture canvas')).toHaveCount(2)
+  expect(served).toEqual(['image/jpeg', 'image/jpeg'])
+  // A served picture can still be drawn in sand and saved as a file.
+  await other.getByRole('button', { name: 'Scene settings' }).first().click()
+  const download = other.waitForEvent('download')
+  await other.locator('#scene-crop summary').click()
+  await other.locator('#scene-save').click()
+  expect((await download).suggestedFilename()).toBe('1-Frame 1.jpg')
+  await next(other).click()
+  await expect(other.locator('#drawing-name')).toHaveText('Shared film', { timeout: 45000 })
+  await context.close()
+})
+
+test('a save that fails says so and goes through when the server is back', async ({ page }) => {
+  await open(page, 1)
+  await saved(page)
+  await page.route('**/api/compositions/**', route => route.abort())
+  await page.locator('#board-title').fill('Kept')
+  await expect(page.locator('#board-saved')).toContainText('Not saved')
+  await page.unroute('**/api/compositions/**')
+  await saved(page)
+  await page.reload()
+  await expect(page.locator('#board-title')).toHaveValue('Kept')
 })
