@@ -2,7 +2,13 @@ import { lookup } from 'node:dns/promises'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { isIP } from 'node:net'
 import { z } from 'zod'
-import { stockBanks, type BankStatus, type ImageBank, type SourceItem } from '../src/lightbox/sourceTypes.ts'
+import {
+  stockBanks,
+  type BankStatus,
+  type ImageBank,
+  type ImageStyle,
+  type SourceItem,
+} from '../src/lightbox/sourceTypes.ts'
 
 const userAgent = 'SandStudio/0.1 (local backlit sand art studio)'
 const maxResultsPerBank = 12
@@ -14,6 +20,7 @@ const searchSchema = z.object({
   query: z.string().trim().min(1).max(160),
   bank: z.enum(['all', 'pixabay', 'unsplash', 'nasa']).default('all'),
   page: z.number().int().min(1).max(20).default(1),
+  style: z.enum(['photo', 'art']).default('photo'),
 })
 
 const unsplashPing = /^https:\/\/api\.unsplash\.com\/photos\/[A-Za-z0-9_-]+\/download(\?[^#\s]*)?$/
@@ -111,7 +118,7 @@ async function assertPublicHost(url: URL) {
 
 // Pixabay returns a 1280 pixel large image and a 640 pixel web image. Both
 // links last 24 hours, long enough to import from a search.
-export function parsePixabay(payload: unknown): SourceItem[] {
+export function parsePixabay(payload: unknown, fallbackTitle = 'Pixabay photo'): SourceItem[] {
   const hits = (payload as { hits?: Record<string, unknown>[] })?.hits
   if (!Array.isArray(hits)) return []
   const items: SourceItem[] = []
@@ -123,7 +130,7 @@ export function parsePixabay(payload: unknown): SourceItem[] {
     const height = Number(hit.imageHeight) || 0
     items.push({
       id: 'px:' + String(hit.id),
-      title: tidyTags(typeof hit.tags === 'string' ? hit.tags : '') || 'Pixabay photo',
+      title: tidyTags(typeof hit.tags === 'string' ? hit.tags : '') || fallbackTitle,
       author: ((typeof hit.user === 'string' && hit.user.trim()) || 'Pixabay contributor').slice(0, 80),
       license: 'Pixabay License',
       bank: 'pixabay',
@@ -224,36 +231,80 @@ export function parseNasa(payload: unknown): SourceItem[] {
   return items
 }
 
+// Alternate lists, such as two banks or Pixabay's vectors and illustrations,
+// and drop repeats. Pixabay files the same picture under both types with a
+// fresh link each time, so its id counts too.
+function interleave(lists: SourceItem[][]) {
+  const seen = new Set<string>()
+  const items: SourceItem[] = []
+  const maxLen = Math.max(0, ...lists.map((l) => l.length))
+  for (let i = 0; i < maxLen; i++) {
+    for (const list of lists) {
+      const item = list[i]
+      if (!item || seen.has(item.id) || seen.has(item.imageUrl)) continue
+      seen.add(item.id)
+      seen.add(item.imageUrl)
+      items.push(item)
+    }
+  }
+  return items
+}
+
+async function searchPixabay(
+  key: string,
+  query: string,
+  page: number,
+  limit: number,
+  style: ImageStyle,
+  headers: Record<string, string>,
+  signal: AbortSignal,
+) {
+  // The tray is landscape, so horizontal photos fill it without cropping.
+  // Drawings sit on a plain ground that extends cleanly into the margins, so
+  // any orientation works and many line drawings are upright. Vectors come
+  // first: their clean outlines and silhouettes read best. Illustrations add
+  // colouring pages, cartoons and ink drawings.
+  const types = style === 'art' ? ['vector', 'illustration'] : ['photo']
+  // The two types overlap a lot, so each asks for a full page.
+  const per = Math.max(3, limit)
+  const lists = await Promise.all(
+    types.map(async (type) => {
+      const params = new URLSearchParams({
+        key,
+        q: query.slice(0, 100),
+        image_type: type,
+        orientation: style === 'art' ? 'all' : 'horizontal',
+        safesearch: 'true',
+        min_width: '1000',
+        page: String(page),
+        per_page: String(per),
+      })
+      const res = await fetch(`https://pixabay.com/api/?${params}`, { headers, signal })
+      if (!res.ok) throw Error(`Pixabay returned ${res.status}`)
+      return parsePixabay(await res.json(), style === 'art' ? 'Pixabay drawing' : 'Pixabay photo')
+    }),
+  )
+  return interleave(lists).slice(0, limit)
+}
+
 async function searchBank(
   bank: Exclude<ImageBank, 'all'>,
   query: string,
   page: number,
   limit: number,
   signal: AbortSignal,
+  style: ImageStyle = 'photo',
 ): Promise<SourceItem[]> {
   const headers = { 'User-Agent': userAgent, Accept: 'application/json' }
   if (bank === 'pixabay' || bank === 'unsplash') {
     const key = stockKeys()[bank]
     if (!key) throw Error(`Add a ${bank === 'pixabay' ? 'Pixabay' : 'Unsplash'} key to .env.local`)
-    const cacheKey = [bank, query.toLowerCase(), page, limit].join('|')
+    const cacheKey = [bank, style, query.toLowerCase(), page, limit].join('|')
     const cached = stockCache.get(cacheKey)
     if (cached && Date.now() - cached.at < stockCacheMs) return cached.items
     let items: SourceItem[]
     if (bank === 'pixabay') {
-      // The tray is landscape, so horizontal photos fill it without cropping.
-      const params = new URLSearchParams({
-        key,
-        q: query.slice(0, 100),
-        image_type: 'photo',
-        orientation: 'horizontal',
-        safesearch: 'true',
-        min_width: '1000',
-        page: String(page),
-        per_page: String(Math.max(3, limit)),
-      })
-      const res = await fetch(`https://pixabay.com/api/?${params}`, { headers, signal })
-      if (!res.ok) throw Error(`Pixabay returned ${res.status}`)
-      items = parsePixabay(await res.json())
+      items = await searchPixabay(key, query, page, limit, style, headers, signal)
     } else {
       const params = new URLSearchParams({
         query,
@@ -289,7 +340,15 @@ export async function searchSources(
   bank: ImageBank,
   page: number,
   signal: AbortSignal,
+  style: ImageStyle = 'photo',
 ): Promise<{ items: SourceItem[]; warnings: string[] }> {
+  // Drawings come from Pixabay alone: Unsplash's free API has no illustration
+  // filter and NASA holds photographs.
+  if (style === 'art') {
+    if (!bankStatus().pixabay)
+      return { items: [], warnings: ['Drawings come from Pixabay. Add a Pixabay key to .env.local and restart the dev server'] }
+    bank = 'pixabay'
+  }
   // All searches every keyed stock bank. NASA joins only when chosen, so space
   // photos stay out of other searches.
   const keyed = stockBanks.filter((b) => bankStatus()[b])
@@ -298,7 +357,7 @@ export async function searchSources(
   const banks: Exclude<ImageBank, 'all'>[] = bank === 'all' ? keyed : [bank]
   const limit = bank === 'all' ? 10 : maxResultsPerBank
   const settled = await Promise.allSettled(
-    banks.map((b) => searchBank(b, query, page, limit, AbortSignal.any([signal, AbortSignal.timeout(10000)]))),
+    banks.map((b) => searchBank(b, query, page, limit, AbortSignal.any([signal, AbortSignal.timeout(10000)]), style)),
   )
   const lists: SourceItem[][] = []
   const warnings: string[] = []
@@ -307,18 +366,7 @@ export async function searchSources(
     else warnings.push(result.reason instanceof Error ? result.reason.message : `${banks[i]} unavailable`)
   })
   // Interleave results across banks and deduplicate by URL.
-  const seen = new Set<string>()
-  const items: SourceItem[] = []
-  const maxLen = Math.max(0, ...lists.map((l) => l.length))
-  for (let i = 0; i < maxLen; i++) {
-    for (const list of lists) {
-      const item = list[i]
-      if (!item || seen.has(item.imageUrl)) continue
-      seen.add(item.imageUrl)
-      items.push(item)
-    }
-  }
-  return { items, warnings }
+  return { items: interleave(lists), warnings }
 }
 
 async function downloadPublicImage(rawUrl: string, maxBytes: number, signal: AbortSignal) {
@@ -437,7 +485,7 @@ export async function sources(req: IncomingMessage, res: ServerResponse) {
       return send(400, { error: 'Enter a search term.' })
     }
     try {
-      send(200, await searchSources(parsed.query, parsed.bank, parsed.page, controller.signal))
+      send(200, await searchSources(parsed.query, parsed.bank, parsed.page, controller.signal, parsed.style))
     } catch {
       if (!res.destroyed) send(502, { error: 'Could not reach the free image banks. Check your connection.' })
     }

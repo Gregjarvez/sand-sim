@@ -360,6 +360,10 @@ export function mountPanel() {
             <input id="source-query" type="search" aria-label="Search free photos or paste an image link" placeholder="Search, or paste an image link" autocomplete="off">
             <button id="source-search" class="primary" type="submit">Search</button>
           </form>
+          <div id="source-style" class="segmented" role="group" aria-label="Search for" title="Drawings are line art, colouring pages, silhouettes and cartoons from Pixabay. Dark lines on white read best in sand">
+            <button type="button" data-style="photo" aria-pressed="true">Photos</button>
+            <button type="button" data-style="art" aria-pressed="false">Drawings</button>
+          </div>
           <div id="source-presets" class="preset-chips" role="group" aria-label="Suggested searches"></div>
           <div class="source-bar">
             <select id="source-bank" aria-label="Image bank">
@@ -376,7 +380,7 @@ export function mountPanel() {
           <p class="note" role="status" id="source-status"></p>
           <div id="source-results" class="tiles"></div>
           <button id="source-more" class="wide quiet" type="button" hidden>More results</button>
-          <p class="note fine">Pixabay and Unsplash photos are free to use, including commercially, without attribution. NASA images are public domain. Check each license before you publish.</p>
+          <p class="note fine">Pixabay and Unsplash images are free to use, including commercially, without attribution. NASA images are public domain. Check each license before you publish.</p>
         </section>
       </section>
       <section id="studio-ai" class="group" aria-labelledby="ai-title">

@@ -11,7 +11,7 @@ import {
   parseUnsplash,
   sources,
 } from '../server/sources.ts'
-import { presetsFor, seasonalPreset, sourcePresets } from '../src/lightbox/sourceTypes.ts'
+import { drawingPresets, presetsFor, seasonalPreset, sourcePresets } from '../src/lightbox/sourceTypes.ts'
 
 test('private IPs and unsafe URLs are blocked by SSRF guards', () => {
   for (const ip of ['127.0.0.1', '10.0.0.1', '172.16.4.2', '192.168.1.5', '169.254.169.254', '::1', '::ffff:127.0.0.1', 'fc00::1', 'fe80::1'])
@@ -34,24 +34,44 @@ test('private IPs and unsafe URLs are blocked by SSRF guards', () => {
 })
 
 test('source presets are well-formed and unique, each with a reveal brief', () => {
-  const presets = presetsFor(new Date(2026, 11, 14))
-  const ids = new Set(presets.map((p) => p.id))
-  assert.equal(ids.size, presets.length)
-  assert.ok(sourcePresets.length >= 5)
-  for (const preset of presets) {
-    assert.ok(preset.query.trim().length > 0)
-    assert.ok(preset.brief.trim().length > 20)
-    assert.ok(['all', 'nasa'].includes(preset.bank))
-    assert.ok(preset.query.split(' ').length <= 4, `${preset.id} query should be short for Pixabay tags`)
+  for (const style of ['photo', 'art']) {
+    const presets = presetsFor(new Date(2026, 11, 14), style)
+    const ids = new Set(presets.map((p) => p.id))
+    assert.equal(ids.size, presets.length)
+    for (const preset of presets) {
+      assert.ok(preset.query.trim().length > 0)
+      assert.ok(preset.brief.trim().length > 20)
+      assert.ok(['all', 'nasa', 'pixabay'].includes(preset.bank))
+      assert.ok(preset.query.split(' ').length <= 4, `${preset.id} query should be short for Pixabay tags`)
+    }
+    assert.equal(presets[0].id, 'season')
   }
-  assert.equal(presets[0].id, 'season')
-  assert.equal(sourcePresets.find((p) => p.id === 'space')?.bank, 'nasa')
+  assert.ok(sourcePresets.length >= 5)
+  assert.ok(drawingPresets.length >= 4)
+  // Drawings search Pixabay, the only bank with an illustration filter.
+  for (const preset of drawingPresets) {
+    assert.equal(preset.style, 'art')
+    assert.equal(preset.bank, 'pixabay')
+  }
+  const all = [...sourcePresets, ...drawingPresets]
+  assert.equal(new Set(all.map((p) => p.id)).size, all.length)
+  // A small moon on black turns into a film of one dot.
+  const space = sourcePresets.find((p) => p.id === 'space')
+  assert.equal(space?.bank, 'nasa')
+  assert.doesNotMatch(space.query, /moon/)
+  // Low-key portraits came out nearly blank in test conversions.
+  assert.doesNotMatch(sourcePresets.find((p) => p.id === 'portraits').query, /low key/)
 })
 
 test('seasonal preset looks two weeks ahead and covers every month', () => {
-  assert.equal(seasonalPreset(new Date(2026, 11, 14)).label, 'Winter nights')
+  assert.equal(seasonalPreset(new Date(2026, 11, 14)).label, 'Snowy cabins')
   assert.equal(seasonalPreset(new Date(2027, 0, 25)).label, 'Valentine’s')
-  assert.equal(seasonalPreset(new Date(2026, 9, 1)).label, 'Halloween')
+  const halloween = seasonalPreset(new Date(2026, 9, 1))
+  assert.equal(halloween.label, 'Halloween')
+  // Halloween is searched as drawings, since night photos come out too dark.
+  assert.equal(halloween.style, 'art')
+  assert.equal(halloween.bank, 'pixabay')
+  assert.equal(seasonalPreset(new Date(2026, 3, 1)).style, 'photo')
   for (let month = 0; month < 12; month++) assert.ok(seasonalPreset(new Date(2026, month, 1)).query)
 })
 
@@ -169,5 +189,59 @@ test('searching every bank without a key asks for one instead of calling out', a
   } finally {
     if (saved.p !== undefined) process.env.PIXABAY_API_KEY = saved.p
     if (saved.u !== undefined) process.env.UNSPLASH_ACCESS_KEY = saved.u
+  }
+})
+
+test('a drawing search asks Pixabay for vectors and illustrations in any orientation', async () => {
+  const saved = { p: process.env.PIXABAY_API_KEY, u: process.env.UNSPLASH_ACCESS_KEY, fetch: globalThis.fetch }
+  process.env.PIXABAY_API_KEY = 'test-key'
+  process.env.UNSPLASH_ACCESS_KEY = 'test-key'
+  const calls = []
+  globalThis.fetch = async (url) => {
+    const u = new URL(String(url))
+    calls.push(u)
+    const type = u.searchParams.get('image_type')
+    const hit = (id) => ({
+      id: type + id,
+      pageURL: 'https://pixabay.com/' + type + id,
+      tags: type + ', drawing',
+      webformatURL: `https://pixabay.com/get/${type}${id}_640.png`,
+      largeImageURL: `https://pixabay.com/get/${type}${id}_1280.png`,
+      imageWidth: 2000,
+      imageHeight: 2000,
+      user: 'Artist',
+    })
+    // Pixabay lists picture 7 under both types, with a different link each time.
+    const shared = { ...hit(7), id: 7, largeImageURL: `https://pixabay.com/get/7_${type}_1280.png` }
+    return new Response(JSON.stringify({ hits: [hit(1), hit(2), shared] }), { headers: { 'Content-Type': 'application/json' } })
+  }
+  try {
+    // Drawings come from Pixabay even when every bank is chosen.
+    const result = await searchSources('cat line art', 'all', 1, new AbortController().signal, 'art')
+    assert.deepEqual(calls.map((u) => u.hostname), ['pixabay.com', 'pixabay.com'])
+    assert.deepEqual(calls.map((u) => u.searchParams.get('image_type')).sort(), ['illustration', 'vector'])
+    for (const u of calls) assert.equal(u.searchParams.get('orientation'), 'all')
+    // Vectors and illustrations alternate, vectors first, without repeats.
+    assert.deepEqual(result.items.map((item) => item.id), ['px:vector1', 'px:illustration1', 'px:vector2', 'px:illustration2', 'px:7'])
+
+    // Photos keep the horizontal photo search.
+    calls.length = 0
+    await searchSources('cat line art', 'pixabay', 1, new AbortController().signal, 'photo')
+    assert.equal(calls.length, 1)
+    assert.equal(calls[0].searchParams.get('image_type'), 'photo')
+    assert.equal(calls[0].searchParams.get('orientation'), 'horizontal')
+
+    // Without a Pixabay key, drawings explain where they come from.
+    delete process.env.PIXABAY_API_KEY
+    calls.length = 0
+    const keyless = await searchSources('cat', 'all', 1, new AbortController().signal, 'art')
+    assert.equal(calls.length, 0)
+    assert.match(keyless.warnings[0], /Drawings come from Pixabay/)
+  } finally {
+    globalThis.fetch = saved.fetch
+    if (saved.p !== undefined) process.env.PIXABAY_API_KEY = saved.p
+    else delete process.env.PIXABAY_API_KEY
+    if (saved.u !== undefined) process.env.UNSPLASH_ACCESS_KEY = saved.u
+    else delete process.env.UNSPLASH_ACCESS_KEY
   }
 })
