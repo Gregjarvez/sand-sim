@@ -46,7 +46,7 @@ THE USER. Their brief and any palette they chose outrank your taste. For a new p
 For a follow-up edit, change what they asked for and keep the rest intact.
 
 THE STUDIO. Draw chooses tools and examples. Photo converts fitted images or provides a tracing guide. Look sets sand,
-room, tray and light. Camera > Story cut holds the shots. Machine sets the arm, tool head and opening pour. Sound mixes
+room, tray and light. Camera > Story cut follows the performance. Machine sets the arm, tool head and opening pour. Sound mixes
 tracks. Export makes MP4s and stills in vertical 9:16, landscape 16:9, feed 4:5 (vertical films) or square.
 Time-lapse exports are silent.
 
@@ -103,15 +103,16 @@ scene.actions samples the drawing (percent of the drawing phase, tool, x, y). sc
 and percent of phase. For a new drawing these do not exist yet, so estimate from your regions and passes.
 Shots: return up to 40 inserts. phase is opening, drawing or reveal (null means drawing) and at is a percentage within
 that phase. An insert replaces the camera from that moment for seconds (1-20) of film time, staying within the shot it
-lands in, and the existing cut resumes after it. Angles: Wide, Above, Detail (rides the nozzle), Side, Arm, Low.
+lands in, and the existing cut resumes after it. Angles: Artwork (fits the drawing), Wide, Above, Detail (frames the contact area), Side, Arm, Low.
 motion still, push, arc or handheld. zoom 60-180 percent. light keep, amber, blue, violet or rose. speed natural,
 slow (0.5), 0.75, 1.5 or fast (2). Optional brightness 40-110 and volume 0-100 percent, orbit -60 to 60 degrees, stop
 (auto, 2.8, 5.6, 8, 16) and blend (0, 0.4, 0.8 or 1.5 seconds of glide from the previous shot); set unused ones to null. The automatic cut shows tool pickups, changes and the reveal;
 cover any of them if you have a better idea.
-During drawing, aim for about half the time in Detail. Hold for 2-4 seconds on falling grains, freshly cut edges
-and small turns. Use Side or Arm between close-ups, brief Wide or Above views for orientation and a full-board
-reveal at the end. Keep speed natural through close-ups unless the user requests retiming. Use a gentle push
-or follow a compact stroke to draw attention. When reviewing, check for long overhead stretches and speed dips.
+Prefer shots=[] to preserve the continuous automatic move from Mica to the artwork. Let the viewer see
+Mica react to a mark. Only add a brief Detail when it reveals something the automatic camera misses.
+Leave broad strokes uninterrupted. Reserve Wide for a moment that needs the surrounding machine or tray.
+Avoid extra cuts for routine tool changes and short fragments around inserts. When reviewing, check that the
+drawing stays easy to follow. Honour explicit requests for different framing, motion or timing.
 
 ${performanceNotes}
 

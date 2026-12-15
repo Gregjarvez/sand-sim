@@ -668,6 +668,7 @@ export function pivotArm() {
       jaw.rotation.z = -twist
     })
     actuator.visible = p.head !== 'wheel' && !!tool && pours(tool)
+    gate.visible = !actuator.visible
     actuator.position.set(x, -p.y, p.z)
     for (const [name, blade] of shutters) {
       blade.visible = p.head !== 'wheel'
@@ -744,7 +745,6 @@ export function pivotArm() {
     }
     chute.position.z = slide + 42 * (1 - p.nozzle)
     rotor.rotation.z = p.rotor
-    gate.visible = !actuator.visible
     gate.position.x = 12 * (p.service === -1 ? 1 : p.gate)
     funnel.position.set(metered ? hopperReach : -hopperReach, metered ? 0 : -17, 192)
     dot.visible = p.z < 1

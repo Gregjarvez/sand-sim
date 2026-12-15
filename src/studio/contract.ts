@@ -47,7 +47,7 @@ const shot = z.object({
   pip: pip.optional(),
   at: percent,
   seconds: z.number().min(1).max(20),
-  angle: z.enum(['Wide', 'Above', 'Detail', 'Side', 'Arm', 'Low', 'Keep']),
+  angle: z.enum(['Artwork', 'Wide', 'Above', 'Detail', 'Side', 'Arm', 'Low', 'Keep']),
   motion: z.enum(['still', 'push', 'arc', 'handheld']),
   zoom: z.number().min(60).max(180),
   light: z.enum(['keep', 'amber', 'blue', 'violet', 'rose']),

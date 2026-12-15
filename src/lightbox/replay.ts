@@ -1,6 +1,6 @@
 import { sceneTimes } from './composition.ts'
 import { fullBowls } from './reservoir.ts'
-import type { Story } from './story.ts'
+import { followsStory, type Story } from './story.ts'
 import { backlight, type Backlight } from './backlight.ts'
 import { park, schedule } from './changer.ts'
 import { dialVisit, glowKnob, lampAt, lightAt, opening, type Cue, type DialPlan, type Light } from './dial.ts'
@@ -22,7 +22,7 @@ import { fallingSand } from './stream.ts'
 import { travel, viewsFor, type Axis, type Move, type View } from './camera.ts'
 import { createSet } from './set.ts'
 import { loadScenery } from './stage/scenery.ts'
-import { defaults, gateCloseTime, pivotPath, pourHeight, type Elbow, type Pivot } from './pivot.ts'
+import { defaults, ease, gateCloseTime, pivotPath, pourHeight, type Elbow, type Pivot } from './pivot.ts'
 import { act, type Acting } from './acting.ts'
 import { perform, planGlances, planTravel, scoutAt, type Glance } from './scout.ts'
 import { flatArm } from './stage/pivot-flat.ts'
@@ -298,11 +298,6 @@ export async function replay(
       if (rack) return rack
     }
     if (preview.inspect && pivot) return inspectView(pivot)
-    // Give each completed scene a full-tray reveal in the automatic cut.
-    // An explicitly edited camera track always wins.
-    if (!film.toolPlan && settings.tracking === 'story' && !settings.story?.markers &&
-      scenes.some(scene => scene.reveal < 1 && progress >= scene.from && progress < scene.from + scene.hold / film.duration))
-      return viewsFor(settings.orientation, settings.axis).crane
     if (take) return take(progress)
     return travel(settings.view, move, seconds * progress, progress)
   }
@@ -370,6 +365,15 @@ export async function replay(
         ? perform(base, marker.pip, time - marker.start * duration, (end - marker.start) * duration)
         : base
       if (preview.acting) pivot.scout = act(pivot.scout, preview.acting)
+      // Let the visor meet a high lens without fighting a directed look
+      // or flipping the neck as it turns away towards the rack.
+      if (take?.continuous && view && !preview.inspect && !preview.fixed && !preview.drawing &&
+        (!marker || followsStory(marker))) {
+        const face = pivot.scout
+        const facing = Math.cos(face.yaw - view.orbit * Math.PI / 180)
+        const lift = 0.28 + 0.26 * ease(view.tilt, 30, 68)
+        face.viewer = Math.max(face.viewer, lift * ease(facing, -0.85, 0.1))
+      }
     }
     const inventory = bare && film.toolPlan
       ? film.toolPlan.tank.at(contactTime, (pivot ?? arm.spindle(time)).dose ?? 0)

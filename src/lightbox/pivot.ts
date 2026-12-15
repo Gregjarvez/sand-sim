@@ -293,7 +293,9 @@ export function pivotPath(
       return p
     }
     const t = Math.max(0, time - firstContact)
-    if (settled !== undefined && t > settled) {
+    // Compare on the film clock. Subtracting firstContact can round the
+    // exact start of the retreat forward and recurse on the same time.
+    if (settled !== undefined && time > firstContact + settled) {
       // Rise, then fold back behind the rack, so neither the head nor the
       // links shade the finished drawing on the glass.
       const from = spindle(firstContact + settled)
