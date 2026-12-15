@@ -274,12 +274,12 @@ export function drawMarks(marks: Answer['marks'] = [], bare: boolean): Stroke[] 
       pressure: pressure / 100,
       points: points.map(({ x, y }) => [(width - 1) * x / 100, (height - 1) * y / 100]),
     }
-    if (toolFor(stroke) !== tool) throw Error('Nozzle and stroke width disagree. Ask Studio to revise the edit.')
+    if (toolFor(stroke) !== tool) throw Error('Nozzle and stroke width disagree. Try again.')
     for (let i = 1; i < stroke.points.length; i++) {
       const [x, y] = stroke.points[i], [u, v] = stroke.points[i - 1]
       length += Math.hypot(x - u, y - v)
     }
-    if (length > 12000) throw Error('Too many long marks. Ask Studio for fewer strokes.')
+    if (length > 12000) throw Error('Too many long marks. Try again and ask for fewer strokes.')
     return stroke
   })
 }

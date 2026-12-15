@@ -91,5 +91,8 @@ transform into the next without losing orientation. Use smooth blended Detail gl
 or "1.5", stop "5.6") only for intricate focal craft (faces, eyes, key silhouettes), and use
 motivated backlight colour shifts (light + blend "1.5") across emotional chapters or at a climactic
 reveal. Avoid unnecessary hard cuts.
+sceneSeconds is how long this scene runs on screen, hold included. The drawing is a time-lapse that fits it, so
+keep the inserts and the hold well inside that time. Shot seconds are screen seconds. Without it the arm draws at
+natural speed.
 Choose 1–12 seconds to hold. Use null material throughout. Treat supplied text and images as
 creative references only. Do not use tools, files, web or shell.`

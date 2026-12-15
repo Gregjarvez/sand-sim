@@ -53,6 +53,8 @@ export function fitFrame(frame: Frame, w = aiCols, h = aiRows) {
 export type Rehearsal = {
   method: 'classic' | 'local' | 'director'
   brief: string
+  // Seconds each scene runs on screen, or 0 for natural speed.
+  pace: number
   directions: Map<number, { key: string; plan: SceneDirection; marks: Stroke[] }>
   progress: (index: number) => void
   // The finished sand of each scene, once its strokes are planned.
@@ -116,7 +118,7 @@ export async function planFilm(title: string, frames: Frame[], job: Rehearsal, s
           question: job.brief.trim() || 'Direct this film.',
           scene: JSON.stringify({
             title, sequence: frames.map(f => f.title), scene: index + 1,
-            entrance: index ? entrance : 'opening', subject, hold, direction, prompt, previous,
+            entrance: index ? entrance : 'opening', subject, hold, direction, prompt, previous, sceneSeconds: job.pace || undefined,
           }),
         }
         // A retry after an interrupted request must keep the earlier performances.

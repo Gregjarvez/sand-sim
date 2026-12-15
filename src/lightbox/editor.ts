@@ -15,11 +15,9 @@ import type { GlowSource } from './glow.ts'
 import { validBeats } from './acting.ts'
 import { storyTime, type StoryTime } from './storyTime.ts'
 import { storyEditor } from './storyEditor.ts'
-import { proposalLines, studioChat } from '../studio/chat.ts'
 import { generationScene } from '../studio/generation.ts'
-import { checks, contactSheet, manifest, moments, type Film, type Frame } from '../studio/review.ts'
+import { checks, contactSheet, manifest, moments, proposalLines, type Film, type Frame } from '../studio/review.ts'
 import { chosenModel, modelPicker } from '../studio/models.ts'
-import { studioSheetControls } from '../studio/sheet.ts'
 import type { Answer, PhotoPalette, Review } from '../studio/contract.ts'
 import { panel, validateChanges, type Control, type Values } from '../studio/controls.ts'
 import { describe, dialFirst, directShots, filmShots, drawMarks, keepPip, onGlass as framedOnGlass, respectPalette } from '../studio/direction.ts'
@@ -107,14 +105,9 @@ function showTab(next: Tab, focus = false) {
 }
 for (const key of Object.keys(tabs) as Tab[])
   button('tab-' + key).onclick = () => {
-    studio.show(false)
     showTab(key)
     saveSettings()
   }
-const studio = studioSheetControls(
-  () => { if (document.body.classList.contains('film-only')) button('focus').click() },
-  saveSettings,
-)
 // The status line is a toast. Saving is shown quietly in the header.
 const status = get('status')
 let toastTimer = 0
@@ -158,16 +151,18 @@ let timing: StoryTime
 let timedMarkers: Marker[] | undefined
 let timedDuration = 0
 let timedScout = false
+let timedPace: typeof art.pace
 let playhead = 0
 // Both generated and edited stories can include performance holds.
 function updateTiming() {
   const next = tracking === 'story' && view ? (story.markers ?? art.generated) : undefined
   const scout = input('machine').checked && input('scout').checked && select('mechanism').value === 'pivot'
-  if (timedMarkers === next && timedDuration === duration() && timedScout === scout) return
+  if (timedMarkers === next && timedDuration === duration() && timedScout === scout && timedPace === art.pace) return
+  timedPace = art.pace
   timedScout = scout
   timedMarkers = next
   timedDuration = duration()
-  timing = storyTime(next, timedDuration, scout)
+  timing = storyTime(next, timedDuration, scout, timedPace)
   // Rebuilding an unchanged cut during inspection must not rewind Mica
   // to the start of a hold that shares this exact source position.
   if (!timing?.holds || playhead > timing.seconds || timing.sourceAt(playhead) !== position) playhead = screenTime(position)
@@ -241,11 +236,9 @@ try {
     if (Number.isFinite(saved[id])) input(id).valueAsNumber = saved[id]
   if (typeof saved.loop === 'boolean') toggle('loop', saved.loop)
   if (typeof saved.guides === 'boolean') toggle('guides', saved.guides)
-  // Look and Machine became Stage, Compose the storyboard page; the old
-  // chat tab is the Studio sheet.
+  // Look and Machine became Stage, and Compose the storyboard page.
   const savedTab = saved.tab === 'look' || saved.tab === 'machine' ? 'stage' : saved.tab
   if (Object.hasOwn(tabs, savedTab)) showTab(savedTab)
-  if (saved.tab === 'chat' || saved.studio === true) studio.show(true, null)
   if (Object.hasOwn(formats, saved.format))
     document.querySelector<HTMLInputElement>(`input[name=format][value=${saved.format}]`)!.checked = true
   theme(saved.light === true)
@@ -398,15 +391,16 @@ let shownShots: typeof art.shots
 let activeShot = -1
 const showStory = storyEditor({
   position: () => position,
+  clock: p => art.pace ? art.pace.toScreen(p) * art.pace.seconds : p * duration(),
+  fromClock: t => art.pace ? art.pace.toSource(t / art.pace.seconds) : t / duration(),
   duration,
   story: () => story,
   generated: () => art.generated,
   toTrack: p => timing?.holds ? timing.screenAt(p) / timing.seconds : p,
   fromTrack: p => timing?.holds ? timing.sourceAt(p * timing.seconds) : p,
   range: updateRange,
-  // Choosing a shot on the timeline brings its controls forward, over Studio.
+  // Choosing a shot on the timeline brings its controls forward.
   jump(start) {
-    studio.show(false)
     showTab('camera')
     unfold(get('story-editor'))
     seek(start)
@@ -477,7 +471,7 @@ function draw(at: number, editing = false, elapsed?: number, clock?: number) {
     cancelAnimationFrame(settling)
     settling = 0
   }
-  if (story.markers) updateTiming()
+  if (story.markers || story.pace) updateTiming()
   const prior = position
   position = Math.max(0, Math.min(1, at))
   if (clock !== undefined) playhead = Math.min(runtime(), Math.max(0, clock))
@@ -530,7 +524,7 @@ function draw(at: number, editing = false, elapsed?: number, clock?: number) {
   input('position').value = String(timing?.holds ? playhead / runtime() : position)
   updateRange(input('position'))
   get('clock').textContent = formatTime(playhead) + ' / ' + formatTime(runtime())
-  get('runtime').textContent = 'MP4 · ' + formatTime(runtime()) + (timing ? ' · Story timing' : ' at natural speed')
+  get('runtime').textContent = 'MP4 · ' + formatTime(runtime()) + (art.pace ? ' · Time-lapse drawing' : timing ? ' · Story timing' : ' at natural speed')
   if (exportDialog.open) summarize()
   const state = art.pivot?.changer
   const tool = state?.mounted
@@ -606,7 +600,7 @@ function audioUnavailable() {
   get('status').textContent = 'Could not play the sound preview.'
 }
 function syncPreview(offset: number) {
-  if (speaker.getAttribute('aria-pressed') === 'true') {
+  if (speaker.getAttribute('aria-pressed') === 'true' && !art.pace) {
     try {
       preview.start(art.score, duration(), offset, audioUnavailable, speed(), timing)
     } catch {
@@ -626,7 +620,7 @@ speaker.onclick = () => {
 }
 // Synthesize the take while paused, so Play can sound at once.
 function prime() {
-  if (frame || speaker.disabled || speaker.getAttribute('aria-pressed') !== 'true') return
+  if (frame || art.pace || speaker.disabled || speaker.getAttribute('aria-pressed') !== 'true') return
   try {
     preview.prepare(art.score, duration(), timing)
   } catch {
@@ -680,12 +674,6 @@ document.querySelector('.film')!.addEventListener(
 )
 document.addEventListener('keydown', (event) => {
   if (main.inert || event.altKey || pointer !== undefined || document.querySelector('dialog[open]')) return
-  // Escape closes Studio even from its message box.
-  if (event.key === 'Escape' && studio.isOpen()) {
-    studio.show(false)
-    saveSettings()
-    return
-  }
   if (event.target instanceof HTMLTextAreaElement) return
   const key = event.key.toLowerCase()
   const field = event.target instanceof HTMLSelectElement || event.target instanceof HTMLInputElement
@@ -709,7 +697,6 @@ document.addEventListener('keydown', (event) => {
   if (!event.repeat && !(field && event.target !== input('position'))) {
     if (key === 'm') speaker.click()
     if (key === 'i') button('inspect').click()
-    if (key === 'a') button('studio-open').click()
     if (key === 'b') button('storyboard-open').click()
     if (key === 'f') button('focus').click()
     if (key === 'w' && !pressed('focus')) button('widen').click()
@@ -796,6 +783,8 @@ function refresh() {
   button('redo').disabled = !future.length
   const empty = !strokes.length && !art.lead
   for (const id of ['rewind', 'replay', 'listen', 'export']) button(id).disabled = empty
+  speaker.disabled = empty || !!art.pace
+  speaker.title = art.pace ? 'A time-lapse film is silent. Add music in your editor.' : 'Preview sound (M)'
   input('position').disabled = empty
   toggle('valley', study === 'valley' && !inking)
   toggle('crescent', study === 'crescent' && !inking)
@@ -878,7 +867,7 @@ let saves = 0
 function save() {
   refresh()
   const turn = ++saves
-  const edit = story.markers || story.attention || story.variation || story.subject ? story : undefined
+  const edit = story.markers || story.attention || story.variation || story.subject || story.pace ? story : undefined
   const marks = (recipe || edit) && strokes.length
     ? [{ ...strokes[0], recipe, story: edit }, ...strokes.slice(1)] : strokes
   const data = bare || (!strokes.length && edit) ? { bare, study, strokes, story: edit } : marks
@@ -939,6 +928,14 @@ button('bare').onclick = () => {
   replace({ strokes: [], bare: true })
   button('ink').click()
 }
+// A paced film's shots are placed and measured on its screen clock.
+function cutFilm(edits: (score: typeof art.score, scenes: typeof art.scenes) => Answer['shots']) {
+  const { pace } = art
+  const score = pace ? pace.score(art.score) : art.score
+  const shots = art.shots ?? []
+  const markers = directShots(score, pace ? shots.map(pace.onScreen) : shots, edits(score, pace ? pace.scenes : art.scenes))
+  return pace ? markers?.map(pace.onSource) : markers
+}
 function startComposition(marks: Stroke[], plans?: Answer['shots'][], track?: Story) {
   if (pointer !== undefined) return
   if (guide) showGuide()
@@ -951,7 +948,7 @@ function startComposition(marks: Stroke[], plans?: Answer['shots'][], track?: St
     },
   }, 'demo')
   if (plans?.some(plan => plan.length) && !select('camera').disabled) {
-    const markers = directShots(art.score, art.shots ?? [], filmShots(art.score, art.scenes, plans))
+    const markers = cutFilm((score, scenes) => filmShots(score, scenes, plans))
     if (markers) {
       story = { ...story, markers }
       art.configure(settings())
@@ -1019,7 +1016,6 @@ button('ink').onclick = () => {
   showTool()
   refresh()
   // Bring the drawing tools into view below the examples.
-  studio.show(false)
   showTab('draw')
   unfold(get('hint'))
   unfold(get('size'))
@@ -1133,7 +1129,6 @@ function saveSettings() {
         move: select('move').value,
         guides: pressed('guides'),
         tab,
-        studio: studio.isOpen(),
         format: chosenFormat(),
         orientation: orientation(),
         axis: axis(),
@@ -1418,7 +1413,6 @@ function resetLift() {
 function inspect(on: boolean) {
   inspecting = on
   if (on) {
-    studio.show(false)
     showTab('stage')
     unfold(get('rack-controls'))
   }
@@ -1591,10 +1585,10 @@ let planner: Worker | undefined
 const method = select('image-mode')
 const palette = select('image-palette')
 const provider = select('image-provider')
-const models = modelPicker(() => studio.show(true, 'image-provider'))
+const models = modelPicker()
 const board = storyboard({
   draw(film) {
-    startComposition(film.strokes, film.story ? undefined : film.shots, film.story)
+    startComposition(film.strokes, film.story ? undefined : film.shots, film.pace ? { ...film.story, pace: film.pace } : film.story)
     showTab('draw')
     unfold(get('scene-list'))
   },
@@ -1625,7 +1619,6 @@ let directing: AbortController | undefined
 let reviewing: AbortController | undefined
 function showPlan(plan?: PhotoPlan) {
   lastPlan = plan
-  button('discuss-photo').textContent = plan ? 'Refine in Chat' : 'Ask Studio'
   get('image-saved').hidden = !plan
   button('reuse-mono').hidden = (plan?.answer.artist?.palette ?? 'mono') === 'mono'
   get('image-summary').textContent = plan
@@ -1786,11 +1779,7 @@ function busyPhoto(busy: boolean) {
   button('close-image').disabled = button('trace').disabled = busy
   palette.disabled = busy
   direction.disabled = busy
-  button('discuss-photo').disabled = busy
-  if (!button('chat-clear').disabled) {
-    provider.disabled = select('image-model').disabled = busy
-    button('chat-send').disabled = busy
-  }
+  provider.disabled = select('image-model').disabled = busy
 }
 function cancelPlan() {
   directing?.abort()
@@ -1818,10 +1807,7 @@ for (const range of document.querySelectorAll<HTMLInputElement>('#image-tools in
   sync()
   range.oninput = () => {
     sync()
-    if (range.id === 'image-crop') {
-      prepareImage()
-      button('discuss-photo').textContent = lastPlan?.crop === range.valueAsNumber ? 'Refine in Chat' : 'Ask Studio'
-    }
+    if (range.id === 'image-crop') prepareImage()
     changed()
   }
 }
@@ -1894,10 +1880,6 @@ button('reuse-mono').onclick = () => reusePlan(true)
 
 async function generatePhoto() {
   if (!original || controller || planner || directing || pointer !== undefined) return
-  if (provider.disabled) {
-    report.textContent = 'Finish the current chat request first.'
-    return
-  }
   const request = new AbortController()
   directing = request
   const current = strokes, edit = story
@@ -2089,7 +2071,7 @@ function applyDirection(answer: Answer) {
   if (!strokes.length || select('camera').disabled) return false
   stop()
   if (tracking !== 'story' || inspecting) moveCamera(presets().crane, true, 'story')
-  const markers = directShots(art.score, art.shots ?? [], answer.shots)
+  const markers = cutFilm(() => answer.shots)
   if (!markers) return false
   story = { ...story, markers }
   art.configure(settings())
@@ -2205,10 +2187,6 @@ async function shootRushes(signal: AbortSignal) {
 
 async function reviewCut() {
   if (!strokes.length || controller || planner || directing || reviewing || pointer !== undefined) return
-  if (provider.disabled) {
-    report.textContent = 'Finish the current chat request first.'
-    return
-  }
   const request = new AbortController()
   reviewing = request
   busyPhoto(true)
@@ -2260,7 +2238,7 @@ function showReview(answer: Review, rushes: Awaited<ReturnType<typeof shootRushe
   get('review-actions').hidden = !edits
   button('review-apply').onclick = () => {
     try {
-      applyAnswer(answer, session)
+      applyRevision(answer, session)
       get('review-actions').hidden = true
       get('review-changes').replaceChildren()
       get('review-verdict').textContent = 'Revised'
@@ -2396,8 +2374,8 @@ function setControls(changes: Values) {
   saveSettings()
 }
 
-// What Studio is told about the film, with the state an edit must still
-// match when it is applied.
+// What the director is told about the film it reviews, with the state a
+// revision must still match when it is applied.
 function studioSession() {
   const drawing = strokes
   const edit = story
@@ -2405,58 +2383,32 @@ function studioSession() {
   const context = studioScene()
   const scene = {
     ...context,
-    ...describe(score, art.shots, position, axis()),
+    ...(art.pace ? describe(art.pace.score(score), art.shots?.map(art.pace.onScreen), art.pace.toScreen(position), axis())
+      : describe(score, art.shots, position, axis())),
     camera: select('camera').value, machine: input('machine').checked && select('mechanism').value,
     material: score.material, light: settings().light, hasPhoto: !!original,
   }
   return { drawing, edit, score, context, scene }
 }
 
-function applyAnswer(answer: Answer, { drawing, edit, score, context }: ReturnType<typeof studioSession>) {
+// A review never carries a drawing or marks.
+function applyRevision(answer: Review, { drawing, edit, score, context }: ReturnType<typeof studioSession>) {
   if (controller || planner || directing || reviewing || inking || pointer !== undefined)
     throw Error('Finish editing or exporting first.')
   if (drawing !== strokes || edit !== story || score.samples !== art.score.samples)
-    throw Error('The drawing or story changed. Ask Studio for a new edit.')
+    throw Error('The drawing or story changed. Choose Review cut again.')
   if (JSON.stringify(context) !== JSON.stringify(studioScene()))
-    throw Error('Scene settings changed. Ask Studio for a new edit.')
-  const { changes, marks } = prepareEdits(answer, context)
-  if (answer.artist) {
-    if (!original) throw Error('Reopen the photo before applying.')
-    showTab('photo')
-    get('image-tools').scrollIntoView({ block: 'nearest' })
-    createDrawing(answer, method.value === 'director' ? {
-      answer, ...chosenModel(),
-      crop: input('image-crop').valueAsNumber, direction: direction.value, axis: axis(),
-    } : undefined, axis())
-  } else {
-    if (answer.shots.length && !strokes.length && !marks.length)
-      throw Error('Create a drawing before applying a story.')
-    stop()
-    inspect(false)
-    if (marks.length) replace({ strokes: strokes.concat(marks), bare, story, controls: changes })
-    else {
-      remember(changes)
-      setControls(changes)
-      applySettings('camera')
-      if (photoDrawing === strokes && position === 1) showSand()
-    }
-    if (answer.shots.length) {
-      if (!applyDirection(answer)) throw Error('Settings applied. No matching camera interval. Undo is available.')
-      showTab('camera')
-    }
-  }
+    throw Error('Scene settings changed. Choose Review cut again.')
+  const { changes } = prepareEdits(answer, context)
+  stop()
+  inspect(false)
+  remember(changes)
+  setControls(changes)
+  applySettings('camera')
+  if (photoDrawing === strokes && position === 1) showSand()
+  if (answer.shots.length && !applyDirection(answer))
+    throw Error('Settings applied. No matching camera interval. Undo is available.')
 }
-
-studioChat(() => studio.show(true), () => {
-  const session = studioSession()
-  const photoPlan = original && lastPlan?.crop === input('image-crop').valueAsNumber ? lastPlan.answer : undefined
-  return {
-    scene: session.scene, photo: original ? shownSource : undefined, frame: canvas,
-    photoPlan: photoPlan && { artist: photoPlan.artist, shots: photoPlan.shots, changes: photoPlan.changes, marks: photoPlan.marks },
-    direction: method.value === 'director' ? direction.value.trim() : undefined,
-    apply: answer => applyAnswer(answer, session),
-  }
-})
 
 function loadPhoto(image: HTMLImageElement) {
   original = image
@@ -2785,10 +2737,11 @@ function summarize() {
   const { width: w, height: h } = frameSize(format, quality)
   const { fps } = qualities[quality]
   const seconds = runtime() / pace
-  input('sound').disabled = pace !== 1
-  const audio = pace === 1 && input('sound').checked
+  const silent = pace !== 1 || !!art.pace
+  input('sound').disabled = silent
+  const audio = !silent && input('sound').checked
   input('loudness').disabled = !audio
-  get('sound-option').title = pace === 1 ? '' : 'Time-lapse films are silent. Add music in your editor.'
+  get('sound-option').title = !silent ? '' : 'Time-lapse films are silent. Add music in your editor.'
   const long =
     seconds > 180 && orientation() === 'portrait'
       ? ' Over three minutes: a time-lapse suits short-form feeds better.'
@@ -2945,7 +2898,7 @@ async function exportVideo() {
   const area = { x: cut.x * scaleUp, y: cut.y * scaleUp, width: cut.width * scaleUp, height: cut.height * scaleUp }
   const edit = timing
   const seconds = Math.ceil((runtime() / pace) * fps) / fps
-  const audio = pace === 1 && input('sound').checked
+  const audio = pace === 1 && !art.pace && input('sound').checked
   const target = audio && input('loudness').checked ? loudnessTarget : undefined
   let leveled = ''
   const level = volume.valueAsNumber / 100
@@ -3190,6 +3143,6 @@ stop()
 refresh()
 ready = true
 main.inert = false
-// Studio opens once the Inspector it sits over can take input.
-button('studio-open').disabled = button('storyboard-open').disabled = false
+// The storyboard opens once the page can take input.
+button('storyboard-open').disabled = false
 if (autoplay) play()

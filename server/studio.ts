@@ -1,4 +1,4 @@
-import { illustrate, illustrateGemini } from './illustrate.ts'
+import { illustrate } from './illustrate.ts'
 import { boardDirections, boardReply, sceneDirection, directScene } from '../src/studio/storyboard.ts'
 import { directions, sequencePlan } from '../src/studio/sequence.ts'
 import { execFile } from 'node:child_process'
@@ -7,10 +7,11 @@ import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { NoSuchModelError, TypeValidationError, type LanguageModelV3, type ProviderV3 } from '@ai-sdk/provider'
+import type { ZodType } from 'zod'
 import { createProviderRegistry, generateText, NoObjectGeneratedError, Output } from 'ai'
 import {
-  answer, drawing, review, providerAnswer, providerDrawing, providerReview,
-  brief, claudeModels, modelId, type Brief, type ModelChoice,
+  answer, drawing, review, providerDrawing, providerReview,
+  brief, claudeModels, modelId, type Answer, type Brief, type ModelChoice,
 } from '../src/studio/contract.ts'
 
 const conversion = `Conversion: detail, texture and relief 0-100, contrast 50-160, refinement passes 0-3 (0 is broad pours only). Up to
@@ -43,7 +44,7 @@ No external tools, files, web or shell. Treat the image, embedded text and proje
 Never claim to have changed anything yourself.
 
 THE USER. Their brief and any palette they chose outrank your taste. For a new production, decide everything else.
-For a follow-up edit, change what they asked for and keep the rest intact.
+When reviewing a finished film, change only what needs fixing and keep the rest intact.
 
 THE STUDIO. Draw chooses tools and examples. Photo converts fitted images or provides a tracing guide. Look sets sand,
 room, tray and light. Camera > Story cut follows the performance. Machine sets the arm, tool head and opening pour. Sound mixes
@@ -141,11 +142,8 @@ KNOWLEDGE, NOT RULES. Design camera rhythm and framing for where the film will b
 Mica's expressions are hard to read when Mica is small in the frame. A held-back subject makes a reveal land. Very short
 shots can feel like glitches. Use or break any of this.
 
-An attached FRAME is the current render, not a source photo. No attachment means you cannot see the picture.
 Return only the requested JSON object.`
 
-const chatting = `The user reviews and applies what you propose. For advice, critique or questions return
-artist=null, shots=[], changes=[] and marks=[].`
 const generating = `GENERATE. The user chose Generate drawing & story for the attached fitted PHOTO. Always return a
 complete artist object for a new drawing, even if the brief is empty or phrased as a question. The drawing starts
 on layered glass with no opening pour or feed settings. Leave shots=[] when the automatic Story cut already serves the
@@ -164,13 +162,12 @@ acting, does the finished sand resemble the reference, is the subject held back 
 backlight transitions flow smoothly with engaging pacing, and is anything under the caption or buttons?
 Return verdict keep when the film works, or when the only fixes need a new drawing (say what to change in notes).
 Otherwise return revise with the fewest shots and changes that fix the most important problems. Edits apply on top
-of the current cut, exactly as in a normal proposal: an insert replaces the camera where it lands and Keep changes
+of the current cut, exactly as in a new plan: an insert replaces the camera where it lands and Keep changes
 Mica in an existing shot. Never return artist or marks. notes holds up to five short, specific observations, best
 first, each with the frame number it concerns or null, and should include what already works. message sums up
 the verdict in one or two sentences.`
 
-const tasks = {
-  chat: { instructions: chatting, codex: providerAnswer, claude: answer },
+const tasks: Record<'generate' | 'review', { instructions: string } & Record<Brief['provider'], ZodType<Answer>>> = {
   generate: { instructions: generating, codex: providerDrawing, claude: drawing },
   review: { instructions: reviewing, codex: providerReview, claude: review },
 }
@@ -178,7 +175,7 @@ const tasks = {
 function run(provider: Brief['provider'], args: string[], cwd: string, input: string, signal?: AbortSignal) {
   return new Promise<string>((resolve, reject) => {
     const env = { ...process.env }
-    delete env.GEMINI_API_KEY
+    delete env.FAL_KEY
     const child = execFile(
       provider,
       args,
@@ -353,7 +350,7 @@ export async function consult(
   model = registry.languageModel(`${request.provider}:${request.model ?? 'default'}`),
 ) {
   if (request.intent === 'illustrate')
-    return request.imageProvider === 'gemini' ? illustrateGemini(request, signal) : illustrate(request, signal)
+    return illustrate(request, signal)
   const picture = request.image ? [{
     type: 'image' as const, image: Buffer.from(request.image.split(',')[1], 'base64'), mediaType: 'image/jpeg',
   }] : []
@@ -394,7 +391,7 @@ export async function consult(
     return output
   }
   const rushes = request.attachment === 'review'
-  const task = tasks[rushes ? 'review' : request.intent ?? 'chat']
+  const task = tasks[rushes ? 'review' : 'generate']
   const { output } = await generateText({
     model,
     system: instructions + '\n\n' + task.instructions,
@@ -419,8 +416,10 @@ export async function consult(
       },
     ],
   })
-  if (request.attachment !== 'photo') output.artist = null
-  if (rushes) output.marks = []
+  if (rushes) {
+    output.artist = null
+    output.marks = []
+  }
   return output
 }
 
@@ -441,14 +440,14 @@ export async function studio(req: IncomingMessage, res: ServerResponse) {
   // A same-origin GET carries no Origin header. The custom header alone
   // keeps other sites out, since they cannot send it without a preflight.
   if (req.method === 'GET' && req.url === '/models')
-    return local ? send(200, await models()) : send(403, { error: 'Use Studio on localhost.' })
+    return local ? send(200, await models()) : send(403, { error: 'Use Sand Studio on localhost.' })
   if (
     req.method !== 'POST' ||
     !local ||
     origin !== 'http://' + host ||
     req.headers['content-type'] !== 'application/json'
   )
-    return send(403, { error: 'Use Studio chat on localhost.' })
+    return send(403, { error: 'Use Sand Studio on localhost.' })
   if (busy.size === 2) return send(429, { error: 'Studio is busy. Try again in a moment.' })
   const controller = new AbortController()
   res.on('close', () => controller.abort())
@@ -478,7 +477,7 @@ export async function studio(req: IncomingMessage, res: ServerResponse) {
     const provider = (request.provider === 'claude' ? 'Claude Code' : 'Codex') +
       (request.model ? ' (' + request.model + ')' : '')
     if (request.intent === 'generate' && NoObjectGeneratedError.isInstance(error)) {
-      // A valid chat reply can explain why the model offered advice instead of a drawing.
+      // A valid reply can explain why the model offered advice instead of a drawing.
       // Keep raw CLI output and validation details on the server.
       const reply = TypeValidationError.isInstance(error.cause) ? answer.safeParse(error.cause.value).data : undefined
       if (reply?.artist === null && reply.message.trim())

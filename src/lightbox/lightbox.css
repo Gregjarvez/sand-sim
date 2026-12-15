@@ -203,11 +203,6 @@
 .art .appbar .studio-button svg {
   color: var(--accent-text);
 }
-.art .appbar .studio-button[aria-expanded='true'] {
-  color: var(--accent-text);
-  background: var(--accent-soft);
-  border-color: var(--accent-line);
-}
 .art .appbar button:not(.primary, .studio-button) {
   width: 32px;
   height: 32px;

@@ -8,6 +8,9 @@ type Controls = {
   story: () => Story
   generated: () => Marker[] | undefined
   duration: () => number
+  // Seconds on the film's clock, and back to a place in the drawing.
+  clock: (p: number) => number
+  fromClock: (seconds: number) => number
   toTrack: (p: number) => number
   fromTrack: (p: number) => number
   position: () => number
@@ -116,8 +119,8 @@ export function storyEditor(api: Controls) {
     api.commit(list, api.position())
   }
   input('start').onchange = () => {
-    if (Number.isFinite(input('start').valueAsNumber)) retime(index, input('start').valueAsNumber / api.duration())
-    else input('start').value = (cues[index].start * api.duration()).toFixed(2)
+    if (Number.isFinite(input('start').valueAsNumber)) retime(index, api.fromClock(input('start').valueAsNumber))
+    else input('start').value = api.clock(cues[index].start).toFixed(2)
   }
   select('angle').onchange = () => patch({ name: select('angle').value as Angle, continuous: undefined })
   select('pip').onchange = () => patch({ pip: select('pip').value as Marker['pip'] })
@@ -148,7 +151,7 @@ export function storyEditor(api: Controls) {
     const label = document.createElement('span')
     label.textContent = cue.name
     mark.append(label)
-    mark.title = cue.name + ' · ' + (cue.start * api.duration()).toFixed(2) + 's'
+    mark.title = cue.name + ' · ' + api.clock(cue.start).toFixed(2) + 's'
     mark.setAttribute('aria-label', mark.title)
     mark.onclick = () => api.jump(cue.start)
     if (i)
@@ -164,7 +167,7 @@ export function storyEditor(api: Controls) {
           next = clamp(api.fromTrack(api.toTrack(cue.start) + (ev.clientX - origin) / width), lo, hi)
           mark.classList.add('moving')
           mark.style.left = api.toTrack(next) * 100 + '%'
-          label.textContent = (next * api.duration()).toFixed(2) + 's'
+          label.textContent = api.clock(next).toFixed(2) + 's'
         }
         mark.onlostpointercapture = () => {
           mark.onpointermove = null
@@ -213,7 +216,7 @@ export function storyEditor(api: Controls) {
       !markers &&
       (shots.at(-2)?.name === 'Pour' || !shots.some((s) => ['Artwork', 'Wide', 'Detail', 'Side', 'Arm'].includes(s.name)))
     input('start').disabled = select('blend').disabled = !index
-    input('start').value = (cue.start * api.duration()).toFixed(2)
+    input('start').value = api.clock(cue.start).toFixed(2)
     for (const option of select('angle').options) {
       option.disabled =
         option.value === 'Tool'

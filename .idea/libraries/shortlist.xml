@@ -1,0 +1,9 @@
+<component name="libraryTable">
+  <library name="shortlist">
+    <CLASSES>
+      <root url="jar://$PROJECT_DIR$/test-results/shortlist.zip!/" />
+    </CLASSES>
+    <JAVADOC />
+    <SOURCES />
+  </library>
+</component>

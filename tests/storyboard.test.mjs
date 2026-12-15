@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { illustrate, illustrateGemini } from '../server/illustrate.ts'
+import { createFalClient } from '@fal-ai/client'
+import { illustrate } from '../server/illustrate.ts'
 import { cliModel, consult } from '../server/studio.ts'
 import { brief } from '../src/studio/contract.ts'
+import { pictureModel, pictureModelIds } from '../src/studio/pictureModels.ts'
 
 const signal = new AbortController().signal
 const question = 'A robin watching the sky'
@@ -26,47 +28,70 @@ test('the board AI reads the board and its history and answers with edits', asyn
   assert.ok(!brief.safeParse({ ...job, intent: 'illustrate' }).success, 'pictures carry no conversation')
 })
 
-test('only later scenes edit an existing JPEG and the credential stays in the authorization header', async () => {
-  for (const previous of [undefined, image]) {
-    const result = await illustrate({ question, image: previous }, signal, 'test-key', async (url, options) => {
-      assert.equal(options.signal, signal)
-      assert.equal(options.headers.get('Authorization'), 'Bearer test-key')
-      assert.ok(url.endsWith(previous ? '/images/edits' : '/images/generations'))
-      const data = previous ? Object.fromEntries(options.body) : JSON.parse(options.body)
-      assert.ok(data.prompt.includes(question))
-      assert.ok(!JSON.stringify(data).includes('test-key'))
-      if (previous) assert.equal(data['image[]'].type, 'image/jpeg')
-      assert.equal(data.output_format, 'jpeg')
-      return Response.json({ data: [{ b64_json: image.split(',')[1] }] })
-    })
-    assert.deepEqual(result, { image })
+// The real client against a pretend fal.ai queue: submit, status, result.
+function queue(answer) {
+  const sent = []
+  const client = createFalClient({ credentials: 'test-key', retry: { maxRetries: 0 }, fetch: async (url, options) => {
+    sent.push({ url: String(url), options })
+    const path = new URL(url).pathname
+    if (path.endsWith('/status')) return Response.json({ status: 'COMPLETED', request_id: 'r1' })
+    if (path.endsWith('/requests/r1')) return answer()
+    return Response.json({ request_id: 'r1' })
+  } })
+  return { sent, client }
+}
+
+test('every picture model creates the first scene and edits the previous picture after it', async () => {
+  const seen = new Set()
+  for (const pictureModel of pictureModelIds) for (const previous of [undefined, image]) {
+    const { sent, client } = queue(() => Response.json({ images: [{ url: image }] }))
+    const job = brief.parse({ intent: 'illustrate', pictureModel, provider: 'claude', question, scene: '{}', history: [],
+      attachment: previous ? 'photo' : 'none', image: previous })
+    assert.deepEqual(await illustrate(job, signal, 'test-key', client), { image })
+    const [{ url, options }] = sent
+    assert.equal(new URL(url).host, 'queue.fal.run')
+    assert.equal(/\/edit(-image)?\/?$/.test(new URL(url).pathname), !!previous)
+    seen.add(url)
+    assert.equal(options.headers.Authorization, 'Key test-key')
+    assert.ok(!options.body.includes('test-key'))
+    const input = JSON.parse(options.body)
+    assert.ok(input.prompt.includes(question))
+    assert.deepEqual(input.image_urls, previous && [previous])
+    assert.equal(input.sync_mode, true)
+    assert.equal(input.num_images, 1)
   }
+  assert.equal(seen.size, pictureModelIds.length * 2)
 })
 
-test('missing key and unsuccessful requests leave no image to apply', async () => {
-  await assert.rejects(illustrate({ question }, signal, ''), /OPENAI_API_KEY/)
-  await assert.rejects(illustrate({ question }, signal, 'test', async () => new Response('', { status: 429 })), /429/)
+test('boards saved with the old providers open with the matching model', () => {
+  assert.equal(pictureModel('gemini'), 'nano-banana-3')
+  assert.equal(pictureModel('openai'), 'gpt-image-sunburst')
+  assert.equal(pictureModel('seedream-5.5'), 'seedream-5.5')
+  assert.equal(pictureModel(undefined), 'nano-banana-3')
 })
 
-test('Gemini uses the preceding frame for edits and returns the final image only', async () => {
-  for (const previous of [undefined, image]) {
-    const result = await illustrateGemini({ question, image: previous }, signal, 'fake-key', async (url, options) => {
-      assert.ok(url.endsWith('/gemini-nano-banana-3:generateContent'))
-      assert.equal(options.headers['x-goog-api-key'], 'fake-key')
-      assert.ok(!options.body.includes('fake-key'))
-      const parts = JSON.parse(options.body).contents[0].parts
-      assert.ok(parts.at(-1).text.includes(question))
-      assert.equal(parts.length, previous ? 2 : 1)
-      if (previous) assert.equal(parts[0].inlineData.data, previous.split(',')[1])
-      return Response.json({ candidates: [{ content: { parts: [
-        { thought: true, inlineData: { mimeType: 'image/png', data: 'preview' } },
-        { inlineData: { mimeType: 'image/png', data: 'aW1hZ2U=' } },
-      ] } }] })
-    })
-    assert.equal(result.image, 'data:image/png;base64,aW1hZ2U=')
-  }
-  await assert.rejects(illustrateGemini({ question }, signal, ''), /GEMINI_API_KEY/)
-  await assert.rejects(illustrateGemini({ question }, signal, 'test', async () => Response.json({})), /no usable image/)
+test('a missing key, a refusal and an unusable answer leave no picture to apply', async () => {
+  const attempt = answer => illustrate({ question }, signal, 'test-key', queue(answer).client)
+  await assert.rejects(illustrate({ question }, signal, ''), /FAL_KEY/)
+  await assert.rejects(attempt(() => Response.json({ detail: 'No' }, { status: 401 })), /did not accept FAL_KEY/)
+  await assert.rejects(attempt(() => Response.json({ detail: 'Locked' }, { status: 403 })), /balance/)
+  await assert.rejects(attempt(() => Response.json({ detail: [{ loc: ['body'], msg: 'Flagged by the filter', type: 'x' }] }, { status: 422 })), /Nano Banana 3 could not.*Flagged/)
+  await assert.rejects(attempt(() => Response.json({}, { status: 500 })), /\(500\)/)
+  await assert.rejects(attempt(() => Response.json({ images: [{ url: 'https://example.org/a.jpg' }] })), /no usable picture/)
+})
+
+test('cancelling a picture cancels it at fal.ai', async () => {
+  const stop = new AbortController()
+  let cancelled
+  const sent = new Promise(resolve => { cancelled = resolve })
+  const client = createFalClient({ credentials: 'test-key', fetch: async (url, { method }) => {
+    const { pathname } = new URL(url)
+    if (pathname.endsWith('/cancel')) cancelled(method + ' ' + pathname)
+    if (pathname.endsWith('/status')) stop.abort()
+    return Response.json({ status: 'IN_PROGRESS', request_id: 'r1', logs: [] })
+  } })
+  await assert.rejects(illustrate({ question }, stop.signal, 'test-key', client), { name: 'AbortError' })
+  assert.equal(await sent, 'PUT /google/nano-banana-3/requests/r1/cancel')
 })
 
 test('Director receives the tray contact sheet and validates structured scene plans', async () => {

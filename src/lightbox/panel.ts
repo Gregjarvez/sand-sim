@@ -1,6 +1,5 @@
 import { storyboardPage } from '../studio/storyboardPanel.ts'
-import { modelLink } from '../studio/models.ts'
-import { studioSheet } from '../studio/sheet.ts'
+import { modelFields } from '../studio/models.ts'
 import { foldSections } from './folds.ts'
 import { defaultHue, defaultTint } from './backlight.ts'
 import { heads } from './dispenser.ts'
@@ -80,8 +79,8 @@ export const boom: Record<keyof View, [string, string]> = {
 
 // The Inspector's tabs, in the order a film is usually made: a drawing by
 // hand or from a photo, the stage it is drawn on, how it is filmed and how it
-// sounds. The app bar opens Studio AI as a sheet over them, and the
-// storyboard, where films of several pictures are made, as a page.
+// sounds. The app bar opens the storyboard, where films of several pictures
+// are made with AI, as a page.
 export const tabs = {
   draw: ['Draw', 'pencil-line'],
   photo: ['Photo', 'image'],
@@ -103,7 +102,6 @@ const shortcuts: [string, string[]][] = [
   ['Save a still', ['S']],
   ['Export', ['E']],
   ['Storyboard', ['B']],
-  ['Studio AI', ['A']],
   ['Inspector tabs', ['1', '–', '5']],
   ['Film only', ['F']],
   ['Wide settings', ['W']],
@@ -140,7 +138,6 @@ export function mountPanel() {
     </button>
   </div>
   <button disabled id="storyboard-open" class="studio-button" title="Plan a film of several pictures with AI (B)"><i data-lucide="clapperboard"></i><span>Storyboard</span></button>
-  <button disabled id="studio-open" class="studio-button" aria-expanded="false" aria-controls="studio" title="Studio AI: plan, critique and edit with your CLI (A)"><i data-lucide="sparkles"></i><span>Studio</span></button>
   <button disabled id="export" class="primary" title="Export video or still (E)"><i data-lucide="download"></i><span>Export</span></button>
 </header>
 <main inert>
@@ -300,7 +297,6 @@ export function mountPanel() {
           <button id="close-image" class="icon" title="Back to photos" aria-label="Back to photos"><i data-lucide="chevron-left"></i></button>
           <h2 class="subject" id="image-name"></h2>
           <button id="trace" class="link" title="Use this photo as a guide and draw over it by hand">Trace</button>
-          <button class="link" id="discuss-photo"><i data-lucide="sparkles"></i>Ask Studio</button>
         </div>
         <div class="image-pair">
           <figure><canvas id="source-image"></canvas><figcaption>Photo</figcaption></figure>
@@ -328,7 +324,7 @@ export function mountPanel() {
           </select>
         </div>
         <div id="image-director">
-          ${modelLink}
+          ${modelFields}
           <textarea id="image-brief" rows="3" maxlength="1200" aria-label="Creative direction (optional)" placeholder="Direction, optional. Save the eyes for last, keep the camera steady…"></textarea>
           <div id="image-saved" hidden>
             <p class="note" id="image-summary"></p>
@@ -516,7 +512,7 @@ export function mountPanel() {
 
     <section class="panel setup" role="tabpanel" id="panel-camera" aria-labelledby="tab-camera" hidden>
       <div class="group">
-        <div class="group-head"><h2>Shot</h2><button class="link" id="discuss-story"><i data-lucide="sparkles"></i>Ask Studio</button></div>
+        <div class="group-head"><h2>Shot</h2></div>
         <div class="field"><label for="camera">View</label>
           <select id="camera" aria-describedby="camera-note">
             <optgroup label="Cinematic">${options(cinematicViews)}</optgroup>
@@ -643,7 +639,6 @@ export function mountPanel() {
       </details>
     </section>
     </div>
-    ${studioSheet}
   </aside>
 </main>
 <dialog id="export-dialog" aria-labelledby="export-title">
