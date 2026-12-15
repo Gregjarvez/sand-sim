@@ -7,7 +7,7 @@ export const controls = [
   'orientation', 'drawing-axis', 'camera', 'move', 'view-orbit', 'view-tilt', 'view-distance', 'view-lens',
   'view-x', 'view-y', 'view-z', 'view-roll', 'view-stop',
   'volume', 'sand-volume', 'joints-volume', 'drawing-volume',
-  'speed', 'format', 'quality', 'export-speed', 'sound', 'still-type',
+  'speed', 'format', 'quality', 'export-speed', 'sound', 'loudness', 'still-type',
 ] as const
 export type Control = typeof controls[number]
 export type Values = Partial<Record<Control, string>>

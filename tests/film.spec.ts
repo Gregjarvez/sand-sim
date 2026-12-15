@@ -1,6 +1,6 @@
 import { statSync } from 'node:fs'
 import { expect, test, type Page } from '@playwright/test'
-import { exportFilm, exportSound, tab } from './lightbox-ui.ts'
+import { exportFilm, exportLoudness, exportSound, tab } from './lightbox-ui.ts'
 
 async function loadDrawing(page: Page, flat = false) {
   await page.addInitScript(() => {
@@ -398,6 +398,8 @@ test('the editor encodes the measured pour, drawing contacts and final hold into
   await page.locator('#material').selectOption('basalt')
   await tab(page, 'sound')
   await page.locator('#volume').fill('17')
+  // Measure the mix at the Master volume, without evening out its loudness.
+  await exportLoudness(page, false)
   const download = page.waitForEvent('download', { timeout: 75000 })
   await exportFilm(page)
   const file = await download
@@ -589,4 +591,42 @@ test('renders stream to browser storage, stay listed for another download and ca
   await page.locator('#renders-clear').click()
   await expect(page.locator('#renders')).toBeHidden()
   expect(await entries()).toEqual({})
+})
+
+test('an export evens out a quiet mix to -16 LUFS with its peaks under -1 dBFS', async ({ page }) => {
+  await loadDrawing(page)
+  const aac = await page.evaluate(async () => {
+    const config = { codec: 'mp4a.40.2', sampleRate: 48000, numberOfChannels: 2, bitrate: 192000 }
+    return typeof AudioEncoder !== 'undefined' && (await AudioEncoder.isConfigSupported(config)).supported
+  })
+  test.skip(!aac, 'This Chrome build has no stereo AAC encoder')
+  await tab(page, 'sound')
+  await page.locator('#volume').fill('17')
+  await page.locator('#export').click()
+  await expect(page.locator('#loudness')).toBeChecked()
+  await page.locator('#quality').selectOption('draft')
+  await expect(page.locator('#export-summary')).toContainText('stereo sound at -16 LUFS')
+  const download = page.waitForEvent('download', { timeout: 75000 })
+  await page.locator('#render').click()
+  const file = await download
+  await expect(page.locator('#status')).toContainText(/sound -\d+ → -16 LUFS/)
+  await page.evaluate(() => {
+    const input = document.createElement('input')
+    input.type = 'file'
+    input.id = 'proof'
+    document.body.appendChild(input)
+  })
+  await page.locator('#proof').setInputFiles(await file.path())
+  const { lufs, peak } = await page.evaluate(async () => {
+    // The dev server serves the same meter the export uses.
+    const meter = '/src/audio/loudness.ts'
+    const { loudness } = (await import(/* @vite-ignore */ meter)) as { loudness: (pcm: Float32Array[]) => number }
+    const decoder = new OfflineAudioContext(2, 1, 48000)
+    const sound = await decoder.decodeAudioData(await document.querySelector<HTMLInputElement>('#proof')!.files![0].arrayBuffer())
+    const pcm = [sound.getChannelData(0), sound.getChannelData(1)]
+    return { lufs: loudness(pcm), peak: Math.max(...pcm.map((c) => c.reduce((m, v) => Math.max(m, Math.abs(v)), 0))) }
+  })
+  expect(lufs).toBeGreaterThan(-17.5)
+  expect(lufs).toBeLessThan(-14.5)
+  expect(peak).toBeLessThan(1)
 })

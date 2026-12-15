@@ -13,6 +13,13 @@ export async function exportSound(page: Page, on: boolean) {
   await page.locator('#export-close').click()
 }
 
+// Set the Export sheet's loudness switch. Off, the film follows the Master volume.
+export async function exportLoudness(page: Page, on: boolean) {
+  await page.locator('#export').click()
+  await page.locator('#loudness').setChecked(on)
+  await page.locator('#export-close').click()
+}
+
 // Open the Export sheet and render the MP4 with its current options.
 export async function exportFilm(page: Page) {
   await page.locator('#export').click()

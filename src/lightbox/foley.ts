@@ -5,6 +5,7 @@ import { latch, servos, servoTimes } from './servo.ts'
 import { texture } from '../audio/grains.ts'
 import { master, sampleBuffer, sampleLength, sampleRate, sandLevel } from '../audio/track.ts'
 import { frameWidth, type FilmScore } from './film.ts'
+import type { StoryTime } from './storyTime.ts'
 import { width } from './sand.ts'
 
 type Contact = FilmScore['samples'][number]
@@ -344,4 +345,20 @@ export function lightboxAudio(
       out[i] = level * (mix.sand * out[i] + mix.drawing * marks[i] + mix.joints * (motors?.[i] ?? 0))
   }
   return sand
+}
+
+// An export's stereo mix at the film's length, less trim samples for AAC
+// padding. A story edit is synthesized on the natural clock, then retimed.
+export function exportMix(
+  score: FilmScore,
+  seconds: number,
+  trim: number,
+  level: number,
+  mix: Mix,
+  clips: Recordings | undefined,
+  timing?: Pick<NonNullable<StoryTime>, 'audio'>,
+) {
+  return timing
+    ? timing.audio(lightboxAudio(score, score.duration, 0, level, mix, clips), seconds, trim, level * mix.joints)
+    : lightboxAudio(score, seconds, trim, level, mix, clips)
 }

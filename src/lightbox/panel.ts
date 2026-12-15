@@ -637,6 +637,7 @@ export function mountPanel() {
           .map(([key, name]) => `<option value="${key}">${name}</option>`)
           .join('')}</select></div>
       <label class="check switch" id="sound-option"><input id="sound" type="checkbox" checked><span>Include sound</span></label>
+      <label class="check switch" id="loudness-option" title="Measures the mix and brings it to -16 LUFS, holding peaks under -1 dBFS. Off, the export follows the Master volume."><input id="loudness" type="checkbox" checked><span>Even out loudness · −16 LUFS</span></label>
       <p id="runtime" class="visually-hidden"></p>
       <p id="export-summary" class="summary"></p>
     </section>
