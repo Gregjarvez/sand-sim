@@ -7,8 +7,7 @@ const snap = (value: number) => Math.round(value * 16) / 16
 // Trace the ridges in the learned edge field in both directions. A line
 // remains continuous even where local grain density calls for alternating
 // corrections. One sample here corresponds to two pixels on the glass.
-// Up to `limit` contours at full detail, strongest first.
-export function traceContours(maps: Guidance, luma: Float32Array, detail: number, texture: number, limit = 360) {
+export function traceContours(maps: Guidance, luma: Float32Array, detail: number, texture: number) {
   const { contour, focus } = maps
   const cols = width / 2
   const rows = contour.length / cols
@@ -66,7 +65,7 @@ export function traceContours(maps: Guidance, luma: Float32Array, detail: number
   }
   const dark: Stroke[] = [],
     light: Stroke[] = []
-  const budget = Math.round(detail * limit)
+  const budget = Math.round(detail * 360)
   for (const { line } of lines.sort((a, b) => b.rank - a.rank).slice(0, budget)) {
     const shadow: Point[] = [],
       highlight: Point[] = []
