@@ -40,9 +40,9 @@ for (const monoOnly of [false, true]) {
         },
       ])
       const calls: number[][] = []
-      function soundtrack(seconds: number, trim: number) {
+      async function soundtrack(seconds: number, trim: number) {
         calls.push([seconds, trim])
-        return lightboxAudio(
+        const mix = lightboxAudio(
           {
             material: 'basalt',
             firstContact: 1.5,
@@ -53,6 +53,7 @@ for (const monoOnly of [false, true]) {
           seconds,
           trim,
         )
+        return Array.from({ length: mix.numberOfChannels }, (_, i) => mix.getChannelData(i))
       }
       const render = (audio: boolean) =>
         encode(

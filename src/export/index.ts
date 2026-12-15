@@ -1,5 +1,6 @@
 import {
-  AudioBufferSource,
+  AudioSample,
+  AudioSampleSource,
   BufferTarget,
   CanvasSource,
   Mp4OutputFormat,
@@ -24,9 +25,9 @@ export interface Movie {
   width: number
   height: number
   fps: 30 | 60
-  // Render 48 kHz mono or stereo, reserving trim samples at the end for AAC
-  // padding. Leave out for a silent film.
-  audio?: (seconds: number, trim: number) => AudioBuffer
+  // Render 48 kHz mono or stereo planar PCM, reserving trim samples at the
+  // end for AAC padding. Leave out for a silent film.
+  audio?: (seconds: number, trim: number) => Promise<Float32Array[]>
 }
 
 // Allow for two packets of AAC encoder padding in Chrome on macOS.
@@ -34,21 +35,42 @@ const aacPadding = 2 * 1024
 const monoQuality = new Quality({ bitrate: 128_000 })
 const stereoQuality = new Quality({ bitrate: 192_000 })
 
-async function aacTrack(mix: AudioBuffer) {
-  const channels = mix.numberOfChannels
-  const quality = channels === 2 ? stereoQuality : monoQuality
-  if (await canEncodeAudio('aac', { sampleRate, numberOfChannels: channels, quality })) {
-    return { mix, quality }
-  }
-  if (channels === 2 && (await canEncodeAudio('aac', { sampleRate, numberOfChannels: 1, quality: monoQuality }))) {
-    const mono = new AudioBuffer({ sampleRate, numberOfChannels: 1, length: mix.length })
-    const channel = mono.getChannelData(0),
-      left = mix.getChannelData(0),
-      right = mix.getChannelData(1)
-    for (let i = 0; i < mix.length; i++) channel[i] = (left[i] + right[i]) / 2
-    return { mix: mono, quality: monoQuality }
+async function aacTrack(pcm: Float32Array[]) {
+  const quality = pcm.length === 2 ? stereoQuality : monoQuality
+  if (await canEncodeAudio('aac', { sampleRate, numberOfChannels: pcm.length, quality })) return { pcm, quality }
+  if (pcm.length === 2 && (await canEncodeAudio('aac', { sampleRate, numberOfChannels: 1, quality: monoQuality }))) {
+    // Fold the right channel into the left in place. A long film's mix is
+    // hundreds of megabytes, so avoid a second copy.
+    const [left, right] = pcm
+    for (let i = 0; i < left.length; i++) left[i] = (left[i] + right[i]) / 2
+    return { pcm: [left], quality: monoQuality }
   }
   throw new Error('AAC audio export is unavailable. Turn off audio or use Chrome on macOS.')
+}
+
+// Feed the encoder a second at a time, so the soundtrack is never copied
+// whole into one more buffer however long the film is.
+async function addSound(source: AudioSampleSource, pcm: Float32Array[], signal: AbortSignal) {
+  const step = sampleRate
+  const length = pcm[0].length
+  for (let start = 0; start < length; start += step) {
+    signal.throwIfAborted()
+    const frames = Math.min(step, length - start)
+    const data = new Float32Array(frames * pcm.length)
+    pcm.forEach((channel, i) => data.set(channel.subarray(start, start + frames), i * frames))
+    const sample = new AudioSample({
+      data,
+      format: 'f32-planar',
+      numberOfChannels: pcm.length,
+      sampleRate,
+      timestamp: start / sampleRate,
+    })
+    try {
+      await source.add(sample)
+    } finally {
+      sample.close()
+    }
+  }
 }
 
 // Without a sink the whole MP4 is assembled in memory and returned. With
@@ -91,10 +113,10 @@ export async function encode(
   const videoError = `Can't encode H.264 at ${width}×${height}, ${fps} fps. Try a smaller size or 30 fps in Chrome.`
   if (!(await canEncodeVideo('avc', { width, height, frameRate: fps, quality }))) throw new Error(videoError)
   signal.throwIfAborted()
-  if (audio && (typeof AudioEncoder === 'undefined' || typeof AudioBuffer === 'undefined')) {
+  if (audio && typeof AudioEncoder === 'undefined') {
     throw new Error('AAC audio export is unavailable. Turn off audio or use Chrome on macOS.')
   }
-  const track = audio ? await aacTrack(audio(frames / fps, aacPadding)) : undefined
+  const track = audio ? await aacTrack(await audio(frames / fps, aacPadding)) : undefined
   signal.throwIfAborted()
 
   const canvas = document.createElement('canvas')
@@ -107,8 +129,8 @@ export async function encode(
   const output = new Output({ format, target })
   const video = new CanvasSource(canvas, { codec: 'avc', quality })
   output.addVideoTrack(video, { frameRate: fps, maximumPacketCount: frames + 16 })
-  const sound = track ? new AudioBufferSource({ codec: 'aac', quality: track.quality }) : null
-  if (sound && track) output.addAudioTrack(sound, { maximumPacketCount: Math.ceil(track.mix.length / 512) + 16 })
+  const sound = track ? new AudioSampleSource({ codec: 'aac', quality: track.quality }) : null
+  if (sound && track) output.addAudioTrack(sound, { maximumPacketCount: Math.ceil(track.pcm[0].length / 512) + 16 })
 
   let engine: Engine | undefined
   try {
@@ -116,7 +138,7 @@ export async function encode(
     if (sound && track) {
       try {
         signal.throwIfAborted()
-        await sound.add(track.mix)
+        await addSound(sound, track.pcm, signal)
         sound.close()
       } catch (cause) {
         signal.throwIfAborted()

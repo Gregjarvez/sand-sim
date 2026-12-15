@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { pivotPath } from '../src/lightbox/pivot.ts'
 import { armAxes } from '../src/lightbox/servo.ts'
 import { storyTime } from '../src/lightbox/storyTime.ts'
-import { channels, defaultMix, filmTracks, lightboxAudio, liveScore, portableScore } from '../src/lightbox/foley.ts'
+import { channels, defaultMix, exportMix, filmTracks, lightboxAudio, liveScore, portableScore } from '../src/lightbox/foley.ts'
 import { sandLevel } from '../src/audio/track.ts'
 import { fallTime, gestures } from '../src/lightbox/gesture.ts'
 import { supplyForFilm } from '../src/lightbox/deposition.ts'
@@ -395,6 +395,37 @@ test('the preview worker hears a sampled copy of the score exactly as the page w
   }
   const sampled = liveScore(portableScore(score, clock.duration))
   assert.throws(() => sampled.prelude(0.123456789), /not sampled/)
+})
+
+test('an export mixed in a worker matches the mix the page made, with and without a story edit', () => {
+  const motion = gestures([tap, { ...line, tip: 'rake' }])
+  const clock = timeline(motion, true, true)
+  const score = clock.score('river', supplyForFilm().prelude)
+  score.axes = armAxes(pivotPath(motion.samples, clock).pose)
+  const mix = { sand: 0.8, joints: 0.5, drawing: 0.3 }
+  const timing = storyTime([{ start: 0, speed: 0.5 }, { start: 0.5, volume: 0.4 }], clock.duration)
+  for (const edit of [undefined, timing]) {
+    const seconds = (edit ? edit.seconds : clock.duration) + 1 / 60
+    const trim = 2048
+    // The page's mix, as export made it before the worker.
+    const page = edit
+      ? edit.audio(lightboxAudio(score, score.duration, 0, 0.35, mix), seconds, trim, 0.35 * mix.joints)
+      : lightboxAudio(score, seconds, trim, 0.35, mix)
+    const native = globalThis.AudioBuffer
+    delete globalThis.AudioBuffer
+    let worker
+    try {
+      const natural = edit ? [score.duration, 0] : [seconds, trim]
+      const copy = liveScore(structuredClone(portableScore(score, ...natural)))
+      worker = exportMix(copy, seconds, trim, 0.35, mix, undefined, edit && storyTime(edit.source.markers, edit.source.duration, edit.source.scout))
+    } finally {
+      globalThis.AudioBuffer = native
+    }
+    assert.equal(worker.numberOfChannels, 2)
+    assert.equal(worker.length, Math.round(seconds * rate) - trim)
+    for (let ch = 0; ch < 2; ch++) assert.deepEqual(worker.getChannelData(ch), page.getChannelData(ch))
+    assert.ok(rms(worker.getChannelData(0)) > 0.0005)
+  }
 })
 
 test('a short recording follows the contact envelope and is silent over a lift', () => {

@@ -56,7 +56,8 @@ import { tipWidth, type Tip } from './tips.ts'
 import { artifacts, type Artifact, left, top } from './stage.ts'
 import { readModel, type TableModel } from './model.ts'
 import { sampleRate } from '../audio/track.ts'
-import { channels, defaultMix, lightboxAudio, type Recordings } from './foley.ts'
+import { channels, defaultMix, type Recordings } from './foley.ts'
+import { renderSoundtrack } from './soundtrack.ts'
 import { FilmMonitor } from './monitor.ts'
 import { clampView, gate, inFrame, onGlass, parseView, visorInFrame, presetOf, reorient, views, viewsFor, type Axis, type Move, type View } from './camera.ts'
 
@@ -69,6 +70,9 @@ const select = (id: string) => get<HTMLSelectElement>(id)
 const duration = () => art.duration
 const speed = () => Number(select('speed').value)
 const filmKey = 'sand-lightbox.film.1'
+// Exports with even loudness sit here, a little under YouTube's -14 LUFS
+// reference, so a calm film is neither turned down nor left near silent.
+const loudnessTarget = -16
 const storage = 'sand-lightbox.2'
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
 const toggle = (id: string, on: boolean) => button(id).setAttribute('aria-pressed', String(on))
@@ -227,7 +231,7 @@ try {
     if ([...select(key).options].some((option) => option.value === saved[key])) select(key).value = saved[key]
   }
   // Mica starts on every visit. Turning Mica off lasts until reload.
-  for (const key of ['pour', 'sound', 'machine']) {
+  for (const key of ['pour', 'sound', 'loudness', 'machine']) {
     if (typeof saved[key] === 'boolean') input(key).checked = saved[key]
   }
   if (Number.isFinite(saved.volume) && saved.volume >= 0 && saved.volume <= 100)
@@ -1011,6 +1015,7 @@ function saveSettings() {
         artifact: builtIn,
         pour: input('pour').checked,
         sound: input('sound').checked,
+        loudness: input('loudness').checked,
         machine: input('machine').checked,
         volume: volume.valueAsNumber,
         mix,
@@ -2560,13 +2565,15 @@ function summarize() {
   const seconds = runtime() / pace
   input('sound').disabled = pace !== 1
   const audio = pace === 1 && input('sound').checked
+  input('loudness').disabled = !audio
   get('sound-option').title = pace === 1 ? '' : 'Time-lapse films are silent. Add music in your editor.'
   const long =
     seconds > 180 && orientation() === 'portrait'
       ? ' Over three minutes: a time-lapse suits short-form feeds better.'
       : ''
   get('export-summary').textContent =
-    `${formatTime(seconds)} · ${w} × ${h} · ${fps} fps · ${audio ? 'stereo sound' : 'silent'} · about ` +
+    `${formatTime(seconds)} · ${w} × ${h} · ${fps} fps · ` +
+    `${audio ? 'stereo sound' + (input('loudness').checked ? ` at ${loudnessTarget} LUFS` : '') : 'silent'} · about ` +
     formatBytes(estimateBytes(w, h, fps, seconds, audio)) +
     long
   const still = formats[format]
@@ -2717,6 +2724,8 @@ async function exportVideo() {
   const edit = timing
   const seconds = Math.ceil((runtime() / pace) * fps) / fps
   const audio = pace === 1 && input('sound').checked
+  const target = audio && input('loudness').checked ? loudnessTarget : undefined
+  let leveled = ''
   const level = volume.valueAsNumber / 100
   const exportMix = { ...mix }
   const recordings = clips
@@ -2777,10 +2786,16 @@ async function exportVideo() {
       height: size.height,
       fps,
       audio: audio
-        ? (length, trim) =>
-            edit
-              ? edit.audio(lightboxAudio(score, score.duration, 0, level, exportMix, recordings), length, trim, level * exportMix.joints)
-              : lightboxAudio(score, length, trim, level, exportMix, recordings)
+        ? (length, trim) => {
+            get('export-step').textContent = 'Mixing the soundtrack…'
+            return renderSoundtrack(score, length, trim, level, exportMix, recordings, edit, signal, target).then(
+              (sound) => {
+                if (sound.before !== undefined && Number.isFinite(sound.before))
+                  leveled = `${Math.round(sound.before)} → ${target} LUFS`
+                return sound.pcm
+              },
+            )
+          }
         : undefined,
     }
     const progress = (fraction: number) => {
@@ -2809,7 +2824,8 @@ async function exportVideo() {
     signal.throwIfAborted()
     if (!file.size) throw new Error('MP4 export produced an empty file.')
     download(file, name)
-    get('status').textContent = `MP4 ready · ${size.width} × ${size.height} · ${formatBytes(file.size)}`
+    get('status').textContent =
+      `MP4 ready · ${size.width} × ${size.height} · ${formatBytes(file.size)}` + (leveled ? ' · sound ' + leveled : '')
     exportDialog.close()
   } catch (error) {
     await saved?.discard()
