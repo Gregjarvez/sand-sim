@@ -2,7 +2,8 @@ import { fullBowls } from './reservoir.ts'
 import type { Story } from './story.ts'
 import { backlight, type Backlight } from './backlight.ts'
 import { park, schedule } from './changer.ts'
-import { dialVisit, lampAt, lightAt, opening, type Cue, type Light } from './dial.ts'
+import { dialVisit, glowKnob, lampAt, lightAt, opening, type Cue, type DialPlan, type Light } from './dial.ts'
+import { evenLight, glowField, type GlowFilm, type GlowSettings } from './glow.ts'
 import { drawClumps } from './clumps.ts'
 import type { Head } from './dispenser.ts'
 import { armAxes, bridgeAxes } from './servo.ts'
@@ -13,7 +14,7 @@ import type { TableModel } from './model.ts'
 import { gestures } from './gesture.ts'
 import { plateWindow, type Material, type Setting, type Tray } from './film.ts'
 import type { Orientation } from './delivery.ts'
-import { bowlProgress, scooped, timeline } from './prelude.ts'
+import { bowlProgress, release, scooped, spoutAt, streamDuration, timeline } from './prelude.ts'
 import { drive } from './machine.ts'
 import { supplyForFilm } from './deposition.ts'
 import { fallingSand } from './stream.ts'
@@ -60,6 +61,8 @@ export type FilmSettings = {
   // them to it after the drawing.
   light?: Light
   cue?: Cue
+  // Local light under and over the glass. Off unless set.
+  glow?: GlowSettings
 }
 
 type Preview = { acting?: Acting; inspect?: boolean; lift?: number; drawing?: boolean; fixed?: View }
@@ -89,6 +92,48 @@ export async function replay(
   let pivot: Pivot | undefined
   let looks: Glance[] = []
   let reaches: ReturnType<typeof planTravel> = []
+  let lighting: GlowFilm | undefined
+  // Where local light finds the work: the falling sand in the opening,
+  // then the tip whenever it touches the glass.
+  function lightPlan(visits: DialPlan[]): GlowFilm {
+    const { duration, firstContact, lead } = film
+    const pours = !bare && settings.pour
+    const key = settings.story?.subject?.key
+    const inKey = (s: { x: number; y: number }) => !!key && s.x >= key[0] && s.x <= key[2] && s.y >= key[1] && s.y <= key[3]
+    const span = motion.samples.at(-1)?.t ?? 0
+    const first = motion.samples.find(s => s.t > span / 2 && inKey(s))
+    return {
+      duration,
+      firstContact,
+      lifted: arm.lifted,
+      visits,
+      start: pours ? release : firstContact,
+      subject: settings.story?.subject,
+      keyStart: first && firstContact + first.t,
+      tool(time) {
+        if (time < lead) {
+          const t = film.pourTime(time)
+          if (!pours || t <= release || t >= release + streamDuration) return
+          return { ...spoutAt(t), weight: Math.min(1, (t - release) / 0.8, (release + streamDuration - t) / 0.8) }
+        }
+        // Trail the last second and a half of contact, so the pool drifts
+        // after the tip and fades while the arm is at the rack.
+        let x = 0,
+          y = 0,
+          n = 0
+        for (let k = 0; k < 24; k++) {
+          const t = time - 0.0625 * k
+          if (t < firstContact || t > arm.lastContact) continue
+          const p = arm.spindle(t)
+          if (!p.pressure && !p.flow) continue
+          x += p.x
+          y += p.y
+          n++
+        }
+        return n ? { x: x / n, y: y / n, weight: n / 24 } : undefined
+      },
+    }
+  }
   let loading: Material | undefined
   let view: View | undefined
   let standard: Bed
@@ -145,19 +190,31 @@ export async function replay(
     // picks up the first tool only once the light is set. A hidden or rail
     // machine leaves the knobs to turn on their own as the drawing begins.
     let dial = settings.cue === 'opening' && motion.samples.length ? dialVisit(0, park, robot) : undefined
+    // Local light adds a GLOW turn at the opening, after any colour, and
+    // another at the reveal.
+    const glowing = !!motion.samples.length && (settings.glow?.source ?? 'off') !== 'off'
+    const glows: DialPlan[] = glowing ? [dialVisit(dial ? dial.end + 0.3 : 0, park, robot, ['glow'])] : []
+    const opened = Math.max(dial?.end ?? 0, glows[0]?.end ?? 0)
     const tools =
       settings.machine && motion.samples.length && (usesPivot(settings) || (bridge && bare))
         ? schedule(motion.samples, bridge ? 'sleeve' : settings.head ?? 'sleeve', pourHeight, settings.material, bridge,
-          robot && dial ? dial.end : 0)
+          robot ? opened : 0)
         : undefined
     // After the last tool goes back, the arm dials in the table light.
     let extra = 0
+    const span = motion.samples.at(-1)?.t ?? 0
     if (settings.cue === 'reveal' && motion.samples.length) {
-      const span = motion.samples.at(-1)!.t
       dial = dialVisit(tools ? tools.end + 0.45 : span + 1.2, park, robot)
       extra = dial.end - dial.start + 0.6
     }
-    film = timeline(motion, !bare && settings.pour, usesPivot(settings), settings.feed, tools, dial, extra)
+    if (glowing) {
+      const after = settings.cue === 'reveal' && dial ? dial.end + 0.3 : tools ? tools.end + 0.45 : span + 1.2
+      const turn = dialVisit(after, park, robot, ['glow'])
+      glows.push(turn)
+      // Hold the swell before the light eases back for a loop.
+      extra = turn.end - (settings.cue === 'reveal' && dial ? dial.start : turn.start) + 0.6 + 2.5
+    }
+    film = timeline(motion, !bare && settings.pour, usesPivot(settings), settings.feed, tools, dial, extra, glows)
     activeBed().load(motion.samples, edit)
     arm = pivotPath(
       motion.samples,
@@ -171,6 +228,7 @@ export async function replay(
       },
       settings.overheadArm ? { x: 0, y: 0 } : undefined,
     )
+    lighting = glowing ? lightPlan(glows) : undefined
     looks = arm.scout ? planGlances(motion.samples, film.firstContact, arm.head === 'wheel', film.toolPlan) : []
     reaches = arm.scout ? planTravel(motion.samples, film.firstContact, film.toolPlan, looks) : []
     const drives = usesPivot(settings) ? armAxes(arm.pose) : bridgeAxes(film.pose)
@@ -198,9 +256,11 @@ export async function replay(
       next.vibration !== old.vibration ||
       next.elbow !== old.elbow ||
       next.clearance !== old.clearance ||
-      next.cue !== old.cue
+      next.cue !== old.cue ||
+      (next.glow?.source ?? 'off') !== (old.glow?.source ?? 'off')
     )
       plan()
+    else if (next.story !== old.story && lighting) lighting = lightPlan(film.glow)
     else if (next.orientation !== old.orientation || next.axis !== old.axis || next.tracking !== old.tracking || next.move !== old.move || next.storySpeed !== old.storySpeed || next.story !== old.story) take = undefined
   }
   function cameraAt(progress: number, seconds: number, preview: Preview) {
@@ -280,7 +340,8 @@ export async function replay(
       lamp = [lamp[0] * gain, lamp[1] * gain, lamp[2] * gain]
     }
     const dial = lightAt(film.dial, time - firstContact, target)
-    bed.seek(contactTime, range, settings.material, lamp)
+    const local = lighting && settings.glow ? glowField(settings.glow, lighting, time) : evenLight
+    bed.seek(contactTime, range, settings.material, lamp, local)
     c.save()
     // The flat plate is drawn in table pixels. The 3D set fills the canvas.
     const plate = plateWindow(settings.orientation === 'landscape')
@@ -366,6 +427,8 @@ export async function replay(
         backlight: lamp,
         brightness: settings.brightness,
         dial,
+        glow: lighting && glowKnob(lighting.visits, time - firstContact),
+        glowFrom: lighting && glowKnob(lighting.visits, (lighting.visits.findLast(v => v.start <= time - firstContact)?.start ?? 0) - 1e-6),
         glass: glass.canvas,
         pieces: bed.pieces,
         composition: bed.composition,

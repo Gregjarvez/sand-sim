@@ -1,4 +1,5 @@
 import { warmLight, type Backlight } from './backlight.ts'
+import { evenLight, type GlowField } from './localLight.ts'
 import { bareSeed, rollTime } from './grains.ts'
 import { clusters, type Clump } from './clumps.ts'
 import { createTray } from '../engine/tray.ts'
@@ -24,7 +25,7 @@ export type Bed = {
   halo: HTMLCanvasElement
   field: Float32Array
   load(samples: Samples, edit: Edit): void
-  seek(time: number, frame?: PourFrame, material?: Material, backlight?: Backlight): void
+  seek(time: number, frame?: PourFrame, material?: Material, backlight?: Backlight, glow?: GlowField): void
   dispose(): void
 }
 
@@ -62,7 +63,7 @@ export function flatBed(bare = false): Bed {
         count = 0
       }
     },
-    seek(time, frame, material = 'river', backlight = warmLight) {
+    seek(time, frame, material = 'river', backlight = warmLight, glow = evenLight) {
       const last = samples[count - 1]
       // Rebuild expired rolls if a seek lands inside their motion.
       const rewinding = time < previousTime && last?.action === 'pour'
@@ -98,7 +99,7 @@ export function flatBed(bare = false): Bed {
           }
         } else bed.push(s.x, s.y, s.r, s.x - prev.x, s.y - prev.y, s.tool, s.pressure)
       }
-      bed.paint(material, backlight, time)
+      bed.paint(material, backlight, time, glow)
     },
     dispose: bed.dispose,
   }
@@ -136,6 +137,7 @@ export async function physicalBed(onFailure: (error: Error) => void, cache: bool
     let visible: number | undefined
     let surface: Material | undefined
     let previousLight: Backlight | undefined
+    let previousGlow: GlowField | undefined
     function reset() {
       tray.reset()
       count = 0
@@ -154,7 +156,7 @@ export async function physicalBed(onFailure: (error: Error) => void, cache: bool
           if (count) reset()
         }
       },
-      seek(time, frame, material = 'river', backlight = warmLight) {
+      seek(time, frame, material = 'river', backlight = warmLight, glow = evenLight) {
         if (failure) throw failure
         const { steps, times, rests } = plan
         let target = count && times[count - 1] > time ? 0 : count
@@ -165,7 +167,8 @@ export async function physicalBed(onFailure: (error: Error) => void, cache: bool
           !dirty &&
           pourTime === visible &&
           material === surface &&
-          backlight === previousLight
+          backlight === previousLight &&
+          glow === previousGlow
         )
           return
         const restart = tray.history?.restore(target, target < count ? 0 : count)
@@ -184,8 +187,9 @@ export async function physicalBed(onFailure: (error: Error) => void, cache: bool
         visible = pourTime
         surface = material
         previousLight = backlight
+        previousGlow = glow
         if (frame) motion(frame, field)
-        glass.paint(frame?.landed, material, backlight)
+        glass.paint(frame?.landed, material, backlight, glow)
         scatter()
         dirty = false
       },

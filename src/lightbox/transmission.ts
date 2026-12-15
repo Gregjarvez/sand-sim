@@ -1,4 +1,5 @@
 import type { Backlight } from './backlight.ts'
+import { evenLight, glowUniforms, type GlowField } from './localLight.ts'
 import { hash } from '../engine/contacts.ts'
 import { width, height, surface } from './sand.ts'
 import type { Material } from './film.ts'
@@ -21,6 +22,11 @@ struct Glass {
   facet: vec3f,
   pouring: f32,
   backlight: vec3f,
+  // Local light: the panel's level, three soft pools under the glass and
+  // Mica's lamp on the surface, each as x, y, sigma and gain.
+  level: f32,
+  pools: array<vec4f, 3>,
+  lamp: vec4f,
 }
 ${hash}
 `
@@ -101,6 +107,19 @@ fn volume(p: vec2i) -> f32 {
   return f32(columns[W * H + q.x + q.y * COLS].x) * 0.001733;
 }
 
+fn pool(p: vec2f, q: vec4f) -> f32 {
+  let d = p - q.xy;
+  return q.w * exp(-dot(d, d) / (2.0 * q.z * q.z));
+}
+
+// The excess over the table's normal light rolls off before white.
+fn roll(normal: vec3f, lit: vec3f) -> vec3f {
+  // Only the excess is rolled off. Dimming passes straight through, and no
+  // term can overflow when the glass is already near white.
+  let room = max(vec3f(0.001), 1.0 - normal);
+  return min(lit, normal) + room * (1.0 - exp(-max(lit - normal, vec3f(0.0)) / room));
+}
+
 fn bank(uv: vec2f, offset: vec2i) -> f32 {
   let t = vec2i(floor(uv)) + offset;
   let f = fract(uv);
@@ -145,9 +164,14 @@ fn bank(uv: vec2f, offset: vec2i) -> f32 {
   let lamp = 1.016 - 0.27 * dot(uv,uv) - 0.61 * exp(-gap / 6.0) - 0.1 * exp(-gap / 44.0);
   let glow = lamp * (1.0 - 0.13 * max(0.0, -tilt) - 0.18 * shadow);
   let noise = f32(hashU(index(p))) / 4294967296.0 - 0.5;
-  let sand = mix(vec3f(24,12,7), glass.bed, diffuse) + glass.facet * (reflected + noise * 6.0);
+  let warm = vec3f(133, 101, 64) * pool(point.xy, glass.lamp) * diffuse;
+  let sand = mix(vec3f(24,12,7), glass.bed, diffuse) + glass.facet * (reflected + noise * 6.0) + warm;
   let transmission = exp(-d * glass.extinction);
-  return vec4f((sand + glass.backlight * glow * transmission) / 255.0, 1.0);
+  let normal = (sand + glass.backlight * glow * transmission) / 255.0;
+  var panel = 1.0;
+  for (var i = 0; i < 3; i++) { panel += pool(point.xy, glass.pools[i]); }
+  panel = clamp(glass.level * panel, 0.6, 1.35);
+  return vec4f(roll(normal, (sand + glass.backlight * glow * transmission * panel) / 255.0), 1.0);
 }
 `
 
@@ -160,7 +184,7 @@ export async function transmission(device: GPUDevice, positions: GPUBuffer, fiel
     size: fieldData.byteLength,
     usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
   })
-  const settings = device.createBuffer({ size: 64, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST })
+  const settings = device.createBuffer({ size: 128, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST })
   const format = navigator.gpu.getPreferredCanvasFormat()
   const module = device.createShaderModule({ code: light, label: 'Backlit glass' })
   const [splat, illuminate] = await Promise.all([
@@ -197,7 +221,7 @@ export async function transmission(device: GPUDevice, positions: GPUBuffer, fiel
   if (!context) throw Error('WebGPU canvas unavailable')
   context.configure({ device, format, alphaMode: 'opaque' })
   const ctx = surface(width, height)
-  function paint(visible: number | undefined, material: Material, backlight: Backlight) {
+  function paint(visible: number | undefined, material: Material, backlight: Backlight, glow: GlowField = evenLight) {
     const landed = visible ?? supply(width, height)
     const { extinction, bed, facet, sparkle } = mineral[material]
     if (visible) device.queue.writeBuffer(flow, 0, fieldData, 0, 4 * Math.ceil(landed / parcelSize))
@@ -212,7 +236,7 @@ export async function transmission(device: GPUDevice, positions: GPUBuffer, fiel
         ...facet,
         Number(visible !== undefined),
         ...backlight,
-        0,
+        ...glowUniforms(glow),
       ]),
     )
     const encoder = device.createCommandEncoder()

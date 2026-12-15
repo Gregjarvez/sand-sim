@@ -53,6 +53,7 @@ import { defaults } from './pivot.ts'
 import { artifacts } from './stage.ts'
 import { formats, orientations, qualities, timelapse } from './delivery.ts'
 import { cues } from './dial.ts'
+import { defaultGlow, sources } from './glow.ts'
 
 const labels: Record<Channel, string> = { sand: 'Sand pour', joints: 'Robot joints', drawing: 'Drawing' }
 
@@ -429,6 +430,15 @@ export function mountPanel() {
           <input type="range" id="light-brightness" min="25" max="125" value="100"></div>
         <div class="field"><label for="light-cue">In the film</label><select id="light-cue">${options(cues)}</select></div>
         <p class="note" id="cue-note">The knobs on the lightbox hold this colour for the whole film.</p>
+      </div>
+      <div class="group" role="group" aria-labelledby="glow-title">
+        <div class="group-head"><h2 id="glow-title">Local light</h2></div>
+        <div class="field"><label for="glow-source">Light</label><select id="glow-source">${options(sources)}</select></div>
+        <div class="field slider"><label for="glow-strength">Strength</label><output></output>
+          <input type="range" id="glow-strength" min="0" max="100" value="${Math.round(defaultGlow.strength * 100)}"></div>
+        <div class="field slider"><label for="glow-pool">Pool size</label><output></output>
+          <input type="range" id="glow-pool" min="10" max="40" value="${Math.round(defaultGlow.pool * 100)}"></div>
+        <p class="note" id="glow-note">The table lights evenly, as it always has.</p>
       </div>
       <div class="group">
         <div class="group-head"><h2>Materials</h2></div>

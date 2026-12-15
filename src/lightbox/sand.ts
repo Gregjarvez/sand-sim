@@ -5,6 +5,9 @@ import { cell, type initialSand } from './pour.ts'
 import type { Material } from './film.ts'
 import { layerOrder, mineral } from './mineral.ts'
 import { planarLight } from './planarLight.ts'
+import { evenLight, panelAt, poolAt, rollOff, type GlowField } from './localLight.ts'
+
+const warmth = [133, 101, 64]
 // The glass, wider than it is deep, seen from its long near side.
 export const width = 1360,
   height = 924
@@ -114,12 +117,16 @@ export function sand(seed?: ReturnType<typeof initialSand>) {
   }
   let previous: Material | undefined
   let previousLight: Backlight | undefined
-  function paint(material: Material = 'river', backlight = warmLight) {
+  let previousGlow: GlowField | undefined
+  function paint(material: Material = 'river', backlight = warmLight, glow = evenLight) {
     const area = bed.bounds()
+    // Local light changes every frame, and everywhere at once.
     const { left, top, right, bottom } =
-      previous === material && previousLight === backlight ? area : { left: 0, top: 0, right: width, bottom: height }
+      previous === material && previousLight === backlight && previousGlow === glow && glow === evenLight
+        ? area : { left: 0, top: 0, right: width, bottom: height }
     previous = material
     previousLight = backlight
+    previousGlow = glow
     if (right <= left) return
     const fallback = mineral[material]
     const mass = bed.coverage
@@ -131,7 +138,7 @@ export function sand(seed?: ReturnType<typeof initialSand>) {
     banks(x0, y0, x1, y1)
     if (lighting) {
       try {
-        if (lighting.draw(material, backlight, bed.layers)) {
+        if (lighting.draw(material, backlight, bed.layers, glow)) {
           scatter()
           return
         }
@@ -224,6 +231,17 @@ export function sand(seed?: ReturnType<typeof initialSand>) {
           (base[2] - 7) * diffuse +
           z * facet[2] +
           backlight[2] * light * attenuation[Math.min(8191, (d * extinction[2]) | 0)]
+        if (glow !== evenLight) {
+          // The lamp warms the sand's surface; the panel scales what the
+          // glass passes, rolling off before white.
+          const work = poolAt(glow.lamp, x, y) * diffuse
+          const panel = panelAt(glow, x + 0.5, y + 0.5)
+          for (let c = 0; c < 3; c++) {
+            const through = backlight[c] * light * attenuation[Math.min(8191, (d * extinction[c]) | 0)]
+            const surface = rgb[j + c] - through + warmth[c] * work
+            rgb[j + c] = 255 * rollOff((surface + through) / 255, (surface + through * panel) / 255)
+          }
+        }
         rgb[j + 3] = 255
       }
     }
@@ -239,7 +257,8 @@ export function sand(seed?: ReturnType<typeof initialSand>) {
     reset: bed.reset,
     push: bed.push,
     deposit: bed.deposit,
-    paint: (material: Material, light: Backlight, time: number) => bed.expose(time, () => paint(material, light)),
+    paint: (material: Material, light: Backlight, time: number, glow?: GlowField) =>
+      bed.expose(time, () => paint(material, light, glow)),
     dispose: () => lighting?.dispose(),
   }
 }

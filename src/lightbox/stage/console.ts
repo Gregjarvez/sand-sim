@@ -142,13 +142,22 @@ export function lightboxConsole() {
   group.add(plate)
 
   const turned = {} as Record<Knob, T.Group>
-  for (const name of ['hue', 'tint'] as Knob[]) {
+  for (const name of ['hue', 'tint', 'glow'] as Knob[]) {
     const k = knobs[name]
     const g = knob(k.radius, k.height, brass, dark, mark)
     g.position.set(...at(k.x, k.y), deck.top - 0.4)
     group.add(g)
     turned[name] = g
   }
+  // The GLOW knob and its engraving appear only with local light on, so
+  // the deck is unchanged otherwise.
+  const engraving = new T.Mesh(
+    new T.PlaneGeometry(96, 96),
+    new T.MeshBasicMaterial({ map: texture(glowScale()), transparent: true, depthWrite: false }),
+  )
+  engraving.position.set(...at(knobs.glow.x, knobs.glow.y + 10), deck.top + 0.2)
+  group.add(engraving)
+  const glowParts = [turned.glow, engraving]
 
   // A ring of LEDs around the colour knob shows the whole wheel, with the
   // chosen colour lit. A short bar beside the tint knob shows its level.
@@ -189,9 +198,11 @@ export function lightboxConsole() {
   group.add(toggle, power)
 
   const scratch = new T.Color()
-  function update(light: Light = opening) {
-    for (const name of ['hue', 'tint'] as Knob[])
+  function update(light: Light = opening, glow?: number) {
+    for (const name of ['hue', 'tint'] as const)
       turned[name].rotation.z = -knobAngle[name](light[name] ?? opening[name])
+    for (const part of glowParts) part.visible = glow !== undefined
+    turned.glow.rotation.z = -knobAngle.glow(glow ?? 0)
     // The lit LED follows the knob between two neighbours.
     const position = (light.hue / 360) * (leds - 1)
     for (let i = 0; i < leds; i++) {
@@ -210,6 +221,38 @@ export function lightboxConsole() {
 }
 
 // The chuck turns with the knob it holds, from the knob's opening value.
-export function twist(knob: Knob | undefined, light: Light = opening) {
+export function twist(knob: Knob | undefined, light: Light = opening, glow = 0, from = 0) {
+  if (knob === 'glow') return knobAngle.glow(glow) - knobAngle.glow(from)
   return knob ? knobAngle[knob](light[knob]) - knobAngle[knob](opening[knob]) : 0
+}
+
+// Ticks and the GLOW label for the third knob, centred on a 96 px square
+// whose middle sits 10 px below the knob.
+function glowScale() {
+  const k = 2,
+    size = 96
+  const c = surface(size * k, size * k)
+  c.clearRect(0, 0, size * k, size * k)
+  c.scale(k, k)
+  c.strokeStyle = c.fillStyle = '#d9d4ca'
+  c.lineCap = 'round'
+  const cx = size / 2,
+    cy = size / 2 - 10,
+    r = 29
+  for (let i = 0; i <= 8; i++) {
+    const a = Math.PI / 2 + (Math.PI * 2 - sweep) / 2 + (i / 8) * sweep
+    const long = i % 4 === 0
+    c.globalAlpha = long ? 0.75 : 0.4
+    c.lineWidth = long ? 1.6 : 1
+    c.beginPath()
+    c.moveTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r)
+    c.lineTo(cx + Math.cos(a) * (r + (long ? 7 : 4)), cy + Math.sin(a) * (r + (long ? 7 : 4)))
+    c.stroke()
+  }
+  c.globalAlpha = 0.68
+  c.font = '600 11px Inter, system-ui, sans-serif'
+  c.textAlign = 'center'
+  c.letterSpacing = '2px'
+  c.fillText('GLOW', cx, cy + r + 19)
+  return c.canvas
 }

@@ -236,6 +236,8 @@ export function timeline(
   // the first contact, and the time it adds to the film.
   dial?: DialPlan,
   extra = 0,
+  // Visits that turn only the GLOW knob, at the opening and the reveal.
+  glow: DialPlan[] = [],
 ) {
   // Change the length of the sweep while preserving pickup, settling,
   // and the complete drawing. All pour consumers share the same clock.
@@ -271,12 +273,14 @@ export function timeline(
     return {
       material,
       refills: toolPlan?.tank.visits,
-      clicks: dial?.clicks.length ? [...(toolPlan?.clicks ?? []), ...dial.clicks] : toolPlan?.clicks,
+      clicks: dial?.clicks.length || glow.some(v => v.clicks.length)
+        ? [...(toolPlan?.clicks ?? []), ...(dial?.clicks ?? []), ...glow.flatMap(v => v.clicks)].sort((a, b) => a - b)
+        : toolPlan?.clicks,
       duration,
       firstContact,
       samples: motion.samples,
       prelude: withPour ? (t) => prelude(pourTime(t)) : () => ({ scoop: 0, flow: 0, impact: 0 }),
     }
   }
-  return { duration, firstContact, lead, pourTime, pose, score, toolPlan, dial }
+  return { duration, firstContact, lead, pourTime, pose, score, toolPlan, dial, glow }
 }

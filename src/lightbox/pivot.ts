@@ -67,6 +67,7 @@ export function visorZ(p: Pivot, lift = p.scout?.lift ?? 0) {
 export type Clock = {
   toolPlan?: ToolPlan
   dial?: DialPlan
+  glow?: DialPlan[]
   duration: number
   firstContact: number
   lead: number
@@ -273,7 +274,8 @@ export function pivotPath(
     return { x: s.x, y: s.y, age, strength, rim }
   }
   // The last stop, at the rack or the knobs, in seconds from first contact.
-  const reveal = clock.dial && toolPlan && clock.dial.start >= toolPlan.end ? clock.dial.end : 0
+  const visits = [clock.dial, ...(clock.glow ?? [])].filter(v => v !== undefined)
+  const reveal = Math.max(0, ...visits.filter(v => toolPlan && v.start >= toolPlan.end).map(v => v.end))
   const settled = toolPlan && !toolPlan.bridge && samples.length ? Math.max(toolPlan.end, reveal) : undefined
   function spindle(time: number): Spindle {
     if (lead && time < firstContact) {
@@ -299,7 +301,8 @@ export function pivotPath(
       const up = ease(t, settled, settled + 0.35)
       return { ...from, x: mix(from.x, aside.x, u), y: mix(from.y, aside.y, u), z: mix(from.z, aside.z, up) }
     }
-    const visit = clock.dial && dialAt(clock.dial, t)
+    let visit: ReturnType<typeof dialAt>
+    for (const plan of visits) visit ??= dialAt(plan, t)
     if (visit)
       return {
         ...rest,

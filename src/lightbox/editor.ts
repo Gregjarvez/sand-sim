@@ -4,6 +4,7 @@ import { crescent } from './crescent.ts'
 import { tools, toolFor } from './changer.ts'
 import { cols, rows, aiCols, aiRows, type Guidance } from './photo.ts'
 import { attentionMap, openingShots, readStory, type Marker, type Story } from './story.ts'
+import type { GlowSource } from './glow.ts'
 import { validBeats } from './acting.ts'
 import { storyTime, type StoryTime } from './storyTime.ts'
 import { storyEditor } from './storyEditor.ts'
@@ -199,6 +200,11 @@ const settings = (): FilmSettings => ({
   pour: input('pour').checked,
   light: { hue: hue.valueAsNumber, tint: tint.valueAsNumber },
   cue: select('light-cue').value as FilmSettings['cue'],
+  glow: {
+    source: select('glow-source').value as GlowSource,
+    strength: input('glow-strength').valueAsNumber / 100,
+    pool: input('glow-pool').valueAsNumber / 100,
+  },
 })
 select('material').value = 'river'
 theme(false)
@@ -228,7 +234,7 @@ try {
   theme(saved.light === true)
   if (Object.hasOwn(orientations, saved.orientation)) shape = saved.orientation
   if (saved.axis === 'along') lay = 'along'
-  for (const key of ['setting', 'tray', 'material', 'move', 'mechanism', 'head', 'quality', 'export-speed', 'still-type', 'light-cue']) {
+  for (const key of ['setting', 'tray', 'material', 'move', 'mechanism', 'head', 'quality', 'export-speed', 'still-type', 'light-cue', 'glow-source']) {
     if ([...select(key).options].some((option) => option.value === saved[key])) select(key).value = saved[key]
   }
   // Mica starts on every visit. Turning Mica off lasts until reload.
@@ -237,6 +243,11 @@ try {
   }
   if (Number.isFinite(saved.volume) && saved.volume >= 0 && saved.volume <= 100)
     input('volume').valueAsNumber = saved.volume
+  for (const key of ['glow-strength', 'glow-pool']) {
+    const range = input(key)
+    if (Number.isFinite(saved[key]) && saved[key] >= Number(range.min) && saved[key] <= Number(range.max))
+      range.valueAsNumber = saved[key]
+  }
   for (const key of channels) {
     const value = saved.mix?.[key]
     if (Number.isFinite(value) && value >= 0 && value <= 1)
@@ -1039,6 +1050,9 @@ function saveSettings() {
         'export-speed': select('export-speed').value,
         'still-type': select('still-type').value,
         'light-cue': select('light-cue').value,
+        'glow-source': select('glow-source').value,
+        'glow-strength': input('glow-strength').valueAsNumber,
+        'glow-pool': input('glow-pool').valueAsNumber,
       }),
     )
   } catch {
@@ -1047,13 +1061,42 @@ function saveSettings() {
 }
 // A sand picked by hand in Look outranks the director's choice for a photo.
 let sandChosen = false
-for (const id of ['pour', 'machine', 'scout', 'mechanism', 'head', 'setting', 'tray', 'material', 'move', 'light-cue'])
+for (const id of ['pour', 'machine', 'scout', 'mechanism', 'head', 'setting', 'tray', 'material', 'move', 'light-cue', 'glow-source'])
   get(id).onchange = () => {
     if (id === 'material') sandChosen = true
     if (id === 'mechanism' || id === 'machine' || id === 'scout') showView()
     showCue()
+    showGlow()
     applySettings(id)
   }
+// Local light: strength and pool size relight the same plan.
+for (const id of ['glow-strength', 'glow-pool']) {
+  const range = input(id)
+  const label = range.parentElement!.querySelector('output')!
+  const sync = () => {
+    updateRange(range)
+    label.textContent = range.value + '%'
+  }
+  sync()
+  range.oninput = () => {
+    sync()
+    art.configure(settings())
+    draw(position)
+  }
+  range.onchange = saveSettings
+}
+function showGlow() {
+  const source = select('glow-source').value as GlowSource
+  const robot = input('machine').checked && select('mechanism').value === 'pivot'
+  for (const id of ['glow-strength', 'glow-pool']) input(id).disabled = source === 'off'
+  get('glow-note').textContent = source === 'off'
+    ? 'The table lights evenly, as it always has.'
+    : (robot ? 'Mica turns the GLOW knob' : 'The GLOW knob turns') +
+      ' as the drawing starts and again at the reveal. ' +
+      (source === 'lamp' ? 'A warm lamp lights the sand being drawn.'
+        : 'A soft pool follows the work, the subject brightens at the reveal and the table eases back at the end.')
+}
+showGlow()
 // Explain what the knobs will do in the film.
 function showCue() {
   const robot = input('machine').checked && select('mechanism').value === 'pivot'
@@ -2170,6 +2213,10 @@ function setControls(changes: Values) {
         get(id + '-value').textContent = value + '%'
         updateRange(input(id))
       }
+      if (id === 'glow-strength' || id === 'glow-pool') {
+        control.parentElement!.querySelector('output')!.textContent = value + '%'
+        updateRange(input(id))
+      }
     }
   }
   for (const key of keys) {
@@ -2182,6 +2229,7 @@ function setControls(changes: Values) {
   showArm()
   showLight()
   showCue()
+  showGlow()
   showKind(kind)
   saveSettings()
 }
