@@ -5,7 +5,7 @@ import { preparation, release, spoutAt, streamDuration } from './prelude.ts'
 import { turntable } from './reservoir.ts'
 import { dock, type Exchange } from './changer.ts'
 import { cues, direct, type Story, type Cue, type Subject } from './story.ts'
-import { clamp, ease, mix, type Clock, type Elbow, type PivotPath } from './pivot.ts'
+import { clamp, ease, mix, visorHeight, type Clock, type Elbow, type PivotPath } from './pivot.ts'
 import { height, width } from './sand.ts'
 
 export const cinematicViews = {
@@ -18,15 +18,12 @@ export type CameraSubject = 'pivot' | 'bridge' | 'sand'
 export type ShotCue = Cue
 
 const compositions = {
-  side: { tilt: 32, z: 3, distance: 78, stop: 6.3, angles: [42, 58] },
+  side: { tilt: 27, z: 3, distance: 56, stop: 6.3, angles: [42, 58] },
   arm: { tilt: 29, z: 5, distance: 70, stop: 5.6, angles: [39, 55, 68] },
   detail: { tilt: 18, z: 4, distance: 40, stop: 4, angles: [12, 32, 52, 64] },
-  context: { tilt: 61, z: 2, distance: 100, stop: 8, angles: [12, 28] },
+  context: { tilt: 50, z: 2, distance: 82, stop: 8, angles: [12, 28] },
 }
-// A story close-up rides with the nozzle, trailing it by a third of a
-// second, low across the sand and near enough to resolve the crystals,
-// with the focus falling away either side. Sand detail holds for the
-// whole film and keeps the wider framing for context.
+// Keep the focus near the grains as the camera moves with the nozzle.
 const closeUp = { tilt: 30, distance: 28, lens: 50, stop: 5, z: 0.4, roll: 0 }
 // The fastest the close-up camera may travel, in cm per second, before
 // the sand streams past too quickly to read. Faster inserts keep the
@@ -206,8 +203,8 @@ export function cinematicTake(
         {
           ...base,
           orbit,
-          x: mix(x(u), centreX, context ? 0.55 : 0),
-          y: mix(y(u), centreY, context ? 0.55 : 0),
+          x: mix(x(u), centreX, context ? 0.32 : 0),
+          y: mix(y(u), centreY, context ? 0.32 : 0),
         },
         motion,
         seconds * progress,
@@ -245,8 +242,8 @@ export function cinematicTake(
     }
   }
 
-  // Follow the tip through a close-up, which may play in slow motion.
-  function follow(start: number, end: number, speed: number): ((progress: number) => View) | undefined {
+  // Smooth in screen time so the camera can glide across quick strokes.
+  function follow(start: number, end: number, speed: number, push: boolean): ((progress: number) => View) | undefined {
     const portrait = pivot && path.scout
     const length = end - start
     const count = Math.max(2, Math.ceil((length * rate * panHz) / speed))
@@ -258,10 +255,11 @@ export function cinematicTake(
       const i = Math.min(keys.length - 2, Math.floor(f))
       return mix(keys[i], keys[i + 1], f - i)
     }
-    // Trail the tip by a third of a second of screen time so the camera
-    // eases through each loop instead of whipping round with it. Track
-    // tighter only when quick strokes would leave the frame.
-    for (const window of [10, 6, 3]) {
+    // Check between frames on accelerated films, as in compose().
+    const steps = Math.max(count, Math.ceil(length * 50))
+    // Start with a half-second of motion on either side of the tip.
+    // Track tighter only when quick strokes would leave the frame.
+    for (const window of [16, 10, 6, 3]) {
       const xs = smooth(smooth(poses.map((p) => (p.x - width / 2) / cm), window), window)
       const ys = smooth(smooth(poses.map((p) => (height / 2 - p.y) / cm), window), window)
       // Judge the pace at the 90th percentile, so one quick hop between
@@ -271,27 +269,30 @@ export function cinematicTake(
       // Put the focal plane halfway between the eyes and the sand.
       const view = (u: number) => ({
         ...views.crane, ...closeUp, orbit, x: at(u, xs), y: at(u, ys),
-        z: portrait ? 5.6 : pivot ? closeUp.z : 0,
+        z: portrait ? 7 : pivot ? closeUp.z : 0,
         stop: portrait ? 11 : closeUp.stop,
       })
       // One distance for the whole cut that keeps the tip and the sand it
       // touches in frame.
       let widen = 1
-      for (let i = 0; i <= count; i++) {
-        const v = view(i / count),
-          p = poses[i]
+      for (let i = 0; i <= steps; i++) {
+        const u = i / steps
+        const v = view(u), p = steps === count ? poses[i] : path.pose(start + u * length)
         const margin = Math.max(p.r / cm, 1.2)
-        if (portrait) widen = Math.max(widen, fitHead(v, p, path.head, true, orientation) / v.distance)
+        // Let the hopper leave the frame while protecting Mica's face and ears.
+        if (portrait) widen = Math.max(widen, required(v, p.x, p.y, visorHeight + 50 + p.z, 3.8, orientation) / v.distance)
         widen = Math.max(
           widen,
           required(v, p.x, p.y, 0, margin, orientation) / v.distance,
           required(v, p.x, p.y, 70 + p.z, 1, orientation) / v.distance,
         )
       }
-      if (widen > (portrait ? 2.15 : 1.6)) continue
+      if (widen > (portrait ? 2.65 : 2)) continue
       return (progress: number) => {
-        const v = view((progress * duration - start) / length)
-        v.distance *= widen
+        const u = (progress * duration - start) / length
+        const v = view(u)
+        // Ease toward the fitted distance without cropping the contact point.
+        v.distance *= widen * (push ? 1 + 0.08 * (1 - ease(u)) : 1)
         return v
       }
     }
@@ -371,7 +372,7 @@ export function cinematicTake(
       camera = (p) => travel(fixed, movement ?? 'still', seconds * p, p)
     } else {
       const kind = name === 'Detail' ? 'detail' : name === 'Wide' ? 'context' : name === 'Side' ? 'side' : 'arm'
-      camera = (kind === 'detail' && mode === 'story' && follow(a, b, speed ?? 1)) || compose(kind, a, b, motion)
+      camera = (kind === 'detail' && mode === 'story' && follow(a, b, speed ?? 1, movement !== 'still')) || compose(kind, a, b, motion)
     }
     return (p: number) => {
       const view = camera(p)

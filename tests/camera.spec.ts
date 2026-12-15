@@ -181,7 +181,7 @@ test('cinematic shot buttons seek the current edit and the selected view survive
   const shots = page.locator('#camera-shots')
   await tab(page, 'camera')
   await camera.selectOption('story')
-  await expect(shots.locator('button')).toHaveText(['Tool', 'Wide', 'Detail', 'Arm', 'Reveal'])
+  await expect(shots.locator('button')).toHaveText(['Tool', 'Arm', 'Detail', 'Side', 'Reveal'])
   await expect(page.locator('#manual-camera')).toBeHidden()
   const current = shots.locator('[aria-current=true]')
   await tab(page, 'camera')
@@ -207,7 +207,7 @@ test('cinematic shot buttons seek the current edit and the selected view survive
   await tab(page, 'machine')
   await page.locator('#pour').check()
   await page.locator('#speed').selectOption('2')
-  await expect(shots.locator('button')).toHaveText(['Pickup', 'Arm', 'Pour', 'Tool', 'Wide', 'Detail', 'Reveal'])
+  await expect(shots.locator('button')).toHaveText(['Pickup', 'Arm', 'Pour', 'Tool', 'Detail', 'Side', 'Reveal'])
   await tab(page, 'camera')
   await shots.getByText('Pour', { exact: true }).click()
   await expect(current).toHaveText('Pour')
@@ -372,7 +372,7 @@ test('story markers can be added, retimed, edited, restored, removed and regener
   await page.locator('#marker-hue').selectOption('195')
   await page.locator('#marker-volume').fill('42')
   await expect(page.locator('#runtime')).toContainText('Story timing')
-  const mark = track.nth(2)
+  const mark = track.filter({ hasText: 'Above' })
   await expect(mark).toHaveText('Above')
   // Slowing this shot changes its share of the timeline with Mica's holds.
   const beforeDrag = Number(await page.locator('#position').inputValue())
@@ -405,7 +405,7 @@ test('a slow pickup carries its edited timing into the MP4 with sound', async ({
   await tab(page, 'camera')
   await page.locator('.story-effects summary').click()
   await page.locator('#marker-speed').selectOption('0.5')
-  await expect(page.locator('#runtime')).toContainText('22.5s')
+  await expect(page.locator('#runtime')).toContainText('21.8s')
   await page.getByText('Mica performance').click()
   await page.locator('#beat-add').click()
   await page.locator('#marker-pause').fill('0.75')
@@ -414,7 +414,7 @@ test('a slow pickup carries its edited timing into the MP4 with sound', async ({
   await page.locator('#marker-chirp').selectOption('happy')
   await page.locator('#marker-volume').fill('65')
   await page.locator('#marker-hue').selectOption('35')
-  await expect(page.locator('#runtime')).toContainText('23.2s')
+  await expect(page.locator('#runtime')).toContainText('22.5s')
   await page.locator('#export').click()
   await page.locator('#quality').selectOption('draft')
   await page.locator('#sound').check()
@@ -442,7 +442,7 @@ test('a slow pickup carries its edited timing into the MP4 with sound', async ({
       URL.revokeObjectURL(url)
     }
   })
-  expect(seconds).toBeCloseTo(23.22, 1)
+  expect(seconds).toBeCloseTo(22.55, 1)
 })
 
 test('trying a different cut persists the edit and undo returns to the original', async ({ page }) => {

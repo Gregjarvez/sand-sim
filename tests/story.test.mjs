@@ -21,7 +21,7 @@ test('each real cartridge lock is framed, followed by context and a short finish
     const i = take.shots.findIndex((s) => s.end > progress)
     assert.equal(take.shots[i].name, 'Tool')
     assert.equal(take.shots[i].tool, event.to.attachment)
-    assert.equal(take.shots[i + 1].name, 'Wide')
+    assert.equal(take.shots[i + 1].name, 'Arm')
     assert.deepEqual(take(progress), take(progress - 0.1 / clock.duration))
   }
   const close = take.shots.filter((s) => s.name === 'Detail')
@@ -86,10 +86,10 @@ test('image emphasis changes shot choices and pacing while alternative cuts stay
     assert.equal(shots.at(-1).name, 'Reveal')
     assert.equal(shots.at(-1).start, 20 / 22)
     for (let i = 0; i < shots.length - 1; i++) {
-      // As played: close-ups are slowed.
+      assert.equal(shots[i].speed ?? 1, 1)
       const length = ((shots[i + 1].start - shots[i].start) * 22) / (shots[i].speed ?? 1)
       assert.ok(length >= 1.14)
-      if (shots[i].name === 'Detail') assert.ok(length <= 2.71)
+      if (shots[i].name === 'Detail') assert.ok(length <= 4.01)
     }
   }
 })

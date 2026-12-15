@@ -91,6 +91,10 @@ motion still, push, arc or handheld. zoom 60-180 percent. light keep, amber, blu
 slow (0.5), 0.75, 1.5 or fast (2). Optional brightness 40-110 and volume 0-100 percent, orbit -60 to 60 degrees, stop
 (auto, 2.8, 5.6, 8, 16) and blend (0, 0.4, 0.8 or 1.5 seconds of glide from the previous shot); set unused ones to null. The automatic cut shows tool pickups, changes and the reveal;
 cover any of them if you have a better idea.
+During drawing, aim for about half the time in Detail. Hold for 2-4 seconds on falling grains, freshly cut edges
+and small turns. Use Side or Arm between close-ups, brief Wide or Above views for orientation and a full-board
+reveal at the end. Keep speed natural through close-ups unless the user requests retiming. Use a gentle push
+or follow a compact stroke to draw attention. When reviewing, check for long overhead stretches and speed dips.
 
 MICA. Mica is the animated Scout visor on the pivot arm and Sand Studio's recurring character and the channel's namesake (SandArtByMica). Mica appears in every film,
 so keep machine and scout "true" and mechanism "pivot"; Mica's performance is yours to direct. Mica's face reads best in Detail,

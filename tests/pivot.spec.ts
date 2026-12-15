@@ -202,8 +202,8 @@ test('exporting from a lifted inspection produces the selected film camera and t
   await page.locator('#head').selectOption('wheel')
   await exportSound(page, false)
   await page.locator('#position').fill('0.5')
-  // Story timing stretches the close-ups, so find this moment on screen.
-  const moment = parseFloat((await page.locator('#clock').textContent())!)
+  // Include Mica's performance holds in the screen time.
+  const [moment, runtime] = (await page.locator('#clock').innerText()).split(' / ').map(parseFloat)
   const snapshot = async (selector = '.paper canvas') =>
     page.locator(selector).evaluate((canvas: HTMLCanvasElement) => {
       const target = document.createElement('canvas')
@@ -259,8 +259,7 @@ test('exporting from a lifted inspection produces the selected film camera and t
     }
   }, moment)
   expect(movie).toMatchObject({ width: 1080, height: 1920 })
-  // The generated story plays its close-ups in slow motion.
-  expect(movie.duration).toBeCloseTo(18.87, 1)
+  expect(Math.abs(movie.duration - runtime)).toBeLessThan(0.1)
   const actual = await snapshot('#decoded')
   const diff = (ref: number[]) => actual.reduce((d, v, i) => d + Math.abs(ref[i] - v), 0) / actual.length
   expect(diff(film)).toBeLessThan(5)
@@ -333,7 +332,8 @@ test('Crescent changes cartridges in real time and preview speed leaves the draw
   await open(page)
   await tab(page, 'draw')
   await page.locator('#crescent').click()
-  await expect(page.locator('#runtime')).toHaveText('MP4 · 29.8s · Story timing')
+  const runtime = 'MP4 · 27.2s · Story timing'
+  await expect(page.locator('#runtime')).toHaveText(runtime)
   await page.locator('#speed').selectOption('0.5')
   await tab(page, 'machine')
   await page.locator('#exchange').click()
@@ -348,7 +348,7 @@ test('Crescent changes cartridges in real time and preview speed leaves the draw
   await expect(page.locator('#attachment')).toContainText('Fine nozzle')
   await page.locator('#position').fill('1')
   await expect(page.locator('#attachment')).toHaveText('Park · Empty')
-  await expect(page.locator('#runtime')).toHaveText('MP4 · 29.8s · Story timing')
+  await expect(page.locator('#runtime')).toHaveText(runtime)
   await tab(page, 'draw')
   await page.locator('#bare').click()
   await tab(page, 'draw')
