@@ -2,7 +2,7 @@ import type { ToolPlan } from './changer.ts'
 import type { Contact } from './gesture.ts'
 import { randomSource, width } from './sand.ts'
 import { gap } from './quill.ts'
-import { clamp, ease, mix, pourHeight, type Spindle } from './pivot.ts'
+import { clamp, ease, mix, pourHeight, type Clock, type PivotPath, type Spindle } from './pivot.ts'
 
 export const reactions = {
   auto: 'Automatic',
@@ -187,6 +187,15 @@ function attention(time: number, { spindle, duration }: Drawing) {
     asymmetry: 0.27 * incoming.x - 0.22 * bend + 0.23 * inspect,
     open: 1.05 - 0.28 * work - 0.29 * detail + 0.2 * inspect,
   }
+}
+
+// The camera and renderer anticipate the same reaches and glances.
+export function scoutPerformance(path: PivotPath, { firstContact, duration, toolPlan }: Clock) {
+  const looks = planGlances(path.samples, firstContact, path.head === 'wheel', toolPlan)
+  const reaches = planTravel(path.samples, firstContact, toolPlan, looks)
+  const drawing = { spindle: path.spindle, lastMark: path.lastContact, duration, looks, reaches }
+  const at = (t: number) => scoutAt(t, path.approval, toolPlan?.clicks ?? [], firstContact, drawing)
+  return { looks, at }
 }
 
 // Absolute film time keeps each reaction reproducible on seeks and camera cuts.

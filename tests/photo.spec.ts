@@ -211,6 +211,8 @@ test('Photo directs one image, saves its plan and replays it offline after reloa
   const reactions = () => page.evaluate(() => JSON.parse(localStorage.getItem('sand-lightbox.2')!).story.markers
     .map((m: { pip?: string }) => m.pip))
   expect(await reactions()).toContain('curious')
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('sand-lightbox.2')!).story.markers
+    .some((m: { name: string }) => m.name === 'Side'))).toBe(false)
   expect(JSON.parse(requests[0].scene).controls['light-hue'].max).toBe(359)
   await expect(page.locator('#light-brightness')).toHaveValue('70')
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('sand-lightbox.2')!).strokes.at(-1).radius)).toBe(4)

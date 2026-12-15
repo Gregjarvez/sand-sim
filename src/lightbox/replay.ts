@@ -24,7 +24,7 @@ import { createSet } from './set.ts'
 import { loadScenery } from './stage/scenery.ts'
 import { defaults, ease, gateCloseTime, pivotPath, pourHeight, type Elbow, type Pivot } from './pivot.ts'
 import { act, type Acting } from './acting.ts'
-import { perform, planGlances, planTravel, scoutAt, type Glance } from './scout.ts'
+import { perform, scoutPerformance } from './scout.ts'
 import { flatArm } from './stage/pivot-flat.ts'
 import { framing, inspectView, rackView, type AutomaticView } from './framing.ts'
 
@@ -92,8 +92,7 @@ export async function replay(
   let axes = bridgeAxes(film.pose)
   let take: ReturnType<typeof framing> | undefined
   let pivot: Pivot | undefined
-  let looks: Glance[] = []
-  let reaches: ReturnType<typeof planTravel> = []
+  let performance: ReturnType<typeof scoutPerformance> | undefined
   let lighting: GlowFilm | undefined
   // Where local light finds the work: the falling sand in the opening,
   // then the tip whenever it touches the glass.
@@ -232,8 +231,7 @@ export async function replay(
       settings.overheadArm ? { x: 0, y: 0 } : undefined,
     )
     lighting = glowing ? lightPlan(glows) : undefined
-    looks = arm.scout ? planGlances(motion.samples, film.firstContact, arm.head === 'wheel', film.toolPlan) : []
-    reaches = arm.scout ? planTravel(motion.samples, film.firstContact, film.toolPlan, looks) : []
+    performance = arm.scout ? scoutPerformance(arm, film) : undefined
     const drives = usesPivot(settings) ? armAxes(arm.pose) : bridgeAxes(film.pose)
     const first = film.firstContact
     axes = tools?.tank.rotations.length ? t => [...drives(t), tools.tank.angleAt(t - first)] : drives
@@ -263,8 +261,11 @@ export async function replay(
       (next.glow?.source ?? 'off') !== (old.glow?.source ?? 'off')
     )
       plan()
-    else if (next.story !== old.story && lighting) lighting = lightPlan(film.glow)
-    else if (next.orientation !== old.orientation || next.axis !== old.axis || next.tracking !== old.tracking || next.move !== old.move || next.storySpeed !== old.storySpeed || next.story !== old.story) take = undefined
+    else if (next.orientation !== old.orientation || next.axis !== old.axis || next.tracking !== old.tracking ||
+      next.move !== old.move || next.storySpeed !== old.storySpeed || next.story !== old.story) {
+      if (next.story !== old.story && lighting) lighting = lightPlan(film.glow)
+      take = undefined
+    }
   }
   function cameraAt(progress: number, seconds: number, preview: Preview) {
     if (!settings.view) return
@@ -373,10 +374,9 @@ export async function replay(
     const visible = settings.machine && !preview.drawing
     pivot = armLayout && visible ? arm.pose(time, preview.lift) : undefined
     view = cameraAt(progress, seconds, preview)
-    if (pivot && arm.scout) {
-      const base = scoutAt(time, arm.approval, film.toolPlan?.clicks ?? [], firstContact, {
-        spindle: arm.spindle, lastMark: arm.lastContact, duration, looks, reaches,
-      })
+    const shot = marker ?? take?.shots?.findLast(s => s.start <= progress)
+    if (pivot && performance) {
+      const base = performance.at(time)
       const end = markers?.[index + 1]?.start ?? 1
       pivot.scout = marker?.pip
         ? perform(base, marker.pip, time - marker.start * duration, (end - marker.start) * duration)
@@ -385,7 +385,7 @@ export async function replay(
       // Let the visor meet a high lens without fighting a directed look
       // or flipping the neck as it turns away towards the rack.
       if (take?.continuous && view && !preview.inspect && !preview.fixed && !preview.drawing &&
-        (!marker || followsStory(marker))) {
+        (!shot || followsStory(shot))) {
         const face = pivot.scout
         const facing = Math.cos(face.yaw - view.orbit * Math.PI / 180)
         const lift = 0.28 + 0.26 * ease(view.tilt, 30, 68)
@@ -444,7 +444,8 @@ export async function replay(
                 if (t <= arm.lastContact || p.flow) return p
               }
             : undefined,
-        trackFocus: !!(preview.inspect || settings.tracking),
+        // Inserts focus on the glass or faceplate. Wrist tracking would override that plane.
+        trackFocus: !!(preview.inspect || (settings.tracking && !shot?.insert && shot?.name !== 'Mica')),
         time: screenTime,
         artifact: settings.artifact,
         scooped: lead ? bowlProgress(time) : 1,
@@ -591,7 +592,7 @@ export async function replay(
       if (settings.machine && (usesPivot(settings) || settings.view)) score.axes = axes
       if (arm.scout && motion.samples.length) {
         score.scoutFinish = arm.approval
-        score.glances = looks
+        score.glances = performance?.looks ?? []
       }
       return score
     },

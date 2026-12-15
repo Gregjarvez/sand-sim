@@ -6,6 +6,10 @@ import { turntable } from './reservoir.ts'
 import { dock, type Exchange } from './changer.ts'
 import { cues, direct, followsStory, glide, type Story, type Marker, type Cue, type Subject } from './story.ts'
 import { clamp, ease, mix, visorHeight, type Clock, type Elbow, type PivotPath } from './pivot.ts'
+import { isWork } from './actionCut.ts'
+import { scoutPerformance } from './scout.ts'
+import { portrait } from './portrait.ts'
+import { workView } from './workCamera.ts'
 import { storyCamera } from './storyCamera.ts'
 import { height, width } from './sand.ts'
 
@@ -408,10 +412,11 @@ export function cinematicTake(
   // dedicated nozzle cameras.
   if (mode === 'story')
     for (const marker of generated)
-      if (!['Pickup', 'Pour', 'Detail'].includes(marker.name)) marker.continuous = true
+      if (!marker.insert && !['Pickup', 'Pour', 'Detail'].includes(marker.name)) marker.continuous = true
   const shots = cues(mode === 'story' && story?.markers ? story.markers : generated)
   const continuous = mode === 'story' && shots.some(followsStory)
     ? storyCamera(path, clock, seconds, shots, artwork, box, orientation, pivot) : undefined
+  let performance: ReturnType<typeof scoutPerformance> | undefined
   const cameras = shots.map(shot => {
     const { name, start, end, move: movement, tool, zoom, stop, orbit } = shot
     const own = motionOf(shot)
@@ -428,6 +433,16 @@ export function cinematicTake(
         view.distance = mix(view.distance, fitDrawing(view, 0.7).distance, u)
         return view
       }
+    } else if (name === 'Mica') {
+      if (pivot && path.scout) {
+        performance ??= scoutPerformance(path, clock)
+        const kind = shot.insert && !isWork(shot.insert) ? shot.insert : 'Mica looks'
+        const followFace = portrait(path, performance.at, kind, a, b, orientation)
+        camera = p => carry(followFace(p * duration), own ?? still, p)
+      } else camera = continuous ?? artworkAt
+    } else if (pivot && shot.insert && isWork(shot.insert)) {
+      const fixed = workView(path, shot.insert, a, b, orientation, spin)
+      camera = p => carry(fixed, own ?? still, p)
     } else if (mode === 'story' && clock.lead && (name === 'Pickup' || name === 'Pour')) {
       camera = compose(name === 'Pickup' ? 'pickup' : 'pour', a, b, motion)
     } else if (name === 'Pour' && opening) camera = pourTake(clock, motion.move, seconds, opening, orientation)

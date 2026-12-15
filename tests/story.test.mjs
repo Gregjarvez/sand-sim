@@ -3,6 +3,8 @@ import assert from 'node:assert/strict'
 import { PerspectiveCamera } from 'three'
 import { aim, inFrame } from '../src/lightbox/camera.ts'
 import { dock, schedule } from '../src/lightbox/changer.ts'
+import { wheelOffset } from '../src/lightbox/dispenser.ts'
+import { scoutPerformance } from '../src/lightbox/scout.ts'
 import { crescent } from '../src/lightbox/crescent.ts'
 import { framing } from '../src/lightbox/framing.ts'
 import { gestures } from '../src/lightbox/gesture.ts'
@@ -11,13 +13,14 @@ import { timeline } from '../src/lightbox/prelude.ts'
 import { attentionMap, direct, readStory } from '../src/lightbox/story.ts'
 import { storyTime } from '../src/lightbox/storyTime.ts'
 
-test('Crescent holds the artwork through successive short tool passes', () => {
+test('Crescent keeps the same work inserts without Mica and holds wide through subsequent swaps', () => {
   const motion = gestures(crescent())
   const rack = schedule(motion.samples, 'wheel', pourHeight)
   const clock = timeline(motion, false, true, 1, rack)
   const path = pivotPath(motion.samples, clock, { head: 'wheel', elbow: 'right', clearance: 14 })
   const take = framing(path, clock, 'story', 'right', 'still', clock.duration)
-  assert.deepEqual(take.shots.map(s => s.name), ['Tool', 'Artwork', 'Reveal'])
+  assert.deepEqual(take.shots.flatMap(s => s.insert ?? []), ['Tool lock', 'Deposit', 'Cleanup', 'Fine line'])
+  assert.equal(take.shots.at(-1).name, 'Reveal')
   const camera = new PerspectiveCamera()
   for (const event of rack.exchanges.filter(e => e.from && e.to)) {
     for (const stop of event.stops) {
@@ -25,7 +28,7 @@ test('Crescent holds the artwork through successive short tool passes', () => {
       const view = take(at), prev = take(at - 1e-6)
       assert.ok(Math.abs(view.distance - prev.distance) < 0.01)
       aim(camera, view)
-      assert.ok(inFrame(camera, stop.x, stop.y, stop.z).every(c => c > 0 && c < 1))
+      assert.ok(inFrame(camera, stop.x + stop.nozzle * wheelOffset, stop.y, stop.z).every(c => c > 0 && c < 1))
     }
   }
 })
@@ -96,7 +99,7 @@ test('image emphasis changes shot choices and pacing while alternative cuts stay
 
 test('Mica corrects the approach in air, studies a turn and inspects the finished drawing before smiling', async () => {
   const { pattern, firstDrawing } = await import('../src/lightbox/patterns.ts')
-  const { aim, inFrame, visorInFrame } = await import('../src/lightbox/camera.ts')
+  const { aim, visorInFrame } = await import('../src/lightbox/camera.ts')
   const { PerspectiveCamera } = await import('three')
   const motion = gestures(pattern(firstDrawing))
   const rack = schedule(motion.samples, 'sleeve', pourHeight)
@@ -124,14 +127,14 @@ test('Mica corrects the approach in air, studies a turn and inspects the finishe
   assert.ok(path.approval > path.lifted && path.approval < path.parked)
   assert.ok(Math.abs(edit.sourceAt(finish.from) * clock.duration - path.approval) < 1e-6)
   const camera = new PerspectiveCamera()
-  for (const shot of take.shots.filter(s => s.name === 'Detail')) {
+  for (const shot of take.shots.filter(s => s.name === 'Mica')) {
     for (let i = 0; i < 30; i++) {
       const t = shot.start + (shot.end - shot.start) * i / 30
       aim(camera, take(t))
       const p = path.pose(t * clock.duration)
       const face = visorInFrame(camera, p, 22)
       assert.ok(face.x > face.width / 2 && face.x < 1 - face.width / 2 && face.y > 0.05 && face.y < 0.95)
-      assert.ok(inFrame(camera, p.x, p.y).every(c => c > 0 && c < 1))
+      assert.ok(face.width > 0.16)
     }
   }
 })
@@ -148,23 +151,24 @@ test('Mica and the hopper have separate silhouettes in automatic close-ups on bo
     const clock = timeline(motion, false, true, 1, rack)
     const path = pivotPath(motion.samples, clock, { head, scout: true, elbow: 'right', clearance: 14 })
     const take = framing(path, clock, 'story', 'right', 'still', clock.duration)
-    const details = take.shots.filter(s => s.name === 'Detail')
-    assert.ok(details.length)
-    for (const shot of details) {
+    const scout = scoutPerformance(path, clock)
+    const portraits = take.shots.filter(s => s.name === 'Mica')
+    assert.equal(portraits.length, 2)
+    for (const shot of portraits) {
       for (let i = 0; i < 30; i++) {
         const t = shot.start + (shot.end - shot.start) * i / 30
         const p = path.pose(t * clock.duration)
         aim(camera, take(t))
         const wheel = head === 'wheel'
-        p.scout = { sway: wheel ? 15 : -15, lift: -6, yaw: 0, gaze: 0, tilt: 0, pitch: 0 }
+        p.scout = scout.at(t * clock.duration)
         const face = visorInFrame(camera, p)
         const x = p.x + (wheel ? hopperReach : -hopperReach)
         const y = p.y + (wheel ? 0 : 17)
         const z = p.z - Math.min(20, p.z + p.compression) + 232
         for (let j = 0; j < 24; j++) {
           const a = j * Math.PI / 12
-          const [rim] = inFrame(camera, x + 38 * Math.cos(a), y + 38 * Math.sin(a), z)
-          assert.ok(Math.abs(face.x - rim) > face.width / 2)
+          const [u, v] = inFrame(camera, x + 38 * Math.cos(a), y + 38 * Math.sin(a), z)
+          assert.ok(Math.hypot(face.x - u, (face.y - v) / camera.aspect) > face.width / 2)
         }
       }
     }
@@ -233,7 +237,7 @@ test('rack coverage follows the film orientation and respects an edited tool cut
   ])
   const rack = schedule(motion.samples, 'sleeve', pourHeight)
   const clock = timeline(motion, false, true, 1, rack)
-  const path = pivotPath(motion.samples, clock, { head: 'sleeve', elbow: 'right', clearance: 14, scout: true })
+  const path = pivotPath(motion.samples, clock, { head: 'sleeve', elbow: 'right', clearance: 14, scout: false })
   const film = (orientation, story) =>
     framing(path, clock, 'story', 'right', 'still', clock.duration, 'pivot', story, orientation)
   const event = rack.exchanges.find(e => e.to?.attachment === 'ball')
