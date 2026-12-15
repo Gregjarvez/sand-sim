@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { chirps, fins, gazes, gestures } from '../lightbox/acting.ts'
 import { reactions, type Reaction } from '../lightbox/scout.ts'
 import { controls } from './controls.ts'
+import { photoControls } from './generation.ts'
 import { tools } from '../lightbox/changer.ts'
 
 const percent = z.number().min(0).max(100)
@@ -65,9 +66,10 @@ const mark = z.object({
   pressure: z.number().min(5).max(100),
   points: z.array(z.object({ x: percent, y: percent })).min(1).max(48),
 })
+const change = z.object({ control: z.enum(controls), value: z.string().max(40) })
 export const answer = z.object({
   message: z.string(),
-  changes: z.array(z.object({ control: z.enum(controls), value: z.string().max(40) })).max(controls.length),
+  changes: z.array(change).max(controls.length),
   marks: z.array(mark).max(12),
   artist: artist.nullable(),
   shots: z.array(shot).max(40),
@@ -78,6 +80,10 @@ export const providerAnswer = answer.extend({
   artist: artist.extend({ palette, regions: z.array(region.extend({ material: sand.nullable() })).max(12) }).nullable(),
   marks: z.array(mark.extend({ material: markMaterial })).max(12),
 })
+// Chat may offer advice about a photo. Generate must deliver a drawing.
+const photoChanges = z.array(change.extend({ control: z.enum(photoControls) })).max(photoControls.length)
+export const drawing = answer.extend({ artist, changes: photoChanges })
+export const providerDrawing = providerAnswer.extend({ artist: providerAnswer.shape.artist.unwrap(), changes: photoChanges })
 // A review of rendered rushes keeps the drawing. It may revise the story,
 // Mica's acting and scene settings with the same vocabulary as any edit.
 const verdict = {
@@ -108,6 +114,7 @@ export const brief = z
     history: z.array(z.object({ role: z.enum(['user', 'assistant']), text: z.string().max(3000) })).max(10),
     question: z.string().trim().min(1).max(2000),
     scene: z.string().max(32000),
+    intent: z.literal('generate').optional(),
     attachment: z.enum(['none', 'photo', 'frame', 'review']),
     image: z
       .string()
@@ -116,5 +123,6 @@ export const brief = z
       .optional(),
   })
   .strict()
+  .refine((v) => v.intent !== 'generate' || v.attachment === 'photo')
   .refine((v) => Boolean(v.image) === (v.attachment !== 'none'))
 export type Brief = z.infer<typeof brief>

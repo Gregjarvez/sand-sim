@@ -188,9 +188,13 @@ test('Photo directs one image, saves its plan and replays it offline after reloa
   await page.locator('#convert-image').click()
   await expect(page.locator('#image-report')).toContainText('Story edits applied', { timeout: 20000 })
   expect(requests).toHaveLength(1)
-  expect(requests[0]).toMatchObject({ provider: 'claude', model: 'opus', attachment: 'photo', history: [] })
+  expect(requests[0]).toMatchObject({ provider: 'claude', model: 'opus', intent: 'generate', attachment: 'photo', history: [] })
   expect(requests[0].question).toContain('Highlight the stripe.')
-  expect(JSON.parse(requests[0].scene).photoPalette).toBe('duo')
+  const scene = JSON.parse(requests[0].scene)
+  expect(scene.photoPalette).toBe('duo')
+  expect(scene.surface).toBe('layered glass')
+  expect(scene.controls).not.toHaveProperty('pour')
+  expect(scene.controls).not.toHaveProperty('feed')
   await expect(page.locator('#image-report')).toContainText('Duotone')
   const strokeHash = () => page.evaluate(async () => {
     const strokes = JSON.parse(localStorage.getItem('sand-lightbox.2')!).strokes
@@ -240,6 +244,7 @@ test('Photo directs one image, saves its plan and replays it offline after reloa
   await expect(page.locator('#chat-question')).toHaveValue(/Highlight the stripe/)
   await page.locator('#chat-send').click()
   await expect(page.locator('#chat-apply')).toBeVisible()
+  expect(requests[1].intent).toBeUndefined()
   expect(JSON.parse(requests[1].scene).savedPhotoPlan.artist.regions[0].label).toBe('Stripe')
   await page.locator('#chat-question').fill('What tools can I use?')
   await page.locator('#chat-send').click()
@@ -274,7 +279,7 @@ test('a directed film keeps Mica and the chosen Look sand despite contrary sugge
   await expect(page.locator('#tray')).toHaveValue('oak')
 })
 
-test('the director chooses the one sand and Mica dials its light in before drawing', async ({ page }) => {
+test('Claude with CLI default chooses the sand and Mica dials its light in before drawing', async ({ page }) => {
   await page.route('**/api/studio', route => route.fulfill({ json: {
     message: 'A red hero glows in garnet under a rose light.', shots: [], marks: [],
     changes: [{ control: 'material', value: 'garnet' }, { control: 'light-hue', value: '350' }, { control: 'light-tint', value: '60' }],
@@ -282,7 +287,13 @@ test('the director chooses the one sand and Mica dials its light in before drawi
   } }))
   await page.goto('/?physics=2d')
   await loadLines(page)
+  await page.locator('#image-provider').selectOption('claude')
+  await expect(page.locator('#image-model option:checked')).toHaveText('CLI default')
+  const generation = page.waitForRequest('**/api/studio')
   await page.locator('#convert-image').click()
+  const brief = (await generation).postDataJSON()
+  expect(brief).toMatchObject({ provider: 'claude', intent: 'generate', attachment: 'photo' })
+  expect(brief).not.toHaveProperty('model')
   await expect(page.locator('#image-report')).toContainText('AI Director · Garnet', { timeout: 20000 })
   await tab(page, 'look')
   await expect(page.locator('#material')).toHaveValue('garnet')

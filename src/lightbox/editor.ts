@@ -8,6 +8,7 @@ import { validBeats } from './acting.ts'
 import { storyTime, type StoryTime } from './storyTime.ts'
 import { storyEditor } from './storyEditor.ts'
 import { proposalLines, studioChat } from '../studio/chat.ts'
+import { generationScene } from '../studio/generation.ts'
 import { checks, contactSheet, manifest, moments, type Film, type Frame } from '../studio/review.ts'
 import { modelPicker } from '../studio/models.ts'
 import type { Answer, PhotoPalette, Review } from '../studio/contract.ts'
@@ -1714,6 +1715,7 @@ async function generatePhoto() {
     const proposal = await requestStudio({
       provider: plan.provider,
       model: plan.model,
+      intent: 'generate',
       question: 'Direct a new sand film of this fitted photo. Return the artist plan and any shots, Mica performance, marks and setting changes your vision needs. ' +
         'Use the ' + scene.photoPalette + ' palette. ' +
         (scene.photoPalette !== 'mono' && scene.photoPalette !== 'auto' ? 'Set the table light to suit the sands. '
@@ -1721,7 +1723,7 @@ async function generatePhoto() {
             : 'Choose the one sand whose colour this subject is known by and set the table light to suit it. ') +
         'Build shadows with depth and carve out the light. ' +
         (plan.direction ? 'The user\'s brief: ' + plan.direction : 'There is no brief beyond the photo.'),
-      scene: JSON.stringify(scene),
+      scene: generationScene(scene),
       history: [],
       attachment: 'photo',
       image: thumbnail(shownSource),
