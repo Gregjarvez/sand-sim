@@ -30,9 +30,13 @@ export function orientationOf(format: Format, current: Orientation): Orientation
   return from === 'either' ? current : from
 }
 
+// 4K renders the 3D set at 3840 pixels across its long side. YouTube gives
+// 4K uploads a better codec and bitrate, which also helps 1080p viewers.
 export const qualities = {
   final: { name: '1080p · 60 fps', scale: 1, fps: 60 },
   standard: { name: '1080p · 30 fps', scale: 1, fps: 30 },
+  uhd: { name: '4K · 2160p · 60 fps', scale: 2, fps: 60 },
+  uhd30: { name: '4K · 2160p · 30 fps', scale: 2, fps: 30 },
   draft: { name: '720p · 30 fps · draft', scale: 2 / 3, fps: 30 },
 } as const
 export type Quality = keyof typeof qualities

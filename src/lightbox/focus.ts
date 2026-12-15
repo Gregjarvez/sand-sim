@@ -17,9 +17,16 @@ import {
   type WebGLRenderer,
 } from 'three'
 
-const taps = 56
-const reach = 24
-const fragmentShader = `
+// Pixel sizes are set for a 1920 pixel long side. A larger picture spreads
+// the same discs and film grain over more pixels, with more taps to keep
+// the discs smooth.
+function shader(scale: number) {
+  const reach = Math.max(8, Math.round(24 * scale))
+  const taps = Math.max(32, Math.round(56 * Math.sqrt(scale)))
+  const grain = (1.5 * scale).toFixed(3)
+  return fragmentShader(reach, taps, grain)
+}
+const fragmentShader = (reach: number, taps: number, grain: string) => `
 uniform sampler2D frame, depth, glow;
 uniform vec2 size;
 uniform float near, far, focus, blur, seed, bloom, saturation;
@@ -77,7 +84,7 @@ void main() {
   colour = max(vec3(0.), mix(vec3(luma), colour, saturation));
   // Grain is coarser than a pixel and shows most in the shadows.
   float lum = dot(colour, vec3(.3, .6, .1));
-  vec2 cell = floor(gl_FragCoord.xy / 1.5);
+  vec2 cell = floor(gl_FragCoord.xy / ${grain});
   colour += (hash(cell + seed) + hash(cell.yx + 1.7 * seed) - 1.) * .026 * (1. - .7 * lum);
   gl_FragColor = vec4(colour, 1.);
 }`
@@ -136,7 +143,7 @@ void main() {
   const material = new ShaderMaterial({
     uniforms,
     vertexShader: 'varying vec2 st; void main() { st = uv; gl_Position = vec4(position.xy, 0., 1.); }',
-    fragmentShader,
+    fragmentShader: shader(Math.max(width, height) / 1920),
     depthTest: false,
     depthWrite: false,
   })

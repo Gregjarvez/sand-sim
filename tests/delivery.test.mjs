@@ -40,13 +40,16 @@ test('a format chooses the frame it is cut from', () => {
   assert.ok(!fits('vertical', 'landscape'))
   assert.deepEqual(frameSize('landscape', 'final'), { width: 1920, height: 1080 })
   assert.deepEqual(pictureSize('landscape', 'draft'), { width: 1280, height: 720 })
+  assert.deepEqual(frameSize('landscape', 'uhd'), { width: 3840, height: 2160 })
+  assert.deepEqual(frameSize('vertical', 'uhd30'), { width: 2160, height: 3840 })
+  assert.deepEqual(pictureSize('portrait', 'uhd'), { width: 2160, height: 3840 })
 })
 
 test('frame sizes stay even for H.264 at every quality', () => {
   assert.deepEqual(frameSize('vertical', 'final'), { width: 1080, height: 1920 })
   assert.deepEqual(frameSize('vertical', 'draft'), { width: 720, height: 1280 })
   for (const format of Object.keys(formats))
-    for (const quality of ['final', 'standard', 'draft']) {
+    for (const quality of ['final', 'standard', 'uhd', 'uhd30', 'draft']) {
       const { width, height } = frameSize(format, quality)
       assert.equal(width % 2, 0)
       assert.equal(height % 2, 0)
