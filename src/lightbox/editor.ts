@@ -1232,7 +1232,7 @@ function cameraPreview() {
 const keys = Object.keys(boom) as (keyof View)[]
 const cameraNotes: Record<AutomaticView, string> = {
   story:
-    'Cuts follow tool changes and short bursts of detail. Jump to a shot or edit the timeline below.',
+    'Moves from Mica to the drawing, easing in for details. Jump to a moment or edit the timeline below.',
   arm: 'Keeps the elbow and wrist in view until the final lift, then shows the finished drawing.',
   detail: 'Follows the tool low across the sand, then cuts to the full drawing.',
   film: 'Starts close to the first mark and pulls back for the reveal.',

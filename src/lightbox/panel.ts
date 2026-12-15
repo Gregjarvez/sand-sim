@@ -578,7 +578,7 @@ export function mountPanel() {
           <p class="note">Each beat ends by the next beat or cut. Pauses add time to the film. Enable Scout on the pivot arm to play.</p>
         </details>
         <div class="field"><label for="marker-blend">Transition</label><select id="marker-blend">
-          <option value="0">Cut</option><option value="0.4">Glide · 0.4s</option><option value="0.8">Glide · 0.8s</option><option value="1.5">Glide · 1.5s</option>
+          <option value="story">Continuous story</option><option value="0">Cut</option><option value="0.4">Glide · 0.4s</option><option value="0.8">Glide · 0.8s</option><option value="1.5">Glide · 1.5s</option>
         </select></div>
         <div class="field"><label for="marker-stop">Aperture</label><select id="marker-stop">
           <option value="0">Automatic</option><option value="2.8">f/2.8</option><option value="5.6">f/5.6</option><option value="8">f/8</option><option value="16">All sharp</option>

@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { PerspectiveCamera } from 'three'
+import { aim, inFrame } from '../src/lightbox/camera.ts'
 import { schedule } from '../src/lightbox/changer.ts'
 import { wheelOffset } from '../src/lightbox/dispenser.ts'
 import { gestures } from '../src/lightbox/gesture.ts'
@@ -98,7 +100,8 @@ test('automatic story shows the bowls during the first fill and subsequent mater
   const camera = framing(path, clock, 'story', 'right', 'still', clock.duration)
   for (const visit of tools.tank.visits) {
     const view = camera((visit.start + visit.end) / (2 * clock.duration))
-    assert.ok(view.x < -10 && view.y > 25)
+    const frame = aim(new PerspectiveCamera(), view)
+    assert.ok(inFrame(frame, pickup.x, pickup.y).every(c => c > 0.05 && c < 0.95))
   }
 })
 

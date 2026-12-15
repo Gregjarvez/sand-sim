@@ -1,6 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { schedule } from '../src/lightbox/changer.ts'
+import { PerspectiveCamera } from 'three'
+import { aim, inFrame } from '../src/lightbox/camera.ts'
+import { dock, schedule } from '../src/lightbox/changer.ts'
 import { crescent } from '../src/lightbox/crescent.ts'
 import { framing } from '../src/lightbox/framing.ts'
 import { gestures } from '../src/lightbox/gesture.ts'
@@ -9,25 +11,23 @@ import { timeline } from '../src/lightbox/prelude.ts'
 import { attentionMap, direct, readStory } from '../src/lightbox/story.ts'
 import { storyTime } from '../src/lightbox/storyTime.ts'
 
-test('each real cartridge lock is framed, followed by context and a short finishing close-up', () => {
+test('Crescent holds the artwork through successive short tool passes', () => {
   const motion = gestures(crescent())
   const rack = schedule(motion.samples, 'wheel', pourHeight)
   const clock = timeline(motion, false, true, 1, rack)
   const path = pivotPath(motion.samples, clock, { head: 'wheel', elbow: 'right', clearance: 14 })
   const take = framing(path, clock, 'story', 'right', 'still', clock.duration)
-  for (const event of rack.exchanges.filter((e) => e.to)) {
-    const lock = event.stops.find((s) => s.phase === 'Lock')
-    const progress = lock.t / clock.duration
-    const i = take.shots.findIndex((s) => s.end > progress)
-    assert.equal(take.shots[i].name, 'Tool')
-    assert.equal(take.shots[i].tool, event.to.attachment)
-    assert.equal(take.shots[i + 1].name, 'Arm')
-    assert.deepEqual(take(progress), take(progress - 0.1 / clock.duration))
+  assert.deepEqual(take.shots.map(s => s.name), ['Tool', 'Artwork', 'Reveal'])
+  const camera = new PerspectiveCamera()
+  for (const event of rack.exchanges.filter(e => e.from && e.to)) {
+    for (const stop of event.stops) {
+      const at = (clock.firstContact + stop.t) / clock.duration
+      const view = take(at), prev = take(at - 1e-6)
+      assert.ok(Math.abs(view.distance - prev.distance) < 0.01)
+      aim(camera, view)
+      assert.ok(inFrame(camera, stop.x, stop.y, stop.z).every(c => c > 0 && c < 1))
+    }
   }
-  const close = take.shots.filter((s) => s.name === 'Detail')
-  assert.ok(close.length >= 2)
-  for (const s of close) assert.ok((s.end - s.start) * clock.duration < 2.7)
-  assert.equal(take.shots.at(-1).name, 'Reveal')
 })
 
 test('subject maps steer detail selection within the same tool path', () => {
@@ -204,4 +204,76 @@ test('removal tools get more close coverage than pours on the same path', () => 
   }
   assert.ok(close('suction') > close('precision') * 1.3)
   assert.ok(close('stylus') > close('diffuser') * 1.3)
+})
+
+test('a finishing insert follows the landing when only the contact timing changes', () => {
+  const clock = { duration: 12, lead: 0, firstContact: 0 }
+  for (const landing of [7.5, 8, 8.5]) {
+    const path = {
+      lifted: 11,
+      spindle: t => ({
+        x: 100 + Math.min(t, 7) * 95,
+        y: 400,
+        pressure: Number(t < landing - 0.4 || t >= landing),
+      }),
+    }
+    const shots = direct(path, clock, 12, false)
+    assert.deepEqual(shots.map(s => s.name), ['Artwork', 'Detail', 'Reveal'])
+    assert.equal(shots[1].start * clock.duration, landing)
+  }
+})
+
+test('rack coverage follows the film orientation and respects an edited tool cut', () => {
+  // A broad drawing puts both sockets inside the tall frame, but they
+  // sit above the landscape frame. The first pass is long enough to cut.
+  const points = Array.from({ length: 15 }, (_, i) => [i % 2 ? 1300 : 60, 100 + 50 * i])
+  const motion = gestures([
+    { tool: 'finger', radius: 8, points },
+    { tool: 'finger', tip: 'ball', radius: 12, points: points.slice(0, 4) },
+  ])
+  const rack = schedule(motion.samples, 'sleeve', pourHeight)
+  const clock = timeline(motion, false, true, 1, rack)
+  const path = pivotPath(motion.samples, clock, { head: 'sleeve', elbow: 'right', clearance: 14, scout: true })
+  const film = (orientation, story) =>
+    framing(path, clock, 'story', 'right', 'still', clock.duration, 'pivot', story, orientation)
+  const event = rack.exchanges.find(e => e.to?.attachment === 'ball')
+  const at = event.stops.find(s => s.phase === 'Lock').t / clock.duration
+  const shot = take => take.shots.find(s => s.end > at)
+  const portrait = film('portrait')
+  assert.equal(shot(portrait).name, 'Artwork')
+  assert.ok(Math.abs(portrait(at).tilt - portrait(at - 1e-6).tilt) < 0.01)
+  const camera = aim(new PerspectiveCamera(), portrait(at))
+  for (const tool of [event.from.attachment, event.to.attachment]) {
+    const socket = dock(tool)
+    assert.ok(inFrame(camera, socket.x, socket.y).every(v => v > 0.05 && v < 0.95))
+  }
+  const landscape = film('landscape')
+  assert.equal(shot(landscape).name, 'Tool')
+  assert.equal(shot(landscape).tool, 'ball')
+  const cut = shot(landscape).start
+  assert.ok(Math.abs(landscape(cut).distance - landscape(cut - 1e-6).distance) < 0.01)
+  const markers = landscape.generated.map(m => m.name === 'Tool' ? { ...m, blend: 0 } : m)
+  const edited = film('portrait', { markers })
+  assert.equal(shot(edited).name, 'Tool')
+  assert.deepEqual(edited(at), edited(at - 0.1 / clock.duration))
+  assert.ok(edited(at).distance < portrait(at).distance)
+})
+
+test('a long pass can stay on the drawing indefinitely and spaces details in screen time', () => {
+  const clock = { duration: 180, firstContact: 0, lead: 0 }
+  const path = { lifted: 176, spindle: t => ({ x: 500 + Math.sin(t) * 60, y: 350, pressure: 1 }) }
+  const plan = (seconds, focus) => direct(path, clock, seconds, true, Array(714).fill(focus))
+  assert.deepEqual(plan(180, 0).map(m => m.name), ['Artwork', 'Reveal'])
+  for (const seconds of [60, 180]) {
+    const shots = plan(seconds, 255)
+    let last = -Infinity, count = 0
+    for (const [i, shot] of shots.entries()) {
+      if (shot.name !== 'Detail') continue
+      assert.ok((shot.start - last) * seconds >= 20 - 1e-8)
+      last = shots[i + 1].start
+      assert.ok((last - shot.start) * seconds <= 3.51)
+      count++
+    }
+    assert.ok(count >= 2)
+  }
 })

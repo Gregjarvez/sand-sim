@@ -1,14 +1,16 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { PerspectiveCamera, Vector3 } from 'three'
-import { aim } from '../src/lightbox/camera.ts'
+import { aim, inFrame } from '../src/lightbox/camera.ts'
 import { hopperReach } from '../src/lightbox/dispenser.ts'
 import { left, top } from '../src/lightbox/film.ts'
 import { framing } from '../src/lightbox/framing.ts'
 import { gestures } from '../src/lightbox/gesture.ts'
 import { firstDrawing, pattern } from '../src/lightbox/patterns.ts'
-import { pivotPath } from '../src/lightbox/pivot.ts'
+import { pivotPath, pourHeight, shoulder, visorZ } from '../src/lightbox/pivot.ts'
 import { release, spoutAt, stream, streamDuration, timeline } from '../src/lightbox/prelude.ts'
+import { schedule } from '../src/lightbox/changer.ts'
+import { direct } from '../src/lightbox/story.ts'
 import { valley } from '../src/lightbox/valley.ts'
 
 const tap = { tool: 'finger', radius: 7, points: [[1320, 850]] }
@@ -28,47 +30,44 @@ function plan(strokes, { pour = false, elbow = 'right', head = 'sleeve' } = {}) 
   return { path, clock, take }
 }
 
-test('story holds a few low compositions, cuts on the lift and stays still through the reveal', () => {
-  const { take, clock, path } = plan(pattern(firstDrawing))
-  const at = take('story')
-  assert.deepEqual(
-    at.shots.map((s) => s.name),
-    ['Wide', 'Detail', 'Side', 'Detail', 'Reveal'],
-  )
-  const [wide, detail, side, finish, reveal] = at.shots
-  assert.ok(at(side.start).tilt < 35)
-  assert.ok(at(detail.start).tilt < 35)
-  assert.ok(at(detail.start).distance < 55)
-  assert.ok(at(detail.start).distance < at(wide.start).distance)
-  assert.ok(at(detail.end - 1e-6).distance < at(detail.start).distance * 0.95)
-  assert.ok(at.shots.every(s => (s.speed ?? 1) === 1))
-  assert.equal(reveal.start, path.lifted / clock.duration)
-  assert.deepEqual(at(1), at(reveal.start))
-  for (const { name, start, end, speed = 1 } of [wide, detail, side, finish]) {
-    assert.ok(((end - start) * 15) / speed > 2)
-    // Step one screen frame at 60 fps. The close-up trails the nozzle,
-    // gently and without jerks; the other shots barely drift.
-    const step = speed / 900
-    let prev = at(start),
-      moved = 0
-    for (let f = start + step; f < end; f += step) {
-      const v = at(f)
-      if (name === 'Detail') assert.ok(v.distance <= prev.distance && prev.distance - v.distance < 0.1)
-      else assert.equal(v.distance, prev.distance)
-      assert.equal(v.orbit, prev.orbit)
-      assert.equal(v.tilt, prev.tilt)
-      const travel = Math.hypot(v.x - prev.x, v.y - prev.y)
-      if (name === 'Detail') {
-        assert.ok(travel * 60 < 30)
-        assert.ok(Math.abs(travel - moved) < 0.1)
-      } else assert.ok(travel < 0.2)
-      moved = travel
+test('Story lowers to meet Mica, moves through the drawing without cuts and settles after the bow', () => {
+  const motion = gestures(pattern(firstDrawing))
+  const clock = timeline(motion, false, true, 1, schedule(motion.samples, 'sleeve', pourHeight))
+  const path = pivotPath(motion.samples, clock, { head: 'sleeve', scout: true, elbow: 'right', clearance: 14 })
+  for (const orientation of ['landscape', 'portrait']) {
+    const at = framing(path, clock, 'story', 'right', 'still', clock.duration, 'pivot', undefined, orientation)
+    assert.deepEqual(at.shots.map(s => s.name), ['Tool', 'Artwork', 'Detail', 'Reveal'])
+    const [, art, detail, reveal] = at.shots
+    assert.equal(reveal.start, path.lifted / clock.duration)
+    const middle = at((art.start + art.end) / 2)
+    assert.ok(at(0).tilt <= 40 && middle.tilt > at(0).tilt + 8)
+    assert.ok(at(detail.start).distance < middle.distance * 0.92)
+    assert.ok(at(path.approval / clock.duration).tilt < 55)
+    assert.ok(at(1).tilt >= 70)
+    assert.deepEqual(at(0.99), at(1))
+    const camera = new PerspectiveCamera()
+    let prev = at(0), whole = 0, total = 0
+    for (let i = 0; i <= clock.duration * 60; i++) {
+      const t = i / 60, v = at(t / clock.duration)
+      assert.ok(Math.abs(v.tilt - prev.tilt) * 60 < 16)
+      assert.ok(Math.abs(v.distance - prev.distance) * 60 < 22)
+      assert.ok(Math.hypot(v.x - prev.x, v.y - prev.y) * 60 < 10)
       prev = v
+      if (t > path.approval) continue
+      const p = path.pose(t)
+      aim(camera, v, orientation)
+      const inside = (x, y, z) => inFrame(camera, x, y, z).every(n => n > 0.035 && n < 0.965)
+      assert.ok(inside(p.x, p.y, 0) && inside(p.x, p.y, visorZ(p, 22)))
+      assert.ok(inside(shoulder.x, shoulder.y, 0) && inside(shoulder.x, shoulder.y, 260))
+      if (inside(p.ex, p.ey, 258)) whole++
+      total++
     }
+    assert.ok(whole / total > (orientation === 'landscape' ? 0.99 : 0.7))
+    assert.deepEqual(at((art.start + art.end) / 2), middle)
   }
 })
 
-test('framing protects the head, elbow and final marks across drawings, camera moves and time-lapses', () => {
+test('explicit shots protect the head, elbow and final marks across drawings, camera moves and time-lapses', () => {
   const camera = new PerspectiveCamera()
   function visible(x, y, z) {
     const p = new Vector3(left + x, -top - y, z).project(camera)
@@ -83,22 +82,29 @@ test('framing protects the head, elbow and final marks across drawings, camera m
   ]) {
     const { path, clock, take } = plan(strokes, { elbow, head })
     for (const mode of ['arm', 'detail', 'story']) {
-      const at = take(mode, seconds, move)
+      const at = mode === 'story'
+        ? framing(path, clock, mode, elbow, move, seconds, 'pivot', { markers: direct(path, clock, seconds, true) })
+        : take(mode, seconds, move)
       const reference = at(0.15)
+      const box = path.bounds()
       for (let i = 0; i < 600; i++) {
         const t = (path.lifted * i) / 600
         const f = t / clock.duration
         const p = path.pose(t)
         aim(camera, at(f))
+        const shot = at.shots.find(s => f < s.end)
+        // The wheel can travel beyond the pane. Protect the full drawing
+        // throughout Artwork, even when the user requests extra motion.
+        if (shot?.name === 'Artwork') {
+          for (const x of [box.x0, box.x1]) for (const y of [box.y0, box.y1]) visible(x, y, 0)
+          continue
+        }
         visible(p.x, p.y, 0)
-        // A story close-up rides with the nozzle and lets the hopper
-        // leave the top of the picture.
-        const close = mode === 'story' && at.shots.find((s) => f < s.end)?.name === 'Detail'
+        const close = mode === 'story' && shot?.name === 'Detail'
         visible(p.x, p.y, p.z + (close ? 70 : 200))
         if (!close) visible(p.x + (head === 'wheel' ? hopperReach : -hopperReach), p.y + (head === 'wheel' ? 0 : 17), p.z + 246)
         if (at.shots[0].name === 'Arm' && f < at.shots[0].end) visible(p.ex, p.ey, 250)
       }
-      const box = path.bounds()
       aim(camera, at(1))
       for (const x of [box.x0, box.x1]) for (const y of [box.y0, box.y1]) visible(x, y, 0)
       assert.deepEqual(at(0.15), reference)
@@ -122,14 +128,14 @@ test('the edit adapts to available drawing time, machine visibility and preparat
   const short = take('story', 10)
   assert.deepEqual(
     short.shots.map((s) => s.name),
-    ['Pickup', 'Pour', 'Wide', 'Detail', 'Reveal'],
+    ['Pickup', 'Pour', 'Artwork', 'Reveal'],
   )
   assert.equal(short.shots[2].start, clock.firstContact / clock.duration)
-  assert.deepEqual(short(0.05), take('film', 10)(0.05))
+  assert.ok(short(0).tilt < 40)
   const long = take('story', 30, 'still', 'sand')
   assert.deepEqual(
     long.shots.map((s) => s.name),
-    ['Pickup', 'Side', 'Pour', 'Side', 'Wide', 'Detail', 'Side', 'Detail', 'Reveal'],
+    ['Pickup', 'Pour', 'Artwork', 'Detail', 'Reveal'],
   )
   assert.equal(long(0.5).z, 0)
   const only = plan([], { pour: true }).take('story')
@@ -137,14 +143,15 @@ test('the edit adapts to available drawing time, machine visibility and preparat
   assert.ok(Object.values(only(1)).every(Number.isFinite))
 })
 
-test('the close pour keeps the spout and falling stream in frame at different feed rates', () => {
+test('the low pour keeps the spout and falling stream in frame at different feed rates', () => {
   const motion = gestures(pattern(firstDrawing))
   const camera = new PerspectiveCamera()
   for (const feed of [0.5, 1, 1.5]) {
     const clock = timeline(motion, true, true, feed)
     const path = pivotPath(motion.samples, clock)
     for (const move of ['still', 'arc', 'push']) {
-      const at = framing(path, clock, 'story', 'right', move, clock.duration)
+      const markers = direct(path, clock, clock.duration, true)
+      const at = framing(path, clock, 'story', 'right', move, clock.duration, 'pivot', { markers })
       for (let i = 0; i < 100; i++) {
         const u = i / 100
         const time = release + (streamDuration * u) / feed
@@ -153,7 +160,8 @@ test('the close pour keeps the spout and falling stream in frame at different fe
           assert.ok(view.distance > 55)
           continue
         }
-        assert.ok(view.distance < 55 && view.tilt < 14)
+        assert.ok(view.tilt < 14)
+        if (move === 'still') assert.deepEqual(view, at(at.shots.find(s => s.name === 'Pour').start))
         aim(camera, view)
         for (const age of [0, 0.15]) {
           const { x, y } = spoutAt(clock.pourTime(time) - age)
@@ -167,11 +175,13 @@ test('the close pour keeps the spout and falling stream in frame at different fe
   }
 })
 
-test('Bloom keeps a substantial share of drawing time close at different film lengths and aspect ratios', () => {
+test('Bloom gives the viewer time to read the drawing between inserts at different film lengths and aspect ratios', () => {
   const { path, clock } = plan(pattern(firstDrawing))
   for (const seconds of [15, 30, 75]) {
     for (const orientation of ['portrait', 'landscape']) {
       const take = framing(path, clock, 'story', 'right', 'still', seconds, 'pivot', undefined, orientation)
+      const camera = new PerspectiveCamera()
+      const box = path.bounds()
       const reveal = take.shots.at(-1)
       assert.equal(reveal.name, 'Reveal')
       let detail = 0
@@ -181,11 +191,66 @@ test('Bloom keeps a substantial share of drawing time close at different film le
         assert.equal(shot.speed ?? 1, 1)
         if (shot.name === 'Detail') {
           detail += shot.end - shot.start
-          assert.ok(take((shot.start + shot.end) / 2).distance < 55)
+          assert.ok(take((shot.start + shot.end) / 2).tilt < 50)
         }
-        if (shot.name === 'Wide') assert.ok((shot.end - shot.start) * seconds <= 6.01)
+        assert.ok(['Artwork', 'Detail', 'Reveal'].includes(shot.name))
+        if (shot.name === 'Artwork') {
+          let readable = 0
+          for (let j = 0; j < 100; j++) {
+            aim(camera, take(shot.start + (shot.end - shot.start) * j / 100), orientation)
+            const inside = (x, y) => inFrame(camera, x, y).every(n => n > 0 && n < 1)
+            if ([box.x0, box.x1].every(x => [box.y0, box.y1].every(y => inside(x, y)))) readable++
+          }
+          assert.ok(readable >= 90)
+        }
       }
-      assert.ok(detail / reveal.start > 0.35 && detail / reveal.start < 0.65)
+      assert.ok(detail > 0 && detail / reveal.start < 0.25)
     }
+  }
+})
+
+test('a time-lapse keeps the active head in frame and finishes with room for the drawing', () => {
+  const motion = gestures(valley())
+  const clock = timeline(motion, false, true, 1, schedule(motion.samples, 'wheel', pourHeight))
+  const path = pivotPath(motion.samples, clock, { head: 'wheel', scout: true, elbow: 'left', clearance: 14 })
+  const box = path.bounds()
+  const camera = new PerspectiveCamera()
+  for (const orientation of ['portrait', 'landscape']) for (const axis of ['across', 'along']) {
+    const take = move => framing(path, clock, 'story', 'left', move, 15, 'pivot', undefined, orientation, axis)
+    const at = take('still')
+    for (let i = 0; i <= 900; i++) {
+      const t = path.approval * i / 900
+      const p = path.pose(t)
+      aim(camera, at(t / clock.duration), orientation)
+      for (const z of [0, visorZ(p, 22)]) {
+        assert.ok(inFrame(camera, p.x, p.y, z).every(n => n > 0 && n < 1))
+      }
+    }
+    for (const move of ['still', 'push', 'arc', 'handheld']) {
+      aim(camera, take(move)(1), orientation)
+      for (const x of [box.x0, box.x1]) for (const y of [box.y0, box.y1])
+        assert.ok(inFrame(camera, x, y).every(n => n > 0.02 && n < 0.98))
+    }
+  }
+})
+
+test('Artwork fits the marks on both tray axes and a photo push is opt-in', () => {
+  const { path, clock } = plan(pattern(firstDrawing))
+  const story = { subject: { body: [450, 320, 890, 600], key: [520, 350, 650, 500] } }
+  const camera = new PerspectiveCamera()
+  const box = path.bounds()
+  for (const orientation of ['portrait', 'landscape']) for (const axis of ['across', 'along']) {
+    const film = markers => framing(path, clock, 'story', 'right', 'still', 45, 'pivot', { ...story, markers }, orientation, axis)
+    const take = film()
+    assert.deepEqual(take(0.99), take(1))
+    aim(camera, take(1), orientation)
+    let extent = 0
+    for (const x of [box.x0, box.x1]) for (const y of [box.y0, box.y1]) {
+      const p = new Vector3(left + x, -top - y, 0).project(camera)
+      extent = Math.max(extent, Math.abs(p.x), Math.abs(p.y))
+    }
+    assert.ok(extent > 0.85 && extent < 0.95)
+    const directed = film(take.generated.map(m => m.name === 'Reveal' ? { ...m, move: 'push' } : m))
+    assert.ok(directed(1).distance < take(1).distance)
   }
 })

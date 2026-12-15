@@ -2,7 +2,7 @@ import { sliceBeats, validBeats, type Beat } from './acting.ts'
 import { tools } from './changer.ts'
 import type { Move } from './camera.ts'
 import { clamp } from './pivot.ts'
-import type { Angle, Cue, Marker, Story } from './story.ts'
+import { followsStory, type Angle, type Cue, type Marker, type Story } from './story.ts'
 
 type Controls = {
   story: () => Story
@@ -92,7 +92,7 @@ export function storyEditor(api: Controls) {
   button('marker-add').onclick = () => {
     const list = markers()
     const start = api.position()
-    const name = cues[index].name === 'Detail' ? 'Wide' : 'Detail'
+    const name = cues[index].name === 'Detail' ? 'Artwork' : 'Detail'
     const cue = cues[index]
     const fraction = (start - cue.start) / (cue.end - cue.start)
     list[index].acting = sliceBeats(cue.acting, 0, fraction)
@@ -119,10 +119,12 @@ export function storyEditor(api: Controls) {
     if (Number.isFinite(input('start').valueAsNumber)) retime(index, input('start').valueAsNumber / api.duration())
     else input('start').value = (cues[index].start * api.duration()).toFixed(2)
   }
-  select('angle').onchange = () => patch({ name: select('angle').value as Angle })
+  select('angle').onchange = () => patch({ name: select('angle').value as Angle, continuous: undefined })
   select('pip').onchange = () => patch({ pip: select('pip').value as Marker['pip'] })
   select('move').onchange = () => patch({ move: (select('move').value || undefined) as Move | undefined })
-  select('blend').onchange = () => patch({ blend: Number(select('blend').value) })
+  select('blend').onchange = () => patch(select('blend').value === 'story'
+    ? { continuous: true, blend: undefined, move: undefined }
+    : { blend: Number(select('blend').value) })
   select('stop').onchange = () => patch({ stop: Number(select('stop').value) })
   select('speed').onchange = () => patch({ speed: Number(select('speed').value) })
   select('hue').onchange = () => patch({ hue: Number(select('hue').value) || undefined })
@@ -209,7 +211,7 @@ export function storyEditor(api: Controls) {
     button('story-reset').textContent = markers ? 'Reset story' : 'Try another cut'
     button('story-reset').disabled =
       !markers &&
-      (shots.at(-2)?.name === 'Pour' || !shots.some((s) => ['Wide', 'Detail', 'Side', 'Arm'].includes(s.name)))
+      (shots.at(-2)?.name === 'Pour' || !shots.some((s) => ['Artwork', 'Wide', 'Detail', 'Side', 'Arm'].includes(s.name)))
     input('start').disabled = select('blend').disabled = !index
     input('start').value = (cue.start * api.duration()).toFixed(2)
     for (const option of select('angle').options) {
@@ -222,7 +224,8 @@ export function storyEditor(api: Controls) {
     showBeat(0)
     select('pip').value = cue.pip ?? 'auto'
     select('move').value = cue.move ?? ''
-    select('blend').value = String(cue.blend ?? 0)
+    select('blend').options[0].hidden = !cue.continuous
+    select('blend').value = followsStory(cue) ? 'story' : String(cue.blend ?? 0)
     select('stop').value = String(cue.stop ?? 0)
     input('zoom').value = String((cue.zoom ?? 1) * 100)
     input('orbit').value = String(cue.orbit ?? 0)

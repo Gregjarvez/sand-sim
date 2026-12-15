@@ -68,7 +68,7 @@ export function rackView(clock: Clock, time: number): View | undefined {
   }
 }
 
-export type Take = ((progress: number) => View) & { shots?: ShotCue[]; generated?: Marker[] }
+export type Take = ((progress: number) => View) & { shots?: ShotCue[]; generated?: Marker[]; continuous?: boolean }
 
 export function framing(
   path: PivotPath,
@@ -86,8 +86,8 @@ export function framing(
   if (mode === 'film' || mode === 'follow')
     return trackingTake(path, clock, box, mode === 'follow', elbow, move, seconds, orientation, axis)
 
-  // Keep the bowl pickup and preparation common to all the drawing films.
-  const opening = clock.lead ? trackingTake(path, clock, box, false, elbow, move, seconds, orientation, axis) : undefined
+  // Story frames the pickup and pour separately. The tracking views share an opening.
+  const opening = clock.lead && mode !== 'story' ? trackingTake(path, clock, box, false, elbow, move, seconds, orientation, axis) : undefined
   if (!box && mode !== 'story')
     return opening ? pourTake(clock, move, seconds, opening, orientation) : () => viewsFor(orientation, axis).crane
   return cinematicTake(path, clock, box ?? { x0: 0, x1: width, y0: 0, y1: height }, mode, elbow, move, seconds, subject, opening, story, orientation, axis)

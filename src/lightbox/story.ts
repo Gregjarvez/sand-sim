@@ -1,6 +1,6 @@
 import { validBeats, type Beat } from './acting.ts'
 import { reactions, type Reaction } from './scout.ts'
-import { pours, tools, type Tool } from './changer.ts'
+import { pours, tools, type Exchange, type Tool } from './changer.ts'
 import type { Guidance } from './photo.ts'
 import { clamp, type Clock, type PivotPath } from './pivot.ts'
 import { release, preparation, streamDuration } from './prelude.ts'
@@ -13,6 +13,7 @@ export const angles = [
   'Tool',
   'Arm',
   'Side',
+  'Artwork',
   'Wide',
   'Detail',
   'Above',
@@ -30,6 +31,8 @@ export type Marker = {
   zoom?: number
   orbit?: number
   stop?: number
+  // Generated markers share a camera until the user sets a cut or motion.
+  continuous?: boolean
   blend?: number
   speed?: number
   volume?: number
@@ -70,6 +73,7 @@ export function readStory(data?: Story): Story {
         m &&
         angles.includes(m.name) &&
         (m.acting === undefined || validBeats(m.acting)) &&
+        (m.continuous === undefined || typeof m.continuous === 'boolean') &&
         (m.pip === undefined || Object.hasOwn(reactions, m.pip)) &&
         Number.isFinite(m.start) &&
         m.start < 1 &&
@@ -96,30 +100,33 @@ export function readStory(data?: Story): Story {
   }
 }
 
+export function followsStory(marker: Marker) {
+  return marker.continuous === true && marker.move === undefined && marker.blend === undefined
+}
+
 export function cues(markers: Marker[]): Cue[] {
   return markers.map((marker, i) => ({ ...marker, end: markers[i + 1]?.start ?? 1 }))
 }
 
-// Compare whole edits for one uninterrupted tool pass. Sample the action
-// once, then keep the best route to each cut time and outgoing angle.
-// The rack and reveal remain outside this search on the machine clock.
-function planPass(
+const detailRest = 20
+
+// The artwork can hold indefinitely. Score only moments worth leaving it
+// for, in screen seconds so a time-lapse doesn't compress a flurry of cuts.
+function details(
   path: PivotPath,
   start: number,
   end: number,
   rate: number,
-  pivot: boolean,
   attention: number[] | undefined,
   variation: number,
-  removing = false,
+  removing: boolean,
+  earliest: number,
 ) {
   const seconds = (end - start) * rate
-  const count = Math.max(1, Math.round(seconds * 4))
+  if (seconds < 10) return []
+  const count = Math.round(seconds * 4)
   const step = seconds / count
-  // A brief pass between cartridge changes still has room for a contact insert.
-  const brief = seconds < 4
-  const contextHold = removing ? 2.6 : 3.8
-  const time = (i: number) => start + ((end - start) * i) / count
+  const time = (i: number) => i === count ? end : start + ((end - start) * i) / count
   const random = randomSource(Math.imul(variation, 2654435761) ^ Math.round(start * 1000))
   const samples = Array.from({ length: count * 3 }, (_, i) => {
     const p = path.spindle(time((i + 0.5) / 3))
@@ -129,18 +136,34 @@ function planPass(
     const focus = attention ? attention[tile] / 255 : 0.45
     return { x: p.x / width, y: p.y / height, focus, contact: Number(!!(p.pressure || p.flow)) }
   })
-  type Cut = { name: Angle; at: number; score: number; previous?: Cut }
-  const routes = Array.from({ length: count + 1 }, () => new Map<Angle, Cut>())
-  const angles: Angle[] = pivot ? ['Wide', 'Arm', 'Side', 'Detail'] : ['Wide', 'Side', 'Detail']
+  // Reward a change of view when the tool lifts, lands or turns back.
+  // A straight line continuing across the cut is hard to pick up again.
+  const boundaries = Array.from({ length: count }, (_, i) => {
+    if (!i) return 0
+    const k = 3 * i
+    const a = samples[k - 3], b = samples[k - 1], c = samples[k], d = samples[k + 2]
+    if (b.contact !== c.contact) return 2
+    if (Math.abs(b.focus - c.focus) > 0.3) return 1.5
+    if (!b.contact) return 0.5
+    const dx = b.x - a.x, dy = b.y - a.y, ex = d.x - c.x, ey = d.y - c.y
+    const alignment = (dx * ex + dy * ey) / (Math.hypot(dx, dy, 0.005) * Math.hypot(ex, ey, 0.005))
+    return -alignment
+  })
+  // Keep the best set of non-overlapping inserts. Skipping every
+  // candidate costs nothing, including on a long, continuous sweep.
+  type Insert = { from: number; to: number; score: number; previous?: Insert }
+  const best: (Insert | undefined)[] = []
+  const rest = Math.ceil(detailRest / step)
   for (let i = 0; i < count; i++) {
-    if (i && !routes[i].size) continue
+    if (i * step < (attention ? 2.5 : 4) || time(i) < earliest) continue
+    const previous = best[i - rest]
     let x0 = Infinity,
       x1 = -Infinity,
       y0 = Infinity,
       y1 = -Infinity
     let focus = 0,
       contact = 0
-    for (let j = i + 1; j <= count && (j - i) * step <= 6; j++) {
+    for (let j = i + 1; j <= count && (j - i) * step <= 3.5; j++) {
       const length = (j - i) * step
       for (let k = (j - 1) * 3; k < j * 3; k++) {
         const sample = samples[k]
@@ -151,61 +174,34 @@ function planPass(
         focus += sample.focus
         contact += sample.contact
       }
+      // Leave a clean return to the picture before another event.
+      // A last detail can cut directly to the finished artwork.
+      const finish = j === count && end === path.lifted
+      if (length < 2.2 || (!finish && (count - j) * step < 4)) continue
       const n = (j - i) * 3
-      const subject = focus / n,
-        working = contact / n
-      const spread = Math.min(1, Math.hypot(x1 - x0, y1 - y0))
-      for (const name of angles) {
-        const close = name === 'Detail'
-        if (close && (!i || length > 4 || working < 0.2)) continue
-        if (length < (brief ? 1.15 : 1.75) && j - i < count) continue
-        // A wide sweep needs space. Favour close coverage when the tip
-        // lingers on an important feature, especially at the last contact.
-        // Sand taken off the glass barely shows from a distance. While a
-        // stylus, blade or suction tip works, stay close or low beside it.
-        const value = close
-          ? 0.32 + 1.3 * subject + working - 0.85 * spread + (removing ? 0.9 : 0)
-          : name === 'Wide'
-            ? 0.5 + 0.65 * spread - 0.65 * subject - (removing ? 0.35 : 0)
-            : name === 'Side'
-              ? 0.28 + 0.55 * working + 0.25 * subject - 0.35 * spread + (removing ? 0.2 : 0)
-              : 0.35 + 0.35 * spread + 0.4 * (1 - working)
-        const hold = brief ? 1.5 : close ? (removing ? 3.6 : 2.3 + 0.5 * subject) : contextHold
-        const score =
-          value * length -
-          0.45 * (length - hold) ** 2 +
-          (close && j === count ? 0.65 : 0) +
-          (variation ? (random() - 0.5) * 1.2 : 0)
-        let previous: Cut | undefined
-        let carry = i ? -Infinity : 0
-        for (const prev of routes[i].values()) {
-          if (prev.name === name) continue
-          // Give a returning close-up a fresh establishing angle.
-          const repeat = !close && prev.previous?.name === name
-          const candidate = prev.score - 0.85 - (repeat ? 0.8 : 0)
-          if (candidate > carry) {
-            previous = prev
-            carry = candidate
-          }
-        }
-        const total = score + carry
-        if (total > (routes[j].get(name)?.score ?? -Infinity))
-          routes[j].set(name, { at: time(i), name, previous, score: total })
-      }
+      const subject = focus / n, working = contact / n
+      const spread = Math.hypot(x1 - x0, y1 - y0)
+      if (working < 0.65 || spread > 0.78) continue
+      const target = variation % 2 ? 2.25 : removing ? 3.25 : 2.35
+      const score = boundaries[i] + (finish ? 1.2 : boundaries[j] * 0.5) +
+        6 * (subject - 0.45) + working - spread - (x1 - x0) -
+        1.5 * (length - target) ** 2 + (variation ? random() - 0.5 : 0)
+      if (score <= 0) continue
+      const total = score + (previous?.score ?? 0)
+      if (total > (best[j]?.score ?? 0)) best[j] = { from: time(i), to: time(j), score: total, previous }
     }
+    if ((best[i]?.score ?? 0) > (best[i + 1]?.score ?? 0)) best[i + 1] = best[i]
   }
-  let best: Cut | undefined
-  for (const cut of routes[count].values()) if (!best || cut.score > best.score) best = cut
-  const cuts = []
-  for (let cut = best; cut; cut = cut.previous) cuts.push({ at: cut.at, name: cut.name })
-  return cuts.reverse()
+  const inserts = []
+  for (let insert = best[count]; insert; insert = insert.previous) inserts.push(insert)
+  return inserts.reverse()
 }
 
 export function openingShots(lead: number, duration: number, rate: number, pivot: boolean) {
   const markers: Marker[] = [{ name: 'Pickup', start: 0 }]
   const finish = lead - preparation + release + streamDuration
   let close = release
-  if (rate * (finish - release) >= 3) {
+  if (rate * (finish - release) >= 8) {
     markers.push({ name: pivot ? 'Arm' : 'Side', start: release / duration })
     close = Math.max(release + (finish - release) * 0.42, finish - 2.7 / rate)
   }
@@ -220,6 +216,7 @@ export function direct(
   pivot: boolean,
   attention?: number[],
   variation = 0,
+  coversRack?: (event: Exchange) => boolean,
 ) {
   const { duration, firstContact, lead } = clock
   const rate = seconds / duration
@@ -228,7 +225,13 @@ export function direct(
     if (time >= duration) return
     const start = time / duration
     if (markers.at(-1)?.start === start) markers.pop()
-    if (markers.at(-1)?.name === name && markers.at(-1)?.tool === tool) return
+    const previous = markers.at(-1)
+    if (previous?.name === name && previous.tool === tool) return
+    if (previous?.name === 'Artwork' && name === 'Artwork') {
+      // A hold across a swap no longer belongs to a single attachment.
+      delete previous.tool
+      return
+    }
     markers.push({ start, name, tool })
   }
   if (lead) {
@@ -239,11 +242,17 @@ export function direct(
     }
   }
 
+  let nextDetail = 0
   function work(start: number, end: number, tool?: Tool) {
     const span = end - start
     if (span <= 0) return
     const removing = !!tool && !pours(tool)
-    for (const cut of planPass(path, start, end, rate, pivot, attention, variation, removing)) add(cut.at, cut.name, tool)
+    add(start, 'Artwork', tool)
+    for (const insert of details(path, start, end, rate, attention, variation, removing, nextDetail)) {
+      add(insert.from, 'Detail', tool)
+      if (insert.to < end) add(insert.to, 'Artwork', tool)
+      nextDetail = insert.to + detailRest / rate
+    }
   }
 
   const transfers = clock.toolPlan?.exchanges ?? []
@@ -262,10 +271,16 @@ export function direct(
       }
       const next = transfers[i + 1]
       const end = next?.to ? firstContact + next.cleared : path.lifted
-      const wide = firstContact + depart.t + 0.08
-      if ((wide - start) * rate >= 0.65) {
-        add(start, 'Tool', tool)
-        work(wide, end, tool)
+      const resume = firstContact + depart.t + 0.08
+      if ((resume - start) * rate >= 0.65) {
+        const previous = markers.at(-1)
+        // Stay with the drawing through quick successive swaps, or when
+        // the sockets are in view. Keep the first pickup and colour changes.
+        const hold = previous?.name === 'Artwork' && event.from && event.from.parkedAt === undefined &&
+          (!event.stops.some(s => s.phase === 'Dip') || event.from.material === event.to.material) &&
+          ((start - previous.start * duration) * rate < 10 || coversRack?.(event))
+        if (!hold) add(start, 'Tool', tool)
+        work(resume, end, tool)
       } else work(start, end, tool)
     }
   } else work(lead ? firstContact : 0, path.lifted)

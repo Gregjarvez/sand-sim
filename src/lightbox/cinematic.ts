@@ -4,8 +4,9 @@ import { scale } from './film.ts'
 import { preparation, release, spoutAt, streamDuration } from './prelude.ts'
 import { turntable } from './reservoir.ts'
 import { dock, type Exchange } from './changer.ts'
-import { cues, direct, type Story, type Cue, type Subject } from './story.ts'
+import { cues, direct, followsStory, type Story, type Marker, type Cue, type Subject } from './story.ts'
 import { clamp, ease, mix, visorHeight, type Clock, type Elbow, type PivotPath } from './pivot.ts'
+import { storyCamera } from './storyCamera.ts'
 import { height, width } from './sand.ts'
 
 export const cinematicViews = {
@@ -18,17 +19,15 @@ export type CameraSubject = 'pivot' | 'bridge' | 'sand'
 export type ShotCue = Cue
 
 const compositions = {
+  pickup: { tilt: 42, z: 6, distance: 78, stop: 8, angles: [13] },
+  pour: { tilt: 12, z: 5, distance: 54, stop: 8, angles: [90] },
   side: { tilt: 27, z: 3, distance: 56, stop: 6.3, angles: [42, 58] },
   arm: { tilt: 29, z: 5, distance: 70, stop: 5.6, angles: [39, 55, 68] },
   detail: { tilt: 18, z: 4, distance: 40, stop: 4, angles: [12, 32, 52, 64] },
-  context: { tilt: 50, z: 2, distance: 82, stop: 8, angles: [12, 28] },
+  context: { tilt: 50, z: 2, distance: 82, stop: 8, angles: [12] },
 }
-// Keep the focus near the grains as the camera moves with the nozzle.
-const closeUp = { tilt: 30, distance: 28, lens: 50, stop: 5, z: 0.4, roll: 0 }
-// The fastest the close-up camera may travel, in cm per second, before
-// the sand streams past too quickly to read. Faster inserts keep the
-// ordinary Detail framing.
-const followLimit = 25
+// Keep the close-up on the grains and on the same side of the drawing.
+const closeUp = { tilt: 44, distance: 28, lens: 50, stop: 5, z: 0.4, roll: 0 }
 type Shot = keyof typeof compositions
 type Bounds = NonNullable<ReturnType<PivotPath['bounds']>>
 const cm = 10 * scale
@@ -187,24 +186,36 @@ export function cinematicTake(
     // keep the view on the work instead of aiming at an invisible elbow.
     const joint = arm ? 0.4 : 0
     const radius = detail ? 32 : 46
-    const x = pan(
-      poses.map((p) => (mix(p.x, p.ex, joint) - width / 2) / cm),
-      radius,
-    )
-    const y = pan(
-      poses.map((p) => (height / 2 - mix(p.y, p.ey, joint)) / cm),
-      radius,
-    )
+    const storyShot = mode === 'story'
+    const insert = storyShot && detail
+    const pouring = kind === 'pour'
+    const portrait = insert && pivot && path.scout
+    // Let the tool move within the frame. Centre the shot on the extent
+    // of its work, so dwelling at one end cannot pull the other out of view.
+    function target(values: number[], centre: number) {
+      if (!storyShot) return pan(values, radius)
+      if (context) return () => centre
+      let lo = Infinity, hi = -Infinity
+      for (const value of values) {
+        lo = Math.min(lo, value)
+        hi = Math.max(hi, value)
+      }
+      return () => (lo + hi) / 2
+    }
+    const x = target(poses.map(p => (mix(p.x, p.ex, joint) - width / 2) / cm), centreX)
+    const y = target(poses.map(p => (height / 2 - mix(p.y, p.ey, joint)) / cm), centreY)
     const { angles, ...settings } = compositions[kind]
-    const base = { ...views.crane, ...settings, distance: standOff(settings.distance, orientation), z: pivot ? settings.z : 0 }
+    const base = insert
+      ? { ...views.crane, ...closeUp, z: portrait ? 7 : pivot ? closeUp.z : 0, stop: portrait ? 11 : closeUp.stop }
+      : { ...views.crane, ...settings, distance: standOff(settings.distance, orientation), z: pivot ? settings.z : 0 }
     const at = (u: number, orbit: number) => {
       const progress = (start + u * length) / duration
       return travel(
         {
           ...base,
           orbit,
-          x: mix(x(u), centreX, context ? 0.32 : 0),
-          y: mix(y(u), centreY, context ? 0.32 : 0),
+          x: x(u),
+          y: y(u),
         },
         motion,
         seconds * progress,
@@ -219,17 +230,30 @@ export function cinematicTake(
     const side = detail && pivot && (mode !== 'story' || path.scout) ? (path.head === 'wheel' ? -1 : 1) : bend
     // A steep side view projects the hopper rim onto the visor even
     // when they clear each other in 3D. Keep both silhouettes on detail cuts.
-    const orbits = detail && pivot && path.scout ? [8, 18] : angles
-    const candidates = orbits.map((a) => ({ orbit: spin + a * side, widen: 1 }))
+    const orbits = detail && (insert || (pivot && path.scout)) ? [8, 18] : angles
+    const candidates = orbits.map((a) => ({ orbit: pouring ? a : spin + a * side, widen: 1 }))
     const steps = Math.max(count, Math.ceil(length * 50))
     for (let i = 0; i <= steps; i++) {
       const u = i / steps
       const p = path.pose(start + length * u)
-      const margin = Math.max(p.r / cm, subject === 'bridge' ? 5 : 2.5)
+      const margin = Math.max(p.r / cm, subject === 'bridge' ? 5 : insert ? 1.2 : 2.5)
       for (const candidate of candidates) {
         const v = at(u, candidate.orbit)
         let distance = required(v, p.x, p.y, 0, margin, orientation)
-        if (pivot) distance = Math.max(distance, fitHead(v, p, path.head, path.scout, orientation))
+        if (context && (!i || motion !== 'still')) {
+          // Keep the emerging drawing as a reference across wide shots.
+          for (const x of [box.x0, box.x1])
+            for (const y of [box.y0, box.y1]) distance = Math.max(distance, required(v, x, y, 0, 1.8, orientation))
+        }
+        if (pouring) {
+          // Look down the length of each sweep. Protect the falling
+          // stream from nozzle to sand.
+          distance = Math.max(distance, required(v, p.x, p.y, p.z + 25, 2.5, orientation))
+        } else if (insert) {
+          // The hopper may leave a close-up. Keep the tip, face and ears.
+          distance = Math.max(distance, required(v, p.x, p.y, 70 + p.z, 1, orientation))
+          if (portrait) distance = Math.max(distance, required(v, p.x, p.y, visorHeight + 50 + p.z, 3.8, orientation))
+        } else if (pivot) distance = Math.max(distance, fitHead(v, p, path.head, path.scout, orientation))
         if (arm) distance = Math.max(distance, required(v, p.ex, p.ey, 258 + p.z, 3, orientation))
         candidate.widen = Math.max(candidate.widen, distance / v.distance)
       }
@@ -242,66 +266,55 @@ export function cinematicTake(
     }
   }
 
-  // Smooth in screen time so the camera can glide across quick strokes.
-  function follow(start: number, end: number, speed: number, push: boolean): ((progress: number) => View) | undefined {
-    const portrait = pivot && path.scout
-    const length = end - start
-    const count = Math.max(2, Math.ceil((length * rate * panHz) / speed))
-    const poses = Array.from({ length: count + 1 }, (_, i) => path.pose(start + (length * i) / count))
-    // Keep the angle the Detail framing found clear of the arm.
-    const orbit = compose('detail', start, end, 'still')((start + end) / 2 / duration).orbit
-    const at = (u: number, keys: number[]) => {
-      const f = clamp(u) * (keys.length - 1)
-      const i = Math.min(keys.length - 2, Math.floor(f))
-      return mix(keys[i], keys[i + 1], f - i)
-    }
-    // Check between frames on accelerated films, as in compose().
-    const steps = Math.max(count, Math.ceil(length * 50))
-    // Start with a half-second of motion on either side of the tip.
-    // Track tighter only when quick strokes would leave the frame.
-    for (const window of [16, 10, 6, 3]) {
-      const xs = smooth(smooth(poses.map((p) => (p.x - width / 2) / cm), window), window)
-      const ys = smooth(smooth(poses.map((p) => (height / 2 - p.y) / cm), window), window)
-      // Judge the pace at the 90th percentile, so one quick hop between
-      // strokes does not rule out the shot.
-      const speeds = xs.slice(1).map((x, i) => Math.hypot(x - xs[i], ys[i + 1] - ys[i]) * panHz).sort((a, b) => a - b)
-      if ((speeds[Math.floor(0.9 * (speeds.length - 1))] ?? 0) > followLimit) return
-      // Put the focal plane halfway between the eyes and the sand.
-      const view = (u: number) => ({
-        ...views.crane, ...closeUp, orbit, x: at(u, xs), y: at(u, ys),
-        z: portrait ? 7 : pivot ? closeUp.z : 0,
-        stop: portrait ? 11 : closeUp.stop,
-      })
-      // One distance for the whole cut that keeps the tip and the sand it
-      // touches in frame.
-      let widen = 1
-      for (let i = 0; i <= steps; i++) {
-        const u = i / steps
-        const v = view(u), p = steps === count ? poses[i] : path.pose(start + u * length)
-        const margin = Math.max(p.r / cm, 1.2)
-        // Let the hopper leave the frame while protecting Mica's face and ears.
-        if (portrait) widen = Math.max(widen, required(v, p.x, p.y, visorHeight + 50 + p.z, 3.8, orientation) / v.distance)
-        widen = Math.max(
-          widen,
-          required(v, p.x, p.y, 0, margin, orientation) / v.distance,
-          required(v, p.x, p.y, 70 + p.z, 1, orientation) / v.distance,
-        )
-      }
-      if (widen > (portrait ? 2.65 : 2)) continue
-      return (progress: number) => {
-        const u = (progress * duration - start) / length
-        const v = view(u)
-        // Ease toward the fitted distance without cropping the contact point.
-        v.distance *= widen * (push ? 1 + 0.08 * (1 - ease(u)) : 1)
-        return v
-      }
-    }
+  function workAngle(name: Marker['name']) {
+    return name === 'Detail' ? 'detail' : name === 'Wide' ? 'context' : name === 'Side' ? 'side' : 'arm'
   }
 
-  // Cut on the final lift and let the arm fold away in the wide view.
-  const reveal = { ...views.crane, orbit: spin, x: centreX, y: centreY, distance: 74, stop: 16 }
-  for (const x of [box.x0, box.x1])
-    for (const y of [box.y0, box.y1]) reveal.distance = Math.max(reveal.distance, required(reveal, x, y, 0, 1.8, orientation))
+  // Fit the marks once for the entire film. The machine can leave the
+  // picture without pulling the camera away from the drawing.
+  function fitDrawing(view: View, margin: number) {
+    let distance = view.distance
+    for (const x of [box.x0, box.x1])
+      for (const y of [box.y0, box.y1])
+        distance = Math.max(distance, required(view, x, y, 0, margin, orientation))
+    return { ...view, distance }
+  }
+  const centre = { ...views.crane, orbit: spin, x: centreX, y: centreY, stop: 16 }
+  const artwork = fitDrawing({ ...centre, tilt: 74, distance: 44 }, 0.7)
+  // A requested move gets one extra allowance for the whole film, so
+  // corners stay visible without the camera breathing between strokes.
+  const positions = new Map<Move, View>([['still', artwork]])
+  function artworkAt(motion: Move, p: number) {
+    let base = positions.get(motion)
+    if (!base) {
+      let widen = 1
+      const steps = Math.max(1, Math.ceil(seconds * panHz))
+      for (let i = 0; i <= steps; i++) {
+        const v = travel(artwork, motion, seconds * i / steps, i / steps)
+        widen = Math.max(widen, fitDrawing(v, 0.7).distance / v.distance)
+      }
+      base = { ...artwork, distance: artwork.distance * widen }
+      positions.set(motion, base)
+    }
+    return travel(base, motion, seconds * p, p)
+  }
+  function coversRack(event: Exchange) {
+    if (!event.from || !event.to) return false
+    const sockets = [dock(event.from.attachment), dock(event.to.attachment)]
+    const stops = event.stops.filter(s => s.phase === 'Release' || s.phase === 'Lock')
+    return stops.length === 2 && stops.every(stop => {
+      const view = artworkAt(move, (firstContact + stop.t) / duration)
+      // Leave room around both sockets and the wrist above them. On the
+      // wheel head the pouring socket and spindle are offset.
+      return sockets.every(p => required(view, p.x, p.y, 96, 2, orientation) <= view.distance) &&
+        required(view, stop.x, stop.y, 246, 1.8, orientation) <= view.distance
+    })
+  }
+
+  // Hold the same frame as the arm clears. Keep the original crane
+  // angle on other camera modes and older, explicitly edited tracks.
+  const holdArtwork = mode === 'story' && (!story?.markers || story.markers.some(m => m.name === 'Artwork'))
+  const reveal = holdArtwork ? artwork : fitDrawing({ ...centre, distance: 74 }, 1.8)
 
   // A photo's reveal pushes in from the whole drawing to its subject.
   const close = story?.subject && frameSubject(story.subject, reveal, spin, orientation)
@@ -316,9 +329,9 @@ export function cinematicTake(
     }
   }
 
-  const generated =
+  const generated: Marker[] =
     mode === 'story'
-      ? direct(path, clock, seconds, pivot, story?.attention, story?.variation)
+      ? direct(path, clock, seconds, pivot, story?.attention, story?.variation, coversRack)
       : [
           ...(opening
             ? [
@@ -332,13 +345,28 @@ export function cinematicTake(
           },
           { name: 'Reveal' as const, start: path.lifted / duration },
         ]
+  if (mode === 'story') for (const marker of generated) marker.continuous = true
   const shots = cues(mode === 'story' && story?.markers ? story.markers : generated)
-  const cameras = shots.map(({ name, start, end, move: movement, tool, zoom, stop, orbit, speed }) => {
+  const continuous = mode === 'story' && shots.some(followsStory)
+    ? storyCamera(path, clock, seconds, shots, artwork, box, orientation, pivot) : undefined
+  const cameras = shots.map(shot => {
+    const { name, start, end, move: movement, tool, zoom, stop, orbit } = shot
     const motion = movement ?? move
     const a = start * duration,
       b = end * duration
     let camera: (progress: number) => View
-    if (name === 'Pour' && opening) camera = pourTake(clock, motion, seconds, opening, orientation)
+    if (continuous && followsStory(shot)) {
+      camera = (p) => {
+        const view = travel(continuous(p), move, seconds * p, p)
+        if (move === 'still') return view
+        // Leave enough room for a requested push or arc at the reveal.
+        const u = ease(p, Math.max(0, path.lifted / duration - 2 / seconds), 1)
+        view.distance = mix(view.distance, fitDrawing(view, 0.7).distance, u)
+        return view
+      }
+    } else if (mode === 'story' && clock.lead && (name === 'Pickup' || name === 'Pour')) {
+      camera = compose(name === 'Pickup' ? 'pickup' : 'pour', a, b, motion)
+    } else if (name === 'Pour' && opening) camera = pourTake(clock, motion, seconds, opening, orientation)
     else if (name === 'Pickup' && opening) camera = opening
     else if (name === 'Tool' && tool) {
       const target = dock(tool)
@@ -360,19 +388,19 @@ export function cinematicTake(
         const supplies = event && bowlView(event, p * duration - firstContact)
         return travel(supplies ?? view, motion, seconds * p, p)
       }
-    } else if (name === 'Reveal' && end < 1 && !story?.markers) {
-      // Keep the whole evolving picture in view during a chapter break.
-      // Only the closing shot pushes in on the final photo's subject.
-      camera = () => presets.crane
-    } else if (name === 'Reveal' && close) {
+    } else if (name === 'Reveal' && holdArtwork && movement === undefined) {
+      const held = artworkAt(move, start)
+      camera = () => held
+    } else if (name === 'Artwork' || (name === 'Reveal' && end < 1 && holdArtwork)) {
+      camera = (p) => artworkAt(motion, p)
+    } else if (name === 'Reveal' && close && (!holdArtwork || movement === 'push')) {
       const framing = push(start)
-      camera = (p) => travel(framing(p), movement ?? 'still', seconds * p, p)
+      camera = (p) => travel(framing(p), holdArtwork ? 'still' : movement ?? 'still', seconds * p, p)
     } else if (name === 'Above' || name === 'Low' || name === 'Reveal') {
       const fixed = name === 'Above' ? presets.crane : name === 'Low' ? presets.low : reveal
       camera = (p) => travel(fixed, movement ?? 'still', seconds * p, p)
     } else {
-      const kind = name === 'Detail' ? 'detail' : name === 'Wide' ? 'context' : name === 'Side' ? 'side' : 'arm'
-      camera = (kind === 'detail' && mode === 'story' && follow(a, b, speed ?? 1, movement !== 'still')) || compose(kind, a, b, motion)
+      camera = compose(workAngle(name), a, b, motion)
     }
     return (p: number) => {
       const view = camera(p)
@@ -395,5 +423,5 @@ export function cinematicTake(
     }
     return view
   }
-  return Object.assign(take, { shots, generated })
+  return Object.assign(take, { shots, generated, continuous: !!continuous })
 }
