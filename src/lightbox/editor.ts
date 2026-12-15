@@ -149,8 +149,7 @@ let timedMarkers: Marker[] | undefined
 let timedDuration = 0
 let timedScout = false
 let playhead = 0
-// An edited story keeps its own timing. The generated one slows its
-// close-ups, so it is retimed as well.
+// Both generated and edited stories can include performance holds.
 function updateTiming() {
   const next = tracking === 'story' && view ? (story.markers ?? art.generated) : undefined
   const scout = input('machine').checked && input('scout').checked && select('mechanism').value === 'pivot'

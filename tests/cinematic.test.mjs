@@ -33,18 +33,18 @@ test('story holds a few low compositions, cuts on the lift and stays still throu
   const at = take('story')
   assert.deepEqual(
     at.shots.map((s) => s.name),
-    ['Arm', 'Detail', 'Wide', 'Reveal'],
+    ['Wide', 'Detail', 'Side', 'Detail', 'Reveal'],
   )
-  const [arm, detail, wide, reveal] = at.shots
-  assert.ok(at(arm.start).tilt < 35)
+  const [wide, detail, side, finish, reveal] = at.shots
+  assert.ok(at(side.start).tilt < 35)
   assert.ok(at(detail.start).tilt < 35)
-  assert.ok(at(detail.start).distance < 45)
+  assert.ok(at(detail.start).distance < 55)
   assert.ok(at(detail.start).distance < at(wide.start).distance)
-  // Close-ups play in slow motion.
-  assert.equal(detail.speed, 0.5)
+  assert.ok(at(detail.end - 1e-6).distance < at(detail.start).distance * 0.95)
+  assert.ok(at.shots.every(s => (s.speed ?? 1) === 1))
   assert.equal(reveal.start, path.lifted / clock.duration)
   assert.deepEqual(at(1), at(reveal.start))
-  for (const { name, start, end, speed = 1 } of [arm, detail, wide]) {
+  for (const { name, start, end, speed = 1 } of [wide, detail, side, finish]) {
     assert.ok(((end - start) * 15) / speed > 2)
     // Step one screen frame at 60 fps. The close-up trails the nozzle,
     // gently and without jerks; the other shots barely drift.
@@ -53,7 +53,8 @@ test('story holds a few low compositions, cuts on the lift and stays still throu
       moved = 0
     for (let f = start + step; f < end; f += step) {
       const v = at(f)
-      assert.equal(v.distance, prev.distance)
+      if (name === 'Detail') assert.ok(v.distance <= prev.distance && prev.distance - v.distance < 0.1)
+      else assert.equal(v.distance, prev.distance)
       assert.equal(v.orbit, prev.orbit)
       assert.equal(v.tilt, prev.tilt)
       const travel = Math.hypot(v.x - prev.x, v.y - prev.y)
@@ -121,14 +122,14 @@ test('the edit adapts to available drawing time, machine visibility and preparat
   const short = take('story', 10)
   assert.deepEqual(
     short.shots.map((s) => s.name),
-    ['Pickup', 'Pour', 'Arm', 'Detail', 'Reveal'],
+    ['Pickup', 'Pour', 'Wide', 'Detail', 'Reveal'],
   )
   assert.equal(short.shots[2].start, clock.firstContact / clock.duration)
   assert.deepEqual(short(0.05), take('film', 10)(0.05))
   const long = take('story', 30, 'still', 'sand')
   assert.deepEqual(
     long.shots.map((s) => s.name),
-    ['Pickup', 'Side', 'Pour', 'Side', 'Detail', 'Wide', 'Detail', 'Wide', 'Reveal'],
+    ['Pickup', 'Side', 'Pour', 'Side', 'Wide', 'Detail', 'Side', 'Detail', 'Reveal'],
   )
   assert.equal(long(0.5).z, 0)
   const only = plan([], { pour: true }).take('story')
@@ -166,14 +167,25 @@ test('the close pour keeps the spout and falling stream in frame at different fe
   }
 })
 
-test('long stories return to detail and reserve the final hold for the reveal', () => {
-  const { take } = plan(pattern(firstDrawing))
-  const shots = take('story', 75).shots
-  assert.ok(shots.filter((s) => s.name === 'Detail').length >= 3)
-  assert.equal(shots.at(-1).name, 'Reveal')
-  for (const [i, shot] of shots.entries()) {
-    assert.equal(shot.start, i ? shots[i - 1].end : 0)
-    assert.ok(shot.end > shot.start)
-    if (shot.name === 'Wide') assert.ok((shot.end - shot.start) * 75 < 12)
+test('Bloom keeps a substantial share of drawing time close at different film lengths and aspect ratios', () => {
+  const { path, clock } = plan(pattern(firstDrawing))
+  for (const seconds of [15, 30, 75]) {
+    for (const orientation of ['portrait', 'landscape']) {
+      const take = framing(path, clock, 'story', 'right', 'still', seconds, 'pivot', undefined, orientation)
+      const reveal = take.shots.at(-1)
+      assert.equal(reveal.name, 'Reveal')
+      let detail = 0
+      for (const [i, shot] of take.shots.entries()) {
+        assert.equal(shot.start, i ? take.shots[i - 1].end : 0)
+        assert.ok(shot.end > shot.start)
+        assert.equal(shot.speed ?? 1, 1)
+        if (shot.name === 'Detail') {
+          detail += shot.end - shot.start
+          assert.ok(take((shot.start + shot.end) / 2).distance < 55)
+        }
+        if (shot.name === 'Wide') assert.ok((shot.end - shot.start) * seconds <= 6.01)
+      }
+      assert.ok(detail / reveal.start > 0.35 && detail / reveal.start < 0.65)
+    }
   }
 })

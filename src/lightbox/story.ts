@@ -36,9 +36,6 @@ export type Marker = {
   hue?: number
   brightness?: number
 }
-// Close-ups play in slow motion. The camera rides with the nozzle, and
-// at full speed the sand streams past too fast to read.
-export const closeSpeed = 0.5
 // The photo's subject and its key detail on the glass, as x0, y0, x1, y1
 // in pixels. The reveal pushes in on them.
 export type Subject = { body: number[]; key: number[] }
@@ -103,28 +100,6 @@ export function cues(markers: Marker[]): Cue[] {
   return markers.map((marker, i) => ({ ...marker, end: markers[i + 1]?.start ?? 1 }))
 }
 
-// Prefer contact over lifted travel and compact groups over long sweeps
-// for the default edit of a drawing without a source photo.
-function detailStart(path: PivotPath, start: number, end: number, length: number) {
-  let best = -Infinity,
-    cut = start
-  for (let i = 0; i <= 16; i++) {
-    const t = start + ((end - start - length) * i) / 16
-    let score = 0
-    const centre = path.spindle(t + length / 2)
-    for (let j = 0; j <= 20; j++) {
-      const p = path.spindle(t + (length * j) / 20)
-      score += p.pressure || p.flow ? 1 : 0
-      score -= Math.hypot(p.x - centre.x, p.y - centre.y) / 450
-    }
-    if (score > best) {
-      best = score
-      cut = t
-    }
-  }
-  return cut
-}
-
 // Compare whole edits for one uninterrupted tool pass. Sample the action
 // once, then keep the best route to each cut time and outgoing angle.
 // The rack and reveal remain outside this search on the machine clock.
@@ -141,6 +116,9 @@ function planPass(
   const seconds = (end - start) * rate
   const count = Math.max(1, Math.round(seconds * 4))
   const step = seconds / count
+  // A brief pass between cartridge changes still has room for a contact insert.
+  const brief = seconds < 4
+  const contextHold = removing ? 2.6 : 3.8
   const time = (i: number) => start + ((end - start) * i) / count
   const random = randomSource(Math.imul(variation, 2654435761) ^ Math.round(start * 1000))
   const samples = Array.from({ length: count * 3 }, (_, i) => {
@@ -179,32 +157,29 @@ function planPass(
       const spread = Math.min(1, Math.hypot(x1 - x0, y1 - y0))
       for (const name of angles) {
         const close = name === 'Detail'
-        // How long the cut plays, after a close-up's slow motion.
-        const shown = close ? length / closeSpeed : length
-        if (close && (!i || shown > 2.7 || working < 0.2)) continue
-        if (shown < (close ? 1.15 : 1.65) && length < seconds) continue
-        if (!i && name === 'Side' && seconds >= 3) continue
+        if (close && (!i || length > 4 || working < 0.2)) continue
+        if (length < (brief ? 1.15 : 1.75) && j - i < count) continue
         // A wide sweep needs space. Favour close coverage when the tip
         // lingers on an important feature, especially at the last contact.
         // Sand taken off the glass barely shows from a distance. While a
         // stylus, blade or suction tip works, stay close or low beside it.
         const value = close
-          ? 1.8 * subject + working - spread + (removing ? 0.9 : 0)
+          ? 0.32 + 1.3 * subject + working - 0.85 * spread + (removing ? 0.9 : 0)
           : name === 'Wide'
-            ? 0.55 + 0.65 * spread - 0.3 * subject - (removing ? 0.35 : 0)
+            ? 0.5 + 0.65 * spread - 0.65 * subject - (removing ? 0.35 : 0)
             : name === 'Side'
-              ? 0.2 + 0.55 * working + 0.25 * subject - 0.35 * spread + (removing ? 0.2 : 0)
-              : 0.45 + 0.45 * spread + 0.4 * (1 - working)
-        const hold = close ? 1.5 + subject + (removing ? 0.5 : 0) : 4.3 - subject - (removing ? 1 : 0)
+              ? 0.28 + 0.55 * working + 0.25 * subject - 0.35 * spread + (removing ? 0.2 : 0)
+              : 0.35 + 0.35 * spread + 0.4 * (1 - working)
+        const hold = brief ? 1.5 : close ? (removing ? 3.6 : 2.3 + 0.5 * subject) : contextHold
         const score =
           value * length -
-          0.32 * (shown - hold) ** 2 +
+          0.45 * (length - hold) ** 2 +
           (close && j === count ? 0.65 : 0) +
           (variation ? (random() - 0.5) * 1.2 : 0)
         let previous: Cut | undefined
         let carry = i ? -Infinity : 0
         for (const prev of routes[i].values()) {
-          if (prev.name === name || (close && prev.name === 'Side')) continue
+          if (prev.name === name) continue
           // Give a returning close-up a fresh establishing angle.
           const repeat = !close && prev.previous?.name === name
           const candidate = prev.score - 0.85 - (repeat ? 0.8 : 0)
@@ -254,7 +229,7 @@ export function direct(
     const start = time / duration
     if (markers.at(-1)?.start === start) markers.pop()
     if (markers.at(-1)?.name === name && markers.at(-1)?.tool === tool) return
-    markers.push(name === 'Detail' ? { start, name, tool, speed: closeSpeed } : { start, name, tool })
+    markers.push({ start, name, tool })
   }
   if (lead) {
     markers.push(...openingShots(lead, duration, rate, pivot))
@@ -267,36 +242,8 @@ export function direct(
   function work(start: number, end: number, tool?: Tool) {
     const span = end - start
     if (span <= 0) return
-    if (attention || variation) {
-      const removing = !!tool && !pours(tool)
-      for (const cut of planPass(path, start, end, rate, pivot, attention, variation, removing)) add(cut.at, cut.name, tool)
-      return
-    }
-    const groups = Math.max(1, Math.round((span * rate) / 10))
-    const interval = span / groups
-    for (let i = 0; i < groups; i++) {
-      const a = start + i * interval,
-        b = a + interval
-      const screen = interval * rate
-      add(a, i || tool ? 'Wide' : pivot ? 'Arm' : 'Side', tool)
-      if (screen < 2.5) continue
-      // Source time of a close-up: 2.6 s on screen once slowed.
-      const length = Math.min((2.6 * closeSpeed) / rate, interval * 0.43)
-      const last = i === groups - 1
-      // Leave the rack, establish the work area, finish on the tool.
-      if (last && screen < (tool ? 10 : 8)) add(b - length, 'Detail', tool)
-      else {
-        const cut = detailStart(
-          path,
-          a + interval * 0.25,
-          b - (last && screen >= 10 ? 3.4 / rate : interval * 0.2),
-          length,
-        )
-        add(cut, 'Detail', tool)
-        add(cut + length, pivot && tool ? 'Arm' : 'Wide', tool)
-        if (last && screen >= 10 && tool) add(b - (1.6 * closeSpeed) / rate, 'Detail', tool)
-      }
-    }
+    const removing = !!tool && !pours(tool)
+    for (const cut of planPass(path, start, end, rate, pivot, attention, variation, removing)) add(cut.at, cut.name, tool)
   }
 
   const transfers = clock.toolPlan?.exchanges ?? []
