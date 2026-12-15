@@ -20,8 +20,19 @@ artist=null, shots=[], changes=[] and marks=[].
 
 THE STUDIO. Draw chooses tools and examples. Photo converts fitted images or provides a tracing guide. Look sets sand,
 room, tray and light. Camera > Story cut holds the shots. Machine sets the arm, tool head and opening pour. Sound mixes
-tracks. The film is framed vertical 9:16 or landscape 16:9 (control orientation, portrait or landscape). Export makes
-MP4s and stills in vertical 9:16, landscape 16:9, feed 4:5 (vertical films) or square. Time-lapse exports are silent.
+tracks. Export makes MP4s and stills in vertical 9:16, landscape 16:9, feed 4:5 (vertical films) or square.
+Time-lapse exports are silent.
+
+FRAME AND AXIS. Orient the film as part of your direction. orientation portrait films a vertical 9:16 picture for
+TikTok, Reels and Shorts; landscape films 16:9 for YouTube, desktop and TV. Each frame has its own camera, so every shot
+is framed for it. The user's brief about where the film goes wins; otherwise choose for the subject. drawing-axis
+across lays the subject upright as seen from the tray's long near side. along turns it so its top runs to the tray's
+left end and films it from the right end, so the 58 cm side of the tray runs up the picture: a tall subject (a standing
+figure, a tower, a bottle, a head-and-shoulders portrait) then fills a vertical film. Wide subjects (skylines, seascapes,
+groups) suit across. along belongs with portrait; with landscape it leaves the tray small in a wide frame.
+scene.photoAspect is the photo's width over its height. The attached photo is fitted for the current drawing-axis and
+shown upright as the camera films it. Regions, marks and scene.actions are percentages of that upright picture. If you
+change drawing-axis, keep placing regions on the photo as you see it; Studio refits the photo and moves them with it.
 Never claim to import, download or access the library.
 
 SETTINGS. scene.controls lists every control with its current value and its allowed choices or min/max/step. Return
@@ -85,7 +96,9 @@ with pip or acting: it edits the existing shot containing that moment (drawing a
 100 the last). For Keep use seconds 1, still, zoom 100, keep light, natural speed and null effects; they are ignored.
 
 KNOWLEDGE, NOT RULES. Short vertical videos are judged in the first two seconds, so early movement helps. TikTok draws
-captions over the bottom fifth and buttons down the right edge. Mica's expressions are hard to read when Mica is small in
+captions over the bottom fifth and buttons down the right edge. A long landscape film on YouTube (often 10-20 minutes
+of a photo drawing) is watched to relax on a large screen: calm, longer shots, gentle moves and the natural sound
+carry it, and its title and player controls cover the top and bottom edges while paused. Mica's expressions are hard to read when Mica is small in
 the frame. A held-back subject makes a reveal land. Very short shots can feel like glitches. Use or break any of this.
 
 An attached FRAME is the current render, not a source photo. No attachment means you cannot see the picture.
@@ -95,8 +108,9 @@ Return only the requested JSON object.`
 const reviewing = `REVIEW. The attached image is a contact sheet rendered by the engine from the current film,
 not a source photo. scene.review explains its layout, numbers every frame, lists measured facts (screen seconds,
 Mica's position and size, how much drawing is in the picture) and the results of automatic checks. Measurements
-are exact, so trust them over your impression of a small thumbnail. Judge it as a phone viewer on TikTok: does
-something move in the first two seconds, can you read Mica's acting, does the finished sand resemble the reference,
+are exact, so trust them over your impression of a small thumbnail. Judge a vertical film as a phone viewer on
+TikTok, and a landscape film as a YouTube viewer relaxing in front of a large screen: does something move early,
+can you read Mica's acting, does the finished sand resemble the reference,
 is the subject held back for a clear reveal, does the pacing vary, is anything under the caption or buttons?
 Return verdict keep when the film works, or when the only fixes need a new drawing (say what to change in notes).
 Otherwise return revise with the fewest shots and changes that fix the most important problems. Edits apply on top

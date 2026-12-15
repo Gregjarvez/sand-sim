@@ -12,7 +12,7 @@ import { checks, contactSheet, manifest, moments, type Film, type Frame } from '
 import { modelPicker } from '../studio/models.ts'
 import type { Answer, PhotoPalette, Review } from '../studio/contract.ts'
 import { panel, validateChanges, type Control, type Values } from '../studio/controls.ts'
-import { describe, dialFirst, directShots, drawMarks, keepPip, respectPalette } from '../studio/direction.ts'
+import { describe, dialFirst, directShots, drawMarks, keepPip, onGlass as framedOnGlass, respectPalette } from '../studio/direction.ts'
 import { requestStudio, thumbnail } from '../studio/client.ts'
 import { photoLibrary, type PhotoCredit, type PhotoPlan } from './library.ts'
 import type { PhotoReply } from './photo.worker.ts'
@@ -58,7 +58,7 @@ import { readModel, type TableModel } from './model.ts'
 import { sampleRate } from '../audio/track.ts'
 import { channels, defaultMix, lightboxAudio, type Recordings } from './foley.ts'
 import { FilmMonitor } from './monitor.ts'
-import { clampView, gate, inFrame, onGlass, parseView, visorInFrame, presetOf, reorient, views, viewsFor, type Move, type View } from './camera.ts'
+import { clampView, gate, inFrame, onGlass, parseView, visorInFrame, presetOf, reorient, views, viewsFor, type Axis, type Move, type View } from './camera.ts'
 
 mountPanel()
 const get = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
@@ -164,9 +164,13 @@ let lamp = warmLight
 // The film's frame: vertical for short-form feeds or landscape for YouTube.
 let shape: Orientation = 'portrait'
 const orientation = () => shape
-const presets = () => viewsFor(orientation())
+// How the drawing lies on the tray: across, or along for a tall subject.
+let lay: Axis = 'across'
+const axis = () => lay
+const presets = () => viewsFor(orientation(), axis())
 const settings = (): FilmSettings => ({
   orientation: orientation(),
+  axis: axis(),
   backlight: lamp,
   brightness: brightness.valueAsNumber / 100,
   view,
@@ -218,6 +222,7 @@ try {
     document.querySelector<HTMLInputElement>(`input[name=format][value=${saved.format}]`)!.checked = true
   theme(saved.light === true)
   if (Object.hasOwn(orientations, saved.orientation)) shape = saved.orientation
+  if (saved.axis === 'along') lay = 'along'
   for (const key of ['setting', 'tray', 'material', 'move', 'mechanism', 'head', 'quality', 'export-speed', 'still-type', 'light-cue']) {
     if ([...select(key).options].some((option) => option.value === saved[key])) select(key).value = saved[key]
   }
@@ -1023,6 +1028,7 @@ function saveSettings() {
         tab,
         format: chosenFormat(),
         orientation: orientation(),
+        axis: axis(),
         quality: select('quality').value,
         'export-speed': select('export-speed').value,
         'still-type': select('still-type').value,
@@ -1062,7 +1068,7 @@ function relight() {
   showLight()
   art.configure(settings())
   draw(position, position === 1 && !frame)
-  if (photoDrawing === strokes && position === 1) art.copyDrawing(result)
+  if (photoDrawing === strokes && position === 1) showSand()
 }
 hue.oninput = tint.oninput = brightness.oninput = relight
 hue.onchange = tint.onchange = brightness.onchange = saveSettings
@@ -1116,7 +1122,7 @@ function showView() {
   note.textContent = tracking ? cameraNotes[tracking] : ''
   if (tracking === 'arm' && (!input('machine').checked || select('mechanism').value !== 'pivot'))
     note.textContent = 'Follows the marks from the side. Show the pivot arm to frame the elbow and wrist.'
-  select('camera').value = view ? (tracking ?? presetOf(view, orientation()) ?? 'custom') : 'flat'
+  select('camera').value = view ? (tracking ?? presetOf(view, orientation(), axis()) ?? 'custom') : 'flat'
   get('manual-camera').hidden = !!tracking
   select('move').options[0].textContent = tracking ? 'No extra motion' : 'Locked off'
   get('head-controls').hidden = select('mechanism').value !== 'pivot' || (!view && !overheadArm)
@@ -1178,6 +1184,7 @@ for (const key of keys) {
 showView()
 frameFilm()
 select('orientation').onchange = () => orient(select('orientation').value as Orientation)
+select('drawing-axis').onchange = () => layDrawing(select('drawing-axis').value as Axis)
 button('format-chip').onclick = () => orient(orientation() === 'landscape' ? 'portrait' : 'landscape')
 prop.onchange = () => {
   if (prop.value === 'import') {
@@ -1441,14 +1448,43 @@ function showPlan(plan?: PhotoPlan) {
 }
 const analysis = get('image-analysis')
 let guidance: Guidance | undefined
-const source = get<HTMLCanvasElement>('source-image')
-const result = get<HTMLCanvasElement>('sand-image')
+// The fitted photo and its sand, in glass pixels for the planner. The
+// panel and the director see both upright, as the camera films them.
+const source = document.createElement('canvas')
+const result = document.createElement('canvas')
+result.width = cols
+result.height = rows
+const shownSource = get<HTMLCanvasElement>('source-image')
+const shownResult = get<HTMLCanvasElement>('sand-image')
+// Copy a picture in glass pixels upright for this drawing's axis. Along
+// the tray, the glass is turned a quarter clockwise.
+function upright(from: HTMLCanvasElement, to: HTMLCanvasElement, along = axis() === 'along') {
+  const w = along ? from.height : from.width,
+    h = along ? from.width : from.height
+  if (to.width !== w || to.height !== h) {
+    to.width = w
+    to.height = h
+  } else to.getContext('2d')!.clearRect(0, 0, w, h)
+  const c = to.getContext('2d')!
+  c.save()
+  if (along) {
+    c.translate(w, 0)
+    c.rotate(Math.PI / 2)
+  }
+  c.drawImage(from, 0, 0)
+  c.restore()
+  return to
+}
+function showSand() {
+  art.copyDrawing(result)
+  upright(result, shownResult)
+}
 const report = get('image-report')
 const convert = button('convert-image')
 const setting = (name: string) => input('image-' + name).valueAsNumber / 100
-function showAnalysis(maps: Guidance) {
+function showAnalysis(maps: Guidance, along = axis() === 'along') {
   guidance = maps
-  const canvas = get<HTMLCanvasElement>('image-map')
+  const canvas = document.createElement('canvas')
   canvas.width = aiCols
   canvas.height = aiRows
   const c = canvas.getContext('2d')!
@@ -1461,6 +1497,7 @@ function showAnalysis(maps: Guidance) {
     image.data[4 * i + 3] = 255
   }
   c.putImageData(image, 0, 0)
+  upright(canvas, get<HTMLCanvasElement>('image-map'), along)
   analysis.hidden = false
 }
 
@@ -1481,28 +1518,45 @@ function prepareImage() {
   if (!original) return
   guidance = undefined
   analysis.hidden = true
-  const ai = method.value !== 'classic'
   const director = method.value === 'director'
   palette.querySelector<HTMLOptionElement>('[value=auto]')!.disabled = !director
   if (!director && palette.value === 'auto') palette.value = 'mono'
   get('image-director').hidden = !director
   get('image-manual').hidden = director
   describeMethod()
+  fitPhoto(source, axis())
+  upright(source, shownSource)
+}
+// The trimmed photo's width over its height.
+function photoAspect() {
+  if (!original) return 1
+  return original.naturalWidth / Math.max(1, original.naturalHeight)
+}
+// Fit the trimmed photo onto the planner's grid of the glass and extend its
+// nearby shapes into the margins. Along the tray, the photo is fitted
+// upright to a turned grid, then laid on the glass with its top to the left.
+function fitPhoto(target: HTMLCanvasElement, lie: Axis) {
+  if (!original) return
+  const ai = method.value !== 'classic'
   const wGrid = ai ? aiCols : cols
   const hGrid = ai ? aiRows : rows
-  source.width = wGrid
-  source.height = hGrid
+  const along = lie === 'along'
+  const upright = along ? document.createElement('canvas') : target
+  const boxW = along ? hGrid : wGrid,
+    boxH = along ? wGrid : hGrid
+  upright.width = boxW
+  upright.height = boxH
   // Keep resampling consistent when the same trim is used for another
   // palette. Repeated readbacks can otherwise switch canvas backends.
-  const c = source.getContext('2d', { willReadFrequently: true })!
+  const c = upright.getContext('2d', { willReadFrequently: true })!
   const trim = setting('crop')
   const w = original.naturalWidth,
     h = original.naturalHeight
-  const scale = Math.min(wGrid / w, hGrid / h)
+  const scale = Math.min(boxW / w, boxH / h)
   const fittedWidth = Math.max(1, Math.round(w * scale))
   const fittedHeight = Math.max(1, Math.round(h * scale))
   c.fillStyle = 'white'
-  c.fillRect(0, 0, wGrid, hGrid)
+  c.fillRect(0, 0, boxW, boxH)
   c.imageSmoothingQuality = 'high'
   c.drawImage(
     original,
@@ -1510,14 +1564,24 @@ function prepareImage() {
     h * trim,
     w * (1 - 2 * trim),
     h * (1 - 2 * trim),
-    Math.floor((wGrid - fittedWidth) / 2),
-    Math.floor((hGrid - fittedHeight) / 2),
+    Math.floor((boxW - fittedWidth) / 2),
+    Math.floor((boxH - fittedHeight) / 2),
     fittedWidth,
     fittedHeight,
   )
-  const image = c.getImageData(0, 0, wGrid, hGrid)
-  extendEdges(image.data, wGrid, hGrid, fittedWidth, fittedHeight)
+  const image = c.getImageData(0, 0, boxW, boxH)
+  extendEdges(image.data, boxW, boxH, fittedWidth, fittedHeight)
   c.putImageData(image, 0, 0)
+  if (!along) return
+  target.width = wGrid
+  target.height = hGrid
+  const glass = target.getContext('2d', { willReadFrequently: true })!
+  glass.save()
+  glass.translate(0, hGrid)
+  glass.rotate(-Math.PI / 2)
+  glass.drawImage(upright, 0, 0)
+  glass.restore()
+  upright.width = 0
 }
 function busyPhoto(busy: boolean) {
   convert.disabled = button('reuse-plan').disabled = button('reuse-mono').disabled = button('review-cut').disabled = busy
@@ -1544,7 +1608,8 @@ function changed() {
   cancelPlan()
   get('image-review').hidden = true
   photoDrawing = undefined
-  result.getContext('2d')!.clearRect(0, 0, cols, rows)
+  result.getContext('2d')!.clearRect(0, 0, result.width, result.height)
+  shownResult.getContext('2d')!.clearRect(0, 0, shownResult.width, shownResult.height)
   report.textContent = ''
 }
 for (const range of document.querySelectorAll<HTMLInputElement>('#image-tools input[type=range]')) {
@@ -1612,7 +1677,7 @@ function reusePlan(oneSand: boolean) {
   const answer = oneSand ? respectPalette(lastPlan.answer, 'mono', true) : lastPlan.answer
   palette.value = answer.artist?.palette ?? 'mono'
   direction.value = lastPlan.direction
-  createDrawing({ ...answer, changes: keepPip(answer.changes, studioScene().controls) })
+  createDrawing({ ...answer, changes: keepPip(answer.changes, studioScene().controls) }, undefined, lastPlan.axis ?? 'across')
 }
 button('reuse-plan').onclick = () => reusePlan(false)
 button('reuse-mono').onclick = () => reusePlan(true)
@@ -1632,6 +1697,8 @@ async function generatePhoto() {
     provider: provider.value as PhotoPlan['provider'],
     model: models.get(),
     crop: input('image-crop').valueAsNumber,
+    // The director places regions on the photo as it is shown, upright.
+    axis: axis(),
   }
   busyPhoto(true)
   report.textContent =
@@ -1652,7 +1719,7 @@ async function generatePhoto() {
       scene: JSON.stringify(scene),
       history: [],
       attachment: 'photo',
-      image: thumbnail(source),
+      image: thumbnail(shownSource),
     }, request.signal)
     if (directing !== request) return
     if (current !== strokes || story !== edit || controller || pointer !== undefined ||
@@ -1670,14 +1737,15 @@ async function generatePhoto() {
     report.textContent = (error as Error).message + ' Retry or choose Local AI.'
   }
 }
-function createDrawing(proposal?: Answer, plan?: PhotoPlan) {
+// seen is the axis the photo was shown on when the proposal was made.
+function createDrawing(proposal?: Answer, plan?: PhotoPlan, seen: Axis = plan?.axis ?? axis()) {
   if (!original || pointer !== undefined || controller || planner || directing) return
   stop()
   const current = strokes, edit = story
   const scene = studioScene()
   let edits: ReturnType<typeof prepareEdits> | undefined
   try {
-    edits = proposal && prepareEdits(proposal, scene)
+    edits = proposal && prepareEdits(proposal, scene, seen)
   } catch (error) {
     cancelPlan()
     report.textContent = (error as Error).message
@@ -1695,7 +1763,7 @@ function createDrawing(proposal?: Answer, plan?: PhotoPlan) {
     palette: scene.photoPalette,
     marks: edits?.marks,
     material: (edits?.changes.material as Material | undefined) ?? settings().material,
-    regions: proposal?.artist?.regions,
+    regions: edits?.regions,
     passes: Number(select('image-passes').value),
     detail: setting('detail'),
     contrast: setting('contrast'),
@@ -1703,7 +1771,14 @@ function createDrawing(proposal?: Answer, plan?: PhotoPlan) {
     relief: setting('relief'),
   }
   const ai = method.value !== 'classic'
-  const pixels = source.getContext('2d')!.getImageData(0, 0, source.width, source.height).data
+  // A plan that lays the drawing on the other axis is drawn from the photo
+  // fitted that way. The axis itself changes with the rest of the plan.
+  const lie = (edits?.changes['drawing-axis'] as Axis | undefined) ?? axis()
+  const fitted = lie === axis() ? source : document.createElement('canvas')
+  if (fitted !== source) fitPhoto(fitted, lie)
+  const maps = fitted === source ? guidance : undefined
+  const pixels = fitted.getContext('2d')!.getImageData(0, 0, fitted.width, fitted.height).data
+  if (fitted !== source) fitted.width = 0
   const worker = new Worker(new URL('./photo.worker.ts', import.meta.url), { type: 'module' })
   planner = worker
   busyPhoto(true)
@@ -1716,7 +1791,7 @@ function createDrawing(proposal?: Answer, plan?: PhotoPlan) {
   worker.onmessage = ({ data }: MessageEvent<PhotoReply>) => {
     if (planner !== worker) return
     if ('guidance' in data) {
-      showAnalysis(data.guidance)
+      showAnalysis(data.guidance, lie === 'along')
       if (original) {
         const currentGuidance = data.guidance
         void photoRecords.get(original)?.then(photo => {
@@ -1753,7 +1828,7 @@ function createDrawing(proposal?: Answer, plan?: PhotoPlan) {
       story: ai && guidance ? { attention: attentionMap(guidance) } : undefined,
     })
     photoDrawing = strokes
-    art.copyDrawing(result)
+    showSand()
     const applied = proposal?.shots.length && applyDirection(proposal)
     const made = original && photoRecords.get(original)
     if (made) {
@@ -1761,7 +1836,7 @@ function createDrawing(proposal?: Answer, plan?: PhotoPlan) {
         method: proposal?.artist ? 'AI Director' : ai ? 'Local AI' : 'Classic',
         strokes: strokes.length,
         seconds: art.duration,
-        thumbnail: sandPreview(result),
+        thumbnail: sandPreview(shownResult),
         created: Date.now(),
       }
       void made.then(photo => photo && library.saveOutput(photo.id, output))
@@ -1794,7 +1869,7 @@ function createDrawing(proposal?: Answer, plan?: PhotoPlan) {
       (proposal?.shots.length ? (applied ? ' Story edits applied.' : ' No matching camera interval.') : '')
     get('image-tools').scrollIntoView({ block: 'nearest' })
   }
-  worker.postMessage({ pixels, options, ai, guidance }, [pixels.buffer])
+  worker.postMessage({ pixels, options, ai, guidance: maps }, [pixels.buffer])
 }
 function applyDirection(answer: Answer) {
   if (!strokes.length || select('camera').disabled) return false
@@ -1898,13 +1973,15 @@ async function shootRushes(signal: AbortSignal) {
   } finally {
     draw(back, back === 1, undefined, backTime)
   }
-  const top = document.createElement('canvas')
-  top.width = 480
-  top.height = Math.round((480 * height) / width)
-  art.copyDrawing(top)
+  const glass = document.createElement('canvas')
+  glass.width = 480
+  glass.height = Math.round((480 * height) / width)
+  art.copyDrawing(glass)
+  const top = upright(glass, document.createElement('canvas'))
   const scout = input('machine').checked && input('scout').checked && select('mechanism').value === 'pivot'
   const found = checks(film, frames, { vertical: format === 'vertical', scout })
-  const reference = original && source.width ? { image: source, width: source.width, height: source.height, label: 'Reference photo' } : undefined
+  const reference = original && shownSource.width
+    ? { image: shownSource, width: shownSource.width, height: shownSource.height, label: 'Reference photo' } : undefined
   return {
     image: contactSheet(cells, reference, { image: top, width: top.width, height: top.height, label: 'Finished sand · from above' }, faces),
     manifest: manifest(film, frames, found, !!reference),
@@ -2004,12 +2081,17 @@ function studioScene() {
       pressure: input('pressure').valueAsNumber, clump: input('clump').checked,
     },
     surface: bare ? 'layered glass' : 'prepared sand',
+    // A tall photo can be laid along the tray for a vertical film.
+    photoAspect: original ? Math.round(photoAspect() * 100) / 100 : null,
     cameraAvailable: !select('camera').disabled,
   }
 }
 
-function prepareEdits(answer: Answer, scene: ReturnType<typeof studioScene>) {
+// seen is the axis of the picture the proposal's positions refer to.
+function prepareEdits(answer: Answer, scene: ReturnType<typeof studioScene>, seen: Axis = axis()) {
   const changes = validateChanges(scene.controls, answer.changes)
+  const lie = (changes['drawing-axis'] as Axis | undefined) ?? (scene.controls['drawing-axis'].value as Axis)
+  answer = framedOnGlass(answer, seen, lie, photoAspect())
   if (answer.shots.some(s => s.acting && !validBeats(s.acting)))
     throw Error('Mica needs up to four valid beats in increasing time order per shot.')
   if (answer.shots.some(s => s.angle === 'Keep' && !s.pip && !s.acting))
@@ -2032,7 +2114,7 @@ function prepareEdits(answer: Answer, scene: ReturnType<typeof studioScene>) {
   if (scene.cameraAvailable && answer.shots.length) changes.camera = 'story'
   if (changes.format && changes.orientation && !fits(changes.format as Format, changes.orientation as Orientation))
     throw Error(formats[changes.format as Format].name + ' is not cut from a ' + changes.orientation + ' film.')
-  return { changes, marks }
+  return { changes, marks, regions: answer.artist?.regions }
 }
 
 // Only restore settings touched by this suggestion. Ordinary drawing undo
@@ -2056,9 +2138,10 @@ function priorControls(changes?: Values) {
 function setControls(changes: Values) {
   // Turn the frame first, so a camera in the same edit is placed for it.
   if (changes.orientation) orient(changes.orientation as Orientation, false)
+  if (changes['drawing-axis']) layDrawing(changes['drawing-axis'] as Axis, false)
   for (const id of Object.keys(changes) as Control[]) {
     const value = changes[id]!
-    if (id === 'orientation') continue
+    if (id === 'orientation' || id === 'drawing-axis') continue
     if (id === 'elbow') elbow = value as Elbow
     else if (id === 'format') {
       orient(orientationOf(value as Format, orientation()), false)
@@ -2110,7 +2193,7 @@ function studioSession() {
   const context = studioScene()
   const scene = {
     ...context,
-    ...describe(score, art.shots, position),
+    ...describe(score, art.shots, position, axis()),
     camera: select('camera').value, machine: input('machine').checked && select('mechanism').value,
     material: score.material, light: settings().light, hasPhoto: !!original,
   }
@@ -2131,8 +2214,8 @@ function applyAnswer(answer: Answer, { drawing, edit, score, context }: ReturnTy
     get('image-tools').scrollIntoView({ block: 'nearest' })
     createDrawing(answer, method.value === 'director' ? {
       answer, provider: provider.value as PhotoPlan['provider'], model: models.get(),
-      crop: input('image-crop').valueAsNumber, direction: direction.value,
-    } : undefined)
+      crop: input('image-crop').valueAsNumber, direction: direction.value, axis: axis(),
+    } : undefined, axis())
   } else {
     if (answer.shots.length && !strokes.length && !marks.length)
       throw Error('Create a drawing before applying a story.')
@@ -2143,7 +2226,7 @@ function applyAnswer(answer: Answer, { drawing, edit, score, context }: ReturnTy
       remember(changes)
       setControls(changes)
       applySettings('camera')
-      if (photoDrawing === strokes && position === 1) art.copyDrawing(result)
+      if (photoDrawing === strokes && position === 1) showSand()
     }
     if (answer.shots.length) {
       if (!applyDirection(answer)) throw Error('Settings applied. No matching camera interval. Undo is available.')
@@ -2156,7 +2239,7 @@ studioChat(openChat, () => {
   const session = studioSession()
   const photoPlan = original && lastPlan?.crop === input('image-crop').valueAsNumber ? lastPlan.answer : undefined
   return {
-    scene: session.scene, photo: original ? source : undefined, frame: canvas,
+    scene: session.scene, photo: original ? shownSource : undefined, frame: canvas,
     photoPlan: photoPlan && { artist: photoPlan.artist, shots: photoPlan.shots, changes: photoPlan.changes, marks: photoPlan.marks },
     direction: method.value === 'director' ? direction.value.trim() : undefined,
     apply: answer => applyAnswer(answer, session),
@@ -2413,6 +2496,7 @@ function chooseFormat(format: Format) {
 // Size the preview, guides and export choices to the film's frame.
 function frameFilm() {
   select('orientation').value = shape
+  select('drawing-axis').value = lay
   const { width: w, height: h } = orientations[shape]
   if (canvas.width !== w || canvas.height !== h) {
     canvas.width = w
@@ -2437,10 +2521,25 @@ function orient(next: Orientation, settled = true) {
   select('orientation').value = next
   if (before === next) return
   shape = next
-  if (view && !tracking) view = reorient(view, before, next)
+  if (view && !tracking) view = reorient(view, before, next, lay)
   frameFilm()
   showView()
   if (settled) applySettings('orientation')
+}
+// Lay the drawing across or along the tray. The camera moves round to
+// keep it upright, and an open photo is fitted again for the next drawing.
+function layDrawing(next: Axis, settled = true) {
+  const before = lay
+  select('drawing-axis').value = next
+  if (before === next) return
+  lay = next
+  if (view && !tracking) view = reorient(view, shape, shape, before, next)
+  if (original) {
+    prepareImage()
+    if (photoDrawing === strokes) showSand()
+  }
+  showView()
+  if (settled) applySettings('drawing-axis')
 }
 function showKind(next: typeof kind) {
   kind = next

@@ -1,7 +1,7 @@
 import type { Story, Marker } from './story.ts'
 import { dock, exchangeAt } from './changer.ts'
 import { bowlView, cinematicTake, cinematicViews, pourTake, type CameraSubject, type ShotCue } from './cinematic.ts'
-import { fitHead, required, standOff, travel, views, viewsFor, type Move, type View } from './camera.ts'
+import { fitHead, required, standOff, travel, turn, views, viewsFor, type Axis, type Move, type View } from './camera.ts'
 import type { Orientation } from './delivery.ts'
 import { scale } from './film.ts'
 import { clamp, ease, mix, type Clock, type Elbow, type PivotPath, type Spindle } from './pivot.ts'
@@ -78,15 +78,17 @@ export function framing(
   subject: CameraSubject = 'pivot',
   story?: Story,
   orientation: Orientation = 'portrait',
+  axis: Axis = 'across',
 ): Take {
   const box = path.bounds()
   if (mode === 'film' || mode === 'follow')
-    return trackingTake(path, clock, box, mode === 'follow', elbow, move, seconds, orientation)
+    return trackingTake(path, clock, box, mode === 'follow', elbow, move, seconds, orientation, axis)
 
   // Keep the bowl pickup and preparation common to all the drawing films.
-  const opening = clock.lead ? trackingTake(path, clock, box, false, elbow, move, seconds, orientation) : undefined
-  if (!box && mode !== 'story') return opening ? pourTake(clock, move, seconds, opening, orientation) : () => viewsFor(orientation).crane
-  return cinematicTake(path, clock, box ?? { x0: 0, x1: width, y0: 0, y1: height }, mode, elbow, move, seconds, subject, opening, story, orientation)
+  const opening = clock.lead ? trackingTake(path, clock, box, false, elbow, move, seconds, orientation, axis) : undefined
+  if (!box && mode !== 'story')
+    return opening ? pourTake(clock, move, seconds, opening, orientation) : () => viewsFor(orientation, axis).crane
+  return cinematicTake(path, clock, box ?? { x0: 0, x1: width, y0: 0, y1: height }, mode, elbow, move, seconds, subject, opening, story, orientation, axis)
 }
 
 function trackingTake(
@@ -98,6 +100,7 @@ function trackingTake(
   move: Move,
   seconds: number,
   orientation: Orientation,
+  axis: Axis,
 ) {
   const { duration, firstContact, lead } = clock
   const poses = Array.from({ length: frames + 1 }, (_, i) => path.spindle((duration * i) / frames))
@@ -133,9 +136,10 @@ function trackingTake(
       ? 65
       : mix(mix(mix(52, wide, opening), close ? 104 : 159, reveal), mix(154, 85, pickup), preparing), orientation)
     const tilt = follow ? 47 : mix(mix(mix(39, 58, opening), 82, reveal), mix(54, 41, pickup), preparing)
-    const orbit = follow
+    // A drawing laid along the tray is filmed from its right end.
+    const orbit = turn(axis) + (follow
       ? -12
-      : bend * mix(mix(mix(close ? -24 : -16, close ? -17 : -11, opening), 0, reveal), -13, preparing)
+      : bend * mix(mix(mix(close ? -24 : -16, close ? -17 : -11, opening), 0, reveal), -13, preparing))
     const offset = pourOnly ? 0 : 2.3 * opening * (1 - reveal) * bend
     const raw: View = {
       ...views.crane,

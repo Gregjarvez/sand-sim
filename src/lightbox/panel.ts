@@ -45,7 +45,7 @@ import { sandLevel } from '../audio/track.ts'
 import { chirps, fins, gazes, gestures } from './acting.ts'
 import { reactions } from './scout.ts'
 import { angles } from './story.ts'
-import { limits, moves, viewNames, type View } from './camera.ts'
+import { axes, limits, moves, viewNames, type View } from './camera.ts'
 import { materials, settings, trays } from './film.ts'
 import { cinematicViews } from './cinematic.ts'
 import { trackingViews } from './framing.ts'
@@ -451,6 +451,9 @@ export function mountPanel() {
             .map(([key, o]) => `<option value="${key}">${o.name}</option>`)
             .join('')}</select></div>
         <p id="orientation-note" class="note">Vertical for TikTok, Reels and Shorts. Landscape fills a YouTube or TV screen with the whole tray.</p>
+        <div class="field"><label for="drawing-axis">Drawing</label>
+          <select id="drawing-axis" aria-describedby="axis-note">${options(axes)}</select></div>
+        <p id="axis-note" class="note">Along the tray turns a photo so its top runs to the left end, and films it from the right end. A tall subject then fills a vertical film.</p>
         <p id="camera-note" class="note" hidden></p>
         <div id="camera-shots" class="chips" role="group" aria-label="Jump to shot" hidden></div>
       </div>
