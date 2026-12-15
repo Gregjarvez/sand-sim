@@ -192,19 +192,14 @@ export function interpret(pixels: Uint8ClampedArray, options: PhotoOptions, guid
     : options.regions === undefined && options.passes > 0 && options.reveal !== false ? found : undefined
   // Samples within a coarse pour of each zone, one bit per zone.
   const margins = zones && reach(zones.mask, Math.ceil(40 / scale), cols, rows)
-  // Strokes per pass, before and with detail. A local conversion spends
-  // them where the film shows a change: the base, broad blade sweeps,
-  // the 8 px pass that carries most of the picture, then the
-  // contour-guided micro pass. The 16 px pours and the 4 px pass took
-  // minutes for corrections nobody saw. A director's plan keeps every
-  // pass for its timed opening.
-  const [fixed, extra] = directed ? [[120, 120, 120, 120, 120], [400, 520, 610, 830, 480]]
-    : guidance ? [[100, 20, 120, 0, 60], [300, 60, 450, 0, 60]]
-      : [[100, 60, 100, 60], [350, 150, 350, 250]]
-  const budget = (pass: number) => Math.round(fixed[pass] + options.detail * extra[pass])
-  // Refinement passes for each setting of Refinements.
-  const refinements = guidance && !directed ? [1, 2, 4].slice(0, options.passes && options.passes + 1)
-    : Array.from({ length: options.passes }, (_, i) => i + 1)
+  // Strokes per pass, before and with detail. Every pass runs: the 16 px
+  // pours and the 4 px pass are what keep outlines crisp and the light
+  // clean, so a shorter film comes from fewer Refinements or less Detail.
+  const budget = (pass: number) => {
+    const extra = guidance ? [400, 520, 610, 830, 480][pass] : pass === 3 ? 880 : 400
+    return Math.round(120 + options.detail * extra)
+  }
+  const refinements = Array.from({ length: options.passes }, (_, i) => i + 1)
   // Walk neighbouring patches of similar required flow. Keep following
   // the same heading until a contour turns or the correction changes sign.
   function layer(pass: number, limit = budget(pass), before?: Float32Array, zone?: number) {
@@ -220,8 +215,6 @@ export function interpret(pixels: Uint8ClampedArray, options: PhotoOptions, guid
     const size = step * scale
     const fine = size === 2
     const opening = directed && pass === 0
-    // A local conversion's 16 px pass only clears, with the blade.
-    const sweeps = pass === 1 && !!guidance && !directed
     let start: Point | undefined,
       bestInterest = 0
     for (let i = 0; i < need.length; i++) {
@@ -270,7 +263,7 @@ export function interpret(pixels: Uint8ClampedArray, options: PhotoOptions, guid
       // fine structure within the subject, never individual grain noise.
       if (fine && contour + focus * Math.min(0.5, edge * 4) < 0.18) continue
       const diff = want - have
-      if ((spill || sweeps) && diff >= 0) continue
+      if (spill && diff >= 0) continue
       const change = Math.abs(Math.exp(-extinction * want) - Math.exp(-extinction * have))
       if (change < (pass === 0 ? 0.02 : 0.045 + (0.1 - options.detail * 0.09) / step) || Math.abs(diff) < 0.045)
         continue
@@ -366,12 +359,7 @@ export function interpret(pixels: Uint8ClampedArray, options: PhotoOptions, guid
     }
     // A finite detail budget keeps busy photographs playable. Strong,
     // connected edges take precedence over isolated low-contrast noise.
-    // A lone fine dab costs a full approach for a few pixels nobody sees
-    // in the film. Keep it only if it ranks with the connected paths.
-    const runs = paths.filter(p => p.stroke.points.length > 1).map(p => p.rank).sort((a, b) => a - b)
-    const tapFloor = pass >= 2 ? runs[Math.floor(runs.length / 2)] ?? 0 : 0
     const selected = paths
-      .filter(p => p.stroke.points.length > 1 || p.rank >= tapFloor)
       .sort((a, b) => b.rank - a.rank)
       .slice(0, limit)
       .map((p) => p.stroke)
@@ -419,7 +407,7 @@ export function interpret(pixels: Uint8ClampedArray, options: PhotoOptions, guid
       apply(layer(pass, pass === 1 ? first - earlyLifts : limit(pass), undefined, zone))
     // Each stage finishes its own fine detail, so a late reveal stays last.
     if (contours) {
-      if (!refinements.includes(4)) apply(layer(4, limit(4), undefined, zone))
+      apply(layer(4, limit(4), undefined, zone))
       const within = (stroke: Stroke) => zone === undefined || zoneOf(stroke) === zone
       const dark = contours.dark.filter(within),
         light = contours.light.filter(within)
@@ -431,7 +419,7 @@ export function interpret(pixels: Uint8ClampedArray, options: PhotoOptions, guid
   }
   const contours =
     guidance && options.passes === 3 && options.detail > 0
-      ? traceContours(guidance, luma, options.detail, options.texture, directed ? 360 : 200)
+      ? traceContours(guidance, luma, options.detail, options.texture)
       : undefined
   // A contour belongs to the zone holding most of its points.
   function zoneOf(stroke: Stroke) {
