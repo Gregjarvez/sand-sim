@@ -1,6 +1,26 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { assessSandFit, isGoodFit, refineSandFit } from '../src/lightbox/suitability.ts'
+import { assessSandFit, fitVersion, isGoodFit, isStaleFit, refineSandFit } from '../src/lightbox/suitability.ts'
+
+function makeColourImage(w, h, paint) {
+  const data = new Uint8ClampedArray(w * h * 4)
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const [r, g, b] = paint(x, y, w, h)
+      const i = (y * w + x) * 4
+      data[i] = r
+      data[i + 1] = g
+      data[i + 2] = b
+      data[i + 3] = 255
+    }
+  }
+  return data
+}
+
+// A ring outline, like a cat's head in a colouring page, drawn in ink on paper.
+function ringLine(x, y, cx, cy, r) {
+  return Math.abs(Math.hypot(x - cx, y - cy) - r) < 1.2
+}
 
 function makeImage(w, h, paint) {
   const data = new Uint8ClampedArray(w * h * 4)
@@ -46,7 +66,66 @@ test('mostly black slab with no highlights scores low', () => {
   const pixels = makeImage(w, h, (x, y) => (x > 50 && x < 70 && y > 35 && y < 45 ? 0.25 : 0.05))
   const fit = assessSandFit(pixels, w, h)
   assert.equal(isGoodFit(fit), false)
-  assert.ok(fit.reasons.includes('Few highlights'))
+  assert.equal(fit.label, 'Too dark')
+  assert.ok(fit.reasons.includes('Mostly dark'))
+})
+
+test('dark line art on white scores as a strong fit, not washed out', () => {
+  const w = 150, h = 102
+  const pixels = makeImage(w, h, (x, y) =>
+    ringLine(x, y, 75, 50, 30) || ringLine(x, y, 64, 44, 4) || ringLine(x, y, 86, 44, 4) || (y === 62 && x > 68 && x < 82)
+      ? 0.05
+      : 0.98,
+  )
+  const fit = assessSandFit(pixels, w, h)
+  assert.equal(fit.tier, 'strong', `got ${fit.label} · ${fit.score}`)
+  assert.ok(fit.reasons.includes('Dark lines on a light ground'))
+})
+
+test('the same line art in white on black is flagged and scored low', () => {
+  const w = 150, h = 102
+  const pixels = makeImage(w, h, (x, y) =>
+    ringLine(x, y, 75, 50, 30) || ringLine(x, y, 64, 44, 4) || ringLine(x, y, 86, 44, 4) || (y === 62 && x > 68 && x < 82)
+      ? 0.98
+      : 0.02,
+  )
+  const fit = assessSandFit(pixels, w, h)
+  assert.equal(isGoodFit(fit), false)
+  assert.ok(fit.score < 38, `expected < 38, got ${fit.score}`)
+  assert.equal(fit.label, 'Light lines on black')
+})
+
+test('pale sketch lines on white are flagged as faint', () => {
+  const w = 150, h = 102
+  const pixels = makeImage(w, h, (x, y) => (ringLine(x, y, 75, 50, 30) ? 0.8 : 0.96))
+  const fit = assessSandFit(pixels, w, h)
+  assert.equal(isGoodFit(fit), false)
+  assert.ok(fit.reasons.includes('Faint lines'))
+})
+
+test('a subject set apart only by colour is flagged', () => {
+  const w = 150, h = 102
+  // A red disc on green leaves of the same brightness, with soft texture.
+  const pixels = makeColourImage(w, h, (x, y) => {
+    const wobble = 10 * Math.sin(x / 5) * Math.cos(y / 6)
+    return Math.hypot(x - 75, y - 51) < 30 ? [220 + wobble, 90, 70] : [70, 140 + wobble, 60]
+  })
+  const fit = assessSandFit(pixels, w, h)
+  assert.equal(isGoodFit(fit), false)
+  assert.ok(fit.reasons.includes('Subject differs only in colour'), fit.reasons.join(', '))
+  assert.match(fit.suggestion, /not colour/)
+
+  // The same shapes in light and dark are not.
+  const tonal = makeColourImage(w, h, (x, y) => (Math.hypot(x - 75, y - 51) < 30 ? [40, 30, 30] : [230, 235, 225]))
+  assert.ok(!assessSandFit(tonal, w, h).reasons.includes('Subject differs only in colour'))
+})
+
+test('scores from an earlier formula are stale', () => {
+  const fresh = assessSandFit(makeImage(40, 30, (x) => x / 40), 40, 30)
+  assert.equal(fresh.version, fitVersion)
+  assert.equal(isStaleFit(fresh), false)
+  assert.equal(isStaleFit({ ...fresh, version: undefined }), true)
+  assert.equal(isStaleFit(undefined), true)
 })
 
 test('dense pixel-level noise is penalized as busy texture', () => {
