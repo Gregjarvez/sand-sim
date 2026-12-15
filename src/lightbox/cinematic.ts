@@ -359,6 +359,10 @@ export function cinematicTake(
         const supplies = event && bowlView(event, p * duration - firstContact)
         return travel(supplies ?? view, motion, seconds * p, p)
       }
+    } else if (name === 'Reveal' && end < 1 && !story?.markers) {
+      // Keep the whole evolving picture in view during a chapter break.
+      // Only the closing shot pushes in on the final photo's subject.
+      camera = () => presets.crane
     } else if (name === 'Reveal' && close) {
       const framing = push(start)
       camera = (p) => travel(framing(p), movement ?? 'still', seconds * p, p)

@@ -1,3 +1,4 @@
+import { momentum } from './blade.ts'
 import { trayHistory } from './tray-history.ts'
 import {
   binCount,
@@ -16,6 +17,7 @@ export type Sweep = {
   b: Pad
   pressure: number
   angle: number
+  velocity?: number
   tool: 'finger' | 'palm' | 'blend'
 }
 export { wakeSteps }
@@ -146,7 +148,8 @@ export async function createTray(
           words[at + 11] = Math.imul(2654435761, base + i)
           words[at + 12] = kind[tool]
           data[at + 13] = sweep.angle
-        } else words.fill(0, at + 4, at + 14)
+          data[at + 14] = sweep.velocity === undefined ? -1 : momentum(sweep.velocity)
+        } else words.fill(0, at + 4, at + 15)
         pass.setBindGroup(0, forward, [offset])
         pass.setPipeline(predict)
         pass.dispatchWorkgroups(nx, ny)

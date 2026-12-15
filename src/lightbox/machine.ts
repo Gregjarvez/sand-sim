@@ -74,8 +74,9 @@ export function drive(path: (t: number) => Pose | undefined, t: number): Rig {
   const heading = Math.atan2(after.y - before.y - 0.8 * Math.cos(rest), after.x - before.x + 0.8 * Math.sin(rest))
   // Turned across its travel, the blade clears a track as wide as the mark.
   const across = Math.asin(clamp((2 * pose.radius) / blade))
-  let c = Math.cos(heading + across),
-    s = Math.sin(heading + across)
+  const direction = pose.bladeAngle ?? heading + across
+  let c = Math.cos(direction),
+    s = Math.sin(direction)
   // Near the rim the blade turns alongside it, so that neither end swings
   // into the frame. In a corner it favours the long rail.
   const roomX = clamp(Math.min(pose.x, width - pose.x) / (blade / 2))

@@ -22,6 +22,9 @@ export type Stroke = {
   tip?: Tip
   speed?: number
   pressure?: number
+  hold?: number
+  // Keyframes at equal intervals of arc length. The blade's long axis is measured in radians from +X.
+  expression?: { pressure?: number[]; angle?: number[] }
 }
 // Move a drawing composed for another tray onto this one. Contacts keep
 // their proportions, down to the narrowest a fingertip can draw.

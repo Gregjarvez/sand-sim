@@ -306,7 +306,13 @@ export function direct(
       if (!event.to) break
       const tool = event.to.attachment
       const depart = event.stops.at(-3)!
-      const start = i ? firstContact + event.cleared : firstContact
+      let start = i ? firstContact + event.cleared : firstContact
+      if (event.from?.parkedAt !== undefined) {
+        const lift = firstContact + event.cleared
+        if (!i) work(start, lift, event.from.attachment)
+        add(lift, 'Reveal')
+        start = firstContact + event.from.parkedAt + (event.from.hold ?? 0)
+      }
       const next = transfers[i + 1]
       const end = next?.to ? firstContact + next.cleared : path.lifted
       const wide = firstContact + depart.t + 0.08

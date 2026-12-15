@@ -30,6 +30,7 @@ export interface Pose extends Point {
   scoop?: Scoop
   serviceHeight?: number
   outlet?: number
+  bladeAngle?: number
 }
 
 export type Contact = Point & {
@@ -51,6 +52,11 @@ export type Contact = Point & {
   precision: number
   touch: number
   tangent?: Point
+  hold?: number
+  parkedAt?: number
+  // Physical speed in tray pixels per second, before any film retiming.
+  velocity?: number
+  angle?: number
 }
 const mix = (a: number, b: number, t: number) => a + (b - a) * t
 const dist = (a: Point, b: Point) => Math.hypot(b.x - a.x, b.y - a.y)
@@ -96,6 +102,13 @@ function timeStroke(path: Contact[], start: number, speed: number) {
   }
 }
 
+function profile(values: number[] | undefined, progress: number, fallback: number) {
+  if (!values?.length) return fallback
+  const pos = progress * (values.length - 1)
+  const i = Math.floor(pos)
+  return mix(values[i], values[i + 1] ?? values[i], pos - i)
+}
+
 function travel(a: Contact, b: Contact) {
   // Opening the fingers and moving the pad into the palm also takes time,
   // even when the two marks are at the same place on the glass.
@@ -108,7 +121,8 @@ export const fallTime = 0.09
 export function gestures(strokes: Stroke[]) {
   let dose = 0
   const samples: Contact[] = []
-  for (const { points, radius, tool, action, material, clump, tip = 'stylus', speed = 1, pressure = 1 } of strokes) {
+  for (const stroke of strokes) {
+    const { points, radius, tool, action, material, clump, tip = 'stylus', speed = 1, pressure = 1, expression, hold } = stroke
     if (!points.length) continue
     // Keep the shape of the contact fixed for a whole stroke.
     const palm = Number(radius >= (tool === 'palm' ? 28 : 40))
@@ -137,13 +151,14 @@ export function gestures(strokes: Stroke[]) {
     if (previous)
       first.t =
         previous.t +
+        (previous.hold ?? 0) +
         travel(previous, first) +
         (previous.start ? 0.095 : 0.018) +
         (previous.action === 'pour' ? fallTime : 0)
     samples.push(first)
     // Retain the exact distance sampling of the editor, including
     // lighter touches that take twice as many passes over each patch.
-    const spacing = action ? 0.24 : pressure < 0.55 ? 0.145 : 0.29
+    const spacing = action ? 0.24 : expression ? 0.2 : pressure < 0.55 ? 0.145 : 0.29
     const pickup = !action && pressure < 0.55 ? 1 - Math.sqrt(1 - pressure) : pressure
     let pending = 0
     for (let i = 1; i < points.length; i++) {
@@ -176,15 +191,25 @@ export function gestures(strokes: Stroke[]) {
       }
       pending -= len
     }
-    if (action && points.length > 1) {
+    if ((action || expression) && points.length > 1) {
       const [x, y, weight = 1] = points.at(-1)!
       const prev = samples.at(-1)!
       if (Math.hypot(prev.x - x, prev.y - y) > 0.01)
         samples.push({ ...first, x, y, r: radius * weight, start: false })
     }
+    // Plan an expressive mark on its own clock. Converting an image in
+    // batches must produce exactly the same velocities as a full replay.
+    const offset = expression ? first.t : 0
+    if (expression) first.t = 0
     timeStroke(samples, start, speed)
     const end = samples.length - 1
-    const span = samples[end].t - first.t
+    if (hold && hold > 0) samples[end].hold = hold
+    let pathLength = 0
+    if (expression) {
+      for (let i = start + 1; i <= end; i++) pathLength += dist(samples[i - 1], samples[i])
+    }
+    let along = 0
+    let wristDelay = 0
     // Continue the trailing direction briefly after lifting, and line
     // up the pad with the next mark before landing. Taps have no tangent.
     if (end > start) {
@@ -200,7 +225,14 @@ export function gestures(strokes: Stroke[]) {
     }
     for (let i = start; i < samples.length; i++) {
       const point = samples[i]
-      point.touch = pressure * (0.4 + 0.6 * Math.min(1, point.r / radius))
+      let bladeAxis: number | undefined
+      if (expression) {
+        if (i !== start) along += dist(samples[i - 1], point)
+        const u = pathLength ? along / pathLength : 0
+        point.pressure = Math.max(0, Math.min(1, profile(expression.pressure, u, pressure)))
+        if (expression.angle?.length) bladeAxis = profile(expression.angle, u, 0)
+      }
+      point.touch = (expression ? point.pressure : pressure) * (0.4 + 0.6 * Math.min(1, point.r / radius))
       if (action === 'pour') {
         const length = i === start ? point.r * 0.92 : dist(samples[i - 1], point)
         dose += point.touch * point.r * length
@@ -210,11 +242,31 @@ export function gestures(strokes: Stroke[]) {
       // earlier pushes. For a symmetric rake the shortest turn is modulo pi.
       const a = samples[Math.max(start, i - 1)]
       const b = i === start && i < end ? samples[i + 1] : point
-      const angle = Math.atan2(b.y - a.y, b.x - a.x)
-      const turn = tip === 'rake' ? Math.PI : 2 * Math.PI
+      const across = tip === 'rake' || (tool === 'palm' && expression)
+      const angle = across && bladeAxis !== undefined ? bladeAxis - Math.PI / 2 : Math.atan2(b.y - a.y, b.x - a.x)
+      const turn = across ? Math.PI : 2 * Math.PI
       point.heading = i === start ? angle : angle + turn * Math.round((a.heading - angle) / turn)
-      // Small taps and short hatching strokes need a steeper index.
-      point.precision = (1 - palm) / (1 + (span / 0.32) ** 2)
+      if (expression) {
+        point.angle = point.heading + Math.PI / 2
+        // Limit the spindle to one full turn per second. A tight corner
+        // slows the reach, and that slower contact also drives the sand.
+        point.t += wristDelay
+        if (across && i > start) {
+          const rotation = Math.abs(point.heading - a.heading) / (2 * Math.PI)
+          const wait = Math.max(0, a.t + rotation - point.t)
+          point.t += wait
+          wristDelay += wait
+        }
+        const dt = point.t - a.t
+        point.velocity = dt > 0 ? dist(a, point) / dt : 0
+      }
+    }
+    // Small taps and short hatching strokes need a steeper index.
+    const span = samples[end].t - first.t
+    const precision = (1 - palm) / (1 + (span / 0.32) ** 2)
+    for (let i = start; i <= end; i++) {
+      samples[i].precision = precision
+      samples[i].t += offset
     }
   }
   const first = samples[0],
@@ -222,7 +274,7 @@ export function gestures(strokes: Stroke[]) {
   const intro = first ? 0.36 : 0
   const outro = 0.78
   const hold = 0.09
-  const duration = intro + (last?.t ?? 0) + hold + outro + 1.65
+  const duration = intro + (last?.t ?? 0) + hold + outro + 1.65 + (last?.hold ?? 0)
 
   // Sample in absolute time so a seek and a continuous pass give the same
   // pose. Airborne reaches accelerate and settle along shallow curved arcs.
@@ -232,6 +284,7 @@ export function gestures(strokes: Stroke[]) {
       const u = t < 0 ? -t / intro : Math.max(0, t - last.t - hold) / outro
       const f = smooth(Math.min(1, Math.max(0, u)))
       return {
+        bladeAngle: a.tool === 'palm' ? a.angle : undefined,
         outlet: a.action === 'pour' ? 1 - f : 0,
         x: mix(a.x, t < 0 ? a.x + 93 : width + 40, f),
         y: mix(a.y, t < 0 ? a.y + 136 : Math.min(home.y + 110, a.y + 1070), f),
@@ -255,6 +308,7 @@ export function gestures(strokes: Stroke[]) {
       const begin = b.resume ?? a.t
       const f = Math.max(0, (t - begin) / (b.t - begin))
       return {
+        bladeAngle: a.tool === 'palm' && a.angle !== undefined && b.angle !== undefined ? mix(a.angle, b.angle, f) : undefined,
         outlet: Number(a.action === 'pour'),
         x: mix(a.x, b.x, f),
         y: mix(a.y, b.y, f),
@@ -275,7 +329,12 @@ export function gestures(strokes: Stroke[]) {
     const bend = 16 * u * u * (1 - u) * (1 - u)
     const lead = bend * Math.min(38, 3 + 0.135 * d)
     const carry = (axis: 'x' | 'y') => lead * ((1 - u) * (a.tangent?.[axis] ?? 0) - u * (b.tangent?.[axis] ?? 0))
+    const from = a.tool === 'palm' ? a.angle : undefined
+    const to = b.tool === 'palm' ? b.angle : undefined
+    const turn = (to ?? 0) - (from ?? 0)
     return {
+      bladeAngle: from !== undefined && to !== undefined
+        ? from + f * (turn - Math.PI * Math.round(turn / Math.PI)) : from ?? to,
       outlet: mix(Number(a.action === 'pour'), Number(b.action === 'pour'), f),
       x: mix(a.x, b.x, f) + bend * (b.y - a.y) * 0.076 + carry('x'),
       y: mix(a.y, b.y, f) - bend * (b.x - a.x) * 0.069 + carry('y'),

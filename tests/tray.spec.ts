@@ -42,6 +42,21 @@ test('Kare tray conserves grains, banks and settles after lift, and resumes exac
           [174, 64],
         ],
       })
+      async function blade(angle: number) {
+        const mark = { ...stroke(1), tool: 'palm' as const, radius: 22, expression: { angle: [angle] } }
+        const { steps } = sweeps(gestures([mark]).samples)
+        tray.advance(steps, 0, steps.length)
+        const data = await read()
+        tray.reset()
+        let shoulder = 0
+        for (let i = 0; i < data.length; i += 4) {
+          const dy = Math.abs(data[i + 1] - 64)
+          if (data[i] > 46 && data[i] < 146 && dy > 10 && dy < 17) shoulder++
+        }
+        return shoulder
+      }
+      const broad = await blade(Math.PI / 2)
+      const narrow = await blade(0)
       const { steps: light } = sweeps(gestures([stroke(0.25)]).samples)
       tray.advance(light, 0, light.length)
       const graze = await read()
@@ -115,6 +130,8 @@ test('Kare tray conserves grains, banks and settles after lift, and resumes exac
         if (Math.abs(settled[i + 1] - 64) < 25 && settled[i + 2] > initial[i + 2] + 1) banks++
       }
       return {
+        broad,
+        narrow,
         lost,
         fallen,
         banks,
@@ -128,6 +145,7 @@ test('Kare tray conserves grains, banks and settles after lift, and resumes exac
       device.destroy()
     }
   })
+  expect(result.broad).toBeLessThan(result.narrow / 2)
   expect(result.lost).toBe(0)
   expect(result.firm).toBeLessThan(result.before / 20)
   expect(result.light).toBeGreaterThan(result.firm)

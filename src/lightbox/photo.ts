@@ -5,7 +5,8 @@ import { traceContours } from './contours.ts'
 import { tones } from './tone.ts'
 import { toolFor } from './changer.ts'
 import { gestures } from './gesture.ts'
-import { grains, bareSeed } from './grains.ts'
+import { artist } from './artist.ts'
+import { applyContact, grains, bareSeed } from './grains.ts'
 import { layerOrder, mineral, pigment } from './mineral.ts'
 import { revealZones } from './reveal.ts'
 import { height, width, randomSource, type Stroke, type Point } from './sand.ts'
@@ -18,6 +19,7 @@ export const aiCols = width / 2,
 export type Guidance = { focus: Float32Array; contour: Float32Array }
 
 export type PhotoOptions = {
+  previous?: Stroke[]
   marks?: Stroke[]
   palette?: PhotoPalette
   regions?: Region[]
@@ -166,19 +168,18 @@ export function interpret(pixels: Uint8ClampedArray, options: PhotoOptions, guid
       error += Math.abs(Math.exp(-extinction * measured[i]) - Math.exp(-extinction * target[i]))
     errors.push(error / target.length)
   }
+  function simulate(batch: Stroke[]) {
+    const samples = gestures(batch).samples
+    for (let i = 0; i < samples.length; i++) applyContact(bed, samples[i], samples[i - 1] ?? samples[i])
+  }
+  // Reconstruct the same tray and random sequence as playback. Only the
+  // newly planned gestures go back to the editor, never the prefix.
+  if (options.previous?.length) {
+    simulate(options.previous)
+    measure(false)
+  }
   function apply(batch: Stroke[], record = true) {
-    let lastX = 0,
-      lastY = 0
-    for (const s of gestures(batch).samples) {
-      // Simulate each contact exactly as playback does, so the passes
-      // that follow correct the banks a blade or stylus leaves behind.
-      if (s.action === 'lift') bed.push(s.x, s.y, s.r, 0, 0, 'finger', s.touch, true)
-      else if (s.action === 'pour')
-        bed.sprinkle(s.x, s.y, s.r, s.start ? 0 : Math.hypot(s.x - lastX, s.y - lastY), s.touch, s.attachment, undefined, s.material)
-      else bed.push(s.x, s.y, s.r, s.start ? 0 : s.x - lastX, s.start ? 0 : s.y - lastY, s.tool, s.pressure)
-      lastX = s.x
-      lastY = s.y
-    }
+    simulate(batch)
     strokes.push(...batch)
     measure(record)
   }
@@ -354,7 +355,15 @@ export function interpret(pixels: Uint8ClampedArray, options: PhotoOptions, guid
       }
       if (tint?.cells[i] && !lift) stroke.material = tint.material
       // Short carving visits between the base pours keep to one tool.
-      if (lift && !before) clearWith(stroke, size)
+      if (lift && !before) {
+        clearWith(stroke, size)
+        // Start transformations with broad connected sweeps through excess
+        // sand. The next measurement sees their banks before adding detail.
+        if (options.previous?.length && pass === 0 && stroke.tool === 'palm') {
+          const force = Math.min(1, mean * 1.2)
+          Object.assign(stroke, artist('sweep', points, radius, { pressure: [force * 0.7, force, force, force * 0.65] }))
+        }
+      }
       paths.push({ stroke, rank: rank / Math.sqrt(points.length) })
     }
     // A finite detail budget keeps busy photographs playable. Strong,

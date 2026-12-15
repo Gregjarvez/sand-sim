@@ -1,3 +1,4 @@
+import { sceneTimes } from './composition.ts'
 import { fullBowls } from './reservoir.ts'
 import type { Story } from './story.ts'
 import { backlight, type Backlight } from './backlight.ts'
@@ -86,6 +87,7 @@ export async function replay(
   let strokes: Stroke[] = []
   let motion = gestures([])
   let film = timeline(motion, settings.pour)
+  let scenes: ReturnType<typeof sceneTimes> = []
   let arm = pivotPath(motion.samples, film)
   let axes = bridgeAxes(film.pose)
   let take: ReturnType<typeof framing> | undefined
@@ -215,6 +217,7 @@ export async function replay(
       extra = turn.end - (settings.cue === 'reveal' && dial ? dial.start : turn.start) + 0.6 + 2.5
     }
     film = timeline(motion, !bare && settings.pour, usesPivot(settings), settings.feed, tools, dial, extra, glows)
+    scenes = sceneTimes(strokes, motion.samples, film.firstContact, film.duration)
     activeBed().load(motion.samples, edit)
     arm = pivotPath(
       motion.samples,
@@ -295,6 +298,11 @@ export async function replay(
       if (rack) return rack
     }
     if (preview.inspect && pivot) return inspectView(pivot)
+    // Give each completed scene a full-tray reveal in the automatic cut.
+    // An explicitly edited camera track always wins.
+    if (!film.toolPlan && settings.tracking === 'story' && !settings.story?.markers &&
+      scenes.some(scene => scene.reveal < 1 && progress >= scene.from && progress < scene.from + scene.hold / film.duration))
+      return viewsFor(settings.orientation, settings.axis).crane
     if (take) return take(progress)
     return travel(settings.view, move, seconds * progress, progress)
   }
@@ -568,6 +576,9 @@ export async function replay(
     },
     get lead() {
       return film.lead
+    },
+    get scenes() {
+      return scenes
     },
     get duration() {
       return film.duration

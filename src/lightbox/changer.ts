@@ -105,6 +105,14 @@ export function schedule(samples: Contact[], head: Head, pourHeight: number, fal
     if (from) stop(origin, from.guided ? from.guided.close - start + drain : 0.085, 'Lift')
     stop({ ...origin, z: clear }, 0.23, 'Lift')
     const cleared = t
+    // A chapter break clears the picture before changing tools. The pause
+    // has real duration even when both scenes use the same attachment.
+    if (from?.hold && to) {
+      waypoint(park.x, park.y)
+      from.parkedAt = t
+      if (bridge) nozzle = Number(to.action === 'pour')
+      stop({ ...park, z: clear }, from.hold, 'Park')
+    }
     if (!bridge && from?.attachment !== to?.attachment) {
       if (from) visit(from.attachment, false)
       if (to) visit(to.attachment, true)
@@ -140,7 +148,7 @@ export function schedule(samples: Contact[], head: Head, pourHeight: number, fal
     const dose = (s.dose ?? 0) - (prev?.dose ?? 0)
     const kind = s.material ?? fallback
     const refill = s.action === 'pour' && (tank.material !== kind || dose > tank.held)
-    if (refill || (!bridge && s.attachment !== prev?.attachment)) {
+    if (prev?.hold || refill || (!bridge && s.attachment !== prev?.attachment)) {
       const end = transfer(prev, s, refill ? kind : undefined)
       if (prev && !s.start) {
         // Resume at the closed gate, retaining the original segment time.

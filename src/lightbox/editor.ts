@@ -1,3 +1,8 @@
+import { sequenceEditor } from '../studio/sequenceEditor.ts'
+import { artist, techniqueWidths, type TechniqueName } from './artist.ts'
+import { appendScene, compose, compositionTitle, finishScene } from './composition.ts'
+import { performanceScenes, performanceTitle } from './performance.ts'
+import { sceneEditor } from './sceneEditor.ts'
 import { backlight, diffuser, warmLight } from './backlight.ts'
 import { extendEdges } from './edges.ts'
 import { crescent } from './crescent.ts'
@@ -445,6 +450,12 @@ function showShots() {
     item.setAttribute('aria-current', String(item.textContent === shots[index].name))
 }
 let settling = 0
+const showScenes = sceneEditor(get('scene-list'), at => seek(at), ({ title, end, hold }) => {
+  const updated = finishScene(strokes, title, hold, end)
+  replace({ strokes: updated, bare, story })
+  const cue = art.scenes.find(scene => scene.end === end)
+  if (cue) seek(cue.reveal)
+})
 function draw(at: number, editing = false, elapsed?: number, clock?: number) {
   if (settling && elapsed === undefined) {
     cancelAnimationFrame(settling)
@@ -499,6 +510,7 @@ function draw(at: number, editing = false, elapsed?: number, clock?: number) {
     get('read3').textContent = Math.round(z / scale) + (extension === undefined ? ' mm lift' : ' mm gap')
   }
   showShots()
+  showScenes(art.scenes, position, screenTime, timing)
   input('position').value = String(timing?.holds ? playhead / runtime() : position)
   updateRange(input('position'))
   get('clock').textContent = formatTime(playhead) + ' / ' + formatTime(runtime())
@@ -766,7 +778,18 @@ function refresh() {
   input('position').disabled = empty
   toggle('valley', study === 'valley' && !inking)
   toggle('crescent', study === 'crescent' && !inking)
-  toggle('bare', bare && !study)
+  const title = compositionTitle(strokes)
+  toggle('performance', title === performanceTitle && !inking)
+  toggle('bare', bare && !study && !title)
+  const layered = bare && !!strokes.length
+  if (original) describeMethod()
+  button('next-photo').hidden = !layered
+  button('finish-scene').hidden = !layered || art.scenes.at(-1)?.end === strokes.length - 1
+  button('finish-scene').textContent = 'Finish scene ' + (art.scenes.length + 1)
+  get('scene-note').hidden = !layered
+  get('scene-note').textContent = title
+    ? 'Select a time to see the reveal. Edit a name or hold, then draw on this tray or transform it with a photo.'
+    : 'Keep this drawing as the first scene. Continue with Draw a path or transform it with a photo.'
   get('opening').hidden = bare
   for (const option of select('contact').options)
     if (option.value === 'pour' || option.value === 'lift') option.disabled = !bare
@@ -788,8 +811,9 @@ function refresh() {
   button('ink').querySelector('span')!.textContent = inking ? 'Done drawing' : 'Draw a path'
   toggle('ink', inking)
   get('hint').hidden = !inking
+  get('gesture-field').hidden = !inking
   get('contact-label').hidden = !inking && !!recipe
-  const filmMode = !inking && (inspecting || (!guide && (!!recipe || !!study)))
+  const filmMode = !inking && (inspecting || (!guide && (!!recipe || !!study || !!title)))
   canvas.classList.toggle('watch', filmMode)
   canvas.setAttribute(
     'aria-label',
@@ -815,6 +839,8 @@ const exampleNames: Record<Pattern, string> = { bloom: 'Bloom', river: 'Moon Riv
 let exporting = ''
 // A short name for the drawing, used in the header and in file names.
 function drawingTitle() {
+  const title = compositionTitle(strokes)
+  if (title) return title
   if (study === 'valley') return 'Valley'
   if (study === 'crescent') return 'Crescent'
   if (inking && recipe) return 'New drawing'
@@ -855,7 +881,7 @@ function replace(next: Drawing, action: 'edit' | 'undo' | 'redo' | 'demo' = 'edi
     input('size').value = '82'
     input('pressure').value = '45'
   } else if (!bare && ['pour', 'lift'].includes(select('contact').value)) select('contact').value = 'finger'
-  if (recipe || action === 'demo' || action === 'edit') inking = false
+  if (recipe || compositionTitle(strokes) || action === 'demo' || action === 'edit') inking = false
   showTool(recipe)
   art.reset(strokes, 'replace', bare)
   showSolver()
@@ -877,6 +903,23 @@ button('bare').onclick = () => {
   if (pointer !== undefined) return
   replace({ strokes: [], bare: true })
   button('ink').click()
+}
+function startComposition(marks: Stroke[]) {
+  if (pointer !== undefined) return
+  if (guide) showGuide()
+  replace({
+    strokes: marks, bare: true,
+    controls: {
+      orientation: 'landscape', format: 'landscape', 'drawing-axis': 'across',
+      machine: 'true', mechanism: 'pivot', material: 'river',
+      camera: select('camera').disabled ? 'flat' : 'story',
+    },
+  }, 'demo')
+}
+button('performance').onclick = () => startComposition(compose(performanceTitle, performanceScenes()))
+button('finish-scene').onclick = () => {
+  if (!bare || !strokes.length || pointer !== undefined) return
+  replace({ strokes: finishScene(strokes, 'Scene ' + (art.scenes.length + 1)), bare, story })
 }
 button('crescent').onclick = () => {
   if (pointer !== undefined) return
@@ -1366,8 +1409,28 @@ button('lift').onclick = () => {
   animate(start)
 }
 
+const gesture = select('gesture')
+for (const name of Object.keys(techniqueWidths) as TechniqueName[]) {
+  const option = new Option(name[0].toUpperCase() + name.slice(1), name)
+  option.dataset.pour = String(artist(name, [], 1).action === 'pour')
+  gesture.add(option)
+}
+gesture.onchange = () => {
+  const kind = gesture.value as TechniqueName
+  if (kind) {
+    const mark = artist(kind, [], 1)
+    select('contact').value = mark.action ?? mark.tool
+    tip = mark.tip ?? 'stylus'
+    input('size').valueAsNumber = techniqueWidths[kind]
+    input('pressure').valueAsNumber = Math.max(...mark.expression!.pressure!) * 100
+    input('clump').checked = false
+  }
+  showTool()
+}
 const brushes = document.querySelectorAll<HTMLButtonElement>('[data-tool]')
 function showTool(preset?: Recipe) {
+  for (const option of gesture.options) option.disabled = !bare && option.dataset.pour === 'true'
+  if (!inking || gesture.selectedOptions[0]?.disabled) gesture.value = ''
   input('size').max = recipe && !inking ? '52' : '220'
   if (preset) {
     tip = preset.tip
@@ -1383,7 +1446,7 @@ function showTool(preset?: Recipe) {
   get('nozzle-control').hidden = action !== 'pour' || input('clump').checked
   select('nozzle').value = toolFor({ tool: 'finger', action: 'pour', radius: input('size').valueAsNumber / 2 })
   get('brushes').hidden = action !== 'finger'
-  get('pressure-control').hidden = select('contact').value === 'blend'
+  get('pressure-control').hidden = action === 'blend' && !gesture.value
   get('width').textContent = input('size').value + ' px'
   get('force').textContent = input('pressure').value + '%'
   updateRange(input('size'))
@@ -1423,6 +1486,7 @@ function finishTuning() {
 }
 for (const b of brushes)
   b.onclick = () => {
+    gesture.value = ''
     tip = b.dataset.tool as Tip
     input('size').valueAsNumber = tipWidth[tip]
     retune()
@@ -1435,6 +1499,7 @@ select('nozzle').onchange = () => {
   showTool()
 }
 select('contact').onchange = () => {
+  gesture.value = ''
   const tool = select('contact').value
   input('size').valueAsNumber =
     tool === 'pour' ? 82 : tool === 'lift' ? 46 : tool === 'blend' ? 130 : tool === 'palm' ? 160 : tipWidth[tip]
@@ -1475,6 +1540,8 @@ const method = select('image-mode')
 const palette = select('image-palette')
 const provider = select('image-provider')
 const models = modelPicker()
+modelPicker('artist')
+sequenceEditor(startComposition)
 const direction = get<HTMLTextAreaElement>('image-brief')
 const photoRecords = new WeakMap<
   HTMLImageElement,
@@ -1554,13 +1621,20 @@ function showAnalysis(maps: Guidance, along = axis() === 'along') {
 function describeMethod() {
   const director = method.value === 'director'
   const ai = method.value !== 'classic'
-  convert.textContent = director ? 'Generate drawing & story' : 'Create drawing'
+  button('append-image').hidden = director || !bare || !strokes.length
+  const continuing = !button('append-image').hidden
+  convert.textContent = director ? 'Generate drawing & story' : continuing ? 'Replace drawing' : 'Create drawing'
+  convert.classList.toggle('primary', !continuing)
+  convert.classList.toggle('bordered', continuing)
+  button('append-image').classList.toggle('primary', continuing)
   get('image-method').textContent =
     (director
       ? 'Sends the photo, your direction and scene settings to ' + provider.selectedOptions[0].text + ' to plan the drawing and camera.'
       : ai
         ? 'Finds the subject and contours on this device.'
-        : 'Matches light and shade on this device.') + ' Replaces the drawing in one undoable step.'
+        : 'Matches light and shade on this device.') + (continuing
+        ? ' Transform keeps the film and reshapes its sand. Replace starts over. You can undo either choice.'
+        : ' Replaces the drawing in one undoable step.')
 }
 provider.addEventListener('change', describeMethod)
 function prepareImage() {
@@ -1633,6 +1707,7 @@ function fitPhoto(target: HTMLCanvasElement, lie: Axis) {
   upright.width = 0
 }
 function busyPhoto(busy: boolean) {
+  button('append-image').disabled = busy
   convert.disabled = button('reuse-plan').disabled = button('reuse-mono').disabled = button('review-cut').disabled = busy
   button('cancel-image').hidden = !busy
   button('close-image').disabled = button('trace').disabled = busy
@@ -1715,6 +1790,18 @@ button('cancel-image').onclick = () => {
   cancelPlan()
   report.textContent = 'Cancelled. Your drawing is unchanged.'
 }
+button('next-photo').onclick = () => {
+  if (pointer !== undefined) return
+  stop()
+  if (inking) leaveDrawing()
+  if (method.value === 'director') method.value = 'ai'
+  if (original) closePhoto()
+  showTab('photo')
+  input('photo').click()
+}
+button('append-image').onclick = () => {
+  if (bare && strokes.length && method.value !== 'director') createDrawing(undefined, undefined, axis(), true)
+}
 convert.onclick = () => method.value === 'director' ? void generatePhoto() : createDrawing()
 function reusePlan(oneSand: boolean) {
   if (!lastPlan) return
@@ -1789,7 +1876,7 @@ async function generatePhoto() {
   }
 }
 // seen is the axis the photo was shown on when the proposal was made.
-function createDrawing(proposal?: Answer, plan?: PhotoPlan, seen: Axis = plan?.axis ?? axis()) {
+function createDrawing(proposal?: Answer, plan?: PhotoPlan, seen: Axis = plan?.axis ?? axis(), append = false) {
   if (!original || pointer !== undefined || controller || planner || directing) return
   stop()
   const current = strokes, edit = story
@@ -1812,6 +1899,7 @@ function createDrawing(proposal?: Answer, plan?: PhotoPlan, seen: Axis = plan?.a
   }
   const options = {
     palette: scene.photoPalette,
+    previous: append ? current : undefined,
     marks: edits?.marks,
     material: (edits?.changes.material as Material | undefined) ?? settings().material,
     regions: edits?.regions,
@@ -1867,17 +1955,18 @@ function createDrawing(proposal?: Answer, plan?: PhotoPlan, seen: Axis = plan?.a
       return
     }
     if (!data.strokes.length) {
-      report.textContent = 'No dark marks detected. Try less contrast or a darker image.'
+      report.textContent = append ? 'The tray already matches this photo at this level of detail.'
+        : 'No dark marks detected. Try less contrast or a darker image.'
       return
     }
     if (guide) showGuide()
     art.configure(settings())
     saveSettings()
     replace({
-      strokes: data.strokes,
+      strokes: append ? appendScene(current, data.strokes) : data.strokes,
       bare: true,
       controls: edits?.changes,
-      story: { attention: ai && guidance ? attentionMap(guidance) : undefined, subject: data.subject },
+      story: append ? { ...edit, subject: data.subject, attention: undefined } : { attention: ai && guidance ? attentionMap(guidance) : undefined, subject: data.subject },
     })
     photoDrawing = strokes
     showSand()
@@ -1912,6 +2001,7 @@ function createDrawing(proposal?: Answer, plan?: PhotoPlan, seen: Axis = plan?.a
     const sands = scene.photoPalette === 'full' ? 'Colour match' : scene.photoPalette === 'natural' ? 'Natural'
       : scene.photoPalette === 'duo' ? 'Duotone' : materials[options.material] + (accent ? ' + ' + materials[accent] : '')
     report.textContent =
+      (append ? 'Added scene ' + art.scenes.length + ' · ' : '') +
       (proposal?.artist ? 'AI Director · ' : ai ? 'Local AI · ' : 'Classic · ') +
       sands + ' · ' +
       strokes.length.toLocaleString() +
@@ -2453,7 +2543,7 @@ canvas.onpointerdown = (e) => {
   }
   if (
     !inking &&
-    (inspecting || ((recipe || study) && !guide) || pressed('focus') || (frame && strokes.length && tracking))
+    (inspecting || ((recipe || study || compositionTitle(strokes)) && !guide) || pressed('focus') || (frame && strokes.length && tracking))
   ) {
     if (!button('replay').disabled) play()
     return
@@ -2476,6 +2566,13 @@ canvas.onpointerdown = (e) => {
   const action = bare && (choice === 'pour' || choice === 'lift') ? choice : undefined
   const tool = action ? 'finger' : (choice as Stroke['tool'])
   const mineral = select('pour-material').value as Material | ''
+  const preset = gesture.value ? artist(gesture.value as TechniqueName, [p], input('size').valueAsNumber / 2) : undefined
+  if (preset) {
+    const profile = preset.expression!.pressure!
+    const gain = input('pressure').valueAsNumber / (100 * Math.max(...profile))
+    preset.expression!.pressure = profile.map(p => p * gain)
+    preset.pressure = profile[0] * gain
+  }
   strokes = [
     ...strokes,
     {
@@ -2486,6 +2583,7 @@ canvas.onpointerdown = (e) => {
       tip: !action && choice === 'finger' ? tip : 'stylus',
       tool,
       pressure: tool === 'blend' ? 1 : input('pressure').valueAsNumber / 100,
+      ...preset,
       radius: input('size').valueAsNumber / 2,
     },
   ]
@@ -2519,6 +2617,13 @@ canvas.onlostpointercapture = (e) => {
     pointer = undefined
     fixed = undefined
     save()
+    // Gesture pressure and braking depend on the complete length. Replay
+    // the finished path once to replace the incremental pointer preview.
+    if (strokes.at(-1)?.expression) {
+      art.reset(strokes, 'replace', bare)
+      draw(1, true)
+      return
+    }
     if (art.backend === '2d' && (bare || strokes.at(-1)?.tip === 'rake')) {
       art.reset(strokes, 'lift')
       draw(1, true)
@@ -3007,6 +3112,16 @@ window.addEventListener('drop', (event) => {
   void openPhoto(file, false)
 })
 button('ink-done').onclick = () => button('ink').click()
+const sequence = get('performance').querySelector('.sequence')!
+const previewMarks: Stroke[] = []
+for (const part of performanceScenes()) {
+  const thumb = document.createElement('canvas')
+  thumb.width = 208
+  thumb.height = 141
+  previewMarks.push(...part.strokes)
+  paintThumb(thumb, previewMarks, true)
+  sequence.append(thumb)
+}
 // Paint each example as a small plan of its strokes.
 for (const name of examples) paintThumb(document.querySelector(`[data-thumb=${name}]`)!, pattern({ ...firstDrawing, pattern: name }), false)
 paintThumb(document.querySelector('[data-thumb=valley]')!, valley(), true)

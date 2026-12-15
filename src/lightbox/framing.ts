@@ -46,7 +46,9 @@ export function rackView(clock: Clock, time: number): View | undefined {
   const change = exchangeAt(clock.toolPlan, t)
   if (!change) return
   const { stops, from, to } = change.event
-  const approach = stops.find((s) => s.phase === 'Approach')!
+  const approach = stops.find((s) => s.phase === 'Approach')
+  // A chapter break can park the current tool without visiting the rack.
+  if (!approach || (from?.parkedAt !== undefined && t < from.parkedAt + (from.hold ?? 0))) return
   const departure = stops.at(-3)!
   if (t > departure.t + 0.11) return
   const supplies = bowlView(change.event, t)
