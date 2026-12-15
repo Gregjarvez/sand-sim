@@ -4,7 +4,7 @@ import { scale } from './film.ts'
 import { preparation, release, spoutAt, streamDuration } from './prelude.ts'
 import { turntable } from './reservoir.ts'
 import { dock, type Exchange } from './changer.ts'
-import { cues, direct, followsStory, type Story, type Marker, type Cue, type Subject } from './story.ts'
+import { cues, direct, followsStory, glide, type Story, type Marker, type Cue, type Subject } from './story.ts'
 import { clamp, ease, mix, visorHeight, type Clock, type Elbow, type PivotPath } from './pivot.ts'
 import { storyCamera } from './storyCamera.ts'
 import { height, width } from './sand.ts'
@@ -33,6 +33,8 @@ const closeUp = { tilt: 30, distance: 28, lens: 50, stop: 5, z: 0.4, roll: 0 }
 // ordinary Detail framing.
 const followLimit = 34
 type Shot = keyof typeof compositions
+// A camera move and the part of the film it plays over.
+type Motion = { move: Move; from: number; to: number; amount: number }
 type Bounds = NonNullable<ReturnType<PivotPath['bounds']>>
 const cm = 10 * scale
 const panHz = 30
@@ -178,7 +180,18 @@ export function cinematicTake(
   const centreX = (box.x0 + box.x1 - width) / (2 * cm)
   const centreY = (height - box.y0 - box.y1) / (2 * cm)
 
-  function compose(kind: Shot, start: number, end: number, motion = move) {
+  const whole: Motion = { move, from: 0, to: 1, amount: 1 }
+  const still: Motion = { ...whole, move: 'still' }
+  // A shot's own move plays out within that shot. Below five seconds on
+  // screen it covers less ground, so a short insert keeps the same pace.
+  function motionOf({ move, start, end, speed = 1 }: Cue): Motion | undefined {
+    return move && { move, from: start, to: end, amount: Math.min(1, ((end - start) * seconds) / speed / 5) }
+  }
+  function carry(view: View, { move, from, to, amount }: Motion, p: number) {
+    return travel(view, move, seconds * p, (p - from) / (to - from), amount)
+  }
+
+  function compose(kind: Shot, start: number, end: number, motion = whole) {
     const arm = pivot && kind === 'arm'
     const detail = kind === 'detail'
     const context = kind === 'context'
@@ -214,17 +227,7 @@ export function cinematicTake(
       : { ...views.crane, ...settings, distance: standOff(settings.distance, orientation), z: pivot ? settings.z : 0 }
     const at = (u: number, orbit: number) => {
       const progress = (start + u * length) / duration
-      return travel(
-        {
-          ...base,
-          orbit,
-          x: x(u),
-          y: y(u),
-        },
-        motion,
-        seconds * progress,
-        progress,
-      )
+      return carry({ ...base, orbit, x: x(u), y: y(u) }, motion, progress)
     }
 
     // Choose one angle and one camera distance for the whole shot. Check
@@ -244,7 +247,7 @@ export function cinematicTake(
       for (const candidate of candidates) {
         const v = at(u, candidate.orbit)
         let distance = required(v, p.x, p.y, 0, margin, orientation)
-        if (context && (!i || motion !== 'still')) {
+        if (context && (!i || motion.move !== 'still')) {
           // Keep the emerging drawing as a reference across wide shots.
           for (const x of [box.x0, box.x1])
             for (const y of [box.y0, box.y1]) distance = Math.max(distance, required(v, x, y, 0, 1.8, orientation))
@@ -282,7 +285,7 @@ export function cinematicTake(
     const count = Math.max(2, Math.ceil((length * rate * panHz) / speed))
     const poses = Array.from({ length: count + 1 }, (_, i) => path.pose(start + (length * i) / count))
     // Keep the angle the Detail framing found clear of the arm and hopper.
-    const orbit = compose('detail', start, end, 'still')((start + end) / 2 / duration).orbit
+    const orbit = compose('detail', start, end, still)((start + end) / 2 / duration).orbit
     const at = (u: number, keys: number[]) => {
       const f = clamp(u) * (keys.length - 1)
       const i = Math.min(keys.length - 2, Math.floor(f))
@@ -338,29 +341,27 @@ export function cinematicTake(
   }
   const centre = { ...views.crane, orbit: spin, x: centreX, y: centreY, stop: 16 }
   const artwork = fitDrawing({ ...centre, tilt: 80, distance: 44 }, 0.7)
-  // A requested move gets one extra allowance for the whole film, so
+  // A requested move gets one extra allowance for its whole length, so
   // corners stay visible without the camera breathing between strokes.
-  const positions = new Map<Move, View>([['still', artwork]])
-  function artworkAt(motion: Move, p: number) {
-    let base = positions.get(motion)
-    if (!base) {
-      let widen = 1
-      const steps = Math.max(1, Math.ceil(seconds * panHz))
-      for (let i = 0; i <= steps; i++) {
-        const v = travel(artwork, motion, seconds * i / steps, i / steps)
-        widen = Math.max(widen, fitDrawing(v, 0.7).distance / v.distance)
-      }
-      base = { ...artwork, distance: artwork.distance * widen }
-      positions.set(motion, base)
+  function keepDrawing(view: View, motion: Motion) {
+    if (motion.move === 'still') return () => view
+    const { from, to } = motion
+    let widen = 1
+    const steps = Math.max(1, Math.ceil(seconds * (to - from) * panHz))
+    for (let i = 0; i <= steps; i++) {
+      const v = carry(view, motion, mix(from, to, i / steps))
+      widen = Math.max(widen, fitDrawing(v, 0.7).distance / v.distance)
     }
-    return travel(base, motion, seconds * p, p)
+    const base = { ...view, distance: view.distance * widen }
+    return (p: number) => carry(base, motion, p)
   }
+  const artworkAt = keepDrawing(artwork, whole)
   function coversRack(event: Exchange) {
     if (!event.from || !event.to) return false
     const sockets = [dock(event.from.attachment), dock(event.to.attachment)]
     const stops = event.stops.filter(s => s.phase === 'Release' || s.phase === 'Lock')
     return stops.length === 2 && stops.every(stop => {
-      const view = artworkAt(move, (firstContact + stop.t) / duration)
+      const view = artworkAt((firstContact + stop.t) / duration)
       // Leave room around both sockets and the wrist above them. On the
       // wheel head the pouring socket and spindle are offset.
       return sockets.every(p => required(view, p.x, p.y, 96, 2, orientation) <= view.distance) &&
@@ -413,7 +414,8 @@ export function cinematicTake(
     ? storyCamera(path, clock, seconds, shots, artwork, box, orientation, pivot) : undefined
   const cameras = shots.map(shot => {
     const { name, start, end, move: movement, tool, zoom, stop, orbit } = shot
-    const motion = movement ?? move
+    const own = motionOf(shot)
+    const motion = own ?? whole
     const a = start * duration,
       b = end * duration
     let camera: (progress: number) => View
@@ -428,7 +430,7 @@ export function cinematicTake(
       }
     } else if (mode === 'story' && clock.lead && (name === 'Pickup' || name === 'Pour')) {
       camera = compose(name === 'Pickup' ? 'pickup' : 'pour', a, b, motion)
-    } else if (name === 'Pour' && opening) camera = pourTake(clock, motion, seconds, opening, orientation)
+    } else if (name === 'Pour' && opening) camera = pourTake(clock, motion.move, seconds, opening, orientation)
     else if (name === 'Pickup' && opening) camera = opening
     else if (name === 'Tool' && tool) {
       const target = dock(tool)
@@ -448,19 +450,23 @@ export function cinematicTake(
       }
       camera = (p) => {
         const supplies = event && bowlView(event, p * duration - firstContact)
-        return travel(supplies ?? view, motion, seconds * p, p)
+        return carry(supplies ?? view, motion, p)
       }
     } else if (name === 'Reveal' && holdArtwork && movement === undefined) {
-      const held = artworkAt(move, start)
+      const held = artworkAt(start)
       camera = () => held
-    } else if (name === 'Artwork' || (name === 'Reveal' && end < 1 && holdArtwork)) {
-      camera = (p) => artworkAt(motion, p)
+    } else if (name === 'Artwork' ||
+      (name === 'Reveal' && holdArtwork && (end < 1 || !close || movement !== 'push'))) {
+      camera = own ? keepDrawing(artwork, own) : artworkAt
     } else if (name === 'Reveal' && close && (!holdArtwork || movement === 'push')) {
       const framing = push(start)
-      camera = (p) => travel(framing(p), holdArtwork ? 'still' : movement ?? 'still', seconds * p, p)
-    } else if (name === 'Above' || name === 'Low' || name === 'Reveal') {
-      const fixed = name === 'Above' ? presets.crane : name === 'Low' ? presets.low : reveal
-      camera = (p) => travel(fixed, movement ?? 'still', seconds * p, p)
+      // The subject framing already pushes in.
+      camera = (p) => carry(framing(p), movement === 'push' ? still : own ?? still, p)
+    } else if (name === 'Reveal') {
+      camera = keepDrawing(reveal, own ?? still)
+    } else if (name === 'Above' || name === 'Low') {
+      const fixed = name === 'Above' ? presets.crane : presets.low
+      camera = (p) => carry(fixed, own ?? still, p)
     } else {
       const kind = workAngle(name)
       camera = (kind === 'detail' && mode === 'story' && follow(a, b, shot.speed ?? 1, movement !== 'still')) || compose(kind, a, b, motion)
@@ -478,7 +484,8 @@ export function cinematicTake(
   const take = (progress: number) => {
     const i = shots.findIndex((s) => progress < s.end || s.end === 1)
     const view = cameras[i](progress)
-    const { start, end, blend, speed = 1 } = shots[i]
+    const { start, end, speed = 1 } = shots[i]
+    const blend = glide(shots[i])
     if (i && blend && progress < start + (blend * speed) / seconds) {
       const prev = cameras[i - 1](start - 1e-8)
       const u = ease(progress, start, Math.min(end, start + (blend * speed) / seconds))

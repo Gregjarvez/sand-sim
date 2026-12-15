@@ -2,7 +2,7 @@ import { sliceBeats } from '../lightbox/acting.ts'
 import { pours, toolFor } from '../lightbox/changer.ts'
 import type { FilmScore, Material } from '../lightbox/film.ts'
 import { height, width, type Stroke } from '../lightbox/sand.ts'
-import type { Cue, Marker } from '../lightbox/story.ts'
+import { followsStory, type Cue, type Marker } from '../lightbox/story.ts'
 import type { Answer, PhotoPalette, Region } from './contract.ts'
 import type { Axis } from '../lightbox/camera.ts'
 
@@ -209,7 +209,9 @@ export function directShots(score: FilmScore, shots: Cue[], edits: Insert[]): Ma
       changed = true
     }
     const piece = (start: number, end: number, exitBlend = 0) => {
-      const marker = start === cue.start ? { ...original } : { ...original, start, blend: exitBlend }
+      const marker: Marker = { ...original, start }
+      // Resume on the moving Story camera. A blend would pin it to a fixed view.
+      if (start !== cue.start) Object.assign(marker, followsStory(original) ? { rejoin: exitBlend } : { blend: exitBlend })
       const span = cue.end - cue.start
       if (original.acting)
         marker.acting = sliceBeats(original.acting, (start - cue.start) / span, (end - cue.start) / span)

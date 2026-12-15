@@ -34,6 +34,9 @@ export type Marker = {
   // Generated markers share a camera until the user sets a cut or motion.
   continuous?: boolean
   blend?: number
+  // Seconds to glide back into the Story camera after an insert. Unlike
+  // blend, it leaves the shot on that camera.
+  rejoin?: number
   speed?: number
   volume?: number
   hue?: number
@@ -83,7 +86,7 @@ export function readStory(data?: Story): Story {
         [0.5, 0.75, 1, 1.5, 2].includes(m.speed ?? 1) &&
         (m.volume ?? 1) >= 0 &&
         (m.volume ?? 1) <= 1 &&
-        [m.volume, m.brightness, m.hue, m.zoom, m.orbit, m.stop, m.blend].every(
+        [m.volume, m.brightness, m.hue, m.zoom, m.orbit, m.stop, m.blend, m.rejoin].every(
           (v) => v === undefined || Number.isFinite(v),
         ),
     )
@@ -102,6 +105,10 @@ export function readStory(data?: Story): Story {
 
 export function followsStory(marker: Marker) {
   return marker.continuous === true && marker.move === undefined && marker.blend === undefined
+}
+
+export function glide(marker: Marker) {
+  return followsStory(marker) ? marker.rejoin : marker.blend
 }
 
 export function cues(markers: Marker[]): Cue[] {

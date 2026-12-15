@@ -105,7 +105,8 @@ Shots: return up to 40 inserts. phase is opening, drawing or reveal (null means 
 that phase. An insert replaces the camera from that moment for seconds (1-20) of film time, staying within the shot it
 lands in, and the existing cut resumes after it. Angles: Artwork (fits the drawing cleanly at a steep backlit angle),
 Wide, Above, Detail (intimate close-up on the active mark and Mica), Side, Arm, Low.
-motion still, push, arc or handheld. zoom 60-180 percent. light keep, amber, blue, violet or rose. speed natural,
+motion still, push, arc or handheld. A push (16% closer) or arc (16 degrees) plays out over its own shot, and covers
+proportionally less below 5 seconds. zoom 60-180 percent. light keep, amber, blue, violet or rose. speed natural,
 slow (0.5), 0.75, 1.5 or fast (2). Optional brightness 40-110 and volume 0-100 percent, orbit -60 to 60 degrees, stop
 (auto, 2.8, 5.6, 8, 16) and blend (0, 0.4, 0.8 or 1.5 seconds of glide from the previous shot); set unused ones to null.
 When blend is 0.4, 0.8 or 1.5, both camera framing and backlight colour/brightness crossfade smoothly in and back out.

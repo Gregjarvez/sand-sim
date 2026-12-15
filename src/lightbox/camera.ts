@@ -179,8 +179,8 @@ function sway(t: number, phase: number) {
 }
 
 // The view at one moment. Seconds are on the screen's clock and progress
-// runs from the first frame of the film to the last.
-export function travel(view: View, move: Move, seconds: number, progress: number): View {
+// runs from the start of the move to its end. Amount scales a push or arc.
+export function travel(view: View, move: Move, seconds: number, progress: number, amount = 1): View {
   if (move === 'still') return view
   const hold = move === 'handheld' ? 1 : 0.45
   const u = Math.max(0, Math.min(1, progress))
@@ -189,12 +189,12 @@ export function travel(view: View, move: Move, seconds: number, progress: number
   const shake = hold * Math.sqrt(view.lens / 35)
   return {
     ...view,
-    orbit: view.orbit + 0.34 * shake * sway(seconds, 0.4) + (move === 'arc' ? 16 * (ease - 0.5) : 0),
+    orbit: view.orbit + 0.34 * shake * sway(seconds, 0.4) + (move === 'arc' ? 16 * amount * (ease - 0.5) : 0),
     tilt: Math.min(90, view.tilt + 0.26 * shake * sway(seconds, 1.7)),
     roll: view.roll + 0.2 * shake * sway(seconds, 3.1),
     x: view.x + 0.22 * hold * sway(seconds * 0.7, 4.6),
     y: view.y + 0.22 * hold * sway(seconds * 0.7, 5.9),
-    distance: view.distance * (1 + 0.004 * hold * sway(seconds * 0.6, 7.2) - (move === 'push' ? 0.16 * ease : 0)),
+    distance: view.distance * (1 + 0.004 * hold * sway(seconds * 0.6, 7.2) - (move === 'push' ? 0.16 * amount * ease : 0)),
   }
 }
 
