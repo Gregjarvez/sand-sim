@@ -1,4 +1,5 @@
-import { fitHead, required, travel, views, type Move, type View } from './camera.ts'
+import { fitHead, required, standOff, travel, views, viewsFor, type Move, type View } from './camera.ts'
+import type { Orientation } from './delivery.ts'
 import { scale } from './film.ts'
 import { preparation, release, spoutAt, streamDuration } from './prelude.ts'
 import { turntable } from './reservoir.ts'
@@ -81,7 +82,7 @@ function pan(values: number[], radius: number) {
 
 // Look along the long sweeps so they travel into the picture. Average
 // the spout path on the physical pour clock to suppress individual pulses.
-export function pourTake(clock: Clock, move: Move, seconds: number, wide: (progress: number) => View) {
+export function pourTake(clock: Clock, move: Move, seconds: number, wide: (progress: number) => View, orientation: Orientation = 'portrait') {
   const finish = clock.lead - preparation + release + streamDuration + 0.16
   const start = release / clock.duration
   const end = finish / clock.duration
@@ -108,7 +109,7 @@ export function pourTake(clock: Clock, move: Move, seconds: number, wide: (progr
     }
     // Allow a push while keeping the stream inside the square centre crop.
     const camera = travel(view, move, seconds * progress, progress)
-    camera.distance = Math.max(49, camera.distance)
+    camera.distance = Math.max(orientation === 'landscape' ? 44 : 49, camera.distance)
     return camera
   }
   const shots: Cue[] = [
@@ -130,8 +131,10 @@ export function cinematicTake(
   subject: CameraSubject,
   opening?: (progress: number) => View,
   story?: Story,
+  orientation: Orientation = 'portrait',
 ) {
   const { duration, firstContact } = clock
+  const presets = viewsFor(orientation)
   const rate = seconds / duration
   const bend = elbow === 'right' ? -1 : 1
   const pivot = subject === 'pivot'
@@ -159,7 +162,7 @@ export function cinematicTake(
       radius,
     )
     const { angles, ...settings } = compositions[kind]
-    const base = { ...views.crane, ...settings, z: pivot ? settings.z : 0 }
+    const base = { ...views.crane, ...settings, distance: standOff(settings.distance, orientation), z: pivot ? settings.z : 0 }
     const at = (u: number, orbit: number) => {
       const progress = (start + u * length) / duration
       return travel(
@@ -191,9 +194,9 @@ export function cinematicTake(
       const margin = Math.max(p.r / cm, subject === 'bridge' ? 5 : 2.5)
       for (const candidate of candidates) {
         const v = at(u, candidate.orbit)
-        let distance = required(v, p.x, p.y, 0, margin)
-        if (pivot) distance = Math.max(distance, fitHead(v, p, path.head, path.scout))
-        if (arm) distance = Math.max(distance, required(v, p.ex, p.ey, 258 + p.z, 3))
+        let distance = required(v, p.x, p.y, 0, margin, orientation)
+        if (pivot) distance = Math.max(distance, fitHead(v, p, path.head, path.scout, orientation))
+        if (arm) distance = Math.max(distance, required(v, p.ex, p.ey, 258 + p.z, 3, orientation))
         candidate.widen = Math.max(candidate.widen, distance / v.distance)
       }
     }
@@ -241,8 +244,12 @@ export function cinematicTake(
         const v = view(i / count),
           p = poses[i]
         const margin = Math.max(p.r / cm, 1.2)
-        if (portrait) widen = Math.max(widen, fitHead(v, p, path.head, true) / v.distance)
-        widen = Math.max(widen, required(v, p.x, p.y, 0, margin) / v.distance, required(v, p.x, p.y, 70 + p.z, 1) / v.distance)
+        if (portrait) widen = Math.max(widen, fitHead(v, p, path.head, true, orientation) / v.distance)
+        widen = Math.max(
+          widen,
+          required(v, p.x, p.y, 0, margin, orientation) / v.distance,
+          required(v, p.x, p.y, 70 + p.z, 1, orientation) / v.distance,
+        )
       }
       if (widen > (portrait ? 2.15 : 1.6)) continue
       return (progress: number) => {
@@ -256,7 +263,7 @@ export function cinematicTake(
   // Cut on the final lift and let the arm fold away in the wide view.
   const reveal = { ...views.crane, x: centreX, y: centreY, distance: 74, stop: 16 }
   for (const x of [box.x0, box.x1])
-    for (const y of [box.y0, box.y1]) reveal.distance = Math.max(reveal.distance, required(reveal, x, y, 0, 1.8))
+    for (const y of [box.y0, box.y1]) reveal.distance = Math.max(reveal.distance, required(reveal, x, y, 0, 1.8, orientation))
 
   const generated =
     mode === 'story'
@@ -280,7 +287,7 @@ export function cinematicTake(
     const a = start * duration,
       b = end * duration
     let camera: (progress: number) => View
-    if (name === 'Pour' && opening) camera = pourTake(clock, motion, seconds, opening)
+    if (name === 'Pour' && opening) camera = pourTake(clock, motion, seconds, opening, orientation)
     else if (name === 'Pickup' && opening) camera = opening
     else if (name === 'Tool' && tool) {
       const target = dock(tool)
@@ -303,7 +310,7 @@ export function cinematicTake(
         return travel(supplies ?? view, motion, seconds * p, p)
       }
     } else if (name === 'Above' || name === 'Low' || name === 'Reveal') {
-      const fixed = name === 'Above' ? views.crane : name === 'Low' ? views.low : reveal
+      const fixed = name === 'Above' ? presets.crane : name === 'Low' ? presets.low : reveal
       camera = (p) => travel(fixed, movement ?? 'still', seconds * p, p)
     } else {
       const kind = name === 'Detail' ? 'detail' : name === 'Wide' ? 'context' : name === 'Side' ? 'side' : 'arm'

@@ -8,6 +8,14 @@ export const left = 76,
   top = 620,
   frameWidth = width + 2 * left,
   frameHeight = (frameWidth * 16) / 9
+// The part of the plate a flat picture shows. A vertical film shows all of
+// it. A landscape film shows its full width, centred on the glass, which
+// trims a few millimetres off the far and near rails.
+export function plateWindow(landscape = false) {
+  if (!landscape) return { x: 0, y: 0, width: frameWidth, height: frameHeight }
+  const h = (frameWidth * 9) / 16
+  return { x: 0, y: top + height / 2 - h / 2, width: frameWidth, height: h }
+}
 // Objects were first placed on a 1080 pixel plate with the glass 280 from
 // the top. They keep their places at the far corners of the tray.
 export const shiftRight = frameWidth - 1080,

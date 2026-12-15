@@ -27,18 +27,24 @@ import {
   crop,
   estimateBytes,
   fileName,
+  fits,
   formatBytes,
   formats,
   formatTime,
   frameSize,
+  fullFormat,
+  orientationOf,
+  orientations,
+  pictureSize,
   qualities,
   type Format,
+  type Orientation,
   type Quality,
 } from './delivery.ts'
 import type { CreateEngine, Movie } from '../export/index.ts'
 import { canSaveRenders, deleteAllRenders, deleteRender, listRenders, renderFile, startRender, type Render } from '../export/renders.ts'
 import { replay, type FilmSettings } from './replay.ts'
-import { frameHeight, frameWidth, materials, scale, type Material, type Setting, type Tray } from './film.ts'
+import { materials, plateWindow, scale, type Material, type Setting, type Tray } from './film.ts'
 import { settlingTime } from './sweeps.ts'
 import { width, height, type Stroke, type Point } from './sand.ts'
 import { pattern, parseRecipe, firstDrawing, type Recipe, type Pattern } from './patterns.ts'
@@ -52,7 +58,7 @@ import { readModel, type TableModel } from './model.ts'
 import { sampleRate } from '../audio/track.ts'
 import { channels, defaultMix, lightboxAudio, type Recordings } from './foley.ts'
 import { FilmMonitor } from './monitor.ts'
-import { clampView, inFrame, onGlass, parseView, visorInFrame, presetOf, views, type Move, type View } from './camera.ts'
+import { clampView, gate, inFrame, onGlass, parseView, visorInFrame, presetOf, reorient, views, viewsFor, type Move, type View } from './camera.ts'
 
 mountPanel()
 const get = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
@@ -155,7 +161,12 @@ const hue = input('light-hue')
 const tint = input('light-tint')
 const brightness = input('light-brightness')
 let lamp = warmLight
+// The film's frame: vertical for short-form feeds or landscape for YouTube.
+let shape: Orientation = 'portrait'
+const orientation = () => shape
+const presets = () => viewsFor(orientation())
 const settings = (): FilmSettings => ({
+  orientation: orientation(),
   backlight: lamp,
   brightness: brightness.valueAsNumber / 100,
   view,
@@ -206,6 +217,7 @@ try {
   if (Object.hasOwn(formats, saved.format))
     document.querySelector<HTMLInputElement>(`input[name=format][value=${saved.format}]`)!.checked = true
   theme(saved.light === true)
+  if (Object.hasOwn(orientations, saved.orientation)) shape = saved.orientation
   for (const key of ['setting', 'tray', 'material', 'move', 'mechanism', 'head', 'quality', 'export-speed', 'still-type', 'light-cue']) {
     if ([...select(key).options].some((option) => option.value === saved[key])) select(key).value = saved[key]
   }
@@ -648,6 +660,7 @@ document.addEventListener('keydown', (event) => {
     if (key === 'f') button('focus').click()
     if (key === 'w' && !pressed('focus')) button('widen').click()
     if (key === 'g') button('guides').click()
+    if (key === 'o' && !main.inert && !controller) button('format-chip').click()
     if (key === 's') button('still').click()
     if (key === 'e' && !button('export').disabled) button('export').click()
     if (key === '?') get<HTMLDialogElement>('keys').showModal()
@@ -850,7 +863,7 @@ button('crescent').onclick = () => {
   input('machine').checked = true
   select('mechanism').value = 'pivot'
   if (!select('camera').disabled && !view) {
-    view = views.crane
+    view = presets().crane
     tracking = 'story'
   }
   showView()
@@ -996,7 +1009,7 @@ function saveSettings() {
         machine: input('machine').checked,
         volume: volume.valueAsNumber,
         mix,
-        camera: tracking ?? view ?? (overheadArm ? views.crane : 'flat'),
+        camera: tracking ?? view ?? (overheadArm ? presets().crane : 'flat'),
         mechanism: select('mechanism').value,
         head: select('head').value,
         feed: input('feed').valueAsNumber,
@@ -1009,6 +1022,7 @@ function saveSettings() {
         guides: pressed('guides'),
         tab,
         format: chosenFormat(),
+        orientation: orientation(),
         quality: select('quality').value,
         'export-speed': select('export-speed').value,
         'still-type': select('still-type').value,
@@ -1102,7 +1116,7 @@ function showView() {
   note.textContent = tracking ? cameraNotes[tracking] : ''
   if (tracking === 'arm' && (!input('machine').checked || select('mechanism').value !== 'pivot'))
     note.textContent = 'Follows the marks from the side. Show the pivot arm to frame the elbow and wrist.'
-  select('camera').value = view ? (tracking ?? presetOf(view) ?? 'custom') : 'flat'
+  select('camera').value = view ? (tracking ?? presetOf(view, orientation()) ?? 'custom') : 'flat'
   get('manual-camera').hidden = !!tracking
   select('move').options[0].textContent = tracking ? 'No extra motion' : 'Locked off'
   get('head-controls').hidden = select('mechanism').value !== 'pivot' || (!view && !overheadArm)
@@ -1145,23 +1159,26 @@ select('camera').onchange = () => {
     if (!frame && choice === 'story') position = 0
     else if (!frame && (choice === 'detail' || choice === 'arm') && strokes.length)
       position = art.contactAt(position === 1 ? 0.5 : position)
-    moveCamera(views.crane, true, choice as AutomaticView)
+    moveCamera(presets().crane, true, choice as AutomaticView)
     return
   }
   moveCamera(
     choice === 'flat'
       ? undefined
       : Object.hasOwn(views, choice)
-        ? { ...views[choice as keyof typeof views] }
+        ? { ...presets()[choice as keyof typeof views] }
         : view,
   )
 }
 for (const key of keys) {
   const range = input('view-' + key)
-  range.oninput = () => moveCamera({ ...(view ?? views.crane), [key]: range.valueAsNumber }, false)
+  range.oninput = () => moveCamera({ ...(view ?? presets().crane), [key]: range.valueAsNumber }, false)
   range.onchange = () => applySettings('camera')
 }
 showView()
+frameFilm()
+select('orientation').onchange = () => orient(select('orientation').value as Orientation)
+button('format-chip').onclick = () => orient(orientation() === 'landscape' ? 'portrait' : 'landscape')
 prop.onchange = () => {
   if (prop.value === 'import') {
     chooseObject(useModel)
@@ -1782,7 +1799,7 @@ function createDrawing(proposal?: Answer, plan?: PhotoPlan) {
 function applyDirection(answer: Answer) {
   if (!strokes.length || select('camera').disabled) return false
   stop()
-  if (tracking !== 'story' || inspecting) moveCamera(views.crane, true, 'story')
+  if (tracking !== 'story' || inspecting) moveCamera(presets().crane, true, 'story')
   const markers = directShots(art.score, art.shots ?? [], answer.shots)
   if (!markers) return false
   story = { ...story, markers }
@@ -1801,7 +1818,7 @@ async function shootRushes(signal: AbortSignal) {
   if (inspecting) inspect(false)
   resetLift()
   const back = position, backTime = playhead
-  const format = chosenFormat(), area = crop(format)
+  const format = chosenFormat(), area = crop(format, orientation()), picture = orientations[orientation()]
   const score = art.score
   const toScreen = (at: number) => screenTime(at)
   const cuts = art.shots ?? []
@@ -1814,7 +1831,7 @@ async function shootRushes(signal: AbortSignal) {
     shots: cuts.map(c => ({ name: c.name, from: toScreen(c.start), to: toScreen(c.end), ...(c.pip && { pip: c.pip }) })),
     beats: timing?.beats ?? [],
   }
-  const kx = canvas.width / 1080, ky = canvas.height / 1920
+  const kx = canvas.width / picture.width, ky = canvas.height / picture.height
   // Where sand was drawn, in glass pixels. Empty glass may leave the frame.
   const bounds = [width, height, 0, 0]
   for (const { points, radius } of strokes)
@@ -1835,11 +1852,14 @@ async function shootRushes(signal: AbortSignal) {
       const shot = cuts.findLast(c => c.start <= position)?.name ?? ''
       const frame: Frame = { ...moment, n: i + 1, shot }
       const camera = art.camera, pivot = art.pivot
-      const local = (u: number, v: number) => ({ x: (u * 1080 - area.x) / area.width, y: (v * 1920 - area.y) / area.height })
+      const local = (u: number, v: number) => ({
+        x: (u * picture.width - area.x) / area.width,
+        y: (v * picture.height - area.y) / area.height,
+      })
       if (camera) {
         if (pivot?.scout) {
           const visor = visorInFrame(camera, pivot, pivot.scout.lift)
-          if (visor) frame.pip = { ...local(visor.x, visor.y), width: (visor.width * 1080) / area.width }
+          if (visor) frame.pip = { ...local(visor.x, visor.y), width: (visor.width * picture.width) / area.width }
         }
         let seen = 0, count = 0
         const box: [number, number, number, number] = [1, 1, 0, 0]
@@ -1866,7 +1886,7 @@ async function shootRushes(signal: AbortSignal) {
       cells.push({ image: still, width: still.width, height: still.height, label })
       if (moment.kind === 'pip' && frame.pip && camera && pivot?.scout) {
         const visor = visorInFrame(camera, pivot, pivot.scout.lift)!
-        const side = Math.max(160, 3.2 * visor.width * 1080) * kx
+        const side = Math.max(160, 3.2 * visor.width * picture.width) * kx
         const face = document.createElement('canvas')
         face.width = face.height = 240
         face.getContext('2d')!.drawImage(canvas, visor.x * canvas.width - side / 2, visor.y * canvas.height - side / 2, side, side, 0, 0, 240, 240)
@@ -2010,6 +2030,8 @@ function prepareEdits(answer: Answer, scene: ReturnType<typeof studioScene>) {
   if (!scene.cameraAvailable && (changes.camera || manual || (answer.shots.length && !answer.artist)))
     throw Error('This edit requires a 3D camera.')
   if (scene.cameraAvailable && answer.shots.length) changes.camera = 'story'
+  if (changes.format && changes.orientation && !fits(changes.format as Format, changes.orientation as Orientation))
+    throw Error(formats[changes.format as Format].name + ' is not cut from a ' + changes.orientation + ' film.')
   return { changes, marks }
 }
 
@@ -2032,18 +2054,21 @@ function priorControls(changes?: Values) {
 
 // Set the whole batch before recomputing the film clock and redrawing.
 function setControls(changes: Values) {
+  // Turn the frame first, so a camera in the same edit is placed for it.
+  if (changes.orientation) orient(changes.orientation as Orientation, false)
   for (const id of Object.keys(changes) as Control[]) {
     const value = changes[id]!
+    if (id === 'orientation') continue
     if (id === 'elbow') elbow = value as Elbow
     else if (id === 'format') {
-      for (const radio of document.querySelectorAll<HTMLInputElement>('input[name=format]'))
-        radio.checked = radio.value === value
+      orient(orientationOf(value as Format, orientation()), false)
+      chooseFormat(value as Format)
     } else if (id === 'artifact') {
       if (value !== 'local') builtIn = value as Artifact
       chooseObject(value === 'local')
     } else if (id === 'camera') {
       tracking = Object.hasOwn(automaticViews, value) ? value as AutomaticView : undefined
-      view = value === 'flat' ? undefined : { ...(views[value as keyof typeof views] ?? views.crane) }
+      view = value === 'flat' ? undefined : { ...(presets()[value as keyof typeof views] ?? presets().crane) }
     } else if (!id.startsWith('view-')) {
       const control = get<HTMLInputElement | HTMLSelectElement>(id)
       if (control.type === 'checkbox') (control as HTMLInputElement).checked = value === 'true'
@@ -2059,7 +2084,7 @@ function setControls(changes: Values) {
     const value = changes[`view-${key}`]
     if (value === undefined) continue
     tracking = undefined
-    view = clampView({ ...(view ?? views.crane), [key]: Number(value) })
+    view = clampView({ ...(view ?? presets().crane), [key]: Number(value) })
   }
   showView()
   showArm()
@@ -2233,7 +2258,8 @@ const point = (e: PointerEvent): Point | undefined => {
     v = (e.clientY - rect.top) / rect.height
   // Through a moving camera, the pointer lands where its ray meets the glass.
   const camera = art.camera
-  const hit = camera ? onGlass(camera, u, v) : [u * frameWidth - left, v * frameHeight - top]
+  const plate = plateWindow(orientation() === 'landscape')
+  const hit = camera ? onGlass(camera, u, v) : [plate.x + u * plate.width - left, plate.y + v * plate.height - top]
   if (!hit) return
   return [Math.round(hit[0]), Math.round(hit[1]), e.pointerType === 'pen' ? 0.35 + e.pressure : 1]
 }
@@ -2247,7 +2273,7 @@ function steer(e: PointerEvent) {
     dy = e.clientY - grip.y
   if (e.shiftKey) {
     // Slide the point of interest with the picture, along the table.
-    const span = (2 * from.distance * (18 / from.lens)) / rect.height
+    const span = (2 * from.distance * (gate(orientation()).up / from.lens)) / rect.height
     const o = (from.orbit * Math.PI) / 180
     const across = -dx * span,
       along = (dy * span) / Math.max(0.3, Math.sin((from.tilt * Math.PI) / 180))
@@ -2377,7 +2403,44 @@ let kind: 'video' | 'still' = 'video'
 let stillAt: 'now' | 'end' = 'now'
 function chosenFormat(): Format {
   const value = document.querySelector<HTMLInputElement>('input[name=format]:checked')?.value
-  return value && Object.hasOwn(formats, value) ? (value as Format) : 'vertical'
+  return value && Object.hasOwn(formats, value) && fits(value as Format, orientation())
+    ? (value as Format)
+    : fullFormat[orientation()]
+}
+function chooseFormat(format: Format) {
+  for (const radio of document.querySelectorAll<HTMLInputElement>('input[name=format]')) radio.checked = radio.value === format
+}
+// Size the preview, guides and export choices to the film's frame.
+function frameFilm() {
+  select('orientation').value = shape
+  const { width: w, height: h } = orientations[shape]
+  if (canvas.width !== w || canvas.height !== h) {
+    canvas.width = w
+    canvas.height = h
+  }
+  const landscape = shape === 'landscape'
+  canvas.parentElement!.classList.toggle('landscape', landscape)
+  const overlay = get('overlay')
+  overlay.setAttribute('viewBox', `0 0 ${w} ${h}`)
+  overlay.querySelector('.portrait-guides')!.toggleAttribute('hidden', landscape)
+  overlay.querySelector('.landscape-guides')!.toggleAttribute('hidden', !landscape)
+  get('format-chip').textContent = (landscape ? '16:9' : '9:16') + ` · ${w} × ${h}`
+  button('guides').title = landscape ? 'YouTube player areas and crops (G)' : 'Safe zones and crops (G)'
+  // Keep the chosen format when it can be cut from this frame.
+  const format = chosenFormat()
+  chooseFormat(format)
+}
+// Turn the film between vertical and landscape. A fixed camera keeps its
+// named position; automatic cameras reframe every shot for the new frame.
+function orient(next: Orientation, settled = true) {
+  const before = shape
+  select('orientation').value = next
+  if (before === next) return
+  shape = next
+  if (view && !tracking) view = reorient(view, before, next)
+  frameFilm()
+  showView()
+  if (settled) applySettings('orientation')
 }
 function showKind(next: typeof kind) {
   kind = next
@@ -2399,7 +2462,10 @@ function summarize() {
   input('sound').disabled = pace !== 1
   const audio = pace === 1 && input('sound').checked
   get('sound-option').title = pace === 1 ? '' : 'Time-lapse films are silent. Add music in your editor.'
-  const long = seconds > 180 ? ' Over three minutes: a time-lapse suits short-form feeds better.' : ''
+  const long =
+    seconds > 180 && orientation() === 'portrait'
+      ? ' Over three minutes: a time-lapse suits short-form feeds better.'
+      : ''
   get('export-summary').textContent =
     `${formatTime(seconds)} · ${w} × ${h} · ${fps} fps · ${audio ? 'stereo sound' : 'silent'} · about ` +
     formatBytes(estimateBytes(w, h, fps, seconds, audio)) +
@@ -2408,7 +2474,7 @@ function summarize() {
   get('still-summary').textContent =
     (stillAt === 'now' ? 'At ' + formatTime(playhead) : 'The finished drawing') +
     ` · ${still.width} × ${still.height}` +
-    (format === 'vertical' ? '' : ' · centre crop')
+    (format === fullFormat[orientation()] ? '' : ' · centre crop')
   get('export-file').textContent = fileName(
     drawingTitle(),
     format,
@@ -2429,6 +2495,12 @@ for (const id of ['still-now', 'still-end'])
   }
 for (const control of exportDialog.querySelectorAll<HTMLInputElement | HTMLSelectElement>('input, select'))
   control.addEventListener('change', () => {
+    // A landscape format reframes the film; feed 4:5 is cut from a vertical one.
+    if (control.name === 'format') {
+      const format = control.value as Format
+      orient(orientationOf(format, orientation()))
+      chooseFormat(format)
+    }
     showKind(kind)
     if (control.id === 'export-speed' && tracking === 'story') {
       art.configure(settings())
@@ -2453,12 +2525,13 @@ function still(at: 'now' | 'end', format: Format, type: string) {
     resetLift()
     draw(1)
   }
-  const area = crop(format)
+  const picture = orientations[orientation()]
+  const area = crop(format, orientation())
   const out = document.createElement('canvas')
   out.width = area.width
   out.height = area.height
-  const kx = canvas.width / 1080,
-    ky = canvas.height / 1920
+  const kx = canvas.width / picture.width,
+    ky = canvas.height / picture.height
   out.getContext('2d')!.drawImage(canvas, area.x * kx, area.y * ky, area.width * kx, area.height * ky, 0, 0, out.width, out.height)
   if (at === 'end') draw(back, back === 1, undefined, backTime)
   return new Promise<Blob>((resolve, reject) =>
@@ -2537,7 +2610,11 @@ async function exportVideo() {
   const pace = Number(select('export-speed').value)
   const { fps } = qualities[quality]
   const size = frameSize(format, quality)
-  const area = crop(format)
+  const shape = orientation()
+  const picture = pictureSize(shape, quality)
+  const scaleUp = picture.width / orientations[shape].width
+  const cut = crop(format, shape)
+  const area = { x: cut.x * scaleUp, y: cut.y * scaleUp, width: cut.width * scaleUp, height: cut.height * scaleUp }
   const edit = timing
   const seconds = Math.ceil((runtime() / pace) * fps) / fps
   const audio = pace === 1 && input('sound').checked
@@ -2549,12 +2626,13 @@ async function exportVideo() {
   const setup = settings()
   const name = get('export-file').textContent || fileName(drawingTitle(), format, 'mp4')
   const create: CreateEngine = async (target) => {
-    // Render the full vertical picture, then crop and scale it if needed.
-    const direct = format === 'vertical' && size.width === 1080
+    // Render the film's whole picture at the chosen resolution, then crop
+    // it for the feed and square formats.
+    const direct = format === fullFormat[shape]
     const full = direct ? target : document.createElement('canvas')
     if (!direct) {
-      full.width = 1080
-      full.height = 1920
+      full.width = picture.width
+      full.height = picture.height
     }
     const out = direct ? undefined : target.getContext('2d', { alpha: false })!
     if (out) out.imageSmoothingQuality = 'high'

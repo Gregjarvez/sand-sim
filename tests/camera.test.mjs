@@ -6,12 +6,16 @@ import {
   centre as glass,
   clampView,
   focus,
+  landscapeViews,
   onGlass,
   parseView,
   presetOf,
+  reorient,
+  required,
+  standOff,
   views,
 } from '../src/lightbox/camera.ts'
-import { frameHeight, frameWidth, left, top } from '../src/lightbox/film.ts'
+import { frameHeight, frameWidth, left, plateWindow, top } from '../src/lightbox/film.ts'
 import { height, width } from '../src/lightbox/sand.ts'
 
 // Where a point on the glass appears in the picture, from the top left.
@@ -107,4 +111,50 @@ test('the lens focuses where it aims and stopping down sharpens the rest', () =>
   assert.ok(Math.abs(normal.blur - 26.45) < 0.05)
   assert.equal(focus({ ...views.low, stop: 16 }).blur, 0)
   assert.ok(focus({ ...views.low, lens: 24 }).blur < normal.blur / 4)
+})
+
+test('a landscape film turns the gate, so the tray fills the wider frame', () => {
+  const camera = new PerspectiveCamera()
+  aim(camera, views.crane, 'landscape')
+  assert.equal(camera.aspect, 16 / 9)
+  // The same lens sees the vertical film's width as the landscape height.
+  const tall = aim(new PerspectiveCamera(), views.crane).fov
+  const wide = camera.fov
+  const across = (fov, aspect) => 2 * Math.tan((fov * Math.PI) / 360) * aspect
+  assert.ok(Math.abs(across(tall, 9 / 16) - 2 * Math.tan((wide * Math.PI) / 360)) < 1e-9)
+  // Above the tray still shows every corner of the glass, closer in.
+  for (const name of ['crane']) {
+    aim(camera, landscapeViews[name], 'landscape')
+    for (const [x, y] of [[0, 0], [width, 0], [0, height], [width, height]]) {
+      const [u, v] = screen(camera, x, y)
+      assert.ok(u > 0 && u < 1 && v > 0 && v < 1, `${name} keeps ${x},${y} in frame`)
+    }
+  }
+  // Fitting the tray needs less distance across a landscape frame.
+  const fit = (orientation) =>
+    Math.max(...[[0, 0], [width, height]].map(([x, y]) => required(views.crane, x, y, 0, 1.8, orientation)))
+  assert.ok(fit('landscape') < 0.8 * fit('portrait'))
+  assert.equal(standOff(30, 'landscape'), 30)
+  assert.ok(standOff(160, 'landscape') < 125)
+  assert.equal(standOff(160), 160)
+})
+
+test('the landscape overhead frames the landscape flat plate', () => {
+  const camera = aim(new PerspectiveCamera(), landscapeViews.overhead, 'landscape')
+  const plate = plateWindow(true)
+  for (const [x, y] of [[0, 100], [width, 100], [width / 2, height / 2], [200, height - 100]]) {
+    const [u, v] = screen(camera, x, y)
+    assert.ok(Math.abs(plate.x + u * plate.width - left - x) < 0.5)
+    assert.ok(Math.abs(plate.y + v * plate.height - top - y) < 0.5)
+  }
+})
+
+test('a fixed view keeps its place when the film turns', () => {
+  assert.deepEqual(reorient(views.side, 'portrait', 'landscape'), landscapeViews.side)
+  assert.equal(presetOf(landscapeViews.low, 'landscape'), 'low')
+  const custom = { ...views.crane, orbit: 12, distance: 200 }
+  const turned = reorient(custom, 'portrait', 'landscape')
+  assert.equal(turned.orbit, 12)
+  assert.ok(turned.distance < custom.distance)
+  assert.ok(Math.abs(reorient(turned, 'landscape', 'portrait').distance - 200) < 1e-9)
 })
