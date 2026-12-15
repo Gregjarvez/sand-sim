@@ -164,17 +164,34 @@ const colours = { amber: 35, blue: 195, violet: 285, rose: 350 }
 // Place the director's inserts exactly where it asks, in any phase.
 // Preserve the original edit outside each insert, including its settings
 // when the shot resumes.
-export function directShots(score: FilmScore, shots: Cue[], edits: Answer['shots']): Marker[] | undefined {
+// Map each scene's local cues onto the measured machine timeline, including
+// tool changes and the time it takes to park before each hold.
+export function filmShots(score: FilmScore, scenes: { from: number; until: number }[], plans: Answer['shots'][]) {
+  const opening = phases(score).opening[1]
+  return plans.flatMap((plan, index) => {
+    const scene = scenes[index]
+    if (!scene) return []
+    const start = index ? scenes[index - 1].until : opening
+    return plan.map(edit => {
+      const [a, b] = edit.phase === 'reveal' ? [scene.from, scene.until]
+        : edit.phase === 'opening' ? [index ? start : 0, start] : [start, scene.from]
+      return { ...edit, filmTime: a + (b - a) * edit.at / 100 }
+    })
+  })
+}
+
+type Insert = Answer['shots'][number] & { filmTime?: number }
+export function directShots(score: FilmScore, shots: Cue[], edits: Insert[]): Marker[] | undefined {
   const { duration, samples } = score
   if (!samples.length || !edits.length) return
-  const at = (edit: Answer['shots'][number]) => placeIn(score, edit.phase, edit.at)
+  const at = (edit: Insert) => edit.filmTime ?? placeIn(score, edit.phase, edit.at)
   // Keep targets a whole existing shot. No new cut, speed change or
   // camera movement is needed for a performance note.
   const reactions = new Map<Cue, Answer['shots'][number]>()
   for (const edit of edits) {
     if (edit.angle !== 'Keep' || (!edit.pip && !edit.acting)) continue
     const time = at(edit)
-    const drawing = !edit.phase || edit.phase === 'drawing'
+    const drawing = edit.filmTime === undefined && (!edit.phase || edit.phase === 'drawing')
     const target = drawing && edit.at === 0 ? shots[0] : drawing && edit.at === 100 ? shots.at(-1)
       : shots.find(s => time >= s.start && time < s.end) ?? shots.at(-1)
     if (target) reactions.set(target, edit)

@@ -36,7 +36,7 @@ const clamp = (v: number) => Math.max(0, Math.min(1, v))
 
 // The AI maps are registered to the fitted image at two glass pixels per
 // sample. Classic keeps its original four-pixel grid and stroke sequence.
-export function interpret(pixels: Uint8ClampedArray, options: PhotoOptions, guidance?: Guidance) {
+export function interpret(pixels: Uint8ClampedArray, options: PhotoOptions, guidance?: Guidance, tray?: ReturnType<typeof grains>) {
   const shift = guidance ? 1 : 2
   const scale = 1 << shift
   const cols = width >> shift,
@@ -141,7 +141,7 @@ export function interpret(pixels: Uint8ClampedArray, options: PhotoOptions, guid
     const light = clamp(0.5 + (v - 0.5) * options.contrast + (v - neighbours) * options.texture) ** 1.35
     return -Math.log(0.025 + 0.975 * light) / extinction
   })
-  const bed = grains(width, height, bareSeed())
+  const bed = tray ?? grains(width, height, bareSeed())
   const strokes: Stroke[] = []
   // Artist plans supply regions even when the director leaves placement
   // to the local subject map. Keep manual conversions in whole passes.
@@ -174,8 +174,8 @@ export function interpret(pixels: Uint8ClampedArray, options: PhotoOptions, guid
   }
   // Reconstruct the same tray and random sequence as playback. Only the
   // newly planned gestures go back to the editor, never the prefix.
-  if (options.previous?.length) {
-    simulate(options.previous)
+  if (options.previous?.length || tray) {
+    if (options.previous?.length) simulate(options.previous)
     measure(false)
   }
   function apply(batch: Stroke[], record = true) {
@@ -359,7 +359,7 @@ export function interpret(pixels: Uint8ClampedArray, options: PhotoOptions, guid
         clearWith(stroke, size)
         // Start transformations with broad connected sweeps through excess
         // sand. The next measurement sees their banks before adding detail.
-        if (options.previous?.length && pass === 0 && stroke.tool === 'palm') {
+        if ((tray || options.previous?.length) && pass === 0 && stroke.tool === 'palm') {
           const force = Math.min(1, mean * 1.2)
           Object.assign(stroke, artist('sweep', points, radius, { pressure: [force * 0.7, force, force, force * 0.65] }))
         }
@@ -494,7 +494,10 @@ export function interpret(pixels: Uint8ClampedArray, options: PhotoOptions, guid
   const accentRegion = accent && strokes.some(s => s.material) ? options.regions?.indexOf(accent.region) : undefined
   // Where the camera frames the finished subject and its key detail.
   const subject = found && { body: bounds(found.mask, 1, cols, scale), key: bounds(found.mask, 2, cols, scale) }
-  return { strokes: strokes.concat(route(accents, strokes.at(-1), options.regions), marks), errors, accentRegion, subject }
+  const finish = route(accents, strokes.at(-1), options.regions).concat(marks)
+  // A film worker keeps this tray for the next scene, including the final accents.
+  if (tray && finish.length) simulate(finish)
+  return { strokes: strokes.concat(finish), errors, accentRegion, subject }
 }
 
 // The glass rectangle around the samples in a zone or any later one.

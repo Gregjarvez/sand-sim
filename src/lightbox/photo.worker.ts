@@ -1,7 +1,12 @@
 import { interpret, type Guidance, type PhotoOptions } from './photo.ts'
 import { analyse } from './vision.ts'
 
-type Request = { pixels: Uint8ClampedArray<ArrayBuffer>; options: PhotoOptions; ai: boolean; guidance?: Guidance }
+import { grains, bareSeed } from './grains.ts'
+import { width, height } from './sand.ts'
+
+// One dedicated worker per rehearsal. Advance the tray once per frame.
+let tray: ReturnType<typeof grains> | undefined
+type Request = { film?: boolean; pixels: Uint8ClampedArray<ArrayBuffer>; options: PhotoOptions; ai: boolean; guidance?: Guidance }
 export type PhotoReply = { guidance: Guidance } | { error: string } | ReturnType<typeof interpret>
 
 self.onmessage = async ({ data }: MessageEvent<Request>) => {
@@ -10,7 +15,7 @@ self.onmessage = async ({ data }: MessageEvent<Request>) => {
   if (ai && !guidance) {
     try {
       guidance = await analyse(pixels)
-      self.postMessage({ guidance })
+      if (!data.film) self.postMessage({ guidance })
     } catch (error) {
       console.error('Photo analysis failed', error)
       self.postMessage({ error: 'AI analysis failed. Retry or choose Classic to draw without AI.' })
@@ -18,7 +23,8 @@ self.onmessage = async ({ data }: MessageEvent<Request>) => {
     }
   }
   try {
-    self.postMessage(interpret(pixels, options, guidance))
+    if (data.film) tray ??= grains(width, height, bareSeed())
+    self.postMessage(interpret(pixels, options, guidance, data.film ? tray : undefined))
   } catch (error) {
     console.error('Stroke planning failed', error)
     self.postMessage({ error: 'Could not plan the drawing. Try fewer passes.' })

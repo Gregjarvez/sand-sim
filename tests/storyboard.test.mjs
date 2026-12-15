@@ -64,3 +64,19 @@ test('Gemini uses the preceding frame for edits and returns the final image only
   await assert.rejects(illustrateGemini({ question }, signal, ''), /GEMINI_API_KEY/)
   await assert.rejects(illustrateGemini({ question }, signal, 'test', async () => Response.json({})), /no usable image/)
 })
+
+test('Director receives the tray contact sheet and validates structured scene plans', async () => {
+  const plan = {
+    marks: [], shots: [], artist: { detail: 60, contrast: 100, texture: 40, relief: 30, regions: [], passes: 2 },
+    transition: 'isolate', subject: { x: 45, y: 60, radius: 15 }, hold: 3, note: 'Leave the robin in place.',
+  }
+  const request = { intent: 'direct', provider: 'claude', attachment: 'photo', image, question, scene: 'Scene two', history: [] }
+  assert.ok(!brief.safeParse({ ...request, attachment: 'none', image: undefined }).success)
+  const model = cliModel('claude', async (_name, _args, _dir, input) => {
+    assert.ok(input.includes('simulated tray') && input.includes('Scene two') && input.includes(question))
+    return JSON.stringify({ type: 'result', structured_output: plan })
+  })
+  assert.deepEqual(await consult(brief.parse(request), signal, model), plan)
+  plan.hold = 100
+  await assert.rejects(consult(brief.parse(request), signal, model), { name: 'AI_NoObjectGeneratedError' })
+})

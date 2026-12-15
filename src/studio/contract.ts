@@ -115,7 +115,7 @@ export const brief = z
     question: z.string().trim().min(1).max(2000),
     scene: z.string().max(32000),
     imageProvider: z.enum(['gemini', 'openai']).optional(),
-    intent: z.enum(['generate', 'compose', 'storyboard', 'illustrate']).optional(),
+    intent: z.enum(['generate', 'compose', 'storyboard', 'illustrate', 'direct']).optional(),
     attachment: z.enum(['none', 'photo', 'frame', 'review']),
     image: z
       .string()
@@ -124,6 +124,7 @@ export const brief = z
       .optional(),
   })
   .strict()
+  .refine((v) => v.intent !== 'direct' || (v.attachment === 'photo' && !v.history.length))
   .refine((v) => v.intent !== 'generate' || v.attachment === 'photo')
   .refine((v) => !['compose', 'storyboard', 'illustrate'].includes(v.intent ?? '') || (v.attachment === 'photo' || v.attachment === 'none') && !v.history.length)
   .refine((v) => Boolean(v.image) === (v.attachment !== 'none'))

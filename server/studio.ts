@@ -1,5 +1,5 @@
 import { illustrate, illustrateGemini } from './illustrate.ts'
-import { imageStory, storyDirections } from '../src/studio/storyboard.ts'
+import { imageStory, storyDirections, sceneDirection, directScene } from '../src/studio/storyboard.ts'
 import { directions, sequencePlan } from '../src/studio/sequence.ts'
 import { execFile } from 'node:child_process'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
@@ -12,6 +12,28 @@ import {
   answer, drawing, review, providerAnswer, providerDrawing, providerReview,
   brief, claudeModels, modelId, type Brief, type ModelChoice,
 } from '../src/studio/contract.ts'
+
+const conversion = `Conversion: detail, texture and relief 0-100, contrast 50-160, refinement passes 0-3 (0 is broad pours only). Up to
+twelve regions, each with x,y percentages from the top left and a radius of 3-50 percent of the image width. The
+machine starts near the first early region. Early and natural regions order strokes within each tool pass. Late
+regions are held back and drawn through every pass after the rest of the picture. The more you mark late, the more
+of the picture arrives at the end.`
+
+const accents = `MARKS. Optional hand-placed accents appended to the drawing, using scene.tools. Each has a width in pixels, pressure
+percent and a path of up to 48 x,y percentages of the glass from the top left (one point taps). stylus, ball, rake,
+blade and brush work on either surface. Suction and pouring need layered glass (micro width 4-12, precision >12-44,
+diffuser >44, gravel for clumps). A pour mark may pin a sand with material, or null to follow Look; other tools use null.`
+const performanceNotes = `MICA. Mica is the animated Scout visor on the pivot arm and Sand Studio's recurring character and the channel's namesake (SandArtByMica). Mica appears in every film,
+so keep machine and scout "true" and mechanism "pivot"; Mica's performance is yours to direct. Mica's face reads best in Detail,
+Side or Arm framing with room above the ears. The pip field is Mica's reaction: for each shot pip is null (keep), auto (natural gestures), curious,
+focus, surprise, sleepy, blink, nod or celebrate. These are visual only and never change the drawing.
+acting holds up to four beats per shot in strictly increasing order; null keeps existing beats, [] clears them. Each
+beat: at 0-99 percent within its shot, seconds 0.3-4 of screen time, pause 0-2 seconds that holds the drawing and camera
+while Mica acts, reaction (a pip expression or auto), gaze (camera, sand, scan, left, right, auto), gesture (inspect,
+shy, wiggle, bow, recoil, auto), ears (perk, droop, twitch, uneven, auto) and chirp (none, nervous, curious, happy, soft).
+A beat lasts at least its pause and ends at the next beat or cut. To change Mica without a new camera cut, use angle Keep
+with pip or acting: it edits the existing shot containing that moment (drawing at 0 is the opening shot and drawing at
+100 the last). For Keep use seconds 1, still, zoom 100, keep light, natural speed and null effects; they are ignored.`
 
 const instructions = `You are the director of Sand Studio, a sand drawing and film studio. Direct the drawing, camera,
 Mica's performance, light, room, sound and format within the user's brief and sand palette.
@@ -71,16 +93,9 @@ subject or telling the story, nominate one small, distinctly coloured feature by
 materials null, including marks. For neutral scenes, silhouettes or a wash of one hue, leave every material null.
 Only on explicit selection, duo uses quartz and basalt, natural adds river, and full matches each path by colour.
 Region or pour mark materials must stay within the selected palette. Null follows the palette.
-Conversion: detail, texture and relief 0-100, contrast 50-160, refinement passes 0-3 (0 is broad pours only). Up to
-twelve regions, each with x,y percentages from the top left and a radius of 3-50 percent of the image width. The
-machine starts near the first early region. Early and natural regions order strokes within each tool pass. Late
-regions are held back and drawn through every pass after the rest of the picture. The more you mark late, the more
-of the picture arrives at the end.
+${conversion}
 
-MARKS. Optional hand-placed accents appended to the drawing, using scene.tools. Each has a width in pixels, pressure
-percent and a path of up to 48 x,y percentages of the glass from the top left (one point taps). stylus, ball, rake,
-blade and brush work on either surface. Suction and pouring need layered glass (micro width 4-12, precision >12-44,
-diffuser >44, gravel for clumps). A pour mark may pin a sand with material, or null to follow Look; other tools use null.
+${accents}
 
 TIMELINE. The film has three phases: the opening before the first contact (tool pickup, opening pour), the drawing
 between first and last contact, and the reveal after the last contact. scene.phaseSeconds gives their lengths.
@@ -98,17 +113,7 @@ and small turns. Use Side or Arm between close-ups, brief Wide or Above views fo
 reveal at the end. Keep speed natural through close-ups unless the user requests retiming. Use a gentle push
 or follow a compact stroke to draw attention. When reviewing, check for long overhead stretches and speed dips.
 
-MICA. Mica is the animated Scout visor on the pivot arm and Sand Studio's recurring character and the channel's namesake (SandArtByMica). Mica appears in every film,
-so keep machine and scout "true" and mechanism "pivot"; Mica's performance is yours to direct. Mica's face reads best in Detail,
-Side or Arm framing with room above the ears. The pip field is Mica's reaction: for each shot pip is null (keep), auto (natural gestures), curious,
-focus, surprise, sleepy, blink, nod or celebrate. These are visual only and never change the drawing.
-acting holds up to four beats per shot in strictly increasing order; null keeps existing beats, [] clears them. Each
-beat: at 0-99 percent within its shot, seconds 0.3-4 of screen time, pause 0-2 seconds that holds the drawing and camera
-while Mica acts, reaction (a pip expression or auto), gaze (camera, sand, scan, left, right, auto), gesture (inspect,
-shy, wiggle, bow, recoil, auto), ears (perk, droop, twitch, uneven, auto) and chirp (none, nervous, curious, happy, soft).
-A beat lasts at least its pause and ends at the next beat or cut. To change Mica without a new camera cut, use angle Keep
-with pip or acting: it edits the existing shot containing that moment (drawing at 0 is the opening shot and drawing at
-100 the last). For Keep use seconds 1, still, zoom 100, keep light, natural speed and null effects; they are ignored.
+${performanceNotes}
 
 KNOWLEDGE, NOT RULES. Short vertical videos are judged in the first two seconds, so early movement helps. TikTok draws
 captions over the bottom fifth and buttons down the right edge. A long landscape film on YouTube (often 10-20 minutes
@@ -330,6 +335,17 @@ export async function consult(
     const { output } = await generateText({
       model, system: storyDirections, prompt: request.question, maxRetries: 0,
       abortSignal: signal, output: Output.object({ schema: imageStory }),
+    })
+    return output
+  }
+  if (request.intent === 'direct') {
+    const { output } = await generateText({
+      model, system: [directScene, conversion, accents, performanceNotes].join('\n'), maxRetries: 0, abortSignal: signal,
+      output: Output.object({ schema: sceneDirection }),
+      messages: [{ role: 'user', content: [
+        { type: 'text', text: request.question + '\n' + request.scene },
+        { type: 'image', image: Buffer.from(request.image!.split(',')[1], 'base64'), mediaType: 'image/jpeg' },
+      ] }],
     })
     return output
   }
