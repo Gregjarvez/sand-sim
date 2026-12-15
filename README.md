@@ -2,6 +2,8 @@
 
 A local browser tool for sand-art films. A drawing machine works a backlit 58 × 39 cm tray, filmed upright for TikTok, Reels and Shorts or across for YouTube. Only the film and its soundtrack appear in the exported video.
 
+Read [What makes sand art worth watching?](docs/sand-art-direction.md) for timecoded examples from two performances, robot techniques and briefs for conceptual and abstract films.
+
 ## Open Sand Studio
 
 Use a recent desktop Chrome with hardware acceleration and Node 22.13+ (or Node 24+). For a fresh checkout, run `npm ci`. Start with `npm run dev` or the **Sand Studio** action in T3. Open [the Lightbox](http://127.0.0.1:5180/). Keep the same host and port to access your local drawing.
