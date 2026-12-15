@@ -113,6 +113,19 @@ export function describe(score: FilmScore, shots: Cue[] | undefined, position: n
   }
 }
 
+// Automatic generation can direct Mica on the existing edit. Only an
+// explicitly applied Studio proposal or a saved plan can replace its angles.
+export function performanceNotes<T extends Answer['shots'][number]>(shots: T[]): T[] {
+  return shots.filter(s => s.pip || s.acting?.length).map(s => ({ ...s, angle: 'Keep' }))
+}
+
+export function automaticStory(answer: Answer, cameraAvailable: boolean): Answer {
+  const changes = answer.changes.filter(({ control }) =>
+    control !== 'camera' && control !== 'move' && !control.startsWith('view-'))
+  if (cameraAvailable) changes.push({ control: 'camera', value: 'story' })
+  return { ...answer, changes, shots: performanceNotes(answer.shots) }
+}
+
 // Mica is the series' recurring character. A directed film keeps the
 // pivot arm and his visor on, whatever the plan or the saved setting.
 const pipSettings = [['machine', 'true'], ['scout', 'true'], ['mechanism', 'pivot']] as const
@@ -236,6 +249,7 @@ export function directShots(score: FilmScore, shots: Cue[], edits: Insert[]): Ma
       list.push({
         ...piece(start, cursor),
         name: edit.angle,
+        insert: undefined,
         pip: edit.pip ?? original.pip,
         ...(edit.acting && { acting: edit.acting }),
         zoom: edit.zoom / 100,

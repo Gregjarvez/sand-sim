@@ -428,6 +428,7 @@ export function pivotPath(
   const retreatEnd = approach ? firstContact + approach.t : lastContact + fold * tail
   return {
     head,
+    samples,
     scout: options.scout,
     pose,
     spindle,

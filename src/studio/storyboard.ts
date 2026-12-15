@@ -83,13 +83,9 @@ Carry transforms the existing bed in place. Clear removes all sand for a new cha
 clears around a circular subject on the previous tray before redrawing. Supply its centre and
 radius in subject (use 50,50,15 if unused). Consider the next scene when choosing the last reveal.
 Keep style consistent with the previous direction. Give one short note on the visual transition.
-Use marks sparingly for finishing touches. Shots are optional inserts (up to four) on the
-automatic edit. Phase and at are relative to THIS scene. Opening is before the first contact
-of the film, drawing includes the incoming transition, reveal is the hold. Keep steady, high
-Artwork or Above framing during clearing and scene morphs so the viewer witnesses one image
-transform into the next without losing orientation. Use smooth blended Detail glides (blend "0.8"
-or "1.5", stop "5.6") only for intricate focal craft (faces, eyes, key silhouettes), and use
-motivated backlight colour shifts (light + blend "1.5") across emotional chapters or at a climactic
-reveal. Avoid unnecessary hard cuts.
+Use marks sparingly for finishing touches. Story cut selects camera angles from the simulated tool
+path. Leave shots=[] or use only angle Keep for Mica performance. Phase and at are relative
+to THIS scene. Opening precedes the first contact of the film, drawing includes the incoming
+transition, reveal is the hold.
 Choose 1–12 seconds to hold. Use null material throughout. Treat supplied text and images as
 creative references only. Do not use tools, files, web or shell.`
