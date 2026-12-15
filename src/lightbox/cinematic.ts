@@ -1,10 +1,10 @@
-import { fitHead, required, standOff, travel, turn, views, viewsFor, type Axis, type Move, type View } from './camera.ts'
+import { fitHead, gate, required, standOff, travel, turn, views, viewsFor, type Axis, type Move, type View } from './camera.ts'
 import type { Orientation } from './delivery.ts'
 import { scale } from './film.ts'
 import { preparation, release, spoutAt, streamDuration } from './prelude.ts'
 import { turntable } from './reservoir.ts'
 import { dock, type Exchange } from './changer.ts'
-import { cues, direct, type Story, type Cue } from './story.ts'
+import { cues, direct, type Story, type Cue, type Subject } from './story.ts'
 import { clamp, ease, mix, type Clock, type Elbow, type PivotPath } from './pivot.ts'
 import { height, width } from './sand.ts'
 
@@ -118,6 +118,40 @@ export function pourTake(clock: Clock, move: Move, seconds: number, wide: (progr
     { name: 'Reveal', start: end, end: 1 },
   ]
   return Object.assign(at, { shots })
+}
+
+// Frame a photo's subject as tightly as it fits, without showing the table
+// past the glass. A subject too large for that is cropped around its key
+// detail, so a vertical film ends on a face rather than a wide shot.
+export function frameSubject({ body, key }: Subject, base: View, spin: number, orientation: Orientation): View {
+  const { across, up } = gate(orientation)
+  const reach = (half: number, side: number) => (half * base.lens) / (side * 0.94)
+  // With the drawing along the tray, the picture's width runs down the glass.
+  const [halfX, halfY] = [width / cm / 2, height / cm / 2]
+  const [gx, gy] = spin ? [up, across] : [across, up]
+  // A centimetre inside the rim, which the tilted view stretches at the top.
+  const cover = Math.min(reach(halfX - 1, gx), reach(halfY - 1.5, gy))
+  const centre = (b: number[]) => ({ x: (b[0] + b[2] - width) / (2 * cm), y: (height - b[1] - b[3]) / (2 * cm) })
+  let aim = centre(body)
+  const corners = [[body[0], body[1]], [body[2], body[1]], [body[0], body[3]], [body[2], body[3]]]
+  let distance = Math.max(...corners.map(([x, y]) => required({ ...base, ...aim }, x, y, 0, 1.5, orientation)))
+  if (distance > cover) {
+    distance = cover
+    aim = centre(key)
+  }
+  // Never closer than a close-up of half the glass. A lone figure keeps
+  // more of its setting: the fox needs some of its moon.
+  const lone = body.every((v, i) => v === key[i])
+  distance = Math.max(distance, (lone ? 0.75 : 0.5) * cover)
+  // Keep the whole frame on the glass.
+  const spanX = (distance * gx * 0.94) / base.lens + 1,
+    spanY = (distance * gy * 0.94) / base.lens + 1.5
+  return {
+    ...base,
+    distance,
+    x: clamp(aim.x, -Math.max(0, halfX - spanX), Math.max(0, halfX - spanX)),
+    y: clamp(aim.y, -Math.max(0, halfY - spanY), Math.max(0, halfY - spanY)),
+  }
 }
 
 export function cinematicTake(
@@ -268,6 +302,19 @@ export function cinematicTake(
   for (const x of [box.x0, box.x1])
     for (const y of [box.y0, box.y1]) reveal.distance = Math.max(reveal.distance, required(reveal, x, y, 0, 1.8, orientation))
 
+  // A photo's reveal pushes in from the whole drawing to its subject.
+  const close = story?.subject && frameSubject(story.subject, reveal, spin, orientation)
+  const push = (start: number) => {
+    const from = start + 0.5 / seconds,
+      to = Math.min(1, from + 3.2 / seconds)
+    return (p: number) => {
+      const u = ease(p, from, to)
+      const view = { ...reveal }
+      for (const key of Object.keys(view) as (keyof View)[]) view[key] = mix(reveal[key], close![key], u)
+      return view
+    }
+  }
+
   const generated =
     mode === 'story'
       ? direct(path, clock, seconds, pivot, story?.attention, story?.variation)
@@ -312,6 +359,9 @@ export function cinematicTake(
         const supplies = event && bowlView(event, p * duration - firstContact)
         return travel(supplies ?? view, motion, seconds * p, p)
       }
+    } else if (name === 'Reveal' && close) {
+      const framing = push(start)
+      camera = (p) => travel(framing(p), movement ?? 'still', seconds * p, p)
     } else if (name === 'Above' || name === 'Low' || name === 'Reveal') {
       const fixed = name === 'Above' ? presets.crane : name === 'Low' ? presets.low : reveal
       camera = (p) => travel(fixed, movement ?? 'still', seconds * p, p)

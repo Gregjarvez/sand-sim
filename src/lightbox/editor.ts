@@ -815,7 +815,7 @@ function drawingTitle() {
 function save() {
   refresh()
   try {
-    const edit = story.markers || story.attention || story.variation ? story : undefined
+    const edit = story.markers || story.attention || story.variation || story.subject ? story : undefined
     const data = (recipe || edit) && strokes.length
       ? [{ ...strokes[0], recipe, story: edit }, ...strokes.slice(1)] : strokes
     localStorage.setItem(storage, JSON.stringify(bare || (!strokes.length && edit) ? { bare, study, strokes, story: edit } : data))
@@ -1834,7 +1834,7 @@ function createDrawing(proposal?: Answer, plan?: PhotoPlan, seen: Axis = plan?.a
       strokes: data.strokes,
       bare: true,
       controls: edits?.changes,
-      story: ai && guidance ? { attention: attentionMap(guidance) } : undefined,
+      story: { attention: ai && guidance ? attentionMap(guidance) : undefined, subject: data.subject },
     })
     photoDrawing = strokes
     showSand()
