@@ -41,7 +41,13 @@ SETTINGS. scene.controls lists every control with its current value and its allo
 changes as {control,value} with string values ("true"/"false" and numeric strings). Room, tray, material, object and
 machine settings apply to the whole film. Table light: light-hue 0-359 degrees, light-tint 0-100% colour strength,
 light-brightness 25-125%. light-cue none holds the light. opening starts warm white and Mica dials the colour in on
-camera before drawing. reveal starts warm white and dials the colour in after the drawing. Machine feed is the opening
+camera before drawing. reveal starts warm white and dials the colour in after the drawing. Local light is off unless
+glow-source is set: glass is a soft zoned panel under the glass, lamp is Mica's warm work lamp on the sand, both is
+both. With it on, Mica turns a GLOW knob as drawing starts and again at the reveal: the table opens dim, a soft pool
+follows the work, the held-back detail sits slightly darker, light swells behind the subject at the reveal while the
+rest falls back, and the table eases back to its opening level so a Short loops. glow-strength 0-100% (40 keeps every
+change within about 20%; 100 reaches about 40%), glow-pool 10-40% of the tray's width. It shifts brightness and guides
+the eye; it adds no detail. Machine feed is the opening
 pour speed. The opening pour exists only on prepared sand, never on a photo or layered drawing. Use camera presets OR manual view-* values (cm, degrees, lens mm, f-stop), not both. Shots need the
 story camera. speed only affects preview. export-speed sets the delivered pace (time-lapse).
 

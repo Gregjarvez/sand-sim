@@ -1,4 +1,5 @@
 import type { Backlight } from './backlight.ts'
+import { evenLight, type GlowField } from './localLight.ts'
 import {
   Camera,
   DataTexture,
@@ -12,6 +13,7 @@ import {
   Scene,
   ShaderMaterial,
   Vector3,
+  Vector4,
   WebGLRenderer,
 } from 'three'
 import type { Material } from './film.ts'
@@ -30,7 +32,16 @@ uniform float glints[${layerOrder.length}];
 uniform sampler2D relief, grain, lamp;
 uniform vec3 base, facet, extinction, backlight;
 uniform float sparkle;
+// Local light: the panel's level, three pools and Mica's lamp, each pool
+// as x, y, sigma and gain in glass pixels.
+uniform float level;
+uniform vec4 pools[3], worklamp;
 out vec4 color;
+
+float pool(vec2 p, vec4 q) {
+  vec2 d = p - q.xy;
+  return q.w * exp(-dot(d, d) / (2. * q.z * q.z));
+}
 
 float loadAt(ivec2 p) {
   return float(texelFetch(mass, p, 0).r);
@@ -87,9 +98,15 @@ void main() {
   float glint = shine * 113. * highlight * highlight * highlight;
   float reflected = diffuse * (12. + ridge + 17. * slope + 15. * fleck + glint);
   float light = texelFetch(lamp,p,0).r * (1. - .13 * max(0.,-slope) + min(0.,ridge) * .004);
-  vec3 sand = mix(vec3(24.,12.,7.), bedColor, diffuse) + (texelFetch(grain,p,0).r + reflected) * reflection;
+  vec2 at = vec2(p) + .5;
+  vec3 sand = mix(vec3(24.,12.,7.), bedColor, diffuse) + (texelFetch(grain,p,0).r + reflected) * reflection
+    + vec3(133., 101., 64.) * pool(at, worklamp) * diffuse;
   vec3 through = exp(-min(vec3(8191.), floor(d * depth)) / 256.);
-  color = vec4((sand + backlight * light * through) / 255., 1.);
+  vec3 normal = (sand + backlight * light * through) / 255.;
+  float panel = clamp(level * (1. + pool(at, pools[0]) + pool(at, pools[1]) + pool(at, pools[2])), .6, 1.35);
+  vec3 lit = (sand + backlight * light * through * panel) / 255.;
+  vec3 room = max(vec3(.001), 1. - normal);
+  color = vec4(min(lit, normal) + room * (1. - exp(-max(lit - normal, vec3(0.)) / room)), 1.);
 }
 `
 
@@ -132,6 +149,9 @@ export function planarLight(
     facet: { value: new Vector3() },
     extinction: { value: new Vector3() },
     sparkle: { value: 1 },
+    level: { value: 1 },
+    pools: { value: [new Vector4(0, 0, 1, 0), new Vector4(0, 0, 1, 0), new Vector4(0, 0, 1, 0)] },
+    worklamp: { value: new Vector4(0, 0, 1, 0) },
   }
   const material = new ShaderMaterial({
     uniforms,
@@ -147,7 +167,7 @@ export function planarLight(
   const scene = new Scene()
   const camera = new Camera()
   scene.add(mesh)
-  function draw(sand: Material, backlight: Backlight, channels: Int32Array[]) {
+  function draw(sand: Material, backlight: Backlight, channels: Int32Array[], glow: GlowField = evenLight) {
     if (context!.isContextLost()) return false
     uniforms.mixed.value = !!channels.length
     channels.forEach((data, i) => {
@@ -163,6 +183,9 @@ export function planarLight(
     uniforms.facet.value.fromArray(look.facet)
     uniforms.extinction.value.fromArray(look.extinction)
     uniforms.sparkle.value = look.sparkle
+    uniforms.level.value = glow.level
+    glow.pools.forEach((q, i) => uniforms.pools.value[i].fromArray(q))
+    uniforms.worklamp.value.fromArray(glow.lamp)
     mass.needsUpdate = relief.needsUpdate = true
     renderer.render(scene, camera)
     ctx.drawImage(canvas, 0, 0)

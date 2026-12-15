@@ -63,8 +63,11 @@ export type Shot = {
   tray?: Tray
   backlight?: Backlight
   brightness?: number
-  // The values on the lightbox's knobs.
+  // The values on the lightbox's knobs. GLOW shows only with local light,
+  // turning from the value it had when the chuck took it.
   dial?: Light
+  glow?: number
+  glowFrom?: number
   // Ambient seconds for the flame, steam and leaves.
   time: number
   artifact: Artifact | TableModel
@@ -329,8 +332,8 @@ export function createSet() {
 
     const { rig, pivot } = shot
     arm.group.visible = receiver.visible = !!pivot
-    device.update(shot.dial)
-    if (pivot) arm.move(pivot, shot.held, supplyMaterial, camera, twist(pivot.knob, shot.dial))
+    device.update(shot.dial, shot.glow)
+    if (pivot) arm.move(pivot, shot.held, supplyMaterial, camera, twist(pivot.knob, shot.dial, shot.glow, shot.glowFrom))
     arm.spray(time, supplyMaterial, shot.trail, pivot?.head, shot.impact)
     cast.visible = !!rig || !!pivot
     if (pivot) {

@@ -8,11 +8,18 @@ export const deck = { x0: width - 520, x1: width + 51, y0: height + 51, y1: heig
 export const knobs = {
   hue: { x: width - 168, y: height + 118, radius: 34, height: 26 },
   tint: { x: width - 330, y: height + 118, radius: 24, height: 22 },
+  // Local light, between the power switch and the tint knob. Shown and
+  // visited only when local light is on.
+  glow: { x: width - 405, y: height + 118, radius: 19, height: 20 },
 } as const
 export type Knob = keyof typeof knobs
 // The knob turns 300° from end stop to end stop.
 export const sweep = (300 * Math.PI) / 180
-export const knobAngle = { hue: (hue: number) => (hue / 360) * sweep, tint: (tint: number) => (tint / 100) * sweep }
+export const knobAngle = {
+  hue: (hue: number) => (hue / 360) * sweep,
+  tint: (tint: number) => (tint / 100) * sweep,
+  glow: (glow: number) => glow * sweep,
+}
 
 export type Light = { hue: number; tint: number }
 export const opening: Light = { hue: defaultHue, tint: defaultTint }
@@ -33,11 +40,11 @@ type Stop = DialPose & { t: number }
 const seated = 20,
   above = 96
 const flight = (a: Point, b: Point) => 0.24 + Math.hypot(a.x - b.x, a.y - b.y) / 1350
-export const turnTime = { hue: 1.9, tint: 1.2 }
+export const turnTime = { hue: 1.9, tint: 1.2, glow: 1.8 }
 
 // The visit runs the same way whichever colour is chosen, so the film's
 // length never depends on the dial. Times are seconds from `start`.
-export function dialVisit(start: number, park: Point, robot = true) {
+export function dialVisit(start: number, park: Point, robot = true, names: Knob[] = ['hue', 'tint']) {
   const stops: Stop[] = []
   let t = start
   let lock = 0
@@ -51,7 +58,7 @@ export function dialVisit(start: number, park: Point, robot = true) {
   const turns: { knob: Knob; start: number; end: number }[] = []
   stop(park, 0, 'Lift')
   stop({ ...park, z: above }, 0.25, 'Lift')
-  for (const name of ['hue', 'tint'] as const) {
+  for (const name of names) {
     const k = knobs[name]
     const over = { x: k.x, y: k.y, z: above },
       seat = { x: k.x, y: k.y, z: seated }
@@ -119,6 +126,22 @@ export function lightAt(plan: DialPlan | undefined, t: number, target: Light): L
     hue: opening.hue + (target.hue - opening.hue) * h,
     tint: opening.tint + (target.tint - opening.tint) * s,
   }
+}
+
+// Where the GLOW knob stands: low at the opening, at its working mark
+// after the first visit and fully up after the second, each eased over
+// its turn. The knob value runs from 0 to 1 over the knob's sweep.
+export const glowMarks = [0.15, 0.55, 0.9]
+export function glowKnob(visits: DialPlan[], t: number) {
+  let value = glowMarks[0],
+    step = 0
+  for (const visit of visits)
+    for (const turn of visit.turns) {
+      if (turn.knob !== 'glow') continue
+      const u = smooth(Math.min(1, Math.max(0, (t - turn.start) / (turn.end - turn.start))))
+      value += (glowMarks[Math.min(glowMarks.length - 1, ++step)] - glowMarks[step - 1]) * u
+    }
+  return value
 }
 
 // Reuse the target's own lamp colour whenever the light has settled, so

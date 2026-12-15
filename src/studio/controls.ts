@@ -1,7 +1,7 @@
 // Creative settings only. Never resolve a provider-supplied DOM selector or
 // expose file pickers, account settings, downloads or library operations.
 export const controls = [
-  'light-hue', 'light-tint', 'light-brightness', 'light-cue',
+  'light-hue', 'light-tint', 'light-brightness', 'light-cue', 'glow-source', 'glow-strength', 'glow-pool',
   'setting', 'artifact', 'tray', 'material',
   'machine', 'scout', 'mechanism', 'head', 'elbow', 'clearance', 'feed', 'vibration', 'pour',
   'orientation', 'drawing-axis', 'camera', 'move', 'view-orbit', 'view-tilt', 'view-distance', 'view-lens',
