@@ -1,3 +1,5 @@
+import type { imageStory } from './storyboard.ts'
+import type { z } from 'zod'
 import type { SequencePlan } from './sequence.ts'
 import type { Answer, Brief, ModelChoice, Review } from './contract.ts'
 
@@ -10,10 +12,12 @@ export function thumbnail(source: HTMLCanvasElement) {
   return canvas.toDataURL('image/jpeg', 0.85)
 }
 
+export function requestStudio(request: Brief & { intent: 'illustrate' }, signal: AbortSignal): Promise<{ image: string }>
+export function requestStudio(request: Brief & { intent: 'storyboard' }, signal: AbortSignal): Promise<z.infer<typeof imageStory>>
 export function requestStudio(request: Brief & { intent: 'compose' }, signal: AbortSignal): Promise<SequencePlan>
 export function requestStudio(request: Brief & { attachment: 'review' }, signal: AbortSignal): Promise<Review>
 export function requestStudio(request: Brief, signal: AbortSignal): Promise<Answer>
-export async function requestStudio(request: Brief, signal: AbortSignal): Promise<Answer | Review | SequencePlan> {
+export async function requestStudio(request: Brief, signal: AbortSignal): Promise<Answer | Review | SequencePlan | z.infer<typeof imageStory> | { image: string }> {
   if (!['localhost', '127.0.0.1', '[::1]'].includes(location.hostname) || location.protocol !== 'http:')
     throw Error('Start Sand Studio with npm run dev and open the localhost URL.')
   const response = await fetch('/api/studio', {

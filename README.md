@@ -63,15 +63,20 @@ Under **Still**, save **This frame** or the **Finished** drawing as PNG or JPEG 
 
 Open **Draw → Compositions → The Last Light** for a landscape performance. The skiff sails under a sun that becomes a lighthouse beacon, then an owl’s eye. All three scenes use one tray. The robot parks at each break to show the picture. Selecting this example sets the film to 16:9, across the tray, with river sand and the pivot arm. Undo restores the previous drawing and settings.
 
-#### Compose from scene images
+#### Compose from images
 
-For a story about recognisable people, places or objects, start with a series of ordinary illustrations or photos. Generate them in an image tool or use your own. Keep the subject that connects two scenes in the same place and at the same size. Convert the first image in Photo, then use **Choose next photo → Transform into next scene** for each following image. See [how to plan the images](docs/sand-art-direction.md#plan-the-film-as-a-sequence-of-images).
+Open **Draw → Compositions → Compose from images**. Start with a story about recognisable subjects, such as a child watching a robin take flight. See [how to plan the images](docs/sand-art-direction.md#plan-the-film-as-a-sequence-of-images).
 
-#### Compose with AI
+- **Import images** takes 2–5 illustrations or photos straight into the local planner. No CLI or image API key is needed for this route.
+- **Plan story** sends the idea to your selected Codex CLI or Claude Code CLI. Review the titles and prompts before requesting images. You can also fill each scene with **Replace locally**.
+- **Image artist** selects [Gemini Nano Banana 3](https://ai.google.dev/gemini-api/docs/image-generation) by default or [OpenAI Images](https://developers.openai.com/api/docs/guides/image-generation/). Set `GEMINI_API_KEY` or `OPENAI_API_KEY` in the project’s ignored `.env.local` and restart `npm run dev`. CLI sign-in is separate. Gemini uses 1K landscape images. OpenAI defaults to `gpt-image-2.5-sunburst` and supports a server-side `OPENAI_IMAGE_MODEL` override.
+- **Generate missing images** makes one billable request per missing frame. Each request sends the scene prompt and, after scene one, a reduced copy of the previous fitted image, including any local photo used there.
+- **Regenerate** changes one image. Later scenes stay intact so you can choose which to redo. **Move earlier** changes the order. Use **Align image** to overlay the previous frame, zoom and adjust the crop. **Save image** keeps a copy outside the tab. Reloading discards the draft.
+- **Preview in sand** uses Classic or Local AI to draw the first image and transform the same tray for each subsequent image. Review the simulated scene endings. **Apply composition** loads the strokes as one undoable 16:9 film. Play it to judge the transitions. Applied strokes and scene titles save with the drawing.
 
-The current **Compose with AI** tool generates stylised strokes directly. It uses uploaded images as inspiration. To have the robot draw the pictures themselves, use the photo workflow above.
+#### Stylised strokes with AI
 
-Under **Draw → Compositions → Compose with AI**, select an **AI example** to preview it locally. In *The Shape of Sound*, a drop becomes a bead on a vibrating string, then the breast of a bird. *The Flower Sees* was generated from two reference drawings. The centre of a flower becomes a pupil.
+Under **Draw → Compositions → Stylised strokes with AI**, select an **AI example** to preview it locally. In *The Shape of Sound*, a drop becomes a bead on a vibrating string, then the breast of a bird. *The Flower Sees* was generated from two reference drawings. The centre of a flower becomes a pupil.
 
 For a new performance, run the dev server and sign in to Codex CLI or Claude Code CLI. Choose **Conceptual** for a story driven by a changing symbol or **Abstract** for rhythm, geometry and negative space. Enter an idea, add up to four reference images, or do both. Try “An eclipse becomes a clock, then a seed. Keep the first two scenes quiet and let the last one burst open.”
 

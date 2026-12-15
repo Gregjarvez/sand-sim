@@ -1,3 +1,4 @@
+import { storyPanel } from '../studio/storyboardEditor.ts'
 import { sequencePanel } from '../studio/sequenceEditor.ts'
 import { chatPanel } from '../studio/chat.ts'
 import { defaultHue, defaultTint } from './backlight.ts'
@@ -208,6 +209,7 @@ export function mountPanel() {
           <span><strong>The Last Light</strong><small>One sun, three scenes</small></span>
           <i data-lucide="play"></i>
         </button>
+        ${storyPanel}
         ${sequencePanel}
         <div id="scene-list" role="group" aria-label="Scenes"></div>
         <button id="finish-scene" class="wide quiet" hidden>Finish scene</button>

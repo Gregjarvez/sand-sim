@@ -10,7 +10,7 @@ import type { Brief } from './contract.ts'
 
 export const sequencePanel = `
   <details id="ai-artist">
-    <summary>Compose with AI</summary>
+    <summary>Stylised strokes with AI</summary>
     <fieldset id="artist-fields">
       <div class="field"><label for="artist-example">AI examples</label>
         <select id="artist-example"><option value="">Preview locally…</option></select>
@@ -60,7 +60,7 @@ async function sheet(files: File[]) {
 
 // Work on a separate, continuous bed so even an abandoned proposal leaves
 // the open film and its history untouched. Yield between batches of grains.
-async function storyboard(plan: SequencePlan, strokes: Stroke[], signal: AbortSignal) {
+export async function previewScenes(strokes: Stroke[], signal: AbortSignal, captions?: string[]) {
   const bed = sand(bareSeed())
   const cards = document.createDocumentFragment()
   let start = 0
@@ -84,10 +84,11 @@ async function storyboard(plan: SequencePlan, strokes: Stroke[], signal: AbortSi
       canvas.height = 462
       canvas.getContext('2d')!.drawImage(bed.canvas, 0, 0, canvas.width, canvas.height)
       const caption = document.createElement('figcaption')
-      caption.textContent = plan.scenes[index].meaning
+      caption.textContent = captions?.[index] ?? ''
       const label = document.createElement('strong')
       label.textContent = (index + 1) + ' · ' + scene.title
-      card.append(canvas, label, caption)
+      card.append(canvas, label)
+      if (caption.textContent) card.append(caption)
       cards.append(card)
     }
     return cards
@@ -178,7 +179,7 @@ export function sequenceEditor(apply: (marks: Stroke[]) => void) {
       if (!result.success) throw Error('Invalid composition. Try a shorter idea.')
       status.textContent = 'Simulating the scene transitions…'
       const strokes = compileSequence(result.data)
-      const cards = await storyboard(result.data, strokes, signal)
+      const cards = await previewScenes(strokes, signal, result.data.scenes.map(s => s.meaning))
       signal.throwIfAborted()
       proposal = strokes
       status.textContent = result.data.title + ' · ' + result.data.scenes.length + ' scenes · ' + strokes.length + ' gestures'

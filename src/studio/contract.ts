@@ -114,7 +114,8 @@ export const brief = z
     history: z.array(z.object({ role: z.enum(['user', 'assistant']), text: z.string().max(3000) })).max(10),
     question: z.string().trim().min(1).max(2000),
     scene: z.string().max(32000),
-    intent: z.enum(['generate', 'compose']).optional(),
+    imageProvider: z.enum(['gemini', 'openai']).optional(),
+    intent: z.enum(['generate', 'compose', 'storyboard', 'illustrate']).optional(),
     attachment: z.enum(['none', 'photo', 'frame', 'review']),
     image: z
       .string()
@@ -124,6 +125,6 @@ export const brief = z
   })
   .strict()
   .refine((v) => v.intent !== 'generate' || v.attachment === 'photo')
-  .refine((v) => v.intent !== 'compose' || (v.attachment === 'photo' || v.attachment === 'none') && !v.history.length)
+  .refine((v) => !['compose', 'storyboard', 'illustrate'].includes(v.intent ?? '') || (v.attachment === 'photo' || v.attachment === 'none') && !v.history.length)
   .refine((v) => Boolean(v.image) === (v.attachment !== 'none'))
 export type Brief = z.infer<typeof brief>

@@ -2348,6 +2348,7 @@
 .art #photo-chat .row select {
   width: auto;
 }
+#board textarea,
 #artist-idea,
 #image-brief,
 #chat-question {
@@ -2466,21 +2467,41 @@
 .kit #scene-list input:is(:hover,:focus) { border-color: var(--line-strong); }
 .kit #scene-list select { width: 66px; font-size: 11px; }
 
-#ai-artist {
+#board, #ai-artist {
   margin: 10px 0;
   padding: 10px 12px;
   border: 1px solid var(--line-strong);
   border-radius: 10px;
 }
-#ai-artist summary { color: var(--accent-text); cursor: pointer; }
-#artist-fields { min-width: 0; margin: 0; padding: 0; border: none; }
-#ai-artist .primary { width: 100%; min-height: 36px; margin-top: 10px; border-radius: 8px; }
-#artist-sheet, #artist-preview canvas {
+#board summary, #ai-artist summary { color: var(--accent-text); cursor: pointer; }
+#board-fields, #artist-fields { min-width: 0; margin: 0; padding: 0; border: none; }
+#board .primary, #ai-artist .primary { width: 100%; min-height: 36px; margin-top: 10px; border-radius: 8px; }
+#board canvas, #artist-sheet, #artist-preview canvas {
   display: block;
   width: 100%;
   border-radius: 8px;
   margin: 10px 0 6px;
 }
-#artist-preview figure { margin: 14px 0; font-size: 12px; }
+#board figure, #artist-preview figure { margin: 14px 0; font-size: 12px; }
 #artist-preview figcaption { margin-top: 4px; line-height: 1.45; color: var(--soft); }
 #artist-status:empty { display: none; }
+
+#board-scenes section, #board-review {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line-strong);
+}
+#board input:not([type]), #board-title {
+  width: 100%;
+  background: var(--field);
+  color: var(--text);
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  padding: 8px;
+}
+#board .row { display: flex; flex-wrap: wrap; gap: 8px; }
+#board .row button { flex: 1; }
+#board label { font-size: 12px; }
+#board input[type=range] { width: 100%; }
+#board details { margin-top: 6px; }
+#board-status:empty { display: none; }
