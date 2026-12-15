@@ -277,3 +277,22 @@ test('a long pass can stay on the drawing indefinitely and spaces details in scr
     assert.ok(count >= 2)
   }
 })
+
+test('multi-tool built-in drawings intersperse nozzle Detail close-ups across natural and 30s cuts', async () => {
+  const { firstDrawing, pattern } = await import('../src/lightbox/patterns.ts')
+  const { valley } = await import('../src/lightbox/valley.ts')
+  for (const [strokes, head, minNatural] of [
+    [pattern({ ...firstDrawing, pattern: 'river' }), 'sleeve', 3],
+    [pattern({ ...firstDrawing, pattern: 'paris' }), 'sleeve', 3],
+    [valley(), 'wheel', 3],
+  ]) {
+    const motion = gestures(strokes)
+    const rack = schedule(motion.samples, head, pourHeight)
+    const clock = timeline(motion, false, true, 1, rack)
+    const path = pivotPath(motion.samples, clock, { head, scout: true, elbow: 'right', clearance: 14 })
+    const natural = framing(path, clock, 'story', 'right', 'still', clock.duration, 'pivot', undefined, 'landscape')
+    assert.ok(natural.shots.filter(s => s.name === 'Detail').length >= minNatural)
+    const short = framing(path, clock, 'story', 'right', 'still', 30, 'pivot', undefined, 'portrait')
+    assert.ok(short.shots.filter(s => s.name === 'Detail').length >= 1)
+  }
+})

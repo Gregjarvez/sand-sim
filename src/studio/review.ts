@@ -93,11 +93,12 @@ export function checks(film: Film, frames: Frame[], { vertical, scout }: { verti
   }
   const last = frames.find(f => f.kind === 'end')
   if (last?.drawing) {
-    const [, , , bottom] = last.drawing.box
+    const [x0, y0, x1, y1] = last.drawing.box
     if (last.drawing.visible < 0.92)
       found.push('#' + last.n + ': The final frame shows ' + percent(last.drawing.visible) + '% of the drawing.')
-    else if (vertical && bottom > 0.84) found.push("#" + last.n + ": The bottom of the drawing sits under TikTok's caption.")
-    const [x0, y0, x1, y1] = last.drawing.box
+    else if (Math.max(x1 - x0, y1 - y0) < 0.55)
+      found.push('#' + last.n + ': The finished drawing fills only ' + percent(Math.max(x1 - x0, y1 - y0)) + '% of the frame; frame closer so the art dominates.')
+    else if (vertical && y1 > 0.84) found.push("#" + last.n + ": The bottom of the drawing sits under TikTok's caption.")
     if (last.pip && last.pip.x > x0 && last.pip.x < x1 && last.pip.y > y0 && last.pip.y < y1)
       found.push('#' + last.n + ': Mica is in front of the finished drawing.')
   }

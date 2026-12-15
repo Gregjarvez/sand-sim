@@ -110,6 +110,12 @@ export function cues(markers: Marker[]): Cue[] {
 
 const detailRest = 20
 
+// Keep calm, unhurried spacing on long YouTube films while letting
+// shorter vertical videos (TikTok/Reels/Shorts) breathe with two beats.
+function restBetween(filmSeconds: number) {
+  return filmSeconds >= 55 ? detailRest : Math.min(detailRest, Math.max(12, filmSeconds * 0.42))
+}
+
 // The artwork can hold indefinitely. Score only moments worth leaving it
 // for, in screen seconds so a time-lapse doesn't compress a flurry of cuts.
 function details(
@@ -121,9 +127,12 @@ function details(
   variation: number,
   removing: boolean,
   earliest: number,
+  restSeconds: number,
+  multiTool = false,
 ) {
   const seconds = (end - start) * rate
-  if (seconds < 10) return []
+  const fast = rate < 0.55
+  if (seconds < (fast && multiTool ? 7 : 10)) return []
   const count = Math.round(seconds * 4)
   const step = seconds / count
   const time = (i: number) => i === count ? end : start + ((end - start) * i) / count
@@ -134,7 +143,13 @@ function details(
       Math.floor(clamp(p.y / height, 0, 0.999) * rows) * columns +
       Math.floor(clamp(p.x / width, 0, 0.999) * columns)
     const focus = attention ? attention[tile] / 255 : 0.45
-    return { x: p.x / width, y: p.y / height, focus, contact: Number(!!(p.pressure || p.flow)) }
+    return {
+      x: p.x / width,
+      y: p.y / height,
+      focus,
+      contact: Number(!!(p.pressure || p.flow)),
+      changing: Number(!!p.changer?.phase),
+    }
   })
   // Reward a change of view when the tool lifts, lands or turns back.
   // A straight line continuing across the cut is hard to pick up again.
@@ -153,16 +168,24 @@ function details(
   // candidate costs nothing, including on a long, continuous sweep.
   type Insert = { from: number; to: number; score: number; previous?: Insert }
   const best: (Insert | undefined)[] = []
-  const rest = Math.ceil(detailRest / step)
+  const rest = Math.ceil(restSeconds / step)
+  // Fast time-lapses and multi-tool studies cover more glass per screen second;
+  // allow slightly broader passages so they still earn interspersed nozzle close-ups.
+  const maxSpread = fast && multiTool ? 1.18 : multiTool ? 0.88 : fast ? 0.92 : 0.78
+  const spreadWeight = fast && multiTool ? 0.35 : multiTool && !attention ? 0.65 : fast ? 0.65 : 1
+  const minWork = fast && multiTool ? 0.35 : multiTool && !attention ? 0.55 : 0.65
+  const edge = fast && multiTool ? 1.8 : attention ? 2.5 : 4
+  const tail = fast && multiTool ? 1.8 : 4
   for (let i = 0; i < count; i++) {
-    if (i * step < (attention ? 2.5 : 4) || time(i) < earliest) continue
+    if (i * step < edge || time(i) < earliest) continue
     const previous = best[i - rest]
     let x0 = Infinity,
       x1 = -Infinity,
       y0 = Infinity,
       y1 = -Infinity
     let focus = 0,
-      contact = 0
+      contact = 0,
+      changing = 0
     for (let j = i + 1; j <= count && (j - i) * step <= 3.5; j++) {
       const length = (j - i) * step
       for (let k = (j - 1) * 3; k < j * 3; k++) {
@@ -173,18 +196,22 @@ function details(
         y1 = Math.max(y1, sample.y)
         focus += sample.focus
         contact += sample.contact
+        changing += sample.changing
       }
       // Leave a clean return to the picture before another event.
       // A last detail can cut directly to the finished artwork.
       const finish = j === count && end === path.lifted
-      if (length < 2.2 || (!finish && (count - j) * step < 4)) continue
+      if (length < 2.2 || (!finish && (count - j) * step < tail)) continue
       const n = (j - i) * 3
-      const subject = focus / n, working = contact / n
+      const subject = focus / n, working = contact / n, swap = changing / n
       const spread = Math.hypot(x1 - x0, y1 - y0)
-      if (working < 0.65 || spread > 0.78) continue
+      if (working < minWork || spread > maxSpread || (!fast && swap > 0.25)) continue
       const target = variation % 2 ? 2.25 : removing ? 3.25 : 2.35
+      // On multi-tool drawings without a photo attention map, reward active nozzle
+      // craft so tactile close-ups intersperse naturally between full-canvas views.
+      const craft = attention ? 6 * (subject - 0.45) : multiTool ? (fast ? 0.9 : 0.72) : 0
       const score = boundaries[i] + (finish ? 1.2 : boundaries[j] * 0.5) +
-        6 * (subject - 0.45) + working - spread - (x1 - x0) -
+        craft + working - (fast ? 0.6 : 1.8) * swap - spreadWeight * (spread + (x1 - x0)) -
         1.5 * (length - target) ** 2 + (variation ? random() - 0.5 : 0)
       if (score <= 0) continue
       const total = score + (previous?.score ?? 0)
@@ -242,17 +269,9 @@ export function direct(
     }
   }
 
-  let nextDetail = 0
   function work(start: number, end: number, tool?: Tool) {
-    const span = end - start
-    if (span <= 0) return
-    const removing = !!tool && !pours(tool)
+    if (end - start <= 0) return
     add(start, 'Artwork', tool)
-    for (const insert of details(path, start, end, rate, attention, variation, removing, nextDetail)) {
-      add(insert.from, 'Detail', tool)
-      if (insert.to < end) add(insert.to, 'Artwork', tool)
-      nextDetail = insert.to + detailRest / rate
-    }
   }
 
   const transfers = clock.toolPlan?.exchanges ?? []
@@ -285,6 +304,30 @@ export function direct(
     }
   } else work(lead ? firstContact : 0, path.lifted)
   add(path.lifted, 'Reveal')
+
+  // Score Detail close-ups across each merged Artwork stretch (rather than
+  // per short tool pass) so multi-tool drawings intersperse engaging nozzle shots.
+  const restSeconds = restBetween(seconds)
+  let nextDetail = 0
+  const expanded: Marker[] = []
+  for (let i = 0; i < markers.length; i++) {
+    const marker = markers[i]
+    expanded.push(marker)
+    if (marker.name !== 'Artwork') continue
+    const start = marker.start * duration
+    const end = (markers[i + 1]?.start ?? 1) * duration
+    const removing = !!marker.tool && !pours(marker.tool)
+    // Skip very short multi-tool holds (e.g. quick study exercises) so they stay unbroken.
+    if (transfers.length > 1 && !marker.tool && (end - start) * rate < 13.5 && markers.length <= 3) continue
+    for (const insert of details(path, start, end, rate, attention, variation, removing, nextDetail, restSeconds, transfers.length > 1)) {
+      const from = insert.from / duration
+      if (expanded.at(-1)?.start === from) expanded.pop()
+      expanded.push({ start: from, name: 'Detail', tool: marker.tool })
+      if (insert.to < end) expanded.push({ start: insert.to / duration, name: 'Artwork', tool: marker.tool })
+      nextDetail = insert.to + restSeconds / rate
+    }
+  }
+  markers.splice(0, markers.length, ...expanded)
   if (pivot && path.scout && path.bounds()) directPip(markers, path, clock, rate, variation)
   return markers
 }

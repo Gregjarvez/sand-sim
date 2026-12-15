@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { backlight, diffuser, warmLight } from '../src/lightbox/backlight.ts'
+import { backlight, blendLamp, diffuser, warmLight } from '../src/lightbox/backlight.ts'
 
 test('the original warm glass is preserved and the zero tint setting is neutral at every hue', () => {
   assert.deepEqual(warmLight, [244, 229, 198])
@@ -23,4 +23,16 @@ test('turning the dial rotates colour while preserving peak output and the white
       assert.equal(Math.min(...colour), red[1])
     }
   }
+})
+
+test('blendLamp smoothly crossfades backlight colours across shot blends', () => {
+  const blue = backlight(195, 60)
+  const amber = backlight(35, 60)
+  assert.deepEqual(blendLamp(blue, amber, 0), blue)
+  assert.deepEqual(blendLamp(blue, amber, 1), amber)
+  assert.deepEqual(blendLamp(blue, amber, 0.5), [
+    (blue[0] + amber[0]) / 2,
+    (blue[1] + amber[1]) / 2,
+    (blue[2] + amber[2]) / 2,
+  ])
 })

@@ -20,4 +20,15 @@ export function diffuser([r, g, b]: Backlight): Backlight {
   return [r + 24, g + 12, b + 7]
 }
 
+// Smoothly crossfade two backlight colours during blended shot transitions.
+export function blendLamp(from: Backlight, to: Backlight, u: number): Backlight {
+  const k = Math.max(0, Math.min(1, u))
+  const e = k * k * (3 - 2 * k)
+  return [
+    from[0] + (to[0] - from[0]) * e,
+    from[1] + (to[1] - from[1]) * e,
+    from[2] + (to[2] - from[2]) * e,
+  ]
+}
+
 export const warmLight = backlight()

@@ -61,6 +61,9 @@ test('automatic checks report the facts a phone viewer would notice', () => {
   // Without Scout, or outside 9:16, the Mica and caption checks do not apply.
   const quiet = checks(film, frames.slice(0, 3), { vertical: false, scout: false })
   assert.deepEqual(quiet, [])
+  // Flag an under-framed reveal where the finished drawing occupies too little of the frame.
+  const tiny = checks(film, [frame(1, 'end', { drawing: { visible: 1, box: [0.3, 0.3, 0.7, 0.65] } })], { vertical: false, scout: false })
+  assert.ok(tiny.some(f => /40% of the frame/.test(f)))
   assert.ok(underInterface(0.5, 0.9) && underInterface(0.95, 0.5) && !underInterface(0.5, 0.5))
 })
 
