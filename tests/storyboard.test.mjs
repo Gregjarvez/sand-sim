@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { illustrate } from '../server/illustrate.ts'
+import { illustrate, illustrateGemini } from '../server/illustrate.ts'
 import { cliModel, consult } from '../server/studio.ts'
 import { brief } from '../src/studio/contract.ts'
 
@@ -42,4 +42,25 @@ test('only later scenes edit an existing JPEG and the credential stays in the au
 test('missing key and unsuccessful requests leave no image to apply', async () => {
   await assert.rejects(illustrate({ question }, signal, ''), /OPENAI_API_KEY/)
   await assert.rejects(illustrate({ question }, signal, 'test', async () => new Response('', { status: 429 })), /429/)
+})
+
+test('Gemini uses the preceding frame for edits and returns the final image only', async () => {
+  for (const previous of [undefined, image]) {
+    const result = await illustrateGemini({ question, image: previous }, signal, 'fake-key', async (url, options) => {
+      assert.ok(url.endsWith('/gemini-nano-banana-3:generateContent'))
+      assert.equal(options.headers['x-goog-api-key'], 'fake-key')
+      assert.ok(!options.body.includes('fake-key'))
+      const parts = JSON.parse(options.body).contents[0].parts
+      assert.ok(parts.at(-1).text.includes(question))
+      assert.equal(parts.length, previous ? 2 : 1)
+      if (previous) assert.equal(parts[0].inlineData.data, previous.split(',')[1])
+      return Response.json({ candidates: [{ content: { parts: [
+        { thought: true, inlineData: { mimeType: 'image/png', data: 'preview' } },
+        { inlineData: { mimeType: 'image/png', data: 'aW1hZ2U=' } },
+      ] } }] })
+    })
+    assert.equal(result.image, 'data:image/png;base64,aW1hZ2U=')
+  }
+  await assert.rejects(illustrateGemini({ question }, signal, ''), /GEMINI_API_KEY/)
+  await assert.rejects(illustrateGemini({ question }, signal, 'test', async () => Response.json({})), /no usable image/)
 })

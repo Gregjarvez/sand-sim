@@ -31,7 +31,7 @@ test('plan, illustrate from the previous image, simulate real photo strokes and 
   const images = await open(page)
   const title = page.locator('#drawing-name')
   const initial = await title.innerText()
-  const calls: { intent: string, question: string, image?: string }[] = []
+  const calls: { intent: string, question: string, image?: string, imageProvider?: string }[] = []
   await page.route('**/api/studio', route => {
     calls.push(route.request().postDataJSON())
     return route.fulfill({ json: calls.length === 1 ? {
@@ -44,6 +44,7 @@ test('plan, illustrate from the previous image, simulate real photo strokes and 
   await page.locator('#board-generate').click()
   await expect(page.locator('#board-scenes canvas')).toHaveCount(2)
   expect(calls.map(c => c.intent)).toEqual(['storyboard', 'illustrate', 'illustrate'])
+  expect(calls[1].imageProvider).toBe('gemini')
   expect(calls[1].image).toBeUndefined()
   expect(calls[2].image).toMatch(/^data:image\/jpeg;base64,/)
   expect(calls[2].question).toBe('The same sign points left')

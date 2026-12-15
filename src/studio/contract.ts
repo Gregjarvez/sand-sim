@@ -114,6 +114,7 @@ export const brief = z
     history: z.array(z.object({ role: z.enum(['user', 'assistant']), text: z.string().max(3000) })).max(10),
     question: z.string().trim().min(1).max(2000),
     scene: z.string().max(32000),
+    imageProvider: z.enum(['gemini', 'openai']).optional(),
     intent: z.enum(['generate', 'compose', 'storyboard', 'illustrate']).optional(),
     attachment: z.enum(['none', 'photo', 'frame', 'review']),
     image: z

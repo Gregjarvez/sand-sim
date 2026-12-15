@@ -1,4 +1,4 @@
-import { illustrate } from './illustrate.ts'
+import { illustrate, illustrateGemini } from './illustrate.ts'
 import { imageStory, storyDirections } from '../src/studio/storyboard.ts'
 import { directions, sequencePlan } from '../src/studio/sequence.ts'
 import { execFile } from 'node:child_process'
@@ -149,10 +149,12 @@ const tasks = {
 
 function run(provider: Brief['provider'], args: string[], cwd: string, input: string, signal?: AbortSignal) {
   return new Promise<string>((resolve, reject) => {
+    const env = { ...process.env }
+    delete env.GEMINI_API_KEY
     const child = execFile(
       provider,
       args,
-      { cwd, signal, timeout: 90000, maxBuffer: 2_000_000 },
+      { cwd, env, signal, timeout: 90000, maxBuffer: 2_000_000 },
       (error, stdout) => (error ? reject(error) : resolve(stdout)),
     )
     child.stdin?.on('error', () => {})
@@ -322,7 +324,8 @@ export async function consult(
   signal: AbortSignal,
   model = registry.languageModel(`${request.provider}:${request.model ?? 'default'}`),
 ) {
-  if (request.intent === 'illustrate') return illustrate(request, signal)
+  if (request.intent === 'illustrate')
+    return request.imageProvider === 'gemini' ? illustrateGemini(request, signal) : illustrate(request, signal)
   if (request.intent === 'storyboard') {
     const { output } = await generateText({
       model, system: storyDirections, prompt: request.question, maxRetries: 0,

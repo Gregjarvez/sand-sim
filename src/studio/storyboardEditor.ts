@@ -20,7 +20,9 @@ export const storyPanel = `
     <input id="board-files" type="file" accept="image/*" multiple hidden>
     <div id="board-review" hidden>
       <input id="board-title" maxlength="48" aria-label="Film title">
-      <p class="note">Generate sends the scene prompt and preceding image to OpenAI Images. Requires a server API key and incurs API charges. Replace images locally for free.</p>
+      <div class="field"><label for="board-images">Image artist</label>
+        <select id="board-images"><option value="gemini">Gemini · Nano Banana 3</option><option value="openai">OpenAI Images</option></select></div>
+      <p class="note">Generate sends the scene prompt and preceding image to the selected image provider. Requires a server API key and incurs API charges. Replace images locally for free.</p>
       <button id="board-generate" class="wide">Generate missing images</button>
       <div id="board-scenes"></div>
       <div class="field"><label for="board-method">Photo planner</label>
@@ -121,10 +123,11 @@ export function storyboardEditor(apply: (marks: Stroke[]) => void) {
     if (index && !frames[index - 1].image) throw Error('Create the preceding image first.')
     status.textContent = 'Illustrating scene ' + (index + 1) + ' of ' + frames.length + '…'
     const result = await requestStudio({
+      imageProvider: get<HTMLSelectElement>('images').value === 'gemini' ? 'gemini' : 'openai',
       intent: 'illustrate', question: frame.prompt, provider: provider(), history: [], scene: '{}',
       attachment: index ? 'photo' : 'none', image: index ? thumbnail(fitFrame(frames[index - 1])) : undefined,
     }, signal)
-    if (!result.image?.startsWith('data:image/jpeg;base64,')) throw Error('Invalid image response.')
+    if (!/^data:image\/(jpeg|png|webp);base64,/.test(result.image)) throw Error('Invalid image response.')
     const image = await decode(result.image)
     signal.throwIfAborted()
     replace(frame, image)
@@ -188,8 +191,10 @@ export function storyboardEditor(apply: (marks: Stroke[]) => void) {
         save.textContent = 'Save image'
         save.onclick = () => {
           const link = document.createElement('a')
-          link.download = (i + 1) + '-' + frame.title + '.jpg'
-          link.href = frame.image!.src.startsWith('data:image/jpeg;') ? frame.image!.src : fitFrame(frame).toDataURL('image/jpeg', 0.95)
+          const source = frame.image!.src
+          const format = /^data:image\/(jpeg|png|webp);/.exec(source)?.[1]
+          link.download = (i + 1) + '-' + frame.title + '.' + (format ?? 'jpg')
+          link.href = format ? source : fitFrame(frame).toDataURL('image/jpeg', 0.95)
           link.click()
         }
         actions.append(save)
