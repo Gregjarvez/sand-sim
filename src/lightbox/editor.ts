@@ -1640,6 +1640,7 @@ method.onchange = () => {
 }
 palette.onchange = changed
 select('image-passes').onchange = changed
+input('image-reveal').onchange = changed
 // Highlight the photo open in Photo to sand, or else the tracing guide.
 let marking = 0
 function markPhoto() {
@@ -1772,6 +1773,7 @@ function createDrawing(proposal?: Answer, plan?: PhotoPlan, seen: Axis = plan?.a
     material: (edits?.changes.material as Material | undefined) ?? settings().material,
     regions: edits?.regions,
     passes: Number(select('image-passes').value),
+    reveal: input('image-reveal').checked,
     detail: setting('detail'),
     contrast: setting('contrast'),
     texture: setting('texture'),
