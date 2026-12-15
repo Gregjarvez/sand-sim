@@ -1,7 +1,7 @@
 import type { Axis } from './camera.ts'
 import { createElement, ScanLine, ShieldCheck, Sparkles, Trash2, type IconNode } from 'lucide'
 import type { Answer, Brief } from '../studio/contract.ts'
-import { assessImage, isGoodFit, type PhotoFit } from './suitability.ts'
+import { assessImage, isGoodFit, isStaleFit, type PhotoFit } from './suitability.ts'
 
 // Region and mark positions in the answer are percentages of the photo as
 // the director saw it, laid across or along the tray. Older plans were across.
@@ -259,7 +259,7 @@ export function photoLibrary(open: (file: File, trace: boolean, photo: PhotoReco
   let backfilling = false
   async function backfillFits() {
     if (backfilling) return
-    const missing = photos.filter(photo => !photo.fit && photo.thumbnail)
+    const missing = photos.filter(photo => isStaleFit(photo.fit) && photo.thumbnail)
     if (!missing.length) return
     backfilling = true
     try {
@@ -270,7 +270,7 @@ export function photoLibrary(open: (file: File, trace: boolean, photo: PhotoReco
           img.src = photo.thumbnail
           await img.decode()
           const fit = assessImage(img)
-          await update(photo.id, record => record && !record.fit ? { ...record, fit } : record)
+          await update(photo.id, record => (record && isStaleFit(record.fit) ? { ...record, fit } : record))
           updated = true
         } catch {
           // Skip unreadable thumbnail and continue.
