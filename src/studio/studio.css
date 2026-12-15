@@ -1,5 +1,4 @@
-/* The AI features: the model line, the Studio sheet, its chat and the
-   composers. Tokens and shared controls come from lightbox.css. */
+/* The AI features: the model line, the Studio sheet and its chat. Tokens and shared controls come from lightbox.css. */
 .kit .ai-using {
   margin: 10px 0 0;
   font-size: 12px;
@@ -77,8 +76,6 @@
 .art #studio-chat .row select {
   width: auto;
 }
-#board textarea,
-#artist-idea,
 #image-brief,
 #chat-question {
   width: 100%;
@@ -156,14 +153,6 @@
   display: none;
 }
 
-.kit #performance {
-  width: 100%;
-  align-items: center;
-  padding: 8px;
-}
-.kit #performance > svg { margin-left: auto; width: 15px; }
-.kit .sequence { display: flex; gap: 2px; width: 40%; overflow: hidden; border-radius: 5px; }
-.kit .sequence canvas { width: calc((100% - 4px) / 3); height: 42px; object-fit: cover; }
 .kit #scene-list > div {
   display: grid;
   grid-template-columns: auto 1fr auto;
@@ -196,31 +185,8 @@
 .kit #scene-list input:is(:hover,:focus) { border-color: var(--line-strong); }
 .kit #scene-list select { width: 66px; font-size: 11px; }
 
-/* Composers: one open at a time, each a card headed by its name */
-.kit .composer {
-  margin-top: 8px;
-  background: var(--raised);
-  border: 1px solid var(--line);
-  border-radius: 10px;
-}
-.kit .composer[open] {
-  padding: 0 12px 12px;
-  background: none;
-  border-color: var(--line-strong);
-}
-.kit .composer > summary {
-  padding: 12px;
-  font-size: 12.5px;
-  font-weight: 580;
-  letter-spacing: 0;
-  text-transform: none;
-  color: var(--text);
-}
-.kit .composer[open] > summary {
-  margin: 0 -12px;
-}
-#board-fields, #artist-fields { min-width: 0; margin: 0; padding: 0; border: none; }
-#board .primary, #ai-artist .primary { width: 100%; min-height: 36px; margin-top: 10px; border-radius: 8px; }
+/* Stylised strokes */
+#artist-fields { min-width: 0; margin: 0; padding: 0; border: none; }
 #artist-sheet, #artist-preview canvas {
   display: block;
   width: 100%;
@@ -230,18 +196,3 @@
 #artist-preview figure { margin: 14px 0; font-size: 12px; }
 #artist-preview figcaption { margin-top: 4px; line-height: 1.45; color: var(--soft); }
 #artist-status:empty { display: none; }
-
-#board input:not([type]), #board-title {
-  width: 100%;
-  background: var(--field);
-  color: var(--text);
-  border: 1px solid var(--line-strong);
-  border-radius: 8px;
-  padding: 8px;
-}
-#board .row { display: flex; flex-wrap: wrap; gap: 8px; }
-#board .row button { flex: 1; }
-#board label { font-size: 12px; }
-#board input[type=range] { width: 100%; }
-#board details { margin-top: 6px; }
-#board-status:empty { display: none; }

@@ -12,15 +12,14 @@ Use a recent desktop Chrome with hardware acceleration and Node 22.13+ (or Node 
 
 ### The workspace
 
-The film fills the middle. The header names the current drawing, shows that it is saved in this browser and holds undo and redo, the shortcuts and the light or dark theme, **Studio** (A) and **Export**. Above the picture, the frame label (for example `9:16 · 1080 × 1920`) switches the film between vertical and landscape (O), and a quiet chip names the grain solver. **Guides** (G) overlays the areas that TikTok, Reels and Shorts cover with their own buttons and captions, the 4:5 and 1:1 crops and a rule-of-thirds grid. On a landscape film it shows where YouTube's title, player controls and end screen sit, the 1:1 crop and the thirds. The guides never appear in an export. **Still** (S) saves the current frame. The transport below the picture holds play, the clock, the timeline with the camera's shots, preview speed, sound and repeat.
+The film fills the middle. The header names the current drawing, shows that it is saved in this browser and holds undo and redo, the shortcuts and the light or dark theme, **Storyboard** (B), **Studio** (A) and **Export**. Above the picture, the frame label (for example `9:16 · 1080 × 1920`) switches the film between vertical and landscape (O), and a quiet chip names the grain solver. **Guides** (G) overlays the areas that TikTok, Reels and Shorts cover with their own buttons and captions, the 4:5 and 1:1 crops and a rule-of-thirds grid. On a landscape film it shows where YouTube's title, player controls and end screen sit, the 1:1 crop and the thirds. The guides never appear in an export. **Still** (S) saves the current frame. The transport below the picture holds play, the clock, the timeline with the camera's shots, preview speed, sound and repeat.
 
-The Inspector on the right has six tabs, in the order a film is made. Press 1 to 6 to switch.
+The Inspector on the right has five tabs, in the order a film is made. Press 1 to 5 to switch.
 
 | Tab | What it holds |
 | --- | --- |
-| Draw | Example drawings, a blank tray and **Draw a path**, the hand tool for the next mark, and **Finish scene** for building up several scenes |
+| Draw | Example drawings, a blank tray and **Draw a path**, the hand tool for the next mark, and **Finish scene** for building up several scenes. The open film's scene list and **My compositions**, the films you can put back on the table |
 | Photo | **Photo library**, AI Director, local conversion and manual tracing. Drop a photo anywhere on the window to start |
-| Compose | Films of several scenes: the scene list, **The Last Light**, **Compose from images** and **Stylised strokes with AI** |
 | Stage | Room, table object, tray and sand, the table light and local light, and the drawing machine with its opening pour, head, tool changes and **Inspect** |
 | Camera | Shot, story timeline, movement and manual camera |
 | Sound | The mix and local recordings |
@@ -29,7 +28,7 @@ Click a section heading to fold it. Folded sections stay folded in this browser 
 
 ### Studio chat
 
-Run `npm run dev` on this computer. Choose **Studio** in the header (or press A) to open the Studio sheet over the Inspector, and select **Codex CLI** or **Claude Code CLI**. Escape closes it and returns to the tab you were on. The selected CLI must be installed on the server PATH and signed in. The integration was tested with Codex 0.177.1 and Claude Code 2.1.332. It uses the CLI account and its usage limits. The provider and model chosen here serve the chat, AI Director and both composers. Each of them names the current choice and links to it. Local AI, Classic, automatic stories, editing and export work without either CLI.
+Run `npm run dev` on this computer. Choose **Studio** in the header (or press A) to open the Studio sheet over the Inspector, and select **Codex CLI** or **Claude Code CLI**. Escape closes it and returns to the tab you were on. The selected CLI must be installed on the server PATH and signed in. The integration was tested with Codex 0.177.1 and Claude Code 2.1.332. It uses the CLI account and its usage limits. The provider and model chosen here serve the chat, AI Director and the storyboard. Each of them shows the current choice. Local AI, Classic, automatic stories, editing and export work without either CLI.
 
 - Open a photo and choose **Ask Studio** to prepare a message with its fitted image. Review the attachment and choose **Send**. Try “Build the silhouette first, leave the eyes for later and give the last pass a close-up.”
 - Choose **Ask Studio** in Camera to discuss the cut. In Studio chat, **Current frame** includes a still of the visible canvas when you send, including any tracing guide. **No image** sends text and scene context only.
@@ -59,34 +58,52 @@ Choose **1080p · 60 fps** for the final film, **1080p · 30 fps** for a smaller
 
 Under **Still**, save **This frame** or the **Finished** drawing as PNG or JPEG in the same formats, or **Copy** it to paste into another tool. Files are named after the drawing, format and time, for example `sand-bloom-9x16-20261213-0905.mp4`.
 
-### Compose a sand film
+### Storyboard
 
-Open **Compose → The Last Light** for a landscape performance. The skiff sails under a sun that becomes a lighthouse beacon, then an owl’s eye. All three scenes use one tray. The robot parks at each break to show the picture. Selecting this example sets the film to 16:9, across the tray, with river sand and the pivot arm. Undo restores the previous drawing and settings.
+**Storyboard** in the header (or B) opens a page for planning a film of several pictures with the AI. The board holds ordinary pictures. The sand engine turns them into robot strokes afterwards, when you choose **Draw in sand**.
 
-#### Compose from images
+For a finished example, open **Draw → The Last Light**. The skiff sails under a sun that becomes a lighthouse beacon, then an owl’s eye. All three scenes use one tray. The robot parks at each break to show the picture. It sets the film to 16:9, across the tray, with river sand and the pivot arm. Undo restores the previous drawing and settings.
 
-Open **Compose → Compose from images**. Start with a story about recognisable subjects, such as a child watching a robin take flight. See [how to plan the images](docs/sand-art-direction.md#plan-the-film-as-a-sequence-of-images).
+#### Compositions
 
-- **Open storyboard** opens a full-window board. Drop images onto it, use **Import images** to append photos or **+ Scene** to write your own prompts. A film needs 2–24 illustrated scenes. Classic and Local AI work without a CLI or image API key.
-- **Overview** fits more pictures on the board. Drag a numbered handle to another card, or use **Move earlier** and **Move later**. Click a picture in Overview to edit it. Undo and Redo keep board changes separate from the open film.
-- One draft is stored in this browser on this origin, including your imported images, prompts, crops and scene settings. Wait for **Saved locally** before reloading. **New board** and **Plan story** replace the draft and can be undone during this session. History, generated direction and sand previews are session-only.
-- **Plan story** sends the idea to the CLI chosen in Studio. Review the titles and prompts before requesting images. You can also fill each scene with **Replace locally**.
-- **Image artist** selects [Gemini Nano Banana 3](https://ai.google.dev/gemini-api/docs/image-generation) by default or [OpenAI Images](https://developers.openai.com/api/docs/guides/image-generation/). Set `GEMINI_API_KEY` or `OPENAI_API_KEY` in the project’s ignored `.env.local` and restart `npm run dev`. CLI sign-in is separate. Gemini uses 1K landscape images. OpenAI defaults to `gpt-image-2.5-sunburst` and supports a server-side `OPENAI_IMAGE_MODEL` override.
-- **Generate missing images** makes one billable request per missing frame. Each request sends the scene prompt and, after scene one, a reduced copy of the previous fitted image, including any local photo used there.
-- **Regenerate** changes one image. Later scenes stay intact so you can choose which to redo. Use **Align image** to overlay the previous frame, zoom and adjust the crop. **Save image** keeps a copy outside the tab.
-- Choose **AI Director** in Planner to use the Studio model with Local AI. Each scene shares the brief, titles, prompt, direction and a contact sheet showing the previous, current and next illustrations where available and the preceding simulated tray. It also receives the previous transition, note, hold and shots. Unchanged requests reuse their direction during the session. Edit the scene notes to request a different take.
-- Set **Entrance** and **Hold** on individual cards to override the Director. **Auto** carries the sand forward in the local planners. **Clear tray** uses broad suction passes. **Clear around** leaves a circle of the preceding image untouched during clearing. The new illustration can still redraw that area, so align the images first.
-- **Preview in sand** simulates each drawing in sequence on a separate tray. Drag each preview slider to inspect the incoming picture, intermediate stages and reveal. These are samples of the drawing in warm light. **Apply composition** loads one undoable 16:9 film with river sand and the pivot arm. Play it to review the full transition, camera and Mica cues. Very large films can exceed the browser's drawing storage limit. Check the save indicator before closing.
+The page opens on your library. Describe a film and choose **Plan with AI**, or start from a **Blank board**, your own **pictures** or **Stylised strokes**. Every board saves itself as you work, with its pictures, notes, conversation and finished film. Open a tile to return to its board, or choose **Draw** to put its film on the table. Finished films are also in the lightbox under **Draw → My compositions**. A film made on the lightbox, by hand or with an edited camera, joins them with **Scenes → Save to my compositions**.
 
-#### Stylised strokes with AI
+The library is a folder on this computer, `~/.sand-studio/compositions`, with one folder per composition holding its pictures as JPEG, PNG or WebP files beside `board.json` and `film.json`. The local server reads, writes and serves them, so every browser and checkout on this computer opens the same library and clearing browser data does not touch it. Copy the folder to back it up, or set `SAND_STUDIO_LIBRARY` in `.env.local` to keep it elsewhere. If the server stops while you work, the board says **Not saved** and tries again until it is back. Deleting a composition removes its pictures and film but not the drawing on the table. The draft from earlier versions moves in on the first visit. Each board has its own address, so Back and Reload work. The film on the table is saved too, in the browser, however long it is.
 
-Under **Compose → Stylised strokes with AI**, select an **AI example** to preview it locally. In *The Shape of Sound*, a drop becomes a bead on a vibrating string, then the breast of a bird. *The Flower Sees* was generated from two reference drawings. The centre of a flower becomes a pupil.
+#### The canvas
+
+- Scroll to move around, pinch or hold ⌘ while scrolling to zoom, and press 0 or **Fit** to see everything. Drag a card to place it anywhere. Drop it on an arrow to move it there in the film. **Tidy** lines the scenes up in film order.
+- Type on a card to name a scene and describe its picture. Drop pictures on the canvas to add scenes, or on a card to replace its picture. A film needs 2–24 scenes with pictures. Large pictures are stored at up to 2048 pixels.
+- The arrow between two scenes says how the sand changes. Select it to choose. **Auto** carries the sand forward in the local engines and lets the AI Director decide. **Carry forward** reshapes the last picture. **Clear tray** sweeps it empty. **Clear around** leaves a circle of the last picture untouched during clearing. The new picture can still redraw that area, so line the pictures up first. The + on an arrow adds a scene there.
+- Double-click the canvas for a sticky note. Notes are shared with the AI and never appear in the film.
+- The **Scene** panel sets the hold, the crop and a note for the AI Director. **Crop and line up** overlays the previous picture.
+- With a card focused, ⌥← and ⌥→ move it through the film and Delete removes it. Undo and Redo cover the board, separately from the lightbox.
+
+#### Work with Studio AI
+
+Say what you want in the **Studio AI** panel, for example “Make the ending land harder” or “Add a scene where the bird hides under a leaf”. The AI sees the board and edits it directly: it adds, rewrites, moves and removes scenes and leaves notes. Changed cards light up, the reply lists each change and **Undo these changes** takes the whole reply back. Select a card first to talk about that scene. Rewriting a description keeps the picture and marks it **Description changed** until you choose **Redo**.
+
+It never makes pictures or draws the film by itself, because pictures use a paid service. Sending shares the board’s text and notes, up to ten recent messages and, when **Show it the pictures** is on, one JPEG sheet of at most 768 pixels with every picture on the board, including your own. They go to the CLI provider shown in the panel.
+
+#### From pictures to sand
+
+One button in the corner holds the next step.
+
+1. **Create pictures** makes the missing ones in order, one billable request each. A request sends the description and, after scene one, a reduced copy of the previous picture, including your own. **Film → Picture artist** selects [Gemini Nano Banana 3](https://ai.google.dev/gemini-api/docs/image-generation) by default or [OpenAI Images](https://developers.openai.com/api/docs/guides/image-generation/). Set `GEMINI_API_KEY` or `OPENAI_API_KEY` in the project’s ignored `.env.local` and restart `npm run dev`. CLI sign-in is separate. Gemini uses 1K landscape images. OpenAI defaults to `gpt-image-2.5-sunburst` and supports a server-side `OPENAI_IMAGE_MODEL` override.
+2. **Draw in sand** feeds the pictures to the engine chosen under **Film → Sand engine**. Classic and Local AI run on this computer. **AI Director** uses the Studio model with Local AI. For each scene it shares the brief, titles, description, direction and a contact sheet with the previous, current and next pictures and the simulated tray, plus the previous transition, note, hold and shots. Unchanged requests reuse their direction until you leave the board. You can keep editing and chatting while it works.
+3. The film is saved and opens on the lightbox as one undoable 16:9 edit with river sand and the pivot arm. If you carried on working, the button waits as **Open film** instead. Each card then shows its sand in the corner. Point at it to compare it with the picture.
+
+Renaming scenes or changing holds updates the finished film without drawing it again. Anything that changes the sand offers **Draw again in sand**, and the earlier film stays available.
+
+#### Stylised strokes
+
+**Stylised strokes** on the library page works without pictures. Select an **AI example** to preview it locally. In *The Shape of Sound*, a drop becomes a bead on a vibrating string, then the breast of a bird. *The Flower Sees* was generated from two reference drawings. The centre of a flower becomes a pupil.
 
 For a new performance, run the dev server and sign in to Codex CLI or Claude Code CLI. Choose **Conceptual** for a story driven by a changing symbol or **Abstract** for rhythm, geometry and negative space. Enter an idea, add up to four reference images, or do both. Try “An eclipse becomes a clock, then a seed. Keep the first two scenes quiet and let the last one burst open.”
 
 **Generate composition** sends the brief, approach and optional reduced JPEG contact sheet to the selected provider. Images appear in selection order, left to right and top to bottom. The AI interprets them together and chooses one recurring shape, a circle, seed, diamond or crescent. It plans two to five scenes with original curves, gestures, repetitions and transitions. The robot works around the shared shape on one bed of sand. The reference pictures are never placed on the tray.
 
-Review the simulated reveals in warm light. **Apply composition** replaces the film in one undoable edit, using landscape framing, river sand and the pivot arm. Existing light settings can change its appearance. Scene names, holds and physical strokes save with the drawing. The reference sheet and unaccepted proposal stay in the current page. Cancel leaves the open film unchanged.
+Review the simulated reveals in warm light. **Save and draw** keeps the film in your compositions and replaces the drawing on the table in one undoable edit. Existing light settings can change its appearance. The reference sheet stays in the current page. Cancel leaves the open film unchanged.
 
 #### Build scenes by hand or from individual photos
 

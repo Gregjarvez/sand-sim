@@ -1,7 +1,8 @@
-import { storyboardEditor } from '../studio/storyboardEditor.ts'
+import { storyboard } from '../studio/storyboardPage.ts'
+import { keepOpen, readOpen } from '../studio/compositions.ts'
 import { sequenceEditor } from '../studio/sequenceEditor.ts'
 import { artist, techniqueWidths, type TechniqueName } from './artist.ts'
-import { appendScene, compose, compositionTitle, finishScene } from './composition.ts'
+import { appendScene, compose, compositionId, compositionTitle, finishScene } from './composition.ts'
 import { performanceScenes, performanceTitle } from './performance.ts'
 import { sceneEditor } from './sceneEditor.ts'
 import { backlight, diffuser, warmLight } from './backlight.ts'
@@ -240,7 +241,8 @@ try {
     if (Number.isFinite(saved[id])) input(id).valueAsNumber = saved[id]
   if (typeof saved.loop === 'boolean') toggle('loop', saved.loop)
   if (typeof saved.guides === 'boolean') toggle('guides', saved.guides)
-  // Look and Machine became Stage; the old chat tab is the Studio sheet.
+  // Look and Machine became Stage, Compose the storyboard page; the old
+  // chat tab is the Studio sheet.
   const savedTab = saved.tab === 'look' || saved.tab === 'machine' ? 'stage' : saved.tab
   if (Object.hasOwn(tabs, savedTab)) showTab(savedTab)
   if (saved.tab === 'chat' || saved.studio === true) studio.show(true, null)
@@ -341,7 +343,8 @@ try {
     paintThumb(document.querySelector('[data-thumb=previous]')!, old, false)
   }
   if (stored) {
-    const data = JSON.parse(stored)
+    const kept = JSON.parse(stored)
+    const data = kept?.overflow ? await readOpen() as typeof kept : kept
     bare = data?.bare === true
     if (bare)
       study =
@@ -707,6 +710,7 @@ document.addEventListener('keydown', (event) => {
     if (key === 'm') speaker.click()
     if (key === 'i') button('inspect').click()
     if (key === 'a') button('studio-open').click()
+    if (key === 'b') button('storyboard-open').click()
     if (key === 'f') button('focus').click()
     if (key === 'w' && !pressed('focus')) button('widen').click()
     if (key === 'g') button('guides').click()
@@ -801,11 +805,12 @@ function refresh() {
   const layered = bare && !!strokes.length
   if (original) describeMethod()
   get('scenes').hidden = !art.scenes.length
+  button('scenes-board').hidden = !compositionId(strokes)
   get('next-scene').hidden = !layered
   button('finish-scene').hidden = !layered || art.scenes.at(-1)?.end === strokes.length - 1
   button('finish-scene').textContent = 'Finish scene ' + (art.scenes.length + 1)
   get('scene-note').textContent = art.scenes.length
-    ? 'Draw a path or transform this tray with a photo to add a scene. Compose lists the finished ones.'
+    ? 'Draw a path or transform this tray with a photo to add a scene.'
     : 'Keep this drawing as the first scene. Continue with Draw a path or transform it with a photo.'
   get('opening').hidden = bare
   for (const option of select('contact').options)
@@ -866,16 +871,29 @@ function drawingTitle() {
   if (!strokes.length) return bare ? 'Bare glass' : 'Fresh sand'
   return bare ? 'Layered drawing' : 'My drawing'
 }
+// A film of several detailed pictures is larger than localStorage allows.
+// It is kept in IndexedDB instead, with a pointer in its usual place. The
+// pointer is written last, so a reload always finds one whole drawing.
+let saves = 0
 function save() {
   refresh()
+  const turn = ++saves
+  const edit = story.markers || story.attention || story.variation || story.subject ? story : undefined
+  const marks = (recipe || edit) && strokes.length
+    ? [{ ...strokes[0], recipe, story: edit }, ...strokes.slice(1)] : strokes
+  const data = bare || (!strokes.length && edit) ? { bare, study, strokes, story: edit } : marks
+  const done = () => { get('status').textContent = 'Drawing saved on this device.' }
   try {
-    const edit = story.markers || story.attention || story.variation || story.subject ? story : undefined
-    const data = (recipe || edit) && strokes.length
-      ? [{ ...strokes[0], recipe, story: edit }, ...strokes.slice(1)] : strokes
-    localStorage.setItem(storage, JSON.stringify(bare || (!strokes.length && edit) ? { bare, study, strokes, story: edit } : data))
-    get('status').textContent = 'Drawing saved on this device.'
+    localStorage.setItem(storage, JSON.stringify(data))
+    done()
   } catch {
-    get('status').textContent = 'Session only. Export before closing.'
+    void keepOpen(data).then(() => {
+      if (turn !== saves) return
+      localStorage.setItem(storage, '{"overflow":true}')
+      done()
+    }).catch(() => {
+      if (turn === saves) get('status').textContent = 'Session only. Export before closing.'
+    })
   }
 }
 function replace(next: Drawing, action: 'edit' | 'undo' | 'redo' | 'demo' = 'edit') {
@@ -921,11 +939,11 @@ button('bare').onclick = () => {
   replace({ strokes: [], bare: true })
   button('ink').click()
 }
-function startComposition(marks: Stroke[], plans?: Answer['shots'][]) {
+function startComposition(marks: Stroke[], plans?: Answer['shots'][], track?: Story) {
   if (pointer !== undefined) return
   if (guide) showGuide()
   replace({
-    strokes: marks, bare: true,
+    strokes: marks, bare: true, story: track,
     controls: {
       orientation: 'landscape', format: 'landscape', 'drawing-axis': 'across',
       machine: 'true', mechanism: 'pivot', material: 'river',
@@ -1574,8 +1592,29 @@ const method = select('image-mode')
 const palette = select('image-palette')
 const provider = select('image-provider')
 const models = modelPicker(() => studio.show(true, 'image-provider'))
-storyboardEditor(startComposition)
-sequenceEditor(startComposition)
+const board = storyboard({
+  draw(film) {
+    startComposition(film.strokes, film.story ? undefined : film.shots, film.story)
+    showTab('draw')
+    unfold(get('scene-list'))
+  },
+  opening: stop,
+})
+sequenceEditor((marks, title, still) => void board.drawStrokes(marks, title, still))
+button('storyboard-open').onclick = () => board.open()
+button('shelf-all').onclick = () => board.open()
+button('scenes-board').onclick = () => board.open(compositionId(strokes))
+button('keep-film').onclick = async () => {
+  const control = button('keep-film')
+  control.disabled = true
+  try {
+    await board.keep(strokes, drawingTitle(), story)
+    get('status').textContent = 'Saved to My compositions.'
+  } catch {
+    get('status').textContent = 'Could not save this film. Check browser storage.'
+  }
+  control.disabled = false
+}
 const direction = get<HTMLTextAreaElement>('image-brief')
 const photoRecords = new WeakMap<
   HTMLImageElement,
@@ -3138,20 +3177,11 @@ window.addEventListener('drop', (event) => {
   void openPhoto(file, false)
 })
 button('ink-done').onclick = () => button('ink').click()
-const sequence = get('performance').querySelector('.sequence')!
-const previewMarks: Stroke[] = []
-for (const part of performanceScenes()) {
-  const thumb = document.createElement('canvas')
-  thumb.width = 208
-  thumb.height = 141
-  previewMarks.push(...part.strokes)
-  paintThumb(thumb, previewMarks, true)
-  sequence.append(thumb)
-}
 // Paint each example as a small plan of its strokes.
 for (const name of examples) paintThumb(document.querySelector(`[data-thumb=${name}]`)!, pattern({ ...firstDrawing, pattern: name }), false)
 paintThumb(document.querySelector('[data-thumb=valley]')!, valley(), true)
 paintThumb(document.querySelector('[data-thumb=crescent]')!, crescent(), true)
+paintThumb(document.querySelector('[data-thumb=performance]')!, performanceScenes()[0].strokes, true)
 const autoplay = !restored && !reducedMotion.matches
 art.configure(settings())
 art.reset(strokes, 'replace', bare)
@@ -3161,5 +3191,5 @@ refresh()
 ready = true
 main.inert = false
 // Studio opens once the Inspector it sits over can take input.
-button('studio-open').disabled = false
+button('studio-open').disabled = button('storyboard-open').disabled = false
 if (autoplay) play()

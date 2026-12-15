@@ -1,5 +1,8 @@
 import { expect, test } from '@playwright/test'
 import type { Brief } from '../src/studio/contract.ts'
+import { emptyLibrary, storyboard } from './lightbox-ui.ts'
+
+test.beforeEach(emptyLibrary)
 
 const shot = { at: 25, angle: 'Side', motion: 'still', seconds: 2, zoom: 105, light: 'amber', speed: 'slow' }
 
@@ -123,7 +126,7 @@ test('the old chat tab opens the Studio sheet, and Ask Studio opens it over any 
   })
   await page.goto('/?physics=2d')
   // Look and Machine are one Stage tab now.
-  await expect(page.locator('.tabs [role=tab]')).toHaveCount(6)
+  await expect(page.locator('.tabs [role=tab]')).toHaveCount(5)
   await expect(page.locator('#tab-stage')).toHaveAttribute('aria-selected', 'true')
   await page.evaluate(() => localStorage.setItem('sand-lightbox.film.1', JSON.stringify({ tab: 'chat' })))
   await page.reload()
@@ -158,30 +161,29 @@ test('each Studio idea drafts its own message', async ({ page }) => {
   expect(drafts[4]).toEqual([expect.stringContaining('table light'), 'none'])
 })
 
-test('the composers share the provider chosen in Studio', async ({ page }) => {
+test('the storyboard shares the provider chosen in Studio', async ({ page }) => {
   const requests: Brief[] = []
   await page.route('**/api/studio', route => {
     requests.push(route.request().postDataJSON())
     return route.fulfill({ status: 502, json: { error: 'Offline' } })
   })
   await page.goto('/?physics=2d')
-  await page.locator('#tab-compose').click()
-  await page.locator('#board > summary').click()
-  await page.locator('#board [data-ai-model]').click()
-  await expect(page.locator('#image-provider')).toBeFocused()
-  await page.locator('#image-provider').selectOption('claude')
-  await page.keyboard.press('Escape')
-  await expect(page.locator('#board [data-ai-model]')).toHaveText('Claude Code CLI · CLI default')
-  await page.locator('#board-idea').fill('A robin')
-  await page.locator('#board-plan').click()
-  await expect(page.locator('#board-status')).toHaveText('Offline')
-  // Opening one composer closes the other.
-  await page.locator('#ai-artist > summary').click()
-  await expect(page.locator('#board-idea')).toBeHidden()
+  await storyboard(page)
+  await page.locator('#board-chat [aria-label="AI provider for this page"]').selectOption('claude')
+  await page.locator('#board-message').fill('A robin')
+  await page.locator('#board-send').click()
+  await expect(page.locator('#board-chat-state')).toHaveText('Offline')
+  await page.locator('#board-home-link').click()
+  await page.locator('#home-strokes').click()
+  await expect(page.locator('#strokes-dialog [aria-label="AI provider for this page"]')).toHaveValue('claude')
   await page.locator('#artist-idea').fill('A drop')
   await page.locator('#artist-generate').click()
   await expect(page.locator('#artist-status')).toHaveText('Offline')
-  expect(requests.map(r => [r.intent, r.provider])).toEqual([['storyboard', 'claude'], ['compose', 'claude']])
+  expect(requests.map(r => [r.intent, r.provider])).toEqual([['board', 'claude'], ['compose', 'claude']])
+  await page.locator('#strokes-close').click()
+  await page.locator('#board-back').click()
+  await page.locator('#studio-open').click()
+  await expect(page.locator('#image-provider')).toHaveValue('claude')
 })
 
 test('Inspector sections fold from their heading and stay folded', async ({ page }) => {

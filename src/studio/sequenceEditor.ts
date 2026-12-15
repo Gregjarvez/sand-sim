@@ -6,11 +6,10 @@ import { applyContact, bareSeed } from '../lightbox/grains.ts'
 import { gestures } from '../lightbox/gesture.ts'
 import { sand, type Stroke } from '../lightbox/sand.ts'
 import { warmLight } from '../lightbox/backlight.ts'
-import { chosenModel, modelLink } from './models.ts'
+import { chosenModel, modelPair } from './models.ts'
 
 export const sequencePanel = `
-  <details id="ai-artist" class="composer" name="composer">
-    <summary>Stylised strokes with AI</summary>
+  <div id="ai-artist">
     <fieldset id="artist-fields">
       <div class="field"><label for="artist-example">AI examples</label>
         <select id="artist-example"><option value="">Preview locally…</option></select>
@@ -26,16 +25,16 @@ export const sequencePanel = `
         <input type="file" id="artist-files" accept="image/*" multiple hidden>
       </div>
       <img id="artist-sheet" alt="Reference images in scene order" hidden>
-      ${modelLink}
-      <p class="note">Generate sends your idea and the reference sheet to the selected provider. Review the sand before applying.</p>
+      ${modelPair}
+      <p class="note">Generate sends your idea and the reference sheet to the selected provider. Review the sand before you draw it.</p>
       <button id="artist-generate" class="primary">Generate composition</button>
     </fieldset>
     <button class="wide" id="artist-cancel" hidden>Cancel</button>
     <p id="artist-status" role="status" class="note"></p>
     <div id="artist-preview"></div>
-    <button class="primary" id="artist-apply" hidden>Apply composition</button>
-    <p class="note" id="artist-warning" hidden>Replaces the film in one undoable edit. Sets the frame to 16:9 with the pivot arm.</p>
-  </details>`
+    <button class="primary" id="artist-apply" hidden>Save and draw</button>
+    <p class="note" id="artist-warning" hidden>Saves to your compositions and draws it on the lightbox, in 16:9 with the pivot arm. Undo restores your last drawing.</p>
+  </div>`
 
 async function sheet(files: File[]) {
   const canvas = document.createElement('canvas')
@@ -94,7 +93,7 @@ export async function previewScenes(strokes: Stroke[], signal: AbortSignal, capt
   }
 }
 
-export function sequenceEditor(apply: (marks: Stroke[]) => void) {
+export function sequenceEditor(apply: (marks: Stroke[], title: string, still?: HTMLCanvasElement) => void) {
   const get = <T extends HTMLElement = HTMLButtonElement>(key: string) => document.getElementById('artist-' + key) as T
   const fields = get<HTMLFieldSetElement>('fields')
   const idea = get<HTMLTextAreaElement>('idea')
@@ -106,7 +105,7 @@ export function sequenceEditor(apply: (marks: Stroke[]) => void) {
   examples.forEach((plan, index) => example.add(new Option(plan.title, String(index))))
   let count = 0
   let pending: AbortController | undefined
-  let proposal: Stroke[] | undefined
+  let proposal: { strokes: Stroke[]; title: string } | undefined
   function clear() {
     proposal = undefined
     get('warning').hidden = get('apply').hidden = true
@@ -176,7 +175,7 @@ export function sequenceEditor(apply: (marks: Stroke[]) => void) {
       const strokes = compileSequence(result.data)
       const cards = await previewScenes(strokes, signal, result.data.scenes.map(s => s.meaning))
       signal.throwIfAborted()
-      proposal = strokes
+      proposal = { strokes, title: result.data.title }
       status.textContent = result.data.title + ' · ' + result.data.scenes.length + ' scenes · ' + strokes.length + ' gestures'
       get('preview').replaceChildren(cards)
       get('warning').hidden = get('apply').hidden = false
@@ -191,9 +190,8 @@ export function sequenceEditor(apply: (marks: Stroke[]) => void) {
   }
   get('apply').onclick = () => {
     if (!proposal) return
-    apply(proposal)
-    get('warning').hidden = get('apply').hidden = true
-    document.getElementById('ai-artist')!.removeAttribute('open')
-    document.getElementById('scene-list')!.scrollIntoView({ block: 'nearest' })
+    const { strokes, title } = proposal
+    apply(strokes, title, [...get('preview').querySelectorAll('canvas')].at(-1))
+    clear()
   }
 }

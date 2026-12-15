@@ -8,18 +8,22 @@ const signal = new AbortController().signal
 const question = 'A robin watching the sky'
 const image = 'data:image/jpeg;base64,/9j/2Q=='
 
-test('story planner requests recognisable illustrations and validates the number of frames', async () => {
-  const plan = { title: 'Flight', scenes: [
-    { title: 'Perched', prompt: question }, { title: 'Flight', prompt: 'The robin takes off' },
-  ] }
-  const job = brief.parse({ intent: 'storyboard', provider: 'claude', attachment: 'none', question, scene: '{}', history: [] })
-  const model = cliModel('claude', async (_name, _args, _dir, input) => {
-    assert.ok(input.includes('recognisable') && input.includes(question))
-    return JSON.stringify({ type: 'result', structured_output: plan })
+const edit = (change) => ({ do: 'add', id: null, after: null, title: null, prompt: null, direction: null, entrance: null, hold: null, text: null, ...change })
+
+test('the board AI reads the board and its history and answers with edits', async () => {
+  const reply = { message: 'Two scenes.', edits: [edit({ id: 'a', title: 'Perched', prompt: question })] }
+  const job = brief.parse({
+    intent: 'board', provider: 'claude', attachment: 'photo', image, question, scene: '{"scenes":[{"id":"k1"}]}',
+    history: [{ role: 'user', text: 'Earlier idea' }, { role: 'assistant', text: 'Earlier reply' }],
   })
-  assert.deepEqual(await consult(job, signal, model), plan)
-  plan.scenes.pop()
+  const model = cliModel('claude', async (_name, _args, _dir, input) => {
+    for (const part of ['recognisable', question, 'Earlier reply', 'k1', image.split(',')[1]]) assert.ok(input.includes(part), part)
+    return JSON.stringify({ type: 'result', structured_output: reply })
+  })
+  assert.deepEqual(await consult(job, signal, model), reply)
+  reply.edits[0].do = 'publish'
   await assert.rejects(consult(job, signal, model), { name: 'AI_NoObjectGeneratedError' })
+  assert.ok(!brief.safeParse({ ...job, intent: 'illustrate' }).success, 'pictures carry no conversation')
 })
 
 test('only later scenes edit an existing JPEG and the credential stays in the authorization header', async () => {

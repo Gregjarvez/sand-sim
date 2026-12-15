@@ -55,7 +55,8 @@ export type Rehearsal = {
   brief: string
   directions: Map<number, { key: string; plan: SceneDirection; marks: Stroke[] }>
   progress: (index: number) => void
-  reveal: (index: number, stills: HTMLCanvasElement[], note: string) => void
+  // The finished sand of each scene, once its strokes are planned.
+  reveal: (index: number, sand: HTMLCanvasElement, note: string) => void
 }
 
 function contactSheet(frames: Frame[], i: number, tray?: HTMLCanvasElement) {
@@ -72,31 +73,24 @@ function contactSheet(frames: Frame[], i: number, tray?: HTMLCanvasElement) {
   return thumbnail(sheet)
 }
 
-async function rehearse(bed: ReturnType<typeof sand>, marks: Stroke[], clearing: number, signal: AbortSignal) {
+// Draw on a separate bed, so the open film stays untouched until it is replaced.
+async function rehearse(bed: ReturnType<typeof sand>, marks: Stroke[], signal: AbortSignal) {
   const samples = gestures(marks).samples
-  const stills: HTMLCanvasElement[] = []
-  const checkpoints = new Set([0.25, 0.5, 0.75, 1].map(t => Math.floor((samples.length - 1) * t)))
-  let stroke = -1
   let last = performance.now()
   for (const [i, sample] of samples.entries()) {
-    if (sample.start) stroke++
     applyContact(bed, sample, samples[i - 1] ?? sample)
     if (performance.now() - last > 18) {
       await new Promise(resolve => setTimeout(resolve, 0))
       signal.throwIfAborted()
       last = performance.now()
     }
-    const cleared = clearing && stroke === clearing - 1 && samples[i + 1]?.start
-    if (cleared || checkpoints.has(i)) {
-      bed.paint('river', warmLight, 0)
-      const canvas = document.createElement('canvas')
-      canvas.width = 680
-      canvas.height = 462
-      canvas.getContext('2d')!.drawImage(bed.canvas, 0, 0, 680, 462)
-      stills.push(canvas)
-    }
   }
-  return stills
+  bed.paint('river', warmLight, 0)
+  const still = document.createElement('canvas')
+  still.width = 680
+  still.height = 462
+  still.getContext('2d')!.drawImage(bed.canvas, 0, 0, 680, 462)
+  return still
 }
 
 export async function planFilm(title: string, frames: Frame[], job: Rehearsal, signal: AbortSignal) {
@@ -105,6 +99,8 @@ export async function planFilm(title: string, frames: Frame[], job: Rehearsal, s
   const ai = job.method !== 'classic'
   let strokes: Stroke[] = []
   const shots: SceneDirection['shots'][] = []
+  // The pause each scene gets when its card leaves the hold on Auto.
+  const holds: number[] = []
   let tray: HTMLCanvasElement | undefined
   let previous: Pick<SceneDirection, 'hold' | 'transition' | 'note' | 'shots'> | undefined
   try {
@@ -167,18 +163,17 @@ export async function planFilm(title: string, frames: Frame[], job: Rehearsal, s
       signal.onabort = null
       const batch = clearing.concat(marks)
       if (!batch.length) throw Error('No new marks for scene ' + (index + 1) + '. Try a different image or crop.')
-      const hold = frame.hold ?? plan?.hold ?? 3
+      holds.push(plan?.hold ?? 3)
+      const hold = frame.hold ?? holds[index]
       strokes = finishScene(strokes.concat(batch), frame.title || 'Scene ' + (index + 1), hold, strokes.length + batch.length - 1, title)
-      const stills = await rehearse(bed, batch, clearing.length, signal)
+      tray = await rehearse(bed, batch, signal)
       signal.throwIfAborted()
-      const priorTray = tray
-      tray = stills.at(-1)
       previous = plan && { transition: entrance, hold, note: plan.note, shots: plan.shots }
       const camera = plan?.shots.map(s => s.angle + ' · ' + s.motion).join(', ')
       const note = [index ? entrance : 'Opening', hold + 's hold', plan?.note, camera].filter(Boolean).join(' · ')
-      job.reveal(index, priorTray ? [priorTray, ...stills] : stills, note)
+      job.reveal(index, tray, note)
     }
-    return { strokes, shots }
+    return { strokes, shots, holds }
   } finally {
     signal.onabort = null
     worker.terminate()

@@ -1,13 +1,15 @@
 import { expect, test } from '@playwright/test'
-import { tab } from './lightbox-ui.ts'
+import { emptyLibrary, storyboard } from './lightbox-ui.ts'
 import { examples } from '../src/studio/sequenceExamples.ts'
+
+test.beforeEach(emptyLibrary)
 
 test('the local AI examples preview without a request, apply as one edit and restore', async ({ page }) => {
   let requests = 0
   page.on('request', request => { if (request.url().endsWith('/api/studio')) requests++ })
   await page.goto('/?physics=2d')
-  await tab(page, 'compose')
-  await page.locator('#ai-artist summary').click()
+  await storyboard(page, false)
+  await page.locator('#home-strokes').click()
   const title = page.locator('#drawing-name')
   const initial = await title.innerText()
   for (const [i, score] of examples.entries()) {
@@ -18,6 +20,8 @@ test('the local AI examples preview without a request, apply as one edit and res
   expect(requests).toBe(0)
   await page.locator('#artist-apply').click()
   await expect(title).toHaveText(examples[1].title)
+  await expect(page.locator('#storyboard')).toBeHidden()
+  await expect(page.locator('#film-shelf .composition')).toContainText(examples[1].title)
   await expect(page.locator('#format-chip')).toContainText('16:9')
   await page.locator('#undo').click()
   await expect(title).toHaveText(initial)
@@ -37,8 +41,8 @@ test('prompt, reference sheet, invalid replies and cancellation leave the open f
     } else await route.fulfill({json: jobs.length === 1 ? {} : examples[0]})
   })
   await page.goto('/?physics=2d')
-  await tab(page, 'compose')
-  await page.locator('#ai-artist summary').click()
+  await storyboard(page, false)
+  await page.locator('#home-strokes').click()
   const initial = await page.locator('#drawing-name').innerText()
   await page.locator('#artist-style').selectOption('Abstract')
   await page.locator('#artist-idea').fill('Music in motion')
