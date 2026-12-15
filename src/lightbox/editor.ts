@@ -21,7 +21,7 @@ import { chosenModel, modelPicker } from '../studio/models.ts'
 import { studioSheetControls } from '../studio/sheet.ts'
 import type { Answer, PhotoPalette, Review } from '../studio/contract.ts'
 import { panel, validateChanges, type Control, type Values } from '../studio/controls.ts'
-import { describe, dialFirst, directShots, drawMarks, keepPip, onGlass as framedOnGlass, respectPalette } from '../studio/direction.ts'
+import { describe, dialFirst, directShots, filmShots, drawMarks, keepPip, onGlass as framedOnGlass, respectPalette } from '../studio/direction.ts'
 import { requestStudio, thumbnail } from '../studio/client.ts'
 import { photoLibrary, type PhotoCredit, type PhotoPlan } from './library.ts'
 import type { PhotoReply } from './photo.worker.ts'
@@ -921,7 +921,7 @@ button('bare').onclick = () => {
   replace({ strokes: [], bare: true })
   button('ink').click()
 }
-function startComposition(marks: Stroke[]) {
+function startComposition(marks: Stroke[], plans?: Answer['shots'][]) {
   if (pointer !== undefined) return
   if (guide) showGuide()
   replace({
@@ -932,6 +932,15 @@ function startComposition(marks: Stroke[]) {
       camera: select('camera').disabled ? 'flat' : 'story',
     },
   }, 'demo')
+  if (plans?.some(plan => plan.length) && !select('camera').disabled) {
+    const markers = directShots(art.score, art.shots ?? [], filmShots(art.score, art.scenes, plans))
+    if (markers) {
+      story = { ...story, markers }
+      art.configure(settings())
+      draw(position)
+      save()
+    }
+  }
 }
 button('performance').onclick = () => startComposition(compose(performanceTitle, performanceScenes()))
 button('finish-scene').onclick = () => {

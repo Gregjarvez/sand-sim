@@ -221,21 +221,16 @@
 }
 #board-fields, #artist-fields { min-width: 0; margin: 0; padding: 0; border: none; }
 #board .primary, #ai-artist .primary { width: 100%; min-height: 36px; margin-top: 10px; border-radius: 8px; }
-#board canvas, #artist-sheet, #artist-preview canvas {
+#artist-sheet, #artist-preview canvas {
   display: block;
   width: 100%;
   border-radius: 8px;
   margin: 10px 0 6px;
 }
-#board figure, #artist-preview figure { margin: 14px 0; font-size: 12px; }
+#artist-preview figure { margin: 14px 0; font-size: 12px; }
 #artist-preview figcaption { margin-top: 4px; line-height: 1.45; color: var(--soft); }
 #artist-status:empty { display: none; }
 
-#board-scenes section, #board-review {
-  margin-top: 12px;
-  padding-top: 12px;
-  border-top: 1px solid var(--line-strong);
-}
 #board input:not([type]), #board-title {
   width: 100%;
   background: var(--field);

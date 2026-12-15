@@ -62,8 +62,9 @@ For the second image, edit the first around the bird. Reuse the bird and perch f
 
 1. In **Compose → Compose from images**, choose **Plan story** and review the prompts. Name the subject, action and part of the previous picture to preserve. You can also import a finished sequence.
 2. Generate the images in order. Each new scene uses the preceding picture as a reference. Open **Align image** and check the robin against the previous frame. If the beak or feet appear doubled, adjust the crop or regenerate that scene.
-3. Choose **Preview in sand**. The photo planner builds the first drawing, reconstructs the tray and compares its sand coverage with the next image. It has no way to know which pixels belong to the robin. Even a small shift can make the robot redraw the bird.
-4. **Apply composition** and watch the robot perform the transitions. If the bird disappears and gets drawn again, inspect the fitted images and the robot's path. Matching end frames alone can't tell us whether the transition worked. Undo restores the previous film.
+3. Choose an entrance. **Carry forward** changes the drawing in place. **Clear around** lets you position a circle over the robin to spare it during the clearing passes. **Clear tray** makes a visible break between chapters. With **AI Director**, leave the entrance on **Auto** to let the director choose.
+4. Choose **Preview in sand**. Scrub the transition samples. The photo planner carries the simulated tray forward and compares its sand coverage with the next image. It has no way to know which pixels belong to the robin. Even a small shift can make the robot redraw the bird.
+5. **Apply composition** and watch the robot perform the transitions. If the bird disappears and gets drawn again, inspect the fitted images and the robot's path. Matching end frames alone can't tell us whether the transition worked. Undo restores the previous film.
 
 See the [composer setup and image data flow](../README.md#compose-from-images) for provider requirements and local options.
 
