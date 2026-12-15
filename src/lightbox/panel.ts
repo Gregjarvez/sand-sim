@@ -1,6 +1,8 @@
 import { storyPanel } from '../studio/storyboardEditor.ts'
 import { sequencePanel } from '../studio/sequenceEditor.ts'
-import { chatPanel } from '../studio/chat.ts'
+import { modelLink } from '../studio/models.ts'
+import { studioSheet } from '../studio/sheet.ts'
+import { foldSections } from './folds.ts'
 import { defaultHue, defaultTint } from './backlight.ts'
 import { heads } from './dispenser.ts'
 import { channels, defaultMix, type Channel } from './foley.ts'
@@ -13,15 +15,16 @@ import {
   ChevronLeft,
   ChevronRight,
   Circle,
+  Clapperboard,
   Copy,
   Download,
   Image,
   ImageUp,
   Keyboard,
+  LampDesk,
   Maximize,
   Minimize,
   Moon,
-  Palette,
   Pause,
   PencilLine,
   PenTool,
@@ -33,8 +36,8 @@ import {
   Scan,
   ScanSearch,
   Search,
-  Settings2,
   SkipBack,
+  Sparkles,
   Sun,
   Undo2,
   Video,
@@ -72,13 +75,15 @@ export const boom: Record<keyof View, [string, string]> = {
   stop: ['Aperture', ''],
 }
 
-// The Inspector's tabs, in the order a film is usually made.
+// The Inspector's tabs, in the order a film is usually made: one
+// picture by hand or from a photo, several joined into a film, the stage it
+// is drawn on, how it is filmed and how it sounds. Studio AI is a sheet over them, opened from the app bar.
 export const tabs = {
   draw: ['Draw', 'pencil-line'],
   photo: ['Photo', 'image'],
-  look: ['Look', 'palette'],
+  compose: ['Compose', 'clapperboard'],
+  stage: ['Stage', 'lamp-desk'],
   camera: ['Camera', 'video'],
-  machine: ['Machine', 'settings-2'],
   sound: ['Sound', 'audio-lines'],
 } as const
 export type Tab = keyof typeof tabs
@@ -94,6 +99,8 @@ const shortcuts: [string, string[]][] = [
   ['Vertical or landscape', ['O']],
   ['Save a still', ['S']],
   ['Export', ['E']],
+  ['Studio AI', ['A']],
+  ['Inspector tabs', ['1', '–', '6']],
   ['Film only', ['F']],
   ['Wide settings', ['W']],
   ['Undo / redo', ['⌘', 'Z', '⇧']],
@@ -118,28 +125,33 @@ export function mountPanel() {
     <span id="saved" title="Your drawing and film settings are kept in this browser"></span>
   </div>
   <div class="spacer"></div>
-  <span id="solver" class="chip">Settling sand…</span>
-  <div class="history">
+  <div class="cluster history" role="group" aria-label="History">
     <button id="undo" title="Undo (⌘Z)" aria-label="Undo"><i data-lucide="undo-2"></i></button>
     <button id="redo" title="Redo (⇧⌘Z)" aria-label="Redo"><i data-lucide="redo-2"></i></button>
   </div>
-  <button id="help" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts"><i data-lucide="keyboard"></i></button>
-  <button id="theme" title="Light theme" aria-label="Light theme" aria-pressed="false">
-    <i data-lucide="sun"></i><i data-lucide="moon"></i>
-  </button>
+  <div class="cluster" role="group" aria-label="View">
+    <button id="help" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts"><i data-lucide="keyboard"></i></button>
+    <button id="theme" title="Light theme" aria-label="Light theme" aria-pressed="false">
+      <i data-lucide="sun"></i><i data-lucide="moon"></i>
+    </button>
+  </div>
+  <button disabled id="studio-open" class="studio-button" aria-expanded="false" aria-controls="studio" title="Studio AI: plan, critique and edit with your CLI (A)"><i data-lucide="sparkles"></i><span>Studio</span></button>
   <button disabled id="export" class="primary" title="Export video or still (E)"><i data-lucide="download"></i><span>Export</span></button>
 </header>
 <main inert>
   <section class="film" aria-label="Film preview">
     <div class="stagebar">
       <button class="format" id="format-chip" title="Switch the film between vertical and landscape (O)">9:16 · 1080 × 1920</button>
+      <span id="solver" class="chip">Settling sand…</span>
       <span id="mode" class="mode" hidden></span>
       <div class="spacer"></div>
-      <button id="guides" aria-pressed="false" title="Safe zones and crops (G)"><i data-lucide="scan"></i><span>Guides</span></button>
-      <button id="still" title="Save this frame as PNG (S)"><i data-lucide="camera"></i><span>Still</span></button>
-      <button id="focus" aria-pressed="false" title="Film only (F)" aria-label="Film only">
-        <i data-lucide="maximize"></i><i data-lucide="minimize"></i>
-      </button>
+      <div class="toolgroup" role="group" aria-label="Preview">
+        <button id="guides" aria-pressed="false" title="Safe zones and crops (G)"><i data-lucide="scan"></i><span>Guides</span></button>
+        <button id="still" title="Save this frame as PNG (S)"><i data-lucide="camera"></i><span>Still</span></button>
+        <button id="focus" aria-pressed="false" title="Film only (F)" aria-label="Film only">
+          <i data-lucide="maximize"></i><i data-lucide="minimize"></i>
+        </button>
+      </div>
     </div>
     <div class="paper">
       <div class="frame">
@@ -179,13 +191,15 @@ export function mountPanel() {
         <div id="shot-marks" role="group" aria-label="Story timeline"></div>
         <button hidden id="cut" title="Skip the opening pour" aria-label="Jump to drawing"></button>
       </div>
-      <label class="speed" title="Preview speed. Export uses natural time unless you choose a time-lapse.">
-        <select id="speed" aria-label="Preview speed"><option value="0.25">¼×</option><option value="0.5">½×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option><option value="8">8×</option></select>
-      </label>
-      <button id="listen" title="Preview sound (M)" aria-label="Preview sound" aria-pressed="false">
-        <i data-lucide="volume-x"></i><i data-lucide="volume-2"></i>
-      </button>
-      <button id="loop" aria-pressed="false" title="Repeat" aria-label="Repeat"><i data-lucide="repeat-2"></i></button>
+      <div class="toolgroup" role="group" aria-label="Playback">
+        <label class="speed" title="Preview speed. Export uses natural time unless you choose a time-lapse.">
+          <select id="speed" aria-label="Preview speed"><option value="0.25">¼×</option><option value="0.5">½×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option><option value="8">8×</option></select>
+        </label>
+        <button id="listen" title="Preview sound (M)" aria-label="Preview sound" aria-pressed="false">
+          <i data-lucide="volume-x"></i><i data-lucide="volume-2"></i>
+        </button>
+        <button id="loop" aria-pressed="false" title="Repeat" aria-label="Repeat"><i data-lucide="repeat-2"></i></button>
+      </div>
     </div>
   </section>
   <aside class="kit" aria-label="Lightbox settings">
@@ -203,21 +217,7 @@ export function mountPanel() {
     <div class="panels">
     <section class="panel" role="tabpanel" id="panel-draw" aria-labelledby="tab-draw">
       <div class="group">
-        <div class="group-head"><h2>Compositions</h2><small>16:9 · YouTube</small></div>
-        <button id="performance" class="option" aria-pressed="false">
-          <span class="sequence" aria-hidden="true"></span>
-          <span><strong>The Last Light</strong><small>One sun, three scenes</small></span>
-          <i data-lucide="play"></i>
-        </button>
-        ${storyPanel}
-        ${sequencePanel}
-        <div id="scene-list" role="group" aria-label="Scenes"></div>
-        <button id="finish-scene" class="wide quiet" hidden>Finish scene</button>
-        <button id="next-photo" class="wide" hidden>Choose next photo</button>
-        <p id="scene-note" class="note" hidden></p>
-      </div>
-      <div class="group">
-        <div class="group-head"><h2>Start from an example</h2></div>
+        <div class="group-head"><h2>Start</h2></div>
         <div class="cards examples" role="group" aria-label="Example drawings">
           ${card('bloom', 'Bloom', 'Stylus · one line')}
           ${card('river', 'Moon River', 'Stylus')}
@@ -226,9 +226,6 @@ export function mountPanel() {
           ${card('crescent', 'Crescent', 'Three tools')}
           <button class="card" id="previous" hidden><canvas class="thumb" data-thumb="previous" width="208" height="141"></canvas><span>Earlier drawing</span><small>Replay with grains</small></button>
         </div>
-      </div>
-      <div class="group">
-        <div class="group-head"><h2>Or start blank</h2></div>
         <div class="blank" role="group" aria-label="Blank tray">
           <button id="new" class="option"><span class="swatch sand"></span><span><strong>Fresh sand</strong><small>Clear marks into a full bed</small></span></button>
           <button id="bare" class="option" title="Start with illuminated glass and pour along your path"><span class="swatch glass"></span><span><strong>Bare glass</strong><small>Pour and lift on light</small></span></button>
@@ -237,9 +234,16 @@ export function mountPanel() {
           <i data-lucide="pencil-line"></i><i data-lucide="check"></i><span>Draw a path</span>
         </button>
         <p id="hint" class="note" hidden>Drag on the glass. Lift between strokes, then select Done drawing to watch the machine.</p>
+        <div id="next-scene" hidden>
+          <p id="scene-note" class="note"></p>
+          <div class="row">
+            <button id="finish-scene" class="wide" hidden>Finish scene</button>
+            <button id="next-photo" class="wide">Choose next photo</button>
+          </div>
+        </div>
       </div>
       <div class="group">
-        <div class="group-head"><h2>Tool</h2></div>
+        <div class="group-head"><h2>Hand tool</h2></div>
         <div class="field" id="gesture-field" hidden><label for="gesture">Gesture</label>
           <select id="gesture"><option value="">Manual</option></select>
         </div>
@@ -256,7 +260,7 @@ export function mountPanel() {
         </div>
         <div class="field" id="pour-material-field" hidden>
           <label for="pour-material">Sand type</label>
-          <select id="pour-material"><option value="">Follow Look</option>${options(materials)}</select>
+          <select id="pour-material"><option value="">Follow Stage</option>${options(materials)}</select>
         </div>
         <label class="check" id="clump-option" hidden><input type="checkbox" id="clump"><span>Clump sand</span></label>
         <div class="field slider"><label for="size">Contact width</label><output id="width"></output>
@@ -279,7 +283,7 @@ export function mountPanel() {
           <button id="close-image" class="icon" title="Back to photos" aria-label="Back to photos"><i data-lucide="chevron-left"></i></button>
           <h2 class="subject" id="image-name"></h2>
           <button id="trace" class="link" title="Use this photo as a guide and draw over it by hand">Trace</button>
-          <button class="link" id="discuss-photo">Ask Studio</button>
+          <button class="link" id="discuss-photo"><i data-lucide="sparkles"></i>Ask Studio</button>
         </div>
         <div class="image-pair">
           <figure><canvas id="source-image"></canvas><figcaption>Photo</figcaption></figure>
@@ -299,7 +303,7 @@ export function mountPanel() {
         </div>
         <div class="field"><label for="image-palette">Sand palette</label>
           <select id="image-palette">
-            <option value="mono" selected>One sand · Look</option>
+            <option value="mono" selected>One sand · Stage</option>
             <option value="auto">AI · Optional accent</option>
             <option value="duo">Duotone · Two sands</option>
             <option value="natural">Natural · Three sands</option>
@@ -307,11 +311,12 @@ export function mountPanel() {
           </select>
         </div>
         <div id="image-director">
+          ${modelLink}
           <textarea id="image-brief" rows="3" maxlength="1200" aria-label="Creative direction (optional)" placeholder="Direction, optional. Save the eyes for last, keep the camera steady…"></textarea>
           <div id="image-saved" hidden>
             <p class="note" id="image-summary"></p>
             <button id="reuse-plan" class="link">Reuse saved plan</button>
-            <button id="reuse-mono" class="link" title="Rebuild the saved plan with the sand from Look" hidden>Rebuild in one sand</button>
+            <button id="reuse-mono" class="link" title="Rebuild the saved plan with the sand from Stage" hidden>Rebuild in one sand</button>
           </div>
           <div class="review-options">
             <span class="note">Render key frames for the director to critique.</span>
@@ -404,21 +409,28 @@ export function mountPanel() {
           <p class="note fine">Pixabay and Unsplash images are free to use, including commercially, without attribution. NASA images are public domain. Check each license before you publish.</p>
         </section>
       </section>
-      <section id="studio-ai" class="group" aria-labelledby="ai-title">
-        <div class="group-head"><h2 id="ai-title">Studio AI</h2></div>
-        <div class="ai-pick" title="Used by AI Director and Studio chat. Model access depends on your CLI account.">
-          <select id="image-provider" aria-label="AI provider">
-            <option value="codex">Codex CLI</option><option value="claude">Claude Code CLI</option>
-          </select>
-          <select id="image-model" aria-label="Model">
-            <option value="">CLI default</option>
-          </select>
-        </div>
-        ${chatPanel}
-      </section>
     </section>
 
-    <section class="panel" role="tabpanel" id="panel-look" aria-labelledby="tab-look" hidden>
+
+    <section class="panel" role="tabpanel" id="panel-compose" aria-labelledby="tab-compose" hidden>
+      <div class="group" id="scenes" hidden>
+        <div class="group-head"><h2>Scenes</h2></div>
+        <div id="scene-list" role="group" aria-label="Scenes"></div>
+        <p class="note">Select a time to see the reveal, or edit a name or hold. To add a scene, continue on this tray in Draw.</p>
+      </div>
+      <div class="group">
+        <div class="group-head"><h2>New composition</h2><small>16:9 · YouTube</small></div>
+        <button id="performance" class="option" aria-pressed="false">
+          <span class="sequence" aria-hidden="true"></span>
+          <span><strong>The Last Light</strong><small>One sun, three scenes</small></span>
+          <i data-lucide="play"></i>
+        </button>
+        ${storyPanel}
+        ${sequencePanel}
+      </div>
+    </section>
+
+    <section class="panel" role="tabpanel" id="panel-stage" aria-labelledby="tab-stage" hidden>
       <div class="group">
         <div class="group-head"><h2>Room</h2></div>
         <div class="field"><label for="setting">Setting</label><select id="setting">${options(settings)}</select></div>
@@ -431,6 +443,8 @@ export function mountPanel() {
         </div>
         <input id="model" type="file" accept=".glb,model/gltf-binary" hidden>
         <p id="model-note" class="note" hidden>This object stays in this tab.</p>
+        <div class="field"><label for="tray">Tray</label><select id="tray">${options(trays)}</select></div>
+        <div class="field"><label for="material">Sand</label><select id="material">${options(materials)}</select></div>
       </div>
       <div class="group light-control" role="group" aria-labelledby="light-title">
         <div class="group-head"><h2 id="light-title">Table light</h2>
@@ -461,15 +475,49 @@ export function mountPanel() {
         <p class="note" id="glow-note">The table lights evenly, as it always has.</p>
       </div>
       <div class="group">
-        <div class="group-head"><h2>Materials</h2></div>
-        <div class="field"><label for="tray">Tray</label><select id="tray">${options(trays)}</select></div>
-        <div class="field"><label for="material">Sand</label><select id="material">${options(materials)}</select></div>
+        <div class="group-head"><h2>Drawing machine</h2></div>
+        <div class="field"><label for="mechanism">Machine</label><select id="mechanism"><option value="pivot">Pivot arm</option><option value="bridge">Rail bridge</option></select></div>
+        <label class="check switch"><input id="machine" type="checkbox" checked><span>Show the machine on film</span></label>
+        <div id="head-controls">
+          <label class="check switch"><input id="scout" type="checkbox" checked><span>Mica · Scout visor and chirps</span></label>
+          <div class="field"><label for="head">Head</label><select id="head">${options(heads)}</select></div>
+        </div>
+        <label class="check switch" id="opening"><input id="pour" type="checkbox" checked><span>Pour sand first</span></label>
+        <div id="feed-control" hidden>
+          <div class="field slider"><label for="feed">Feed rate</label><output id="feed-value"></output>
+            <input type="range" id="feed" min="50" max="150" step="5" value="100"></div>
+        </div>
+      </div>
+      <div class="group" id="rack-controls">
+        <div class="group-head"><h2 id="machine-title">Pivot arm</h2>
+          <button id="inspect" class="bordered" aria-pressed="false" aria-expanded="false" aria-controls="settings" title="Inspect the pivot arm (I)">
+            <i data-lucide="scan-search"></i>Inspect<i data-lucide="chevron-down"></i>
+          </button>
+        </div>
+        <div class="row guide" id="exchange-row" hidden><button class="bordered" id="exchange">Next tool change</button><output id="attachment"></output></div>
+        <div id="settings" hidden>
+          <button class="bordered" id="inspect-pour" hidden>Inspect pour</button>
+          <button class="bordered" id="lift" aria-pressed="false">Lift tip</button>
+          <div class="field">
+            <span id="elbow-label">Elbow</span>
+            <div class="segmented" role="group" aria-labelledby="elbow-label">
+              <button data-side="right">Right</button>
+              <button data-side="left">Left</button>
+            </div>
+          </div>
+          <div class="field slider"><label for="clearance">Lift height</label><output id="zvalue"></output>
+            <input id="clearance" type="range" min="4" max="24" step="1" value="${defaults.clearance}"></div>
+          <div class="field slider"><label for="vibration">Vibration</label><output id="vibration-value"></output>
+            <input type="range" id="vibration" min="0" max="100" step="5" value="40"></div>
+          <div id="readings"><span id="read1"></span><span id="read2"></span><span id="read3"></span></div>
+          <p id="compression"></p>
+        </div>
       </div>
     </section>
 
     <section class="panel setup" role="tabpanel" id="panel-camera" aria-labelledby="tab-camera" hidden>
       <div class="group">
-        <div class="group-head"><h2>Camera</h2><button class="link" id="discuss-story">Ask Studio</button></div>
+        <div class="group-head"><h2>Shot</h2><button class="link" id="discuss-story"><i data-lucide="sparkles"></i>Ask Studio</button></div>
         <div class="field"><label for="camera">View</label>
           <select id="camera" aria-describedby="camera-note">
             <optgroup label="Cinematic">${options(cinematicViews)}</optgroup>
@@ -481,14 +529,14 @@ export function mountPanel() {
             </optgroup>
           </select>
         </div>
-        <div class="field"><label for="orientation">Frame</label>
+        <div class="field" title="Vertical for TikTok, Reels and Shorts. Landscape fills a YouTube or TV screen with the whole tray."><label for="orientation">Frame</label>
           <select id="orientation" aria-describedby="orientation-note">${Object.entries(orientations)
             .map(([key, o]) => `<option value="${key}">${o.name}</option>`)
             .join('')}</select></div>
-        <p id="orientation-note" class="note">Vertical for TikTok, Reels and Shorts. Landscape fills a YouTube or TV screen with the whole tray.</p>
-        <div class="field"><label for="drawing-axis">Drawing</label>
+        <p id="orientation-note" class="visually-hidden">Vertical for TikTok, Reels and Shorts. Landscape fills a YouTube or TV screen with the whole tray.</p>
+        <div class="field" title="Along the tray turns a photo so its top runs to the left end and films it from the right end, so a tall subject fills a vertical film."><label for="drawing-axis">Drawing</label>
           <select id="drawing-axis" aria-describedby="axis-note">${options(axes)}</select></div>
-        <p id="axis-note" class="note">Along the tray turns a photo so its top runs to the left end, and films it from the right end. A tall subject then fills a vertical film.</p>
+        <p id="axis-note" class="visually-hidden">Along the tray turns a photo so its top runs to the left end, and films it from the right end. A tall subject then fills a vertical film.</p>
         <p id="camera-note" class="note" hidden></p>
         <div id="camera-shots" class="chips" role="group" aria-label="Jump to shot" hidden></div>
       </div>
@@ -554,9 +602,10 @@ export function mountPanel() {
         </div>
       </section>
       <div id="boom" class="group">
-        <div class="field"><label for="move">Movement</label><select id="move">${options(moves)}</select></div>
+        <div class="group-head"><h2>Movement</h2></div>
+        <div class="field"><label for="move">Motion</label><select id="move">${options(moves)}</select></div>
         <div id="manual-camera">
-          <div class="group-head"><h2>Manual</h2></div>
+          <h3 class="subhead">Manual position</h3>
         ${Object.entries(boom)
           .map(
             ([key, [name]]) => `<div class="field slider"><label for="view-${key}">${name}</label><output id="view-${key}-value"></output>
@@ -568,50 +617,6 @@ export function mountPanel() {
       </div>
     </section>
 
-    <section class="panel setup" role="tabpanel" id="panel-machine" aria-labelledby="tab-machine" hidden>
-      <div class="group">
-        <div class="group-head"><h2>Drawing machine</h2></div>
-        <div class="field"><label for="mechanism">Machine</label><select id="mechanism"><option value="pivot">Pivot arm</option><option value="bridge">Rail bridge</option></select></div>
-        <label class="check switch"><input id="machine" type="checkbox" checked><span>Show the machine on film</span></label>
-        <div id="head-controls">
-          <label class="check switch"><input id="scout" type="checkbox" checked><span>Mica · Scout visor and chirps</span></label>
-          <div class="field"><label for="head">Head</label><select id="head">${options(heads)}</select></div>
-        </div>
-      </div>
-      <div class="group">
-        <div class="group-head"><h2>Opening</h2></div>
-        <label class="check switch" id="opening"><input id="pour" type="checkbox" checked><span>Pour sand first</span></label>
-        <div id="feed-control" hidden>
-          <div class="field slider"><label for="feed">Feed rate</label><output id="feed-value"></output>
-            <input type="range" id="feed" min="50" max="150" step="5" value="100"></div>
-        </div>
-      </div>
-      <div class="group" id="rack-controls">
-        <div class="group-head"><h2 id="machine-title">Pivot arm</h2>
-          <button id="inspect" class="bordered" aria-pressed="false" aria-expanded="false" aria-controls="settings" title="Inspect the pivot arm (I)">
-            <i data-lucide="scan-search"></i>Inspect<i data-lucide="chevron-down"></i>
-          </button>
-        </div>
-        <div class="row guide" id="exchange-row" hidden><button class="bordered" id="exchange">Next tool change</button><output id="attachment"></output></div>
-        <div id="settings" hidden>
-          <button class="bordered" id="inspect-pour" hidden>Inspect pour</button>
-          <button class="bordered" id="lift" aria-pressed="false">Lift tip</button>
-          <div class="field">
-            <span id="elbow-label">Elbow</span>
-            <div class="segmented" role="group" aria-labelledby="elbow-label">
-              <button data-side="right">Right</button>
-              <button data-side="left">Left</button>
-            </div>
-          </div>
-          <div class="field slider"><label for="clearance">Lift height</label><output id="zvalue"></output>
-            <input id="clearance" type="range" min="4" max="24" step="1" value="${defaults.clearance}"></div>
-          <div class="field slider"><label for="vibration">Vibration</label><output id="vibration-value"></output>
-            <input type="range" id="vibration" min="0" max="100" step="5" value="40"></div>
-          <div id="readings"><span id="read1"></span><span id="read2"></span><span id="read3"></span></div>
-          <p id="compression"></p>
-        </div>
-      </div>
-    </section>
 
     <section class="panel setup" role="tabpanel" id="panel-sound" aria-labelledby="tab-sound" hidden>
       <div class="group">
@@ -639,6 +644,7 @@ export function mountPanel() {
       </details>
     </section>
     </div>
+    ${studioSheet}
   </aside>
 </main>
 <dialog id="export-dialog" aria-labelledby="export-title">
@@ -719,18 +725,19 @@ export function mountPanel() {
       Camera,
       Check,
       ChevronDown,
-  ChevronLeft,
+      ChevronLeft,
       ChevronRight,
       Circle,
+      Clapperboard,
       Copy,
       Download,
       Image,
       ImageUp,
       Keyboard,
+      LampDesk,
       Maximize,
       Minimize,
       Moon,
-      Palette,
       Pause,
       PencilLine,
       PenTool,
@@ -741,9 +748,9 @@ export function mountPanel() {
       Rows3,
       Scan,
       ScanSearch,
-  Search,
-      Settings2,
+      Search,
       SkipBack,
+      Sparkles,
       Sun,
       Undo2,
       Video,
@@ -752,4 +759,5 @@ export function mountPanel() {
       X,
     },
   })
+  foldSections()
 }

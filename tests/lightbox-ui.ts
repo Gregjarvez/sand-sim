@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test'
 
 // The Lightbox Inspector shows one tab at a time.
-export type Tab = 'draw' | 'photo' | 'look' | 'camera' | 'machine' | 'sound'
+export type Tab = 'draw' | 'photo' | 'compose' | 'stage' | 'camera' | 'sound'
 export async function tab(page: Page, name: Tab) {
   await page.locator('#tab-' + name).click()
 }

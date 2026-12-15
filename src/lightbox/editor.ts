@@ -17,7 +17,8 @@ import { storyEditor } from './storyEditor.ts'
 import { proposalLines, studioChat } from '../studio/chat.ts'
 import { generationScene } from '../studio/generation.ts'
 import { checks, contactSheet, manifest, moments, type Film, type Frame } from '../studio/review.ts'
-import { modelPicker } from '../studio/models.ts'
+import { chosenModel, modelPicker } from '../studio/models.ts'
+import { studioSheetControls } from '../studio/sheet.ts'
 import type { Answer, PhotoPalette, Review } from '../studio/contract.ts'
 import { panel, validateChanges, type Control, type Values } from '../studio/controls.ts'
 import { describe, dialFirst, directShots, drawMarks, keepPip, onGlass as framedOnGlass, respectPalette } from '../studio/direction.ts'
@@ -30,7 +31,9 @@ import { valley } from './valley.ts'
 import { sandGuide } from './mineral.ts'
 import '../style.css'
 import './lightbox.css'
+import '../studio/studio.css'
 import { boom, mountPanel, tabs, type Tab } from './panel.ts'
+import { unfold } from './folds.ts'
 import {
   crop,
   estimateBytes,
@@ -103,9 +106,14 @@ function showTab(next: Tab, focus = false) {
 }
 for (const key of Object.keys(tabs) as Tab[])
   button('tab-' + key).onclick = () => {
+    studio.show(false)
     showTab(key)
     saveSettings()
   }
+const studio = studioSheetControls(
+  () => { if (document.body.classList.contains('film-only')) button('focus').click() },
+  saveSettings,
+)
 // The status line is a toast. Saving is shown quietly in the header.
 const status = get('status')
 let toastTimer = 0
@@ -232,8 +240,10 @@ try {
     if (Number.isFinite(saved[id])) input(id).valueAsNumber = saved[id]
   if (typeof saved.loop === 'boolean') toggle('loop', saved.loop)
   if (typeof saved.guides === 'boolean') toggle('guides', saved.guides)
-  if (saved.tab === 'chat') openChat()
-  else if (Object.hasOwn(tabs, saved.tab)) showTab(saved.tab)
+  // Look and Machine became Stage; the old chat tab is the Studio sheet.
+  const savedTab = saved.tab === 'look' || saved.tab === 'machine' ? 'stage' : saved.tab
+  if (Object.hasOwn(tabs, savedTab)) showTab(savedTab)
+  if (saved.tab === 'chat' || saved.studio === true) studio.show(true, null)
   if (Object.hasOwn(formats, saved.format))
     document.querySelector<HTMLInputElement>(`input[name=format][value=${saved.format}]`)!.checked = true
   theme(saved.light === true)
@@ -391,8 +401,11 @@ const showStory = storyEditor({
   toTrack: p => timing?.holds ? timing.screenAt(p) / timing.seconds : p,
   fromTrack: p => timing?.holds ? timing.sourceAt(p * timing.seconds) : p,
   range: updateRange,
+  // Choosing a shot on the timeline brings its controls forward, over Studio.
   jump(start) {
+    studio.show(false)
     showTab('camera')
+    unfold(get('story-editor'))
     seek(start)
   },
   commit(markers, at, variation = story.variation) {
@@ -664,6 +677,12 @@ document.querySelector('.film')!.addEventListener(
 )
 document.addEventListener('keydown', (event) => {
   if (main.inert || event.altKey || pointer !== undefined || document.querySelector('dialog[open]')) return
+  // Escape closes Studio even from its message box.
+  if (event.key === 'Escape' && studio.isOpen()) {
+    studio.show(false)
+    saveSettings()
+    return
+  }
   if (event.target instanceof HTMLTextAreaElement) return
   const key = event.key.toLowerCase()
   const field = event.target instanceof HTMLSelectElement || event.target instanceof HTMLInputElement
@@ -686,10 +705,8 @@ document.addEventListener('keydown', (event) => {
   }
   if (!event.repeat && !(field && event.target !== input('position'))) {
     if (key === 'm') speaker.click()
-    if (key === 'i') {
-      showTab('machine')
-      button('inspect').click()
-    }
+    if (key === 'i') button('inspect').click()
+    if (key === 'a') button('studio-open').click()
     if (key === 'f') button('focus').click()
     if (key === 'w' && !pressed('focus')) button('widen').click()
     if (key === 'g') button('guides').click()
@@ -783,12 +800,12 @@ function refresh() {
   toggle('bare', bare && !study && !title)
   const layered = bare && !!strokes.length
   if (original) describeMethod()
-  button('next-photo').hidden = !layered
+  get('scenes').hidden = !art.scenes.length
+  get('next-scene').hidden = !layered
   button('finish-scene').hidden = !layered || art.scenes.at(-1)?.end === strokes.length - 1
   button('finish-scene').textContent = 'Finish scene ' + (art.scenes.length + 1)
-  get('scene-note').hidden = !layered
-  get('scene-note').textContent = title
-    ? 'Select a time to see the reveal. Edit a name or hold, then draw on this tray or transform it with a photo.'
+  get('scene-note').textContent = art.scenes.length
+    ? 'Draw a path or transform this tray with a photo to add a scene. Compose lists the finished ones.'
     : 'Keep this drawing as the first scene. Continue with Draw a path or transform it with a photo.'
   get('opening').hidden = bare
   for (const option of select('contact').options)
@@ -975,7 +992,10 @@ button('ink').onclick = () => {
   showTool()
   refresh()
   // Bring the drawing tools into view below the examples.
+  studio.show(false)
   showTab('draw')
+  unfold(get('hint'))
+  unfold(get('size'))
   panels.scrollTop += get('hint').getBoundingClientRect().top - panels.getBoundingClientRect().top - 60
   draw(1, true)
   stop()
@@ -1086,6 +1106,7 @@ function saveSettings() {
         move: select('move').value,
         guides: pressed('guides'),
         tab,
+        studio: studio.isOpen(),
         format: chosenFormat(),
         orientation: orientation(),
         axis: axis(),
@@ -1369,7 +1390,11 @@ function resetLift() {
 }
 function inspect(on: boolean) {
   inspecting = on
-  if (on) showTab('machine')
+  if (on) {
+    studio.show(false)
+    showTab('stage')
+    unfold(get('rack-controls'))
+  }
   resetLift()
   toggle('inspect', on)
   button('inspect').setAttribute('aria-expanded', String(on))
@@ -1539,8 +1564,7 @@ let planner: Worker | undefined
 const method = select('image-mode')
 const palette = select('image-palette')
 const provider = select('image-provider')
-const models = modelPicker()
-modelPicker('artist')
+const models = modelPicker(() => studio.show(true, 'image-provider'))
 storyboardEditor(startComposition)
 sequenceEditor(startComposition)
 const direction = get<HTMLTextAreaElement>('image-brief')
@@ -1832,8 +1856,7 @@ async function generatePhoto() {
   const scene = studioScene()
   const plan = {
     direction: direction.value.trim(),
-    provider: provider.value as PhotoPlan['provider'],
-    model: models.get(),
+    ...chosenModel(),
     crop: input('image-crop').valueAsNumber,
     // The director places regions on the photo as it is shown, upright.
     axis: axis(),
@@ -2145,7 +2168,7 @@ async function reviewCut() {
   try {
     const rushes = await shootRushes(request.signal)
     const session = studioSession()
-    const chosen = { provider: provider.value as PhotoPlan['provider'], model: models.get() }
+    const chosen = chosenModel()
     report.textContent = provider.selectedOptions[0].text +
       (chosen.model ? ' · ' + models.label(chosen.provider, chosen.model) : '') + ' is reviewing the rushes…'
     const answer = await requestStudio({
@@ -2325,13 +2348,6 @@ function setControls(changes: Values) {
   saveSettings()
 }
 
-function openChat() {
-  showTab('photo')
-  const chat = get<HTMLDetailsElement>('photo-chat')
-  chat.open = true
-  chat.scrollIntoView({ block: 'nearest' })
-}
-
 // What Studio is told about the film, with the state an edit must still
 // match when it is applied.
 function studioSession() {
@@ -2361,7 +2377,7 @@ function applyAnswer(answer: Answer, { drawing, edit, score, context }: ReturnTy
     showTab('photo')
     get('image-tools').scrollIntoView({ block: 'nearest' })
     createDrawing(answer, method.value === 'director' ? {
-      answer, provider: provider.value as PhotoPlan['provider'], model: models.get(),
+      answer, ...chosenModel(),
       crop: input('image-crop').valueAsNumber, direction: direction.value, axis: axis(),
     } : undefined, axis())
   } else {
@@ -2383,7 +2399,7 @@ function applyAnswer(answer: Answer, { drawing, edit, score, context }: ReturnTy
   }
 }
 
-studioChat(openChat, () => {
+studioChat(() => studio.show(true), () => {
   const session = studioSession()
   const photoPlan = original && lastPlan?.crop === input('image-crop').valueAsNumber ? lastPlan.answer : undefined
   return {
@@ -3135,4 +3151,6 @@ stop()
 refresh()
 ready = true
 main.inert = false
+// Studio opens once the Inspector it sits over can take input.
+button('studio-open').disabled = false
 if (autoplay) play()

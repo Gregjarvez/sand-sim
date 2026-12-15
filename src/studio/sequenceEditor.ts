@@ -6,10 +6,10 @@ import { applyContact, bareSeed } from '../lightbox/grains.ts'
 import { gestures } from '../lightbox/gesture.ts'
 import { sand, type Stroke } from '../lightbox/sand.ts'
 import { warmLight } from '../lightbox/backlight.ts'
-import type { Brief } from './contract.ts'
+import { chosenModel, modelLink } from './models.ts'
 
 export const sequencePanel = `
-  <details id="ai-artist">
+  <details id="ai-artist" class="composer" name="composer">
     <summary>Stylised strokes with AI</summary>
     <fieldset id="artist-fields">
       <div class="field"><label for="artist-example">AI examples</label>
@@ -26,10 +26,7 @@ export const sequencePanel = `
         <input type="file" id="artist-files" accept="image/*" multiple hidden>
       </div>
       <img id="artist-sheet" alt="Reference images in scene order" hidden>
-      <div class="field"><label for="artist-provider">AI artist</label>
-        <select id="artist-provider"><option value="codex">Codex CLI</option><option value="claude">Claude Code CLI</option></select>
-      </div>
-      <div class="field"><label for="artist-model">Model</label><select id="artist-model"></select></div>
+      ${modelLink}
       <p class="note">Generate sends your idea and the reference sheet to the selected provider. Review the sand before applying.</p>
       <button id="artist-generate" class="primary">Generate composition</button>
     </fieldset>
@@ -102,8 +99,6 @@ export function sequenceEditor(apply: (marks: Stroke[]) => void) {
   const fields = get<HTMLFieldSetElement>('fields')
   const idea = get<HTMLTextAreaElement>('idea')
   const style = get<HTMLSelectElement>('style')
-  const provider = get<HTMLSelectElement>('provider')
-  const model = get<HTMLSelectElement>('model')
   const files = get<HTMLInputElement>('files')
   const image = get<HTMLImageElement>('sheet')
   const status = get<HTMLElement>('status')
@@ -118,7 +113,7 @@ export function sequenceEditor(apply: (marks: Stroke[]) => void) {
     get('preview').replaceChildren()
     status.textContent = ''
   }
-  idea.oninput = style.onchange = provider.onchange = model.onchange = clear
+  idea.oninput = style.onchange = clear
   get('upload').onclick = () => files.click()
   function clearReferences() {
     clear()
@@ -169,7 +164,7 @@ export function sequenceEditor(apply: (marks: Stroke[]) => void) {
     status.textContent = sample ? 'Preparing the example…' : 'Finding a shared shape and planning the gestures…'
     try {
       const answer = sample ?? await requestStudio({
-        intent: 'compose', provider: provider.value as Brief['provider'], model: model.value || undefined,
+        intent: 'compose', ...chosenModel(),
         history: [], scene: '{}', attachment: count ? 'photo' : 'none', image: count ? image.src : undefined,
         question: [style.value === 'Abstract' ? 'Abstract. Explore rhythm, geometry, tension and negative space.'
           : 'Conceptual. Tell a story by changing what the same shape represents.',

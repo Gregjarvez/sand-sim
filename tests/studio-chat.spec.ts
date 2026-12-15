@@ -10,9 +10,8 @@ test('chat shares only selected images, remembers follow-ups and waits for Apply
     return route.fulfill({ json: { message: 'Give this shot more room.', artist: null, shots: [shot] } })
   })
   await page.goto('/?physics=2d')
-  await page.locator('#tab-photo').click()
   await expect(page.locator('#tab-chat')).toHaveCount(0)
-  await page.locator('#photo-chat summary').click()
+  await page.locator('#studio-open').click()
   const question = page.locator('#chat-question')
   await question.pressSequentially('edit story 1')
   await question.press('Enter')
@@ -31,7 +30,6 @@ test('chat shares only selected images, remembers follow-ups and waits for Apply
   await expect(page.locator('#story-source')).toHaveText('Edited')
   await page.locator('#undo').click()
   await expect(page.locator('#story-source')).toHaveText('Automatic')
-  await page.locator('#tab-photo').click()
   await page.locator('#image-provider').selectOption('claude')
   await expect(page.locator('#chat-log')).toBeEmpty()
 })
@@ -58,8 +56,8 @@ test('Ask Studio applies artist regions and a story to a fitted photo as one dra
     })
   })
   await page.goto('/?physics=2d')
-  // A sand picked by hand in Look outranks the director's suggestion.
-  await page.locator('#tab-look').click()
+  // A sand picked by hand in Stage outranks the director's suggestion.
+  await page.locator('#tab-stage').click()
   await page.locator('#material').selectOption('river')
   await page.locator('#tab-photo').click()
   const png = await page.evaluate(() => {
@@ -118,17 +116,90 @@ test('local bridge rejects foreign origins and malformed requests before provide
   expect(list.claude.map((m: { id: string }) => m.id)).toContain('opus')
 })
 
-test('the old chat tab and Camera shortcut open Studio inside Photo', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('sand-lightbox.film.1', JSON.stringify({ tab: 'chat' })))
+test('the old chat tab opens the Studio sheet, and Ask Studio opens it over any tab', async ({ page }) => {
+  await page.addInitScript(() => {
+    if (!sessionStorage.getItem('seeded')) localStorage.setItem('sand-lightbox.film.1', JSON.stringify({ tab: 'machine' }))
+    sessionStorage.setItem('seeded', '1')
+  })
   await page.goto('/?physics=2d')
-  await expect(page.locator('#panel-photo #chat-question')).toBeVisible()
+  // Look and Machine are one Stage tab now.
   await expect(page.locator('.tabs [role=tab]')).toHaveCount(6)
-  await page.locator('#photo-chat summary').click()
+  await expect(page.locator('#tab-stage')).toHaveAttribute('aria-selected', 'true')
+  await page.evaluate(() => localStorage.setItem('sand-lightbox.film.1', JSON.stringify({ tab: 'chat' })))
+  await page.reload()
+  await expect(page.locator('#studio #chat-question')).toBeVisible()
+  await expect(page.locator('#studio-open')).toHaveAttribute('aria-expanded', 'true')
+  await expect(page.locator('#studio-open')).toBeEnabled()
+  await page.keyboard.press('Escape')
+  await expect(page.locator('#studio')).toBeHidden()
   await page.locator('#tab-camera').click()
   await page.locator('#discuss-story').click()
-  await expect(page.locator('#tab-photo')).toHaveAttribute('aria-selected', 'true')
+  await expect(page.locator('#studio')).toBeVisible()
   await expect(page.locator('#chat-question')).toBeFocused()
   await expect(page.locator('#chat-attach')).toHaveValue('none')
+  // Escape closes it from the message box and returns to Camera.
+  await page.keyboard.press('Escape')
+  await expect(page.locator('#studio')).toBeHidden()
+  await expect(page.locator('#tab-camera')).toHaveAttribute('aria-selected', 'true')
+  await expect(page.locator('#studio-open')).toBeFocused()
+})
+
+test('each Studio idea drafts its own message', async ({ page }) => {
+  await page.goto('/?physics=2d')
+  await page.locator('#studio-open').click()
+  const drafts = []
+  for (const idea of await page.locator('#chat-ideas button').all()) {
+    await idea.click()
+    drafts.push([await page.locator('#chat-question').inputValue(), await page.locator('#chat-attach').inputValue()])
+  }
+  expect(drafts).toHaveLength(5)
+  expect(drafts[2]).toEqual([expect.stringContaining('Mica'), 'none'])
+  expect(drafts[3]).toEqual([expect.stringContaining('Critique'), 'frame'])
+  expect(drafts[4]).toEqual([expect.stringContaining('table light'), 'none'])
+})
+
+test('the composers share the provider chosen in Studio', async ({ page }) => {
+  const requests: Brief[] = []
+  await page.route('**/api/studio', route => {
+    requests.push(route.request().postDataJSON())
+    return route.fulfill({ status: 502, json: { error: 'Offline' } })
+  })
+  await page.goto('/?physics=2d')
+  await page.locator('#tab-compose').click()
+  await page.locator('#board > summary').click()
+  await page.locator('#board [data-ai-model]').click()
+  await expect(page.locator('#image-provider')).toBeFocused()
+  await page.locator('#image-provider').selectOption('claude')
+  await page.keyboard.press('Escape')
+  await expect(page.locator('#board [data-ai-model]')).toHaveText('Claude Code CLI · CLI default')
+  await page.locator('#board-idea').fill('A robin')
+  await page.locator('#board-plan').click()
+  await expect(page.locator('#board-status')).toHaveText('Offline')
+  // Opening one composer closes the other.
+  await page.locator('#ai-artist > summary').click()
+  await expect(page.locator('#board-idea')).toBeHidden()
+  await page.locator('#artist-idea').fill('A drop')
+  await page.locator('#artist-generate').click()
+  await expect(page.locator('#artist-status')).toHaveText('Offline')
+  expect(requests.map(r => [r.intent, r.provider])).toEqual([['storyboard', 'claude'], ['compose', 'claude']])
+})
+
+test('Inspector sections fold from their heading and stay folded', async ({ page }) => {
+  await page.goto('/?physics=2d')
+  await page.locator('#tab-stage').click()
+  const light = page.locator('#panel-stage .group-head .fold[aria-label="Table light"]')
+  await light.click()
+  await expect(light).toHaveAttribute('aria-expanded', 'false')
+  await expect(page.locator('#light-brightness')).toBeHidden()
+  await page.reload()
+  await page.locator('#tab-stage').click()
+  await expect(page.locator('#light-brightness')).toBeHidden()
+  await light.click()
+  await expect(page.locator('#light-brightness')).toBeVisible()
+  // Inspecting the arm opens its folded section.
+  await page.locator('#panel-stage .group-head .fold >> nth=-1').click()
+  await page.keyboard.press('i')
+  await expect(page.locator('#settings')).toBeVisible()
 })
 
 test('Studio can relight a scene and change machine, camera, mix and export settings in one undoable edit', async ({ page }) => {
@@ -146,8 +217,7 @@ test('Studio can relight a scene and change machine, camera, mix and export sett
     } })
   })
   await page.goto('/?physics=2d')
-  await page.locator('#tab-photo').click()
-  await page.locator('#photo-chat summary').click()
+  await page.locator('#studio-open').click()
   await page.locator('#chat-question').fill('Make it a rainy evening.')
   await page.locator('#chat-send').click()
   await expect(page.locator('#chat-changes')).toContainText('68')
@@ -179,8 +249,7 @@ test('Studio rejects an invalid batch before changing any setting', async ({ pag
     changes: [{ control: 'light-hue', value: '200' }, { control: 'light-brightness', value: '150' }],
   } }))
   await page.goto('/?physics=2d')
-  await page.locator('#tab-photo').click()
-  await page.locator('#photo-chat summary').click()
+  await page.locator('#studio-open').click()
   await page.locator('#chat-question').fill('Change lights.')
   await page.locator('#chat-send').click()
   await page.locator('#chat-apply').click()
@@ -198,8 +267,7 @@ test('Studio directs Mica on the existing opening shot and leaves the cuts edita
     ] }],
   } }))
   await page.goto('/?physics=2d')
-  await page.locator('#tab-photo').click()
-  await page.locator('#photo-chat summary').click()
+  await page.locator('#studio-open').click()
   await page.locator('#chat-question').fill('Have Mica nod at the start')
   await page.locator('#chat-send').click()
   await expect(page.locator('#chat-changes')).toContainText('Mica · nod')

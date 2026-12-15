@@ -28,7 +28,7 @@ These viewing notes separate what we can see on the lightbox from ways to try it
 
 ## Direct the robot
 
-Start with **Draw → Compositions → The Last Light**. Follow the same bright circle from sun over a skiff to lighthouse beacon to owl's eye. On a second viewing, ignore the circle and watch what has to change around it for each reading to work.
+Start with **Compose → The Last Light**. Follow the same bright circle from sun over a skiff to lighthouse beacon to owl's eye. On a second viewing, ignore the circle and watch what has to change around it for each reading to work.
 
 | What the viewer should feel | What to try on the tray |
 | --- | --- |
@@ -60,7 +60,7 @@ For the second image, edit the first around the bird. Reuse the bird and perch f
 
 ### How the images reach the robot
 
-1. In **Draw → Compositions → Compose from images**, choose **Plan story** and review the prompts. Name the subject, action and part of the previous picture to preserve. You can also import a finished sequence.
+1. In **Compose → Compose from images**, choose **Plan story** and review the prompts. Name the subject, action and part of the previous picture to preserve. You can also import a finished sequence.
 2. Generate the images in order. Each new scene uses the preceding picture as a reference. Open **Align image** and check the robin against the previous frame. If the beak or feet appear doubled, adjust the crop or regenerate that scene.
 3. Choose **Preview in sand**. The photo planner builds the first drawing, reconstructs the tray and compares its sand coverage with the next image. It has no way to know which pixels belong to the robin. Even a small shift can make the robot redraw the bird.
 4. **Apply composition** and watch the robot perform the transitions. If the bird disappears and gets drawn again, inspect the fitted images and the robot's path. Matching end frames alone can't tell us whether the transition worked. Undo restores the previous film.

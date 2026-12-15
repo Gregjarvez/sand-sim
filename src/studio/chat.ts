@@ -2,16 +2,25 @@ import { requestStudio, thumbnail } from './client.ts'
 import type { Answer, Brief, PhotoPalette } from './contract.ts'
 import { respectPalette } from './direction.ts'
 
+// Suggestions: the button's label, the message it drafts and what it attaches.
+const ideas: [string, string, Brief['attachment']][] = [
+  ['Plan a drawing from this photo',
+    'Propose a drawing and camera story from this photo. Preserve the distinctive features and build anticipation.', 'photo'],
+  ['Give this story a stronger opening',
+    'Propose camera edits that make the opening more engaging and keep the final reveal clear.', 'none'],
+  ['Give Mica a curious tilt in the opening shot',
+    'Have Mica give a curious tilt in the opening shot. Keep the existing cuts.', 'none'],
+  ['Critique the current frame',
+    'Critique this frame. What would make the action easier to follow?', 'frame'],
+  ['Change the table light at the reveal',
+    'Start in warm white and dial in a soft blue table light at the reveal. Keep my drawing and camera cuts.', 'none'],
+]
+
 export const chatPanel = `
-<details class="chat" id="photo-chat">
-    <summary>Chat <button id="chat-clear" class="link" type="button">Clear</button></summary>
+<section class="chat" id="studio-chat" aria-label="Studio chat">
     <div id="chat-log" role="log" aria-label="Studio conversation"></div>
     <div id="chat-ideas">
-      <button class="idea">Plan a drawing from this photo</button>
-      <button class="idea">Give this story a stronger opening</button>
-      <button class="idea">Give Mica a curious tilt in the opening shot</button>
-      <button class="idea">Critique the current frame</button>
-      <button class="idea">Change the table light at the reveal</button>
+      ${ideas.map(([label]) => `<button class="idea">${label}</button>`).join('')}
     </div>
     <section id="chat-proposal" hidden>
       <div class="group-head"><h2>Proposed edit</h2></div>
@@ -26,7 +35,7 @@ export const chatPanel = `
       </select><button class="primary" id="chat-send">Send</button></div>
     </form>
     <p class="note fine">Send shares recent messages, scene settings, tool positions and the attached image (with a photo's saved plan) with your CLI provider. Usage limits may apply. Shift + Enter adds a line.</p>
-</details>`
+</section>`
 
 type Session = {
   scene: { photoPalette: PhotoPalette; userChoseSand: boolean }
@@ -113,7 +122,7 @@ export function studioChat(open: () => void, session: () => Session) {
   const send = get('send') as HTMLButtonElement
   const state = get('state')
   const proposal = get('proposal')
-  const ideas = get('ideas')
+  const list = get('ideas')
   let history: Brief['history'] = []
   let pending: AbortController | undefined
   function clear() {
@@ -122,16 +131,12 @@ export function studioChat(open: () => void, session: () => Session) {
     state.textContent = ''
     proposal.hidden = true
     get('apply').onclick = null
-    ideas.hidden = false
+    list.hidden = false
     attach.value = 'none'
     question.value = ''
   }
   provider.onchange = clear
-  // Clear sits in the summary, so it must not also fold the chat.
-  get('clear').onclick = (event) => {
-    event.preventDefault()
-    clear()
-  }
+  get('clear').onclick = clear
   get('dismiss').onclick = () => {
     proposal.hidden = true
     get('apply').onclick = null
@@ -174,22 +179,15 @@ export function studioChat(open: () => void, session: () => Session) {
     attach.value = attachment
     question.focus()
   }
-  const prompts = [
-    'Propose a drawing and camera story from this photo. Preserve the distinctive features and build anticipation.',
-    'Propose camera edits that make the opening more engaging and keep the final reveal clear.',
-    'Critique this frame. What would make the action easier to follow?',
-    'Start in warm white and dial in a soft blue table light at the reveal. Keep my drawing and camera cuts.',
-  ]
-  const attachments = ['photo', 'none', 'frame', 'none'] as const
-  ideas.querySelectorAll('button').forEach((button, i) => {
-    button.onclick = () => draft(prompts[i], attachments[i])
+  list.querySelectorAll('button').forEach((button, i) => {
+    button.onclick = () => draft(ideas[i][1], ideas[i][2])
   })
   document.getElementById('discuss-photo')!.onclick = () => {
     const { photoPlan, direction } = session()
-    const prompt = photoPlan ? 'Refine the saved drawing and camera plan for this photo.' : prompts[0]
+    const prompt = photoPlan ? 'Refine the saved drawing and camera plan for this photo.' : ideas[0][1]
     draft([prompt, direction].filter(Boolean).join(' '), 'photo')
   }
-  document.getElementById('discuss-story')!.onclick = () => draft(prompts[1], 'none')
+  document.getElementById('discuss-story')!.onclick = () => draft(ideas[1][1], 'none')
   question.onkeydown = (event) => {
     if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
       event.preventDefault()
@@ -226,7 +224,7 @@ export function studioChat(open: () => void, session: () => Session) {
     pending = controller
     question.disabled = provider.disabled = model.disabled = attach.disabled = (get('clear') as HTMLButtonElement).disabled = true
     send.textContent = 'Cancel'
-    ideas.hidden = true
+    list.hidden = true
     proposal.hidden = true
     state.textContent =
       'Waiting for ' + provider.selectedOptions[0].text + (model.value ? ' · ' + model.selectedOptions[0].text : '') + '…'

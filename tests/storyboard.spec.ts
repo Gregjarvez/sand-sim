@@ -1,7 +1,9 @@
 import { expect, test, type Page } from '@playwright/test'
+import { tab } from './lightbox-ui.ts'
 
 async function open(page: Page) {
   await page.goto('/?physics=2d')
+  await tab(page, 'compose')
   await page.locator('#board > summary').click()
   return page.evaluate(() => [0, 1].map(i => {
     const canvas = document.createElement('canvas')
