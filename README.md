@@ -2,7 +2,7 @@
 
 A local browser tool for sand-art films. A drawing machine works a backlit 58 × 39 cm tray, filmed upright for TikTok, Reels and Shorts or across for YouTube. Only the film and its soundtrack appear in the exported video.
 
-Read [What makes sand art worth watching?](docs/sand-art-direction.md) for timecoded examples from two performances, robot techniques and briefs for conceptual and abstract films.
+Read [What makes sand art worth watching?](docs/sand-art-direction.md) for timecoded examples from two performances, robot techniques and a storyboard for turning recognisable images into a continuous sand film.
 
 ## Open Sand Studio
 
@@ -63,7 +63,13 @@ Under **Still**, save **This frame** or the **Finished** drawing as PNG or JPEG 
 
 Open **Draw → Compositions → The Last Light** for a landscape performance. The skiff sails under a sun that becomes a lighthouse beacon, then an owl’s eye. All three scenes use one tray. The robot parks at each break to show the picture. Selecting this example sets the film to 16:9, across the tray, with river sand and the pivot arm. Undo restores the previous drawing and settings.
 
+#### Compose from scene images
+
+For a story about recognisable people, places or objects, start with a series of ordinary illustrations or photos. Generate them in an image tool or use your own. Keep the subject that connects two scenes in the same place and at the same size. Convert the first image in Photo, then use **Choose next photo → Transform into next scene** for each following image. See [how to plan the images](docs/sand-art-direction.md#plan-the-film-as-a-sequence-of-images).
+
 #### Compose with AI
+
+The current **Compose with AI** tool generates stylised strokes directly. It uses uploaded images as inspiration. To have the robot draw the pictures themselves, use the photo workflow above.
 
 Under **Draw → Compositions → Compose with AI**, select an **AI example** to preview it locally. In *The Shape of Sound*, a drop becomes a bead on a vibrating string, then the breast of a bird. *The Flower Sees* was generated from two reference drawings. The centre of a flower becomes a pupil.
 

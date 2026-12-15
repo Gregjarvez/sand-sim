@@ -2,6 +2,8 @@
 
 One of the pleasures of a sand film is the second you recognise the new picture while you can still see the old one. A ship sits inside a laptop screen. The artist sweeps away the keyboard and the frame. Suddenly the ship is out at sea. You saw exactly how it happened, and it still comes as a surprise.
 
+**Start with something the viewer can name.** A keyboard tells us the ship is on a screen. A wake tells us it's moving through water. The clever part is how the pictures connect. Each picture can be as direct as a good children's book illustration. Keep the few details that tell us what an object is, where it is and what it's doing.
+
 **For a YouTube composition, design the change between pictures first.** Decide what the audience will keep looking at, which gesture will change its meaning, and how long they get to enjoy the discovery. A single image is still a complete performance. It's also a good place to practise making one convincing mark, building a readable silhouette and knowing when to stop.
 
 ## Watch how the picture changes
@@ -38,21 +40,36 @@ Start with **Draw → Compositions → The Last Light**. Follow the same bright 
 
 To practise, open **Bare glass → Draw a path → Gesture**. Build a dark patch, sweep a crescent through it and inspect the bright channel and the bank together. Choose **Finish scene 1**, then **Draw a path** to continue on the same tray. Turn the crescent into a boat by adding a waterline. Try again with a different width or pressure. Change the authored stroke speed to explore its effect on the sand. Preview speed only changes how quickly you watch.
 
-## Brief an AI artist
+## Plan the film as a sequence of images
 
-In **Draw → Compositions → Compose with AI**, give the artist a shape to protect, a change in meaning or rhythm, and a stopping point. These are starting briefs to try.
+**The AI artist makes the pictures. Sand Studio works out how to draw them.** The proposed workflow starts with a story brief and produces one ordinary image per scene. A portrait, a landscape or a simple ink illustration can all work. The test is whether someone can recognise the subject and action at a glance, even in greyscale.
 
-### Conceptual · A seed takes flight
+Ask for clear silhouettes, distinct areas of light and shade and a quiet background. Keep telling details such as a child's eyelashes or the rigging of a ship. Leave sand texture, glowing glass, the drawing arm and its shadows to the simulator. If the source image already shows a lightbox covered in grains, the photo planner will spend strokes trying to draw those grains.
 
-> Keep a bright seed just above the centre. Nest it in a dark pod. Open the pod in two broad curves and let the husk become wings. The seed is now the body of a moth. Leave one fragment of the pod below it. Hold on the moth.
+### Example storyboard · The first flight
 
-The fragment gives the viewer a memory of the pod. If the moth needs a caption, simplify the wing silhouette before adding markings.
+> Create three separate landscape illustrations for a wordless story about a child watching a robin. Use the same framing and soft daylight throughout. Give the robin a round breast, pointed beak and recognisable tail. Separate its dark head from the pale sky. Keep the breast distinct in greyscale even if you use red.
 
-### Abstract · A breath
+| Image | What we see | What carries into the next image |
+| --- | --- | --- |
+| 1 · At the window | A child in profile at the left looks through a window. A robin perches on a branch outside, just right of centre. | Keep the bird, its feet and the branch beneath them. |
+| 2 · Outside | The same robin fills our attention. Open sky and a distant roof take the place of the room, child and window frame. | Keep the branch, roof and horizon. Leave space above the branch. |
+| 3 · Taking flight | The robin rises into that space, wings spread. Its empty perch is still visible below. | Hold long enough to see the gap between the feet and the branch. |
 
-> Keep a small circle of light still. Gather three close arcs around it. Let the arcs spread out in widening intervals, growing softer as they travel. Pause at the widest opening. Bring back a single sharp arc close to the circle and rest.
+For the second image, edit the first around the bird. Reuse the bird and perch from the first image if the generator shifts them. For the third, let the bird move. The empty branch is what makes the departure clear. A different part of the picture can carry each transition.
 
-Here the pleasure comes from anticipating the next interval. The return of one crisp line can feel like a resolution. If the pattern feels mechanical, vary the gaps and the duration of the pauses before adding more shapes.
+### How the images reach the robot
+
+**Today**, generate the images separately or use your own. Set **Landscape 16:9**, convert the first image in **Photo** and check the simulated drawing. For each later image, use **Draw → Choose next photo**, then **Photo → Transform into next scene** with Local AI or Classic. Keep the crop consistent. The planner reconstructs the existing tray and compares sand coverage with the next target. It has no way to know which pixels belong to the robin. Even a small shift can make the robot redraw the bird.
+
+**The next milestone** is to bring that process into the composer.
+
+1. Turn the brief into a storyboard. For each scene, name the subject, action and part of the previous picture to preserve.
+2. Generate an actual image for each scene. Use the previous image to guide the next one. Let the artist review the images side by side, align them and regenerate a single scene.
+3. Feed the approved images into the same photo pipeline used for a single drawing. Build the first scene once and plan each subsequent change from the sand left behind.
+4. Preview the robot performing the transitions. If the bird disappears and gets drawn again, inspect the fitted images and the robot's path before accepting the film. Matching end frames alone can't tell us whether the transition worked.
+
+The current **Compose with AI** tool generates curves around a recurring shape. Its reference images guide that interpretation. It does not yet generate or convert the scene images described here.
 
 ## Review the film with the sound off
 
