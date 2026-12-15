@@ -11,6 +11,7 @@ import { pivotPath, pourHeight, visorZ } from '../src/lightbox/pivot.ts'
 import { release, spoutAt, stream, streamDuration, timeline } from '../src/lightbox/prelude.ts'
 import { schedule } from '../src/lightbox/changer.ts'
 import { direct } from '../src/lightbox/story.ts'
+import { directShots } from '../src/studio/direction.ts'
 import { valley } from '../src/lightbox/valley.ts'
 
 const tap = { tool: 'finger', radius: 7, points: [[1320, 850]] }
@@ -280,5 +281,55 @@ test('Artwork fits the marks on both tray axes and a photo push is opt-in', () =
     assert.ok(extent > 0.85 && extent < 0.95)
     const directed = film(take.generated.map(m => m.name === 'Reveal' ? { ...m, move: 'push' } : m))
     assert.ok(directed(1).distance < take(1).distance)
+  }
+})
+
+function directed(inserts, { seconds = 60, orientation = 'portrait' } = {}) {
+  const motion = gestures(pattern({ ...firstDrawing, pattern: 'paris' }))
+  const clock = timeline(motion, false, true, 1, schedule(motion.samples, 'sleeve', pourHeight))
+  const path = pivotPath(motion.samples, clock, { head: 'sleeve', scout: true, elbow: 'right', clearance: 14 })
+  const film = markers => framing(path, clock, 'story', 'right', 'still', seconds, 'pivot', { markers }, orientation)
+  const auto = film()
+  const score = { duration: clock.duration, firstContact: clock.firstContact, samples: motion.samples }
+  const edits = inserts.map(edit => ({
+    phase: 'drawing', angle: 'Artwork', motion: 'still', zoom: 100, light: 'keep', speed: 'natural', blend: '0',
+    ...edit, seconds: edit.seconds * clock.duration / seconds,
+  }))
+  return { auto, take: film(directShots(score, auto.shots, edits)), box: path.bounds(), seconds }
+}
+
+test('a directed push or arc plays out over its own shot and keeps the drawing in the frame', () => {
+  const camera = new PerspectiveCamera()
+  for (const orientation of ['portrait', 'landscape']) for (const seconds of [6, 2.5])
+    for (const motion of ['push', 'arc']) {
+      const { take, box, seconds: film } = directed([{ at: 40, seconds, motion }], { orientation })
+      const shot = take.shots.find(s => s.move === motion)
+      const share = Math.min(1, (shot.end - shot.start) * film / 5)
+      const from = take(shot.start), to = take(shot.end - 1e-6)
+      if (motion === 'push') assert.ok(Math.abs(1 - to.distance / from.distance - 0.16 * share) < 0.01)
+      else assert.ok(Math.abs(to.orbit - from.orbit - 16 * share) < 0.6)
+      for (let i = 0; i <= 60; i++) {
+        aim(camera, take(shot.start + (shot.end - 1e-6 - shot.start) * i / 60), orientation)
+        for (const x of [box.x0, box.x1]) for (const y of [box.y0, box.y1])
+          assert.ok(inFrame(camera, x, y).every(n => n > 0.02 && n < 0.98))
+      }
+    }
+})
+
+test('the Story camera resumes after a directed insert instead of locking off', () => {
+  for (const blend of ['0', '0.8']) {
+    const { auto, take, seconds } = directed([{ at: 30, seconds: 3, angle: 'Detail', blend }])
+    const index = take.shots.findIndex(s => s.name === 'Detail' && s.move)
+    const resumed = take.shots[index + 1]
+    assert.equal(resumed.name, 'Artwork')
+    const glided = resumed.start + 0.81 / seconds
+    assert.ok(resumed.end > glided)
+    for (let i = 0; i < 20; i++) {
+      const p = glided + (resumed.end - 1e-6 - glided) * i / 20
+      const view = take(p), expected = auto(p)
+      for (const key of Object.keys(view)) assert.ok(Math.abs(view[key] - expected[key]) < 1e-9)
+    }
+    const jump = Math.abs(take(resumed.start).distance - take(resumed.start - 1e-6).distance)
+    assert.ok(blend === '0' ? jump > 5 : jump < 0.1)
   }
 })

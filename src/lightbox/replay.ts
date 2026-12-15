@@ -1,6 +1,6 @@
 import { sceneTimes } from './composition.ts'
 import { fullBowls } from './reservoir.ts'
-import { followsStory, type Story } from './story.ts'
+import { followsStory, glide, type Story } from './story.ts'
 import { backlight, blendLamp, type Backlight } from './backlight.ts'
 import { park, schedule } from './changer.ts'
 import { dialVisit, glowKnob, lampAt, lightAt, opening, type Cue, type DialPlan, type Light } from './dial.ts'
@@ -349,10 +349,11 @@ export async function replay(
     const target = current.target
     let lamp = current.lamp
     // Smoothly crossfade backlight colour and brightness alongside blended camera moves.
-    if (index > 0 && marker?.blend && lamp) {
+    const blend = marker && glide(marker)
+    if (index > 0 && blend && lamp) {
       const prev = markers![index - 1]
       const end = markers![index + 1]?.start ?? 1
-      const span = Math.min(end - marker.start, (marker.blend * (marker.speed ?? 1)) / Math.max(1e-6, duration))
+      const span = Math.min(end - marker.start, (blend * (marker.speed ?? 1)) / Math.max(1e-6, duration))
       if (span > 0 && progress < marker.start + span && (prev.hue !== marker.hue || prev.brightness !== marker.brightness)) {
         const before = lampFor(prev).lamp
         if (before) lamp = blendLamp(before, lamp, (progress - marker.start) / span)
