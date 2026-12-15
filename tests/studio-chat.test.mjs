@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { EventEmitter } from 'node:events'
 import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { cliModel, consult, models, registry } from '../server/studio.ts'
+import { Readable } from 'node:stream'
+import { cliModel, consult, models, registry, studio } from '../server/studio.ts'
 import { brief } from '../src/studio/contract.ts'
 import { tools, toolFor } from '../src/lightbox/changer.ts'
 import { describe, dialFirst, directShots, drawMarks, respectPalette } from '../src/studio/direction.ts'
@@ -13,7 +15,79 @@ const photo = 'data:image/jpeg;base64,/9j/2Q=='
 const request = { history: [], scene: '{}', question: 'What stands out?', attachment: 'photo', image: photo }
 const reply = { message: 'Try a close-up.', artist: null, shots: [], changes: [], marks: [] }
 
+test('generation requires a fitted photo', () => {
+  const generate = { ...request, provider: 'claude', intent: 'generate' }
+  assert.ok(brief.safeParse(generate).success)
+  for (const attachment of ['frame', 'review', 'none']) {
+    assert.equal(brief.safeParse({ ...generate, attachment, image: attachment === 'none' ? undefined : photo }).success, false)
+  }
+  assert.equal(brief.safeParse({ ...generate, image: undefined }).success, false)
+})
+
+test('generation shows Claude’s explanation for a missing plan without exposing raw CLI output', async (t) => {
+  const generate = { ...request, provider: 'claude', model: 'opus', intent: 'generate' }
+  let stream
+  t.mock.method(registry, 'languageModel', () => cliModel('claude', async () => stream))
+  async function send(result) {
+    stream = JSON.stringify({ type: 'system', subtype: 'init' }) + '\n\n' + JSON.stringify({ type: 'result', ...result })
+    const req = Object.assign(Readable.from([JSON.stringify(generate)]), {
+      method: 'POST',
+      headers: {
+        host: 'localhost:5180', origin: 'http://localhost:5180',
+        'content-type': 'application/json', 'x-sand-studio': 'chat',
+      },
+      socket: { remoteAddress: '127.0.0.1', localPort: 5180 },
+    })
+    const res = Object.assign(new EventEmitter(), {
+      writeHead(code) { this.status = code },
+      end(body) { this.body = JSON.parse(body) },
+    })
+    await studio(req, res)
+    assert.equal(res.status, 502)
+    return res.body.error
+  }
+  const message = await send({ result: JSON.stringify(reply) })
+  assert.match(message, /Claude Code \(opus\)/)
+  assert.ok(message.includes(reply.message))
+  for (const result of [{ result: 'private CLI details' }, { structured_output: null }]) {
+    const error = await send(result)
+    assert.match(error, /invalid drawing plan/)
+    assert.doesNotMatch(error, /private CLI details|sign-in/)
+  }
+})
+
 for (const provider of ['codex', 'claude']) {
+  test(provider + ' requires an artist for generation and allows the automatic camera cut', async () => {
+    const generate = { ...request, provider, intent: 'generate' }
+    const artist = { palette: 'mono', detail: 50, contrast: 100, texture: 50, relief: 0, passes: 1, regions: [] }
+    const signal = new AbortController().signal
+    let output = { ...reply, artist }
+    const model = cliModel(provider, async (cli, args, directory, input) => {
+      assert.ok(!args.includes('--model'))
+      const schema = JSON.parse(provider === 'codex'
+        ? await readFile(join(directory, 'answer.json'), 'utf8')
+        : args[args.indexOf('--json-schema') + 1])
+      assert.ok(schema.required.includes('artist'))
+      assert.equal(schema.properties.artist.type, 'object')
+      assert.ok(schema.properties.artist.required.includes('regions'))
+      if (provider === 'codex') assert.ok(schema.properties.artist.required.includes('palette'))
+      const choices = schema.properties.changes.items.properties.control.enum
+      assert.ok(choices.includes('light-hue'))
+      assert.ok(!choices.includes('pour') && !choices.includes('feed'))
+      assert.match(input, /GENERATE\./)
+      if (provider === 'codex') {
+        await writeFile(join(directory, 'result.json'), JSON.stringify(output))
+        return ''
+      }
+      return JSON.stringify({ type: 'result', is_error: false, structured_output: output })
+    })
+    assert.deepEqual(await consult(generate, signal, model), output)
+    output = reply
+    await assert.rejects(consult(generate, signal, model), { name: 'AI_NoObjectGeneratedError' })
+    output = { ...reply, artist, changes: [{ control: 'pour', value: 'true' }] }
+    await assert.rejects(consult(generate, signal, model), { name: 'AI_NoObjectGeneratedError' })
+  })
+
   test(provider + ' sends image and context through the SDK and cleans up after the CLI', async () => {
     let temp
     const model = cliModel(provider, async (cli, args, directory, input) => {
@@ -22,6 +96,7 @@ for (const provider of ['codex', 'claude']) {
       assert.ok(!args.join(' ').includes(request.question))
       assert.ok(!args.includes('--model'))
       assert.ok(input.includes(request.question))
+      assert.doesNotMatch(input, /GENERATE\./)
       if (provider === 'codex') {
         assert.equal((await readFile(directory + '/image.jpg')).toString('base64'), photo.split(',')[1])
         const schema = JSON.parse(await readFile(directory + '/answer.json'))
@@ -66,6 +141,7 @@ test('a chosen model reaches each CLI as its own argument, through the registry'
     assert.equal(passed, id)
   }
   assert.equal(registry.languageModel('claude:opus').modelId, 'opus')
+  assert.equal(registry.languageModel('claude:default').modelId, 'claude-cli')
   assert.equal(registry.languageModel('codex:default').modelId, 'codex-cli')
   assert.throws(() => cliModel('claude', undefined, '--dangerously-skip-permissions'))
   assert.throws(() => cliModel('codex', undefined, 'gpt 6; rm'))
