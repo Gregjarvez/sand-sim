@@ -5,6 +5,7 @@ import {
   stockBanks,
   type BankStatus,
   type ImageBank,
+  type ImageStyle,
   type SourceItem,
   type SourceSearchResponse,
 } from './sourceTypes.ts'
@@ -74,11 +75,16 @@ export function sourceFinder(actions: ImportActions) {
   const status = document.getElementById('source-status')!
   const moreButton = document.getElementById('source-more') as HTMLButtonElement
   const keyHint = document.getElementById('source-keys')!
+  const styleButtons = [...document.querySelectorAll<HTMLButtonElement>('#source-style button')]
 
   let activePreset = ''
-  const presets = presetsFor()
+  let style: ImageStyle = 'photo'
+  let presets = presetsFor(new Date(), style)
+  // The bank chosen for photos, restored when leaving Drawings.
+  let photoBank = bankSelect.value as ImageBank
   let currentQuery = ''
   let currentBank: ImageBank = 'all'
+  let currentStyle: ImageStyle = 'photo'
   let page = 1
   let searchAbort: AbortController | undefined
   let entries: RankedEntry[] = []
@@ -105,6 +111,22 @@ export function sourceFinder(actions: ImportActions) {
     })
     .catch(() => {})
 
+  // Drawings come from Pixabay alone, so the bank is fixed while they are on.
+  function setStyle(next: ImageStyle) {
+    if (next !== style) {
+      if (next === 'art') photoBank = bankSelect.value as ImageBank
+      style = next
+      presets = presetsFor(new Date(), style)
+      if (!presets.some((preset) => preset.id === activePreset)) activePreset = ''
+    }
+    for (const button of styleButtons) button.setAttribute('aria-pressed', String(button.dataset.style === style))
+    bankSelect.value = style === 'art' ? 'pixabay' : photoBank
+    bankSelect.disabled = style === 'art'
+    bankSelect.title = style === 'art' ? 'Drawings come from Pixabay' : ''
+    queryInput.placeholder = style === 'art' ? 'Search drawings, or paste an image link' : 'Search, or paste an image link'
+    renderPresetButtons()
+  }
+
   function renderPresetButtons() {
     presetsWrap.replaceChildren(
       ...presets.map((preset) => {
@@ -118,9 +140,9 @@ export function sourceFinder(actions: ImportActions) {
         button.onclick = () => {
           activePreset = preset.id
           queryInput.value = preset.query
-          bankSelect.value = preset.bank
-          renderPresetButtons()
-          void runSearch(preset.query, preset.bank, 1)
+          setStyle(preset.style ?? 'photo')
+          if (style === 'photo') bankSelect.value = preset.bank
+          void runSearch(preset.query, preset.bank, 1, style)
         }
         return button
       }),
@@ -245,7 +267,7 @@ export function sourceFinder(actions: ImportActions) {
     return entry
   }
 
-  async function runSearch(query: string, bank: ImageBank, nextPage: number) {
+  async function runSearch(query: string, bank: ImageBank, nextPage: number, searchStyle: ImageStyle = style) {
     const trimmed = query.trim()
     if (!trimmed) {
       status.textContent = 'Pick a suggestion or type a search.'
@@ -256,6 +278,7 @@ export function sourceFinder(actions: ImportActions) {
     searchAbort = controller
     currentQuery = trimmed
     currentBank = bank
+    currentStyle = searchStyle
     page = nextPage
     searchButton.disabled = true
     moreButton.hidden = true
@@ -269,7 +292,7 @@ export function sourceFinder(actions: ImportActions) {
       const response = await fetch('/api/sources/search', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-Sand-Studio': 'sources' },
-        body: JSON.stringify({ query: trimmed, bank, page: nextPage }),
+        body: JSON.stringify({ query: trimmed, bank, page: nextPage, style: searchStyle }),
         signal: controller.signal,
       })
       if (!response.ok) {
@@ -284,14 +307,17 @@ export function sourceFinder(actions: ImportActions) {
       }
       const data = (await response.json()) as SourceSearchResponse
       if (controller.signal.aborted) return
-      const existing = new Set(entries.map((e) => e.item.imageUrl))
-      const fresh = data.items.filter((item) => !existing.has(item.imageUrl))
+      const existing = new Set(entries.flatMap((e) => [e.item.id, e.item.imageUrl]))
+      const fresh = data.items.filter((item) => !existing.has(item.id) && !existing.has(item.imageUrl))
       const start = entries.length
       for (let i = 0; i < fresh.length; i++) entries.push(buildCard(fresh[i], start + i))
       applyOrder()
       moreButton.hidden = fresh.length < 4
       if (!entries.length) {
-        status.textContent = 'No matching photos found. Try broader words or switch banks.'
+        status.textContent =
+          searchStyle === 'art'
+            ? 'No matching drawings found. Try broader words, such as “cat line art”.'
+            : 'No matching photos found. Try broader words or switch banks.'
       } else {
         const note = data.warnings.length ? ` (${data.warnings.join(', ')})` : ''
         status.textContent =
@@ -317,8 +343,33 @@ export function sourceFinder(actions: ImportActions) {
   }
 
   bankSelect.onchange = () => {
+    photoBank = bankSelect.value as ImageBank
     if (queryInput.value.trim()) void runSearch(queryInput.value, bankSelect.value as ImageBank, 1)
   }
+
+  // Switching style searches the same words again, unless they were a preset
+  // for the other style or a pasted link.
+  for (const button of styleButtons)
+    button.onclick = () => {
+      const next = button.dataset.style === 'art' ? 'art' : 'photo'
+      if (next === style) return
+      const fromPreset = !!activePreset
+      setStyle(next)
+      const words = queryInput.value.trim()
+      if (fromPreset || !words || /^https?:\/\//i.test(words)) {
+        if (fromPreset) queryInput.value = ''
+        activePreset = ''
+        renderPresetButtons()
+        searchAbort?.abort()
+        searchButton.disabled = false
+        entries = []
+        resultsWrap.replaceChildren()
+        moreButton.hidden = true
+        status.textContent = next === 'art' ? 'Pick a drawing or type a search.' : 'Pick a suggestion or type a search.'
+        return
+      }
+      void runSearch(words, bankSelect.value as ImageBank, 1)
+    }
 
   rankToggle.onchange = () => {
     applyOrder()
@@ -330,7 +381,7 @@ export function sourceFinder(actions: ImportActions) {
   }
 
   moreButton.onclick = () => {
-    if (currentQuery) void runSearch(currentQuery, currentBank, page + 1)
+    if (currentQuery) void runSearch(currentQuery, currentBank, page + 1, currentStyle)
   }
 
   async function importLink(raw: string) {
@@ -354,5 +405,5 @@ export function sourceFinder(actions: ImportActions) {
     }
   }
 
-  renderPresetButtons()
+  setStyle('photo')
 }

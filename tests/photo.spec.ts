@@ -517,3 +517,41 @@ test('free photo finder ranks results by Sand fit and tags saved photos in the l
   await cards.first().locator('button.open').click()
   await expect(page.locator('#image-brief')).toHaveValue(/Lay the dark outline early/)
 })
+
+test('Drawings searches Pixabay line art and cartoons with their own suggestions', async ({ page }) => {
+  await page.goto('/?physics=2d')
+  const bodies: { query: string; bank: string; style?: string }[] = []
+  await page.route('**/api/sources/search', (route) => {
+    bodies.push(route.request().postDataJSON())
+    return route.fulfill({ json: { warnings: [], items: [] } })
+  })
+
+  await tab(page, 'photo')
+  await page.locator('#photo-views button[data-view="find"]').click()
+  const style = page.locator('#source-style')
+  const bank = page.locator('#source-bank')
+  await expect(style.locator('[data-style="photo"]')).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.locator('#source-presets')).toContainText('Wildlife')
+
+  await style.locator('[data-style="art"]').click()
+  await expect(style.locator('[data-style="art"]')).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.locator('#source-presets')).toContainText('Colouring pages')
+  await expect(page.locator('#source-presets')).not.toContainText('Wildlife')
+  await expect(bank).toBeDisabled()
+  await expect(bank).toHaveValue('pixabay')
+
+  await page.locator('#source-presets button[data-preset="colouring"]').click()
+  await expect.poll(() => bodies.length).toBe(1)
+  expect(bodies[0]).toMatchObject({ query: 'coloring page animal', bank: 'pixabay', style: 'art' })
+  await expect(page.locator('#source-status')).toContainText('No matching drawings')
+
+  // Typed words search drawings too, and Photos brings the bank back.
+  await page.locator('#source-query').fill('cat line art')
+  await page.locator('#source-search').click()
+  await expect.poll(() => bodies.length).toBe(2)
+  expect(bodies[1]).toMatchObject({ query: 'cat line art', style: 'art' })
+  await style.locator('[data-style="photo"]').click()
+  await expect.poll(() => bodies.length).toBe(3)
+  expect(bodies[2]).toMatchObject({ query: 'cat line art', bank: 'all', style: 'photo' })
+  await expect(bank).toBeEnabled()
+})

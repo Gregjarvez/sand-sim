@@ -27,10 +27,15 @@ export type SourceSearchResponse = {
   warnings: string[]
 }
 
+// Photos, or drawings: line art, colouring pages, silhouettes and cartoons.
+// Drawings come from Pixabay, the only bank with an illustration filter.
+export type ImageStyle = 'photo' | 'art'
+
 export type SearchPreset = {
   id: string
   label: string
   bank: ImageBank
+  style?: ImageStyle
   // Short, because Pixabay matches every word against its tags.
   query: string
   note: string
@@ -39,15 +44,18 @@ export type SearchPreset = {
 }
 
 // Subjects that read at phone size and earn shares and saves on TikTok, Reels
-// and Shorts. The glass fills only a third of a 9:16 frame, so each favours one
-// bold subject, and each brief holds back a payoff for the reveal.
+// and Shorts. Sand keeps brightness, not colour, so each query leans towards a
+// dark subject on a light ground: white backgrounds, fog, backlit silhouettes
+// and close crops. Test conversions showed dark low-key photos, small subjects
+// in wide scenes and a small moon on black come out nearly blank. Each brief
+// holds back a payoff for the reveal.
 export const sourcePresets: SearchPreset[] = [
   {
     id: 'pets',
     label: 'Pets',
     bank: 'all',
-    query: 'dog portrait',
-    note: 'Dog and cat faces, the broadest audience on short video',
+    query: 'dog portrait white background',
+    note: 'Dog faces on a light ground, the broadest audience on short video',
     brief:
       'Calm, relaxing pace. Build the head and ear silhouette first, then the fur. Leave the eyes for the final pass with a slow close-up reveal.',
   },
@@ -55,8 +63,8 @@ export const sourcePresets: SearchPreset[] = [
     id: 'cute',
     label: 'Cute animals',
     bank: 'all',
-    query: 'bunny portrait',
-    note: 'Bunnies, kittens and owls. Cute characters earn the most saves and shares',
+    query: 'kitten white background',
+    note: 'Kittens on a light ground. Cute characters earn the most saves and shares',
     brief:
       'Sweet, relaxing pace. Build the round body and ears first so the shape is cute at a glance. Save the eyes and nose for a slow close-up reveal.',
   },
@@ -64,8 +72,8 @@ export const sourcePresets: SearchPreset[] = [
     id: 'love',
     label: 'Love & family',
     bank: 'all',
-    query: 'couple silhouette',
-    note: 'Couples, parents and children. Saved and sent to someone',
+    query: 'couple silhouette backlit',
+    note: 'Couples against a bright sky. Saved and sent to someone',
     brief:
       'Gentle and emotional. Build each figure separately and save the place where they touch, hands, lips or foreheads, for the last pass with a close-up.',
   },
@@ -82,17 +90,17 @@ export const sourcePresets: SearchPreset[] = [
     id: 'space',
     label: 'Space',
     bank: 'nasa',
-    query: 'moon silhouette',
-    note: 'Public-domain NASA moons, Earthrise and astronauts that glow on the glass',
+    query: 'astronaut portrait spacesuit',
+    note: 'Public-domain NASA astronauts in bright suits. A small moon on black draws as one dot',
     brief:
-      'Pour the dark sky broadly first. Carve the bright moon, planet or astronaut glow last so the light reveal ends the film.',
+      'Build the helmet and suit outline first, then the folds and patches. Leave the visor reflection for the final pass with a slow close-up.',
   },
   {
     id: 'wildlife',
     label: 'Wildlife',
     bank: 'all',
-    query: 'wildlife portrait',
-    note: 'Bold animal profiles that read at phone size',
+    query: 'animal head close-up',
+    note: 'Close-cropped, high-contrast animal faces that read at phone size',
     brief:
       'Bold silhouette first so the animal reads on a phone, then texture. Hold the eye or the turn of the head for the final reveal.',
   },
@@ -100,8 +108,8 @@ export const sourcePresets: SearchPreset[] = [
     id: 'silhouettes',
     label: 'Silhouettes',
     bank: 'all',
-    query: 'silhouette sunset',
-    note: 'Glowing glass behind bold dark outlines',
+    query: 'silhouette backlit',
+    note: 'Bold dark figures against a big bright sky',
     brief:
       'Relaxing pace. Lay the dark outline early so it reads at once, then open the glowing sky around it for the reveal.',
   },
@@ -109,28 +117,84 @@ export const sourcePresets: SearchPreset[] = [
     id: 'nature',
     label: 'Calm nature',
     bank: 'all',
-    query: 'lone tree',
-    note: 'Lighthouses, lone trees and mountain lakes for calm, satisfying films',
+    query: 'lone tree fog',
+    note: 'A lone tree in fog: a dark shape on a soft light ground for calm, satisfying films',
     brief:
-      'Slow, meditative pacing for a calm watch. Lay the horizon and reflections first and finish on the focal tree, lighthouse or peak.',
+      'Slow, meditative pacing for a calm watch. Lay the ground and the fog first and finish on the branches of the tree.',
   },
   {
     id: 'landmarks',
     label: 'Landmarks',
     bank: 'all',
-    query: 'city skyline dusk',
-    note: 'Skylines and landmarks that people tag and share by place',
+    query: 'landmark silhouette',
+    note: 'Landmarks against the sky that people tag and share by place',
     brief:
-      'Build the skyline outline early so the place is recognisable, then carve the glowing sky and lit windows for the reveal.',
+      'Build the landmark outline early so the place is recognisable, then carve the glowing sky around it for the reveal.',
   },
   {
     id: 'portraits',
     label: 'Portraits',
     bank: 'all',
-    query: 'low key portrait',
-    note: 'Side-lit faces with crisp shadow separation. Use public-domain or licensed faces',
+    query: 'high key portrait',
+    note: 'Bright, light-ground faces. Low-key portraits come out nearly blank. Use public-domain or licensed faces',
     brief:
-      'Shape the head and shoulders, then the shadow side of the face. Leave the eyes and the catch light for last.',
+      'Shape the hair and the outline of the face, then the shadows. Leave the eyes and the catch light for last.',
+  },
+]
+
+// Line art and cartoons on white read best of all in sand: little sand to
+// pour, and every dark line is drawn in it. Searched among Pixabay
+// illustrations and vectors.
+export const drawingPresets: SearchPreset[] = [
+  {
+    id: 'colouring',
+    label: 'Colouring pages',
+    bank: 'pixabay',
+    style: 'art',
+    query: 'coloring page animal',
+    note: 'Clean black outlines on white, the strongest fit for sand',
+    brief:
+      'Relaxing pace. Trace the outline in one flowing pass so the animal reads early, then the inner lines. Save the eyes for a slow close-up.',
+  },
+  {
+    id: 'line-art',
+    label: 'Line drawings',
+    bank: 'pixabay',
+    style: 'art',
+    query: 'line drawing animal',
+    note: 'Pen and pencil animals on white',
+    brief:
+      'Satisfying, steady pace. Draw the contour first, then build the hatching and fur. Leave the eye for the final close-up.',
+  },
+  {
+    id: 'art-silhouettes',
+    label: 'Silhouettes',
+    bank: 'pixabay',
+    style: 'art',
+    query: 'animal silhouette',
+    note: 'Solid dark shapes on white that read instantly at phone size',
+    brief:
+      'Keep the viewer guessing. Pour the shape in broad strokes from one edge so it is unclear until the last part lands, then sharpen the outline.',
+  },
+  {
+    id: 'cartoons',
+    label: 'Cartoons',
+    bank: 'pixabay',
+    style: 'art',
+    query: 'cute cartoon animal',
+    note: 'Cute characters with strong outlines. Characters earn saves and shares',
+    brief:
+      'Playful pace. Build the round body and outline first so the character is cute at a glance. Save the face for a slow close-up reveal.',
+  },
+  {
+    id: 'ink',
+    label: 'Ink & pencil',
+    bank: 'pixabay',
+    style: 'art',
+    query: 'ink drawing',
+    note: 'Sketches and ink studies, already in light and shade',
+    brief:
+      'Slow, satisfying pace. Lay the darkest shading first, then the mid-tones and lines. Finish on the sharpest detail with a close-up.',
   },
 ]
 
@@ -140,10 +204,10 @@ type Season = Omit<SearchPreset, 'id' | 'bank'> & { months: number[] }
 const seasons: Season[] = [
   {
     months: [11],
-    label: 'Winter nights',
-    query: 'snowy cabin night',
-    note: 'Snowy cabins, sleighs and moonlit pines for the holidays',
-    brief: 'Cosy winter pacing. Pour the night sky and snow first, then carve the warm lit window or moon last.',
+    label: 'Snowy cabins',
+    query: 'snowy cabin',
+    note: 'Snowy cabins and pines for the holidays. Night scenes come out too dark',
+    brief: 'Cosy winter pacing. Lay the snow and the trees first, then the cabin, and finish on its window and chimney.',
   },
   {
     months: [0],
@@ -176,9 +240,9 @@ const seasons: Season[] = [
   {
     months: [5],
     label: 'Father’s Day',
-    query: 'father son silhouette',
+    query: 'father daughter',
     note: 'Fathers and children for Father’s Day',
-    brief: 'Warm pacing. Build the father first and save the child’s hand in his for the last close-up.',
+    brief: 'Warm pacing. Build the father first and save the child’s face or hand in his for the last close-up.',
   },
   {
     months: [6, 7],
@@ -190,27 +254,28 @@ const seasons: Season[] = [
   {
     months: [8, 10],
     label: 'Autumn',
-    query: 'autumn fog tree',
-    note: 'Misty trees and harvest moons',
-    brief: 'Slow, moody pacing. Lay the fog first and finish on the tree and the low moon.',
+    query: 'autumn leaf white background',
+    note: 'Autumn leaves on white',
+    brief: 'Slow, calm pacing. Draw each leaf outline first, then the veins, and finish on the stem of the last leaf.',
   },
   {
     months: [9],
     label: 'Halloween',
-    query: 'full moon bat',
-    note: 'Moons, bats and bare trees for Halloween',
-    brief: 'Build suspense. Keep the subject hidden in the dark and carve the full moon behind it last.',
+    style: 'art',
+    query: 'halloween silhouette',
+    note: 'Bats, witches and spiders drawn on white for Halloween',
+    brief: 'Build suspense. Pour the shapes in pieces so the viewer cannot tell what they are until the last one lands.',
   },
 ]
 
 // The calendar preset for a date, looking two weeks ahead.
 export function seasonalPreset(date = new Date()): SearchPreset {
   const ahead = new Date(date.getTime() + 14 * 864e5)
-  const { label, query, note, brief } = seasons.find((s) => s.months.includes(ahead.getMonth()))!
-  return { id: 'season', bank: 'all', label, query, note, brief }
+  const { label, query, note, brief, style = 'photo' } = seasons.find((s) => s.months.includes(ahead.getMonth()))!
+  return { id: 'season', bank: style === 'art' ? 'pixabay' : 'all', style, label, query, note, brief }
 }
 
-// Suggested searches, with the season first.
-export function presetsFor(date = new Date()): SearchPreset[] {
-  return [seasonalPreset(date), ...sourcePresets]
+// Suggested searches for photos or drawings, with the season first.
+export function presetsFor(date = new Date(), style: ImageStyle = 'photo'): SearchPreset[] {
+  return [seasonalPreset(date), ...(style === 'art' ? drawingPresets : sourcePresets)]
 }
