@@ -49,7 +49,7 @@ Run `npm run dev` on this computer. Open **Photo**, select **Codex CLI** or **Cl
 | Feed 4:5 | 1080 × 1350 | Instagram and Facebook feed posts, as a centre crop of a vertical film |
 | Square 1:1 | 1080 × 1080 | Square posts, as a centre crop of either frame |
 
-Choosing **Landscape 16:9** turns the film to landscape, and choosing **Vertical** or **Feed** turns it back, so one drawing can go out as a long YouTube film and a vertical cut. The frame is also under **Camera → Frame**. Landscape is not a crop of the vertical picture. The lens turns with the frame, the fixed views stand closer, and every automatic shot is framed again, so the wide tray fills the screen. Story markers, Pip's performance and lighting are kept.
+Choosing **Landscape 16:9** turns the film to landscape, and choosing **Vertical** or **Feed** turns it back, so one drawing can go out as a long YouTube film and a vertical cut. The frame is also under **Camera → Frame**. Landscape is not a crop of the vertical picture. The lens turns with the frame, the fixed views stand closer, and every automatic shot is framed again, so the wide tray fills the screen. Story markers, Mica's performance and lighting are kept.
 
 Choose **1080p · 60 fps** for the final film, **1080p · 30 fps** for a smaller file or **720p · 30 fps · draft** for a quick check. **Speed** renders a 2×, 4× or 8× time-lapse of long drawings, such as photo conversions. Time-lapses are silent, so add music in your editor. The sheet shows the length, size and file name before you start. Progress and the time left appear in the sheet and the tab title. You can close the sheet while it renders and reopen it from the header. **Cancel export** stops it.
 
