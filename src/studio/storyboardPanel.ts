@@ -1,10 +1,9 @@
-import { entrances } from './board.ts'
-import { sceneLengths } from '../lightbox/pace.ts'
+import { entrances, sceneLengths } from './board.ts'
 import { modelPair } from './models.ts'
 import { pictureModels } from './pictureModels.ts'
 import { sequencePanel } from './sequenceEditor.ts'
 
-const lengths = sceneLengths.map(s => `<option value="${s}">${s < 60 ? s + ' s' : s / 60 + ' min'}</option>`).join('')
+const lengths = sceneLengths.map(s => `<option value="${s}">${s < 120 ? s + ' s' : s / 60 + ' min'}</option>`).join('')
 const holds = Array.from({ length: 12 }, (_, i) => `<option value="${i + 1}">${i + 1} s</option>`).join('')
 
 // The storyboard is a page of its own: a library of compositions, and for
@@ -136,7 +135,7 @@ export const storyboardPage = `
         <p class="note">Shared by Studio AI and the AI Director for every scene.</p>
         <div class="field"><label for="board-method">Sand engine</label><select id="board-method"><option value="classic">Classic</option><option value="local">Local AI</option><option value="director">AI Director</option></select></div>
         <p class="note" id="board-method-note"></p>
-        <div class="field"><label for="board-pace">Scene length</label><select id="board-pace">${lengths}<option value="0">Natural speed</option></select></div>
+        <div class="field"><label for="board-pace">Scene length</label><select id="board-pace">${lengths}</select></div>
         <p class="note" id="board-pace-note"></p>
         <p class="note">Creating a picture sends its description and the picture before it through fal.ai to the model chosen at the top, and uses your paid fal.ai account. Keep one model for a whole board so its style holds. Your own pictures are free.</p>
       </section>

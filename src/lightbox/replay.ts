@@ -1,6 +1,5 @@
 import { sceneTimes } from './composition.ts'
 import { fullBowls } from './reservoir.ts'
-import { filmPace, type Pace } from './pace.ts'
 import { followsStory, glide, type Story } from './story.ts'
 import { backlight, blendLamp, type Backlight } from './backlight.ts'
 import { park, schedule } from './changer.ts'
@@ -89,7 +88,6 @@ export async function replay(
   let motion = gestures([])
   let film = timeline(motion, settings.pour)
   let scenes: ReturnType<typeof sceneTimes> = []
-  let pace: Pace
   let arm = pivotPath(motion.samples, film)
   let axes = bridgeAxes(film.pose)
   let take: ReturnType<typeof framing> | undefined
@@ -219,7 +217,6 @@ export async function replay(
     }
     film = timeline(motion, !bare && settings.pour, usesPivot(settings), settings.feed, tools, dial, extra, glows)
     scenes = sceneTimes(strokes, motion.samples, film.firstContact, film.duration)
-    setPace()
     activeBed().load(motion.samples, edit)
     arm = pivotPath(
       motion.samples,
@@ -240,11 +237,6 @@ export async function replay(
     axes = tools?.tank.rotations.length ? t => [...drives(t), tools.tank.angleAt(t - first)] : drives
     take = undefined
   }
-  function setPace() {
-    const length = settings.story?.pace
-    pace = length ? filmPace(scenes, motion.samples, film.firstContact, film.duration, length) : undefined
-    take = undefined
-  }
   function reset(next: Stroke[], edit: Edit = 'replace', emptyGlass = bare) {
     bare = emptyGlass
     strokes = next
@@ -253,7 +245,6 @@ export async function replay(
   function configure(next: FilmSettings) {
     const old = settings
     settings = { ...next }
-    if (next.story?.pace !== old.story?.pace) setPace()
     if (
       next.pour !== old.pour ||
       (bare && (next.material !== old.material || !!next.view !== !!old.view)) ||
@@ -276,29 +267,6 @@ export async function replay(
       take = undefined
     }
   }
-  // Plan a paced film's camera on the screen clock, then look it up from
-  // the machine's. Every shot still starts on the same mark.
-  function shoot(tracking: AutomaticView, move: Move, seconds: number): ReturnType<typeof framing> {
-    const { story } = settings
-    const markers = pace ? story?.markers?.map(pace.onScreen) : story?.markers
-    const planned = framing(
-      pace ? pace.path(arm) : arm,
-      pace ? pace.clock(film) : film,
-      tracking,
-      settings.elbow ?? defaults.elbow,
-      move,
-      seconds,
-      settings.machine ? (usesPivot(settings) ? 'pivot' : 'bridge') : 'sand',
-      pace ? { ...story, markers } : story,
-      settings.orientation,
-      settings.axis,
-    )
-    if (!pace) return planned
-    const { toScreen, onSource } = pace
-    return Object.assign((progress: number) => planned(toScreen(progress)), {
-      shots: planned.shots?.map(onSource), generated: planned.generated?.map(onSource), continuous: planned.continuous,
-    })
-  }
   function cameraAt(progress: number, seconds: number, preview: Preview) {
     if (!settings.view) return
     const landscape = settings.orientation === 'landscape'
@@ -313,17 +281,26 @@ export async function replay(
     // after a machine edit so the playhead retains its timed holds.
     const move = settings.move ?? 'still'
     if (settings.tracking && (motion.samples.length || film.lead)) {
-      take ??= shoot(settings.tracking, move, settings.tracking === 'story' ? seconds / (settings.storySpeed ?? 1) : seconds)
+      take ??= framing(
+        arm,
+        film,
+        settings.tracking,
+        settings.elbow ?? defaults.elbow,
+        move,
+        settings.tracking === 'story' ? seconds / (settings.storySpeed ?? 1) : seconds,
+        settings.machine ? (usesPivot(settings) ? 'pivot' : 'bridge') : 'sand',
+        settings.story,
+        settings.orientation,
+        settings.axis,
+      )
     }
-    // A time-lapse passes the rack too quickly for a cut to it.
-    if (film.toolPlan && (preview.inspect || (settings.tracking === 'film' && !pace))) {
-      const rack = rackView(film, progress * film.duration)
+    if (film.toolPlan && (preview.inspect || settings.tracking === 'film')) {
+      const rack = rackView(film, progress * seconds)
       if (rack) return rack
     }
     if (preview.inspect && pivot) return inspectView(pivot)
     if (take) return take(progress)
-    const shown = pace ? pace.toScreen(progress) : progress
-    return travel(settings.view, move, seconds * shown, shown)
+    return travel(settings.view, move, seconds * progress, progress)
   }
   // Match the 3D pane gain on the flat plate and drawing thumbnail.
   function drawPane(context: CanvasRenderingContext2D, bed: Bed) {
@@ -351,9 +328,6 @@ export async function replay(
     const bed = activeBed()
     const { duration, firstContact, lead } = film
     const time = progress * duration
-    // What the viewer's clock shows, for anything timed on screen.
-    const seconds = pace?.seconds ?? duration
-    const shown = pace?.toScreen ?? ((p: number) => p)
     const range =
       time < lead ? supply.at(film.pourTime(time), usesPivot(settings) && settings.head === 'wheel') : undefined
     const contactTime = settling === undefined ? time - firstContact : (motion.samples.at(-1)?.t ?? 0) + settling
@@ -380,11 +354,10 @@ export async function replay(
     if (index > 0 && blend && lamp) {
       const prev = markers![index - 1]
       const end = markers![index + 1]?.start ?? 1
-      const since = shown(progress) - shown(marker.start)
-      const span = Math.min(shown(end) - shown(marker.start), (blend * (marker.speed ?? 1)) / Math.max(1e-6, seconds))
-      if (span > 0 && since < span && (prev.hue !== marker.hue || prev.brightness !== marker.brightness)) {
+      const span = Math.min(end - marker.start, (blend * (marker.speed ?? 1)) / Math.max(1e-6, duration))
+      if (span > 0 && progress < marker.start + span && (prev.hue !== marker.hue || prev.brightness !== marker.brightness)) {
         const before = lampFor(prev).lamp
-        if (before) lamp = blendLamp(before, lamp, since / span)
+        if (before) lamp = blendLamp(before, lamp, (progress - marker.start) / span)
       }
     }
     const dial = lightAt(film.dial, time - firstContact, target)
@@ -395,6 +368,7 @@ export async function replay(
     const plate = plateWindow(settings.orientation === 'landscape')
     c.scale(canvas.width / plate.width, canvas.height / plate.height)
     c.translate(-plate.x, -plate.y)
+    const seconds = duration
     const screenTime = time
     const armLayout = usesPivot(settings)
     const visible = settings.machine && !preview.drawing
@@ -405,7 +379,7 @@ export async function replay(
       const base = performance.at(time)
       const end = markers?.[index + 1]?.start ?? 1
       pivot.scout = marker?.pip
-        ? perform(base, marker.pip, (shown(progress) - shown(marker.start)) * seconds, (shown(end) - shown(marker.start)) * seconds)
+        ? perform(base, marker.pip, time - marker.start * duration, (end - marker.start) * duration)
         : base
       if (preview.acting) pivot.scout = act(pivot.scout, preview.acting)
       // Let the visor meet a high lens without fighting a directed look
@@ -630,9 +604,6 @@ export async function replay(
     },
     get duration() {
       return film.duration
-    },
-    get pace() {
-      return pace
     },
   }
 }

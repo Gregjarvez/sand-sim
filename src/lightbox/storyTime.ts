@@ -1,6 +1,5 @@
 import { sampleBuffer, sampleRate } from '../audio/track.ts'
 import type { Acting, Beat } from './acting.ts'
-import type { Pace } from './pace.ts'
 import { cues, type Marker } from './story.ts'
 
 const notes = {
@@ -16,11 +15,8 @@ type Event = { beat: Beat; offset: number; until: number; volume: number }
 
 // A hold advances screen time while source time stays on one contact.
 // Split the audio at the same boundaries, leaving only Mica audible during a hold.
-// A paced film does the same on top of its own screen clock, and is silent.
-export function storyTime(track: Marker[] | undefined, natural: number, scout = true, pace?: Pace) {
-  const markers = pace ? (track ?? [{ name: 'Artwork' as const, start: 0 }]).map(pace.onScreen) : track
-  const duration = pace?.seconds ?? natural
-  if (!markers || !pace && !markers.some(m => (m.speed ?? 1) !== 1 || (m.volume ?? 1) !== 1 || (scout && m.acting?.length))) return
+export function storyTime(markers: Marker[] | undefined, duration: number, scout = true) {
+  if (!markers?.some(m => (m.speed ?? 1) !== 1 || (m.volume ?? 1) !== 1 || (scout && m.acting?.length))) return
   let seconds = 0
   const segments: Segment[] = []
   const events: Event[] = []
@@ -44,17 +40,15 @@ export function storyTime(track: Marker[] | undefined, natural: number, scout = 
     }
     advance(end)
   }
-  const holds = !!pace || segments.some(s => !s.speed)
-  function screenAt(at: number) {
-    const progress = pace ? pace.toScreen(at) : at
+  const holds = segments.some(s => !s.speed)
+  function screenAt(progress: number) {
     const s = segments.find(s => progress <= s.end) ?? segments.at(-1)!
     return s.speed ? s.offset + ((progress - s.start) * duration) / s.speed : s.offset
   }
   function sourceAt(time: number) {
     if (time >= seconds) return 1
     const s = segments.find(s => time < s.until)!
-    const progress = s.start + ((time - s.offset) * s.speed) / duration
-    return pace ? pace.toSource(progress) : progress
+    return s.start + ((time - s.offset) * s.speed) / duration
   }
   function actingAt(time: number): Acting | undefined {
     const event = events.find(e => time >= e.offset && time < e.until)

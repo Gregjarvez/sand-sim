@@ -115,6 +115,8 @@ test('a film too large for localStorage survives a reload', async ({ page }) => 
   await page.goto('/?physics=2d')
   const images = await signs(page, true)
   await storyboard(page)
+  // Leave room for a small drawing only.
+  await page.evaluate(() => localStorage.setItem('filler', 'x'.repeat(4_900_000)))
   await page.locator('#board-files').setInputFiles(upload(images, 6))
   await page.locator('#board-title').fill('Many marks')
   await next(page).click()
@@ -130,40 +132,29 @@ test('a film too large for localStorage survives a reload', async ({ page }) => 
   await expect(page.locator('#drawing-name')).toHaveText('Bloom')
 })
 
-test('a detailed film fits the scene length chosen on its board', async ({ page }) => {
+test('the scene length sets how much is drawn, at natural speed with sound', async ({ page }) => {
   await page.goto('/?physics=2d')
   const images = await signs(page, true)
   await storyboard(page)
   await page.locator('#board-files').setInputFiles(upload(images))
   await expect(scenes(page)).toHaveCount(2)
   await page.locator('#board-tab-film').click()
-  await expect(page.locator('#board-pace')).toHaveValue('30')
-  await expect(page.locator('#board-pace-note')).toContainText('About 1 min in all')
+  await expect(page.locator('#board-pace')).toHaveValue('90')
+  await expect(page.locator('#board-pace-note')).toContainText('About 4 min in all')
+  await page.locator('#board-pace').selectOption('30')
   await next(page).click()
   await expect(page.locator('#storyboard')).toBeHidden({ timeout: 60000 })
-  const minutes = async () => {
-    const [, a, b] = (await page.locator('#clock').innerText()).match(/\/ (\d+):(\d+)/)!
-    return Number(a) + Number(b) / 60
-  }
-  expect(await minutes()).toBeGreaterThan(0.9)
-  expect(await minutes()).toBeLessThan(1.5)
-  await expect(page.locator('#listen')).toBeDisabled()
-  // A reload and the library keep the length. The drawing is never made again.
-  await page.reload()
-  await expect(page.locator('#scene-list button')).toHaveCount(2)
-  expect(await minutes()).toBeLessThan(1.5)
+  await expect(page.locator('#listen')).toBeEnabled()
+  const [, minutes] = (await page.locator('#clock').innerText()).match(/\/ (\d+):/)!
+  expect(Number(minutes)).toBeLessThan(3)
+  // Another length is another drawing. The finished one stays available.
   await page.locator('#scenes-board').click()
   await page.locator('#board-tab-film').click()
-  await page.locator('#board-pace').selectOption('0')
-  await expect(page.locator('#board-pace-note')).toContainText('real time, with sound')
-  await saved(page)
-  await expect(next(page)).toHaveText('Open film')
-  await next(page).click()
-  await expect(page.locator('#storyboard')).toBeHidden()
-  expect(await minutes()).toBeGreaterThan(15)
-  await expect(page.locator('#listen')).toBeEnabled()
-  await page.locator('#film-shelf .composition button').click()
-  expect(await minutes()).toBeGreaterThan(15)
+  await expect(page.locator('#board-pace')).toHaveValue('30')
+  await expect(page.locator('#board-open-film')).toBeHidden()
+  await page.locator('#board-pace').selectOption('120')
+  await expect(next(page)).toHaveText('Draw again in sand')
+  await expect(page.locator('#board-open-film')).toBeVisible()
 })
 
 test('AI edits land on the board as one undoable step and keep the pictures', async ({ page }) => {

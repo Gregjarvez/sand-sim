@@ -151,18 +151,16 @@ let timing: StoryTime
 let timedMarkers: Marker[] | undefined
 let timedDuration = 0
 let timedScout = false
-let timedPace: typeof art.pace
 let playhead = 0
 // Both generated and edited stories can include performance holds.
 function updateTiming() {
   const next = tracking === 'story' && view ? (story.markers ?? art.generated) : undefined
   const scout = input('machine').checked && input('scout').checked && select('mechanism').value === 'pivot'
-  if (timedMarkers === next && timedDuration === duration() && timedScout === scout && timedPace === art.pace) return
-  timedPace = art.pace
+  if (timedMarkers === next && timedDuration === duration() && timedScout === scout) return
   timedScout = scout
   timedMarkers = next
   timedDuration = duration()
-  timing = storyTime(next, timedDuration, scout, timedPace)
+  timing = storyTime(next, timedDuration, scout)
   // Rebuilding an unchanged cut during inspection must not rewind Mica
   // to the start of a hold that shares this exact source position.
   if (!timing?.holds || playhead > timing.seconds || timing.sourceAt(playhead) !== position) playhead = screenTime(position)
@@ -391,8 +389,6 @@ let shownShots: typeof art.shots
 let activeShot = -1
 const showStory = storyEditor({
   position: () => position,
-  clock: p => art.pace ? art.pace.toScreen(p) * art.pace.seconds : p * duration(),
-  fromClock: t => art.pace ? art.pace.toSource(t / art.pace.seconds) : t / duration(),
   duration,
   story: () => story,
   generated: () => art.generated,
@@ -471,7 +467,7 @@ function draw(at: number, editing = false, elapsed?: number, clock?: number) {
     cancelAnimationFrame(settling)
     settling = 0
   }
-  if (story.markers || story.pace) updateTiming()
+  if (story.markers) updateTiming()
   const prior = position
   position = Math.max(0, Math.min(1, at))
   if (clock !== undefined) playhead = Math.min(runtime(), Math.max(0, clock))
@@ -524,7 +520,7 @@ function draw(at: number, editing = false, elapsed?: number, clock?: number) {
   input('position').value = String(timing?.holds ? playhead / runtime() : position)
   updateRange(input('position'))
   get('clock').textContent = formatTime(playhead) + ' / ' + formatTime(runtime())
-  get('runtime').textContent = 'MP4 · ' + formatTime(runtime()) + (art.pace ? ' · Time-lapse drawing' : timing ? ' · Story timing' : ' at natural speed')
+  get('runtime').textContent = 'MP4 · ' + formatTime(runtime()) + (timing ? ' · Story timing' : ' at natural speed')
   if (exportDialog.open) summarize()
   const state = art.pivot?.changer
   const tool = state?.mounted
@@ -600,7 +596,7 @@ function audioUnavailable() {
   get('status').textContent = 'Could not play the sound preview.'
 }
 function syncPreview(offset: number) {
-  if (speaker.getAttribute('aria-pressed') === 'true' && !art.pace) {
+  if (speaker.getAttribute('aria-pressed') === 'true') {
     try {
       preview.start(art.score, duration(), offset, audioUnavailable, speed(), timing)
     } catch {
@@ -620,7 +616,7 @@ speaker.onclick = () => {
 }
 // Synthesize the take while paused, so Play can sound at once.
 function prime() {
-  if (frame || art.pace || speaker.disabled || speaker.getAttribute('aria-pressed') !== 'true') return
+  if (frame || speaker.disabled || speaker.getAttribute('aria-pressed') !== 'true') return
   try {
     preview.prepare(art.score, duration(), timing)
   } catch {
@@ -783,8 +779,6 @@ function refresh() {
   button('redo').disabled = !future.length
   const empty = !strokes.length && !art.lead
   for (const id of ['rewind', 'replay', 'listen', 'export']) button(id).disabled = empty
-  speaker.disabled = empty || !!art.pace
-  speaker.title = art.pace ? 'A time-lapse film is silent. Add music in your editor.' : 'Preview sound (M)'
   input('position').disabled = empty
   toggle('valley', study === 'valley' && !inking)
   toggle('crescent', study === 'crescent' && !inking)
@@ -867,7 +861,7 @@ let saves = 0
 function save() {
   refresh()
   const turn = ++saves
-  const edit = story.markers || story.attention || story.variation || story.subject || story.pace ? story : undefined
+  const edit = story.markers || story.attention || story.variation || story.subject ? story : undefined
   const marks = (recipe || edit) && strokes.length
     ? [{ ...strokes[0], recipe, story: edit }, ...strokes.slice(1)] : strokes
   const data = bare || (!strokes.length && edit) ? { bare, study, strokes, story: edit } : marks
@@ -928,14 +922,6 @@ button('bare').onclick = () => {
   replace({ strokes: [], bare: true })
   button('ink').click()
 }
-// A paced film's shots are placed and measured on its screen clock.
-function cutFilm(edits: (score: typeof art.score, scenes: typeof art.scenes) => Answer['shots']) {
-  const { pace } = art
-  const score = pace ? pace.score(art.score) : art.score
-  const shots = art.shots ?? []
-  const markers = directShots(score, pace ? shots.map(pace.onScreen) : shots, edits(score, pace ? pace.scenes : art.scenes))
-  return pace ? markers?.map(pace.onSource) : markers
-}
 function startComposition(marks: Stroke[], plans?: Answer['shots'][], track?: Story) {
   if (pointer !== undefined) return
   if (guide) showGuide()
@@ -948,7 +934,7 @@ function startComposition(marks: Stroke[], plans?: Answer['shots'][], track?: St
     },
   }, 'demo')
   if (plans?.some(plan => plan.length) && !select('camera').disabled) {
-    const markers = cutFilm((score, scenes) => filmShots(score, scenes, plans))
+    const markers = directShots(art.score, art.shots ?? [], filmShots(art.score, art.scenes, plans))
     if (markers) {
       story = { ...story, markers }
       art.configure(settings())
@@ -1588,7 +1574,7 @@ const provider = select('image-provider')
 const models = modelPicker()
 const board = storyboard({
   draw(film) {
-    startComposition(film.strokes, film.story ? undefined : film.shots, film.pace ? { ...film.story, pace: film.pace } : film.story)
+    startComposition(film.strokes, film.story ? undefined : film.shots, film.story)
     showTab('draw')
     unfold(get('scene-list'))
   },
@@ -1983,6 +1969,7 @@ function createDrawing(proposal?: Answer, plan?: PhotoPlan, seen: Axis = plan?.a
   }
   worker.onmessage = ({ data }: MessageEvent<PhotoReply>) => {
     if (planner !== worker) return
+    if ('hand' in data) return
     if ('guidance' in data) {
       showAnalysis(data.guidance, lie === 'along')
       if (original) {
@@ -2070,7 +2057,7 @@ function applyDirection(answer: Answer) {
   if (!strokes.length || select('camera').disabled) return false
   stop()
   if (tracking !== 'story' || inspecting) moveCamera(presets().crane, true, 'story')
-  const markers = cutFilm(() => answer.shots)
+  const markers = directShots(art.score, art.shots ?? [], answer.shots)
   if (!markers) return false
   story = { ...story, markers }
   art.configure(settings())
@@ -2382,8 +2369,7 @@ function studioSession() {
   const context = studioScene()
   const scene = {
     ...context,
-    ...(art.pace ? describe(art.pace.score(score), art.shots?.map(art.pace.onScreen), art.pace.toScreen(position), axis())
-      : describe(score, art.shots, position, axis())),
+    ...describe(score, art.shots, position, axis()),
     camera: select('camera').value, machine: input('machine').checked && select('mechanism').value,
     material: score.material, light: settings().light, hasPhoto: !!original,
   }
@@ -2736,11 +2722,10 @@ function summarize() {
   const { width: w, height: h } = frameSize(format, quality)
   const { fps } = qualities[quality]
   const seconds = runtime() / pace
-  const silent = pace !== 1 || !!art.pace
-  input('sound').disabled = silent
-  const audio = !silent && input('sound').checked
+  input('sound').disabled = pace !== 1
+  const audio = pace === 1 && input('sound').checked
   input('loudness').disabled = !audio
-  get('sound-option').title = !silent ? '' : 'Time-lapse films are silent. Add music in your editor.'
+  get('sound-option').title = pace === 1 ? '' : 'Time-lapse films are silent. Add music in your editor.'
   const long =
     seconds > 180 && orientation() === 'portrait'
       ? ' Over three minutes: a time-lapse suits short-form feeds better.'
@@ -2897,7 +2882,7 @@ async function exportVideo() {
   const area = { x: cut.x * scaleUp, y: cut.y * scaleUp, width: cut.width * scaleUp, height: cut.height * scaleUp }
   const edit = timing
   const seconds = Math.ceil((runtime() / pace) * fps) / fps
-  const audio = pace === 1 && !art.pace && input('sound').checked
+  const audio = pace === 1 && input('sound').checked
   const target = audio && input('loudness').checked ? loudnessTarget : undefined
   let leveled = ''
   const level = volume.valueAsNumber / 100

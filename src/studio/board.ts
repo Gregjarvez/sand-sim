@@ -2,6 +2,10 @@ import type { Frame } from './imageFilm.ts'
 import { sceneLimit, type BoardEdit } from './storyboard.ts'
 import type { Entrance } from './continuity.ts'
 
+// Seconds the arm may spend on each scene, at its natural speed.
+export const sceneLengths = [30, 60, 90, 120, 180]
+export const defaultSceneLength = 90
+
 // A scene is a frame of the film plus its place on the canvas. Film order is
 // the order of the list. Positions only lay the cards out.
 export type Scene = Frame & {
@@ -177,9 +181,9 @@ export function applyEdits(current: Board, edits: BoardEdit[]) {
 
 // Everything the sand depends on. Titles and holds are left out because a
 // finished film can take new ones without being drawn again.
-export function filmKey(board: Board, method: string) {
+export function filmKey(board: Board, method: string, length = defaultSceneLength) {
   const directed = method === 'director'
-  return JSON.stringify([method, directed ? board.idea : '', board.scenes.map((s, i) => [
+  return JSON.stringify(['carved', length, method, directed ? board.idea : '', board.scenes.map((s, i) => [
     s.picture, s.x, s.y, s.zoom, i ? s.entrance ?? 'auto' : '',
     i && s.entrance === 'isolate' ? s.subject : null, directed ? [s.prompt, s.direction ?? ''] : null,
   ])])

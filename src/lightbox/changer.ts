@@ -22,7 +22,9 @@ export const slots = Object.keys(tools) as Tool[]
 export const dock = (tool: Tool) => ({ x: 850 + slots.indexOf(tool) * 56, y: -143, z: 8 })
 export const pours = (tool: Tool) =>
   tool === 'diffuser' || tool === 'precision' || tool === 'micro' || tool === 'gravel'
-export function toolFor(s: Pick<Stroke, 'tool' | 'tip' | 'action' | 'radius' | 'clump'>): Tool {
+export function toolFor(s: Pick<Stroke, 'tool' | 'tip' | 'action' | 'radius' | 'clump' | 'grip'>): Tool {
+  // One opening serves a whole pour. It widens and narrows like a fist.
+  if (s.action === 'pour' && s.grip) return s.grip === 'throw' ? 'diffuser' : 'precision'
   if (s.action === 'pour')
     return s.clump ? 'gravel' : s.radius <= 6 ? 'micro' : s.radius <= 22 ? 'precision' : 'diffuser'
   if (s.action === 'lift') return 'suction'

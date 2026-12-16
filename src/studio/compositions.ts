@@ -18,7 +18,7 @@ export type Card = {
   poster?: string
 }
 // imageProvider holds the picture model. Older boards name Gemini or OpenAI.
-// pace is the seconds each scene runs on screen, or 0 for natural speed.
+// pace is the seconds the arm may spend drawing each scene.
 export type Document = Board & { method: string; imageProvider: string; pace?: number; chat: Message[] }
 export type Film = {
   strokes: Stroke[]
@@ -26,7 +26,6 @@ export type Film = {
   // The edited camera track, for a film saved from the studio.
   story?: Story
   holds?: number[]
-  pace?: number
   // What the board looked like when it was drawn, and each scene's sand.
   key?: string
   sand?: Record<string, { image: string; note: string }>

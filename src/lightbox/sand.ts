@@ -11,11 +11,16 @@ const warmth = [133, 101, 64]
 // The glass, wider than it is deep, seen from its long near side.
 export const width = 1360,
   height = 924
+export type Grip = 'stream' | 'throw'
 export type Point = [number, number, number?]
 export type Stroke = {
   action?: 'pour' | 'lift'
   material?: Material
   clump?: boolean
+  // How the sand leaves the hand. A stream falls from a closed fist and
+  // piles to a firm edge. A throw lands in streaks along its path. Without
+  // one the sand is sifted evenly through the nozzle.
+  grip?: Grip
   points: Point[]
   radius: number
   tool: Contact

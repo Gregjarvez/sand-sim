@@ -3,7 +3,6 @@ import { validBeats, type Beat } from './acting.ts'
 import { reactions, type Reaction } from './scout.ts'
 import { pours, tools, type Exchange, type Tool } from './changer.ts'
 import type { Guidance } from './photo.ts'
-import { sceneLengths } from './pace.ts'
 import { clamp, type Clock, type PivotPath } from './pivot.ts'
 import { release, preparation, streamDuration } from './prelude.ts'
 import { height, width, randomSource } from './sand.ts'
@@ -49,8 +48,7 @@ export type Marker = {
 // The photo's subject and its key detail on the glass, as x0, y0, x1, y1
 // in pixels. The reveal pushes in on them.
 export type Subject = { body: number[]; key: number[] }
-// Seconds each scene of a film runs, or natural speed without it.
-export type Story = { pace?: number; variation?: number; markers?: Marker[]; attention?: number[]; subject?: Subject }
+export type Story = { variation?: number; markers?: Marker[]; attention?: number[]; subject?: Subject }
 export type Cue = Marker & { end: number }
 
 // Keep a small registered map with the drawing. No model or source photo
@@ -97,7 +95,6 @@ export function readStory(data?: Story): Story {
         ),
     )
   return {
-    pace: sceneLengths.includes(data?.pace ?? 0) ? data!.pace : undefined,
     variation: Number.isSafeInteger(data?.variation) ? data?.variation : undefined,
     markers: valid ? markers : undefined,
     attention:

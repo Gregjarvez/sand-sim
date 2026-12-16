@@ -1,6 +1,7 @@
 import { extendEdges } from '../lightbox/edges.ts'
-import { aiCols, aiRows, cols, rows, type PhotoOptions } from '../lightbox/photo.ts'
+import { aiCols, aiRows } from '../lightbox/photo.ts'
 import type { PhotoReply } from '../lightbox/photo.worker.ts'
+import type { HandOptions } from '../lightbox/handwork.ts'
 import { sand, type Stroke } from '../lightbox/sand.ts'
 import { finishScene } from '../lightbox/composition.ts'
 import { applyContact, bareSeed } from '../lightbox/grains.ts'
@@ -53,8 +54,8 @@ export function fitFrame(frame: Frame, w = aiCols, h = aiRows) {
 export type Rehearsal = {
   method: 'classic' | 'local' | 'director'
   brief: string
-  // Seconds each scene runs on screen, or 0 for natural speed.
-  pace: number
+  // Seconds the arm may spend on each scene.
+  length: number
   directions: Map<number, { key: string; plan: SceneDirection; marks: Stroke[] }>
   progress: (index: number) => void
   // The finished sand of each scene, once its strokes are planned.
@@ -109,7 +110,7 @@ export async function planFilm(title: string, frames: Frame[], job: Rehearsal, s
     for (const [index, frame] of frames.entries()) {
       signal.throwIfAborted()
       job.progress(index)
-      const source = ai ? fitFrame(frame) : fitFrame(frame, cols, rows)
+      const source = fitFrame(frame)
       let plan: SceneDirection | undefined
       if (job.method === 'director') {
         const { entrance, hold, direction, prompt, subject } = frame
@@ -118,7 +119,7 @@ export async function planFilm(title: string, frames: Frame[], job: Rehearsal, s
           question: job.brief.trim() || 'Direct this film.',
           scene: JSON.stringify({
             title, sequence: frames.map(f => f.title), scene: index + 1,
-            entrance: index ? entrance : 'opening', subject, hold, direction, prompt, previous, sceneSeconds: job.pace || undefined,
+            entrance: index ? entrance : 'opening', subject, hold, direction, prompt, previous, sceneSeconds: job.length,
           }),
         }
         // A retry after an interrupted request must keep the earlier performances.
@@ -140,18 +141,15 @@ export async function planFilm(title: string, frames: Frame[], job: Rehearsal, s
       const requested = frame.entrance ?? 'auto'
       const entrance = !index ? 'carry' : requested === 'auto' ? plan?.transition ?? 'carry' : requested
       const subject = requested === 'auto' ? plan?.subject : frame.subject
-      const clearing = entrance === 'carry' ? [] : clearTray(entrance === 'isolate'
-        ? subject ?? { x: 50, y: 50, radius: 15 } : undefined)
+      const clearing = entrance === 'isolate' ? clearTray(subject ?? { x: 50, y: 50, radius: 15 }) : []
       shots.push(plan?.shots.map(shot => ({
         ...shot, acting: shot.acting && validBeats(shot.acting) ? shot.acting : null,
       })) ?? [])
       const artist = plan?.artist
       const pixels = source.getContext('2d')!.getImageData(0, 0, source.width, source.height).data
-      const options: PhotoOptions = {
+      const hand: HandOptions = {
         marks: plan ? job.directions.get(index)?.marks : undefined,
-        previous: clearing, material: 'river', palette: 'mono', regions: artist?.regions,
-        contrast: (artist?.contrast ?? 110) / 100, detail: (artist?.detail ?? 85) / 100,
-        texture: (artist?.texture ?? 60) / 100, relief: (artist?.relief ?? 35) / 100, passes: artist?.passes ?? 3,
+        previous: clearing, clear: entrance === 'clear', regions: artist?.regions, contrast: (artist?.contrast ?? 110) / 100, seconds: job.length,
       }
       const marks = await new Promise<Stroke[]>((resolve, reject) => {
         signal.onabort = () => reject(signal.reason)
@@ -159,9 +157,9 @@ export async function planFilm(title: string, frames: Frame[], job: Rehearsal, s
         worker.onmessage = ({ data }: MessageEvent<PhotoReply>) => {
           if ('guidance' in data) return
           if ('error' in data) reject(Error(data.error))
-          else resolve(data.strokes)
+          else if ('hand' in data) resolve(data.hand)
         }
-        worker.postMessage({ pixels, ai, options, film: true }, [pixels.buffer])
+        worker.postMessage({ pixels, ai, hand }, [pixels.buffer])
       })
       signal.onabort = null
       const batch = clearing.concat(marks)
