@@ -1,6 +1,7 @@
 import { fitHead, gate, required, standOff, travel, turn, views, viewsFor, type Axis, type Move, type View } from './camera.ts'
 import type { Orientation } from './delivery.ts'
 import { scale } from './film.ts'
+import { hopperAt } from './hopper.ts'
 import { preparation, release, spoutAt, streamDuration } from './prelude.ts'
 import { turntable } from './reservoir.ts'
 import { dock, type Exchange } from './changer.ts'
@@ -238,7 +239,7 @@ export function cinematicTake(
     // the natural path too, so even very fast time-lapses include the lifts
     // and corners between screen frames. Never zoom in and out per stroke.
     // Face the exposed spring from the opposite side to the feed tube.
-    const side = detail && pivot && (mode !== 'story' || path.scout) ? (path.head === 'wheel' ? -1 : 1) : bend
+    const side = detail && pivot && (mode !== 'story' || path.scout) ? -hopperAt(path.pose(start)).side : bend
     // A steep side view projects the hopper rim onto the visor even
     // when they clear each other in 3D. Keep both silhouettes on detail cuts.
     const orbits = detail && (insert || (pivot && path.scout)) ? [8, 18] : angles

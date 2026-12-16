@@ -1,4 +1,4 @@
-import { exchangeAt, park, type ToolPlan, type ChangePose } from './changer.ts'
+import { exchangeAt, park, withinGlass, type ToolPlan, type ChangePose } from './changer.ts'
 import { dialAt, type DialPlan, type Knob } from './dial.ts'
 import { wheelAngle, wheelOffset, type Head } from './dispenser.ts'
 import { bowl, left, scale, top } from './film.ts'
@@ -16,9 +16,10 @@ export const shoulder = { x: width / 2, y: -185 }
 // Leave the far rim clear for the folded links.
 export const supplyOffset = { x: 116, y: -188 }
 const stow = 53
-// Behind the tool rack and off to the right, where the key light throws
-// the head's shadow away from the tray.
-const aside = { x: 980, y: -340, z: 96 }
+// Behind the tool rack and off to one side, so the head's shadow falls
+// away from the tray. A left elbow folds to the left, where its links
+// clear the picture as well.
+const aside = { distance: Math.hypot(300, 155), angle: Math.atan2(-155, 300), z: 96 }
 const lifted = 0.105
 const fold = 0.464
 
@@ -117,9 +118,9 @@ function nextContact(samples: Contact[], t: number) {
   return lo
 }
 function drawing(samples: Contact[], t: number, tail: number, rest: Spindle, lift: number, lo: number): Spindle {
-  const a = samples[lo - 1] ?? samples[0],
-    b = samples[lo]
-  if (!a) return rest
+  if (!samples.length) return rest
+  const a = withinGlass(samples[lo - 1] ?? samples[0]),
+    b = samples[lo] && withinGlass(samples[lo])
   // The last sample belongs to the drawing, including the exact frame
   // where a rack exchange takes over on the following tick.
   if (a.guided && (!b || !b.guided)) return {
@@ -301,7 +302,15 @@ export function pivotPath(
       const from = spindle(firstContact + settled)
       const u = ease(t, settled, settled + retreatTime)
       const up = ease(t, settled, settled + 0.35)
-      return { ...from, x: mix(from.x, aside.x, u), y: mix(from.y, aside.y, u), z: mix(from.z, aside.z, up) }
+      // Swing round the column instead of cutting across it.
+      const x = from.x - shoulder.x, y = from.y - shoulder.y
+      const target = options.elbow === 'right' ? aside.angle : Math.PI - aside.angle
+      const heading = mix(Math.atan2(y, x), target, u)
+      const distance = mix(Math.hypot(x, y), aside.distance, u)
+      return {
+        ...from, z: mix(from.z, aside.z, up),
+        x: shoulder.x + distance * Math.cos(heading), y: shoulder.y + distance * Math.sin(heading),
+      }
     }
     let visit: ReturnType<typeof dialAt>
     for (const plan of visits) visit ??= dialAt(plan, t)
