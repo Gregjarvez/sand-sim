@@ -1,6 +1,7 @@
 import type { FilmScore } from './film.ts'
 import { portableScore, type Mix, type Recordings } from './foley.ts'
 import type { MixReply, MixRequest } from './foley.worker.ts'
+import { cameraGains, type SoundCamera } from './soundCamera.ts'
 import type { StoryTime } from './storyTime.ts'
 
 // Render an export's stereo mix in a worker: 48 kHz planar PCM, seconds
@@ -16,6 +17,7 @@ export function renderSoundtrack(
   timing: StoryTime | undefined,
   signal: AbortSignal,
   loudness?: number,
+  camera?: SoundCamera,
 ): Promise<{ pcm: Float32Array[]; before?: number; gain?: number }> {
   return new Promise((resolve, reject) => {
     signal.throwIfAborted()
@@ -48,6 +50,7 @@ export function renderSoundtrack(
       trim,
       clips,
       story: timing?.source,
+      gains: camera && cameraGains(camera, score.duration, timing, seconds, trim),
       level,
       mix,
       loudness,

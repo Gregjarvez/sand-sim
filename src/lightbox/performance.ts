@@ -625,10 +625,12 @@ function owl() {
   return marks
 }
 
+// Registered regions on the glass, in the same coordinates as photo subjects.
+// The rigging, lantern rail and eyes identify the late detail in each drawing.
 export function performanceScenes() {
   return [
-    { title: 'Open water', strokes: crossing() },
-    { title: 'The beacon', strokes: lighthouse() },
-    { title: 'Night watch', strokes: owl() },
+    { title: 'Open water', strokes: crossing(), subject: { body: [180, 192, 710, 744], key: [375, 188, 505, 586] } },
+    { title: 'The beacon', strokes: lighthouse(), subject: { body: [703, 105, 1000, 709], key: [710, 399, 1002, 467] } },
+    { title: 'Night watch', strokes: owl(), subject: { body: [214, 80, 1146, 777], key: [432, 279, 929, 432] } },
   ]
 }

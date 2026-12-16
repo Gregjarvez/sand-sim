@@ -84,7 +84,7 @@ export function storyTime(markers: Marker[] | undefined, duration: number, scout
     const event = events.find(e => time >= e.offset && time < e.until)
     if (event) return { beat: event.beat, elapsed: time - event.offset, seconds: event.until - event.offset }
   }
-  function audio(source: AudioBuffer, length = seconds, trim = 0, chirpGain = 0) {
+  function audio(source: AudioBuffer, length = seconds, trim = 0, chirpGain: number | [number, number] = 0) {
     const out = sampleBuffer(length, trim, source.numberOfChannels as 1 | 2)
     for (let ch = 0; ch < source.numberOfChannels; ch++) {
       const input = source.getChannelData(ch)
@@ -110,17 +110,19 @@ export function storyTime(markers: Marker[] | undefined, duration: number, scout
         previous = volume
       }
       // Portrait notes run on screen time so their pitch survives the speed ramp.
-      if (chirpGain) for (const { mark, pitches, volume } of portraits) {
+      // Camera mixes carry dry servos and voice separately until both are retimed.
+      const voice = typeof chirpGain === 'number' ? chirpGain : chirpGain[ch]
+      if (voice) for (const { mark, pitches, volume } of portraits) {
         pitches.forEach((hz, n) => {
           const first = Math.round((screenAt(mark) - 0.12 + n * 0.115) * scale)
           for (let i = Math.max(0, -first); i < 0.132 * sampleRate && first + i < samples.length; i++) {
             const t = i / sampleRate
-            samples[first + i] += chirpGain * volume * 0.018 * Math.sin(Math.PI * t / 0.132) ** 2 *
+            samples[first + i] += voice * volume * 0.018 * Math.sin(Math.PI * t / 0.132) ** 2 *
               Math.sin(2 * Math.PI * t * (hz + 95 * t))
           }
         })
       }
-      if (chirpGain) for (const { beat, offset, until, volume } of events) {
+      if (voice) for (const { beat, offset, until, volume } of events) {
         if (beat.chirp === 'none' || !volume) continue
         const pitches = notes[beat.chirp]
         const spacing = Math.min(0.14, (until - offset) * 0.85 / pitches.length)
@@ -130,7 +132,7 @@ export function storyTime(markers: Marker[] | undefined, duration: number, scout
           for (let i = 0; i < count; i++) {
             const u = i / count
             const phase = 2 * Math.PI * hz * i / sampleRate * (1 + 0.12 * u)
-            samples[first + i] += chirpGain * volume * 0.085 * Math.sin(phase) * Math.sin(Math.PI * u) ** 2
+            samples[first + i] += voice * volume * 0.085 * Math.sin(phase) * Math.sin(Math.PI * u) ** 2
           }
         })
       }

@@ -1,10 +1,11 @@
+import type { Subject } from './story.ts'
 import type { Stroke } from './sand.ts'
 import type { Contact } from './gesture.ts'
 
 // A scene ends on a real stroke. Its timing follows refills, tool changes
 // and machine settings. No extra bed, bitmap or scene clock is required.
 // The first stroke names the film and the library composition it came from.
-type Mark = Stroke & { scene?: string; composition?: string; board?: string }
+type Mark = Stroke & { scene?: string; sceneSubject?: Subject; composition?: string; board?: string }
 export type Scene = { title: string; end: number; hold: number }
 export function scenes(strokes: Mark[]): Scene[] {
   const result: Scene[] = []
@@ -48,16 +49,17 @@ export function appendScene(previous: Stroke[], marks: Stroke[], title?: string)
   return finishScene(current.concat(marks), title ?? 'Scene ' + (scenes(current).length + 1))
 }
 
-export function compose(name: string, parts: { title: string; strokes: Stroke[] }[]) {
-  let result: Stroke[] = []
+export function compose(name: string, parts: { title: string; strokes: Stroke[]; subject?: Subject }[]) {
+  let result: Mark[] = []
   for (const part of parts) {
     if (!part.strokes.length) continue
     result = finishScene(result.concat(part.strokes), part.title, 4, result.length + part.strokes.length - 1, name)
+    if (part.subject) result[result.length - 1].sceneSubject = part.subject
   }
   return result
 }
 
-export function sceneTimes(strokes: Stroke[], samples: Contact[], first: number, duration: number) {
+export function sceneTimes(strokes: Mark[], samples: Contact[], first: number, duration: number) {
   const list = scenes(strokes)
   if (!list.length) return []
   const ends: number[] = []
@@ -72,6 +74,6 @@ export function sceneTimes(strokes: Stroke[], samples: Contact[], first: number,
     const until = next ? first + next.t : duration
     const from = Math.min(until, first + (last.parkedAt ?? (last.t + 0.35)))
     const reveal = next ? Math.min(until, from + scene.hold / 2) / duration : 1
-    return { ...scene, from: from / duration, until: until / duration, reveal }
+    return { ...scene, subject: strokes[scene.end].sceneSubject, from: from / duration, until: until / duration, reveal }
   })
 }

@@ -1,7 +1,7 @@
 import { extendEdges } from '../lightbox/edges.ts'
 import { aiCols, aiRows } from '../lightbox/photo.ts'
 import type { PhotoReply } from '../lightbox/photo.worker.ts'
-import type { HandOptions } from '../lightbox/handwork.ts'
+import type { planEntrance, SceneHand } from './entrance.ts'
 import { sand, type Stroke } from '../lightbox/sand.ts'
 import { finishScene } from '../lightbox/composition.ts'
 import { applyContact, bareSeed } from '../lightbox/grains.ts'
@@ -12,7 +12,7 @@ import { drawMarks, performanceNotes } from './direction.ts'
 import { validBeats } from '../lightbox/acting.ts'
 import { chosenModel } from './models.ts'
 import { sceneDirection, type SceneDirection } from './storyboard.ts'
-import { clearTray, type Entrance, type Subject } from './continuity.ts'
+import type { Entrance, Subject } from './continuity.ts'
 
 export type Frame = {
   entrance?: Entrance
@@ -138,31 +138,27 @@ export async function planFilm(title: string, frames: Frame[], job: Rehearsal, s
           job.directions.set(index, { key, plan, marks })
         }
       }
-      const requested = frame.entrance ?? 'auto'
-      const entrance = !index ? 'carry' : requested === 'auto' ? plan?.transition ?? 'carry' : requested
-      const subject = requested === 'auto' ? plan?.subject : frame.subject
-      const clearing = entrance === 'isolate' ? clearTray(subject ?? { x: 50, y: 50, radius: 15 }) : []
       shots.push(plan?.shots.map(shot => ({
         ...shot, acting: shot.acting && validBeats(shot.acting) ? shot.acting : null,
       })) ?? [])
       const artist = plan?.artist
       const pixels = source.getContext('2d')!.getImageData(0, 0, source.width, source.height).data
-      const hand: HandOptions = {
+      const hand: SceneHand = {
+        entrance: index ? frame.entrance ?? 'auto' : 'carry', subject: frame.subject,
         marks: plan ? job.directions.get(index)?.marks : undefined,
-        previous: clearing, clear: entrance === 'clear', regions: artist?.regions, contrast: (artist?.contrast ?? 110) / 100, seconds: job.length,
+        regions: artist?.regions, contrast: (artist?.contrast ?? 110) / 100, seconds: job.length,
       }
-      const marks = await new Promise<Stroke[]>((resolve, reject) => {
+      const { entrance, hand: batch } = await new Promise<ReturnType<typeof planEntrance>>((resolve, reject) => {
         signal.onabort = () => reject(signal.reason)
         worker.onerror = () => reject(Error('Photo planner failed. Try Classic.'))
         worker.onmessage = ({ data }: MessageEvent<PhotoReply>) => {
           if ('guidance' in data) return
           if ('error' in data) reject(Error(data.error))
-          else if ('hand' in data) resolve(data.hand)
+          else if ('hand' in data) resolve(data)
         }
         worker.postMessage({ pixels, ai, hand }, [pixels.buffer])
       })
       signal.onabort = null
-      const batch = clearing.concat(marks)
       if (!batch.length) throw Error('No new marks for scene ' + (index + 1) + '. Try a different image or crop.')
       holds.push(plan?.hold ?? 3)
       const hold = frame.hold ?? holds[index]

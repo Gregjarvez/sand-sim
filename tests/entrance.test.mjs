@@ -1,0 +1,76 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { gestures } from '../src/lightbox/gesture.ts'
+import { applyContact, bareSeed, grains } from '../src/lightbox/grains.ts'
+import { aiCols, aiRows } from '../src/lightbox/photo.ts'
+import { height, width } from '../src/lightbox/sand.ts'
+import { clearTray } from '../src/studio/continuity.ts'
+import { chooseEntrance, planEntrance } from '../src/studio/entrance.ts'
+
+const tray = () => grains(width, height, bareSeed())
+const blank = () => new Uint8ClampedArray(aiCols * aiRows * 4).fill(255)
+const options = { entrance: 'auto', contrast: 1.1, seconds: 90 }
+const pour = { action: 'pour', tool: 'finger', radius: 50, points: [[780, 260], [1270, 540]] }
+
+function play(bed, strokes) {
+  gestures(strokes).samples.forEach((s, i, all) => applyContact(bed, s, all[i - 1]))
+}
+
+test('Auto protects legibility, shared shape and grains before rating a quick visible change', () => {
+  const gentle = { fit: 1, detail: 1, continuity: 1, kept: 1, burst: 0.1, duration: 10 }
+  const expressive = { ...gentle, fit: 0.9, detail: 0.9, continuity: 0.92, kept: 0.9, burst: 0.2 }
+  const fast = { ...gentle, burst: 0.9 }
+  const choices = [gentle, expressive, { ...fast, fit: 0.89 }, { ...fast, detail: 0.89 },
+    { ...fast, continuity: 0.91 }, { ...fast, kept: 0.89 }, { ...expressive, burst: 0.3, duration: 40 }]
+  assert.equal(chooseEntrance(choices), expressive)
+})
+
+test('forking a settled tray preserves partial pickup, recycled grains and future random draws', () => {
+  const bed = tray()
+  play(bed, [pour, { ...pour, action: 'lift', radius: 28, pressure: 0.35 }])
+  const trial = grains(width, height, bed.settledSeed())
+  const next = [{ ...pour, action: undefined, pressure: 0.42 }, pour]
+  play(trial, next)
+  play(bed, next)
+  assert.deepEqual(trial.settledSeed(), bed.settledSeed())
+  trial.reset()
+  play(trial, next)
+  assert.deepEqual(trial.coverage, bed.coverage)
+})
+
+test('a shared figure survives, then a blank target clears in six passes on the same grains as playback', () => {
+  const picture = blank()
+  for (let y = 160; y < 270; y++) picture.fill(20, 4 * (aiCols * y + 154), 4 * (aiCols * y + 247))
+  const planner = tray(), replay = tray()
+  const first = planEntrance(picture, options, undefined, planner)
+  play(planner, [pour])
+  const next = planEntrance(picture, options, undefined, planner)
+  assert.equal(next.entrance, 'carry')
+  play(replay, first.hand.concat(pour, next.hand))
+  assert.deepEqual(replay.settledSeed(), planner.settledSeed())
+  const last = planEntrance(blank(), options, undefined, planner)
+  assert.equal(last.entrance, 'clear')
+  assert.equal(last.hand.length, 6)
+  assert.ok(last.hand.every(s => s.action === 'lift'))
+  play(replay, last.hand)
+  assert.equal(replay.count, 0)
+  assert.deepEqual(replay.settledSeed(), planner.settledSeed())
+})
+
+test('a pinned entrance bypasses automatic comparison and uses the selected circle', () => {
+  const subject = { x: 73, y: 46, radius: 14 }
+  for (const entrance of ['isolate', 'clear', 'carry']) {
+    const bed = tray()
+    play(bed, [pour])
+    const choice = planEntrance(blank(), { ...options, entrance, subject, marks: [pour] }, undefined, bed)
+    assert.equal(choice.entrance, entrance)
+    if (entrance === 'isolate') {
+      const pinned = clearTray(subject)
+      assert.deepEqual(choice.hand.slice(0, pinned.length), pinned)
+    }
+    assert.equal(choice.hand.at(-1).action, 'pour')
+    const replay = tray()
+    play(replay, [pour, ...choice.hand])
+    assert.deepEqual(replay.settledSeed(), bed.settledSeed())
+  }
+})

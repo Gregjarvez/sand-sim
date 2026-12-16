@@ -56,7 +56,7 @@ export function normalize(pcm: Float32Array[], target = -16, ceiling = -1, most 
   const gain = Math.min(most, target - before)
   const scale = 10 ** (gain / 20)
   const limit = 10 ** (ceiling / 20)
-  const block = 64
+  const block = peakBlock
   const length = pcm[0].length
   const count = Math.ceil(length / block)
   // The largest gain each block can take.
@@ -67,6 +67,18 @@ export function normalize(pcm: Float32Array[], target = -16, ceiling = -1, most 
       for (let i = b * block, end = Math.min(length, i + block); i < end; i++) peak = Math.max(peak, Math.abs(channel[i]))
     room[b] = peak * scale > limit ? limit / (peak * scale) : 1
   }
+  applyHeadroom(pcm, room, scale)
+  return { before, gain }
+}
+
+export const peakBlock = 64
+
+// Share the same attack and recovery across all linked tracks. Each block
+// supplies its own gain ceiling, measured before the faders for live mixes.
+export function applyHeadroom(pcm: Float32Array[], room: Float32Array, scale = 1) {
+  const block = peakBlock
+  const count = room.length
+  const length = pcm[0].length
   // Fall ahead of a peak, then recover gently.
   const attack = 1 / Math.max(1, Math.round((0.005 * sampleRate) / block))
   const release = 1 / Math.max(1, Math.round((0.12 * sampleRate) / block))
@@ -82,5 +94,4 @@ export function normalize(pcm: Float32Array[], target = -16, ceiling = -1, most 
       for (let i = start, end = Math.min(length, start + block); i < end; i++)
         channel[i] *= scale * (from + ((to - from) * (i - start)) / block)
     }
-  return { before, gain }
 }

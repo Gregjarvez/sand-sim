@@ -1,3 +1,4 @@
+import { revealCamera } from './revealCamera.ts'
 import { sandChange, type SandChange } from './sandChange.ts'
 import { storyRhythm, type Rhythm } from './rhythm.ts'
 import { sceneTimes } from './composition.ts'
@@ -68,6 +69,9 @@ export type FilmSettings = {
   glow?: GlowSettings
 }
 
+// Only stored alongside the exact strokes in the editor's large-film record.
+// Bump the version if the grain scan or the scheduling rules change.
+export type Rehearsal = { key: string; changes: SandChange }
 type Preview = { rhythm?: Rhythm; acting?: Acting; inspect?: boolean; lift?: number; drawing?: boolean; fixed?: View }
 function usesPivot(settings: FilmSettings) {
   return !!(settings.view || settings.overheadArm) && settings.mechanism !== 'bridge'
@@ -243,10 +247,15 @@ export async function replay(
     rhythm = undefined
     take = undefined
   }
-  function reset(next: Stroke[], edit: Edit = 'replace', emptyGlass = bare) {
+  function rehearsalKey() {
+    return JSON.stringify([1, bare, motion.samples.length, film.firstContact, film.duration,
+      settings.head, settings.material, settings.cue, settings.glow?.source, settings.story?.subject])
+  }
+  function reset(next: Stroke[], edit: Edit = 'replace', emptyGlass = bare, rehearsal?: Rehearsal) {
     bare = emptyGlass
     strokes = next
     plan(edit)
+    if (rehearsal?.key === rehearsalKey()) changes = rehearsal.changes
   }
   function configure(next: FilmSettings) {
     const old = settings
@@ -269,6 +278,7 @@ export async function replay(
       plan()
     else if (next.orientation !== old.orientation || next.axis !== old.axis || next.tracking !== old.tracking ||
       next.move !== old.move || next.storySpeed !== old.storySpeed || next.story !== old.story) {
+      if (next.story?.subject !== old.story?.subject) changes = undefined
       if (next.story !== old.story && lighting) lighting = lightPlan(film.glow)
       rhythm = undefined
       take = undefined
@@ -302,7 +312,10 @@ export async function replay(
       )
       if (settings.tracking === 'story' && take.shots?.some(s => s.adaptive)) {
         // Camera edits reuse the rehearsal. Export can reuse the complete performance.
-        rhythm = preview.rhythm ?? storyRhythm(changes ??= sandChange(motion.samples, film, bare), arm, film, take.shots)
+        rhythm = preview.rhythm ?? storyRhythm(
+          changes ??= sandChange(motion.samples, film, bare, scenes, settings.story?.subject), arm, film, take.shots,
+        )
+        if (move === 'still') take = revealCamera(take, arm, film, rhythm, settings.orientation, settings.axis)
       }
     }
     if (film.toolPlan && (preview.inspect || settings.tracking === 'film')) {
@@ -460,7 +473,7 @@ export async function replay(
               }
             : undefined,
         // Inserts focus on the glass or faceplate. Wrist tracking would override that plane.
-        trackFocus: !!(preview.inspect || (settings.tracking && !shot?.insert && shot?.name !== 'Mica')),
+        trackFocus: !!(preview.inspect || (settings.tracking && !shot?.insert && shot?.name !== 'Mica' && !take?.glassFocus?.(progress))),
         time: screenTime,
         artifact: settings.artifact,
         scooped: lead ? bowlProgress(time) : 1,
@@ -543,11 +556,17 @@ export async function replay(
     get pivot() {
       return pivot
     },
+    rehearsalFor(saved: Stroke[]): Rehearsal | undefined {
+      if (saved === strokes && changes) return { key: rehearsalKey(), changes }
+    },
     get rhythm() {
       return rhythm
     },
     get generated() {
       return take?.generated
+    },
+    get outlines() {
+      return take?.outlines
     },
     get shots() {
       return take?.shots
@@ -601,6 +620,10 @@ export async function replay(
     },
     get grainCount() {
       return activeBed().grainCount
+    },
+    get soundCamera() {
+      if (take && settings.tracking === 'story' && settings.machine && usesPivot(settings))
+        return { take, pose: arm.pose, orientation: settings.orientation }
     },
     get score() {
       const wheel = usesPivot(settings) && settings.head === 'wheel'
