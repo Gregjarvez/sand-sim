@@ -316,28 +316,17 @@ Light passes through the full column of sand above each point on the glass. The 
 
 If hardware WebGPU is unavailable, Lightbox opens in **2D**. You can also [open the 2D version](http://127.0.0.1:5180/?physics=2d) to compare. It uses planar grain motion for drawing and approximates banks with local crowding. WebGL 2 accelerates the backlighting when available, with a Canvas fallback. Both modes use the same saved strokes and starting pour. The resulting marks can differ. Export keeps the active simulation.
 
-Sand poured while drawing leaves the nozzle at the speed of the arm. It lands under the moving outlet, then slides and skips along the glass until friction stops it. [throw.ts](src/lightbox/throw.ts) works back from each mark to the throw that ends there, so the finished drawing stays where it was planned.
+Sand poured while drawing leaves the nozzle at the speed of the arm. It lands under the moving outlet, then slides and skips along the glass until friction stops it. [throw.ts](src/tools/throw.ts) works back from each mark to the throw that ends there, so the finished drawing stays where it was planned.
 
 The replay planner keeps contacts separate from the travel between them. It times each stroke, the lift at its end and the reach to the next mark. The pivot arm solves for its two joint angles directly from the tip position. The visible rake teeth and the three simultaneous sand contacts share one spacing and heading. Falling grains keep the travel of the spout they left, so they land under it. The pane lights the underside of the machine, more brightly as the sand is cleared.
 
-## Working in parallel
+## Code
+
+[docs/architecture.md](docs/architecture.md) describes the folders of `src`, which may import from which, and where new things go.
 
 The editor and MP4 export each create their own replay of the drawing. [src/export](src/export/index.ts) defines the frame renderer it drives. Keep that interface in sync before changing both sides.
 
-| Area | Files | Boundary |
-| --- | --- | --- |
-| Sound | [audio](src/audio), [foley.ts](src/lightbox/foley.ts), [materialSound.ts](src/lightbox/materialSound.ts) | Seeded grain collisions, friction and playback. The sound model carries material ahead of the Gather blade so the next tool can hear the bank. |
-| Grain physics | [src/engine](src/engine) | Grain contacts, runout, the rectangular tray and GPU checkpoints. No editor dependencies. |
-| Lightbox | [src/lightbox](src/lightbox), [style.css](src/style.css), [index.html](index.html) | Stroke timing, tool sweeps, backlighting, drawing controls, fallback, MP4 replay and local storage. |
-| Table and props | [stage.ts](src/lightbox/stage.ts), [stage](src/lightbox/stage), [model.ts](src/lightbox/model.ts) | Three.js lighting, glass registration, materials, animated objects and local GLB import. |
-| 3D set and camera | [set.ts](src/lightbox/set.ts), [camera.ts](src/lightbox/camera.ts), [focus.ts](src/lightbox/focus.ts), [room.ts](src/lightbox/stage/room.ts) | One scene for the table, pane, machine and stream, then depth of field and grain. World units are the flat plate's pixels with Z above the glass. Camera views are in degrees and centimetres. |
-| Pivot arm | [pivot.ts](src/lightbox/pivot.ts), [stage/pivot.ts](src/lightbox/stage/pivot.ts), [framing.ts](src/lightbox/framing.ts), [cinematic.ts](src/lightbox/cinematic.ts) | Joint angles, pickup and lifts, the Three.js model and automatic cameras. |
-| Drawing tools | [patterns.ts](src/lightbox/patterns.ts), [tips.ts](src/lightbox/tips.ts) | Editable examples, contact widths and rake geometry shared by both solvers. |
-| Picture interpretation | [handwork.ts](src/lightbox/handwork.ts), [shapeField.ts](src/lightbox/shapeField.ts), [ribbons.ts](src/lightbox/ribbons.ts), [details.ts](src/lightbox/details.ts) | Reads tone, measures silhouettes and plans gestures against the simulated sand. |
-| Openings and transitions | [opening.ts](src/lightbox/opening.ts), [transfer.ts](src/lightbox/transfer.ts) | Fits connected areas of light, banks sand and routes it back into new shapes. |
-| Rail bridge | [machine.ts](src/lightbox/machine.ts), [stage/machine.ts](src/lightbox/stage/machine.ts) | Kinematics and geometry of the rail-mounted blade and dipper. |
-| Table layout | [film.ts](src/lightbox/film.ts), [sand.ts](src/lightbox/sand.ts) | Glass size, its place on the 9:16 plate, the bowl and where the drawing tool waits off the tray. Everything else is placed from these. |
-| Recording | [src/export](src/export) | Fixed frame timestamps, sound and cancellation. |
+The 3D set is one scene for the table, pane, machine and stream. Its world units are the flat plate’s pixels, with Z above the glass. Camera views are in degrees and centimetres. [film.ts](src/tools/film.ts) and [sand.ts](src/sand/sand.ts) set the size of the glass, its place on the 9:16 plate, the bowl and where the drawing tool waits off the tray. Everything else is placed from these.
 
 Lightbox uses [Kare’s position-based grain contacts and friction](src/engine/contacts.ts). There is no dependency on a Kare checkout.
 

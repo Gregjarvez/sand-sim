@@ -1,5 +1,5 @@
 /* Controls that show their options: segmented choices, tiles and sand
-   swatches, and the diagrams inside them. Tokens come from lightbox.css. */
+   swatches, and the diagrams inside them. Tokens come from app/shell/tokens.css. */
 .diagram {
   width: 22px;
   height: 22px;

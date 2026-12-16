@@ -10,12 +10,6 @@ export class AudioPreview {
     if (this.context && this.source && this.context.state === 'running')
       return (this.context.currentTime - this.origin) * this.rate
   }
-  wrap(duration: number) {
-    this.origin += duration
-  }
-  setLoop(on: boolean) {
-    for (const node of this.source?.nodes ?? []) node.loop = on
-  }
   setLevel(level: number) {
     this.level = Math.max(0, Math.min(1, level))
     if (!this.context || !this.source) return
@@ -46,9 +40,6 @@ export class AudioPreview {
   protected warm() {
     const context = (this.context ??= new AudioContext())
     if (context.state === 'suspended') void context.resume().catch(() => {})
-  }
-  protected play(buffer: AudioBuffer, offset: number, loop: boolean, failed?: () => void) {
-    this.playTracks([{ buffer, level: 1 }], offset, loop, failed)
   }
   protected playTracks(
     tracks: { buffer: AudioBuffer; level: number }[],

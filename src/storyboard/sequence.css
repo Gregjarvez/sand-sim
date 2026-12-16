@@ -1,0 +1,36 @@
+/* Stylised strokes. */
+#strokes-dialog { width: min(600px, 94vw); }
+#strokes-dialog #ai-artist { display: grid; gap: 12px; padding: 0 20px 16px; }
+#artist-fields { min-width: 0; margin: 0; padding: 0; border: none; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+#strokes-dialog .field { min-height: 32px; margin: 0; }
+#strokes-dialog .field > label { margin: 0; }
+#strokes-dialog #artist-example { flex: 0 1 160px; min-width: 0; }
+#strokes-dialog .note { margin: 0; font-size: 12px; line-height: 1.5; color: var(--muted); }
+#strokes-dialog .row { gap: 8px; }
+#strokes-dialog .bordered svg, #strokes-dialog .primary svg { width: 15px; height: 15px; }
+#strokes-dialog #artist-clear { width: 34px; min-height: 34px; padding: 0; }
+#strokes-dialog #artist-generate { width: 100%; min-height: 36px; }
+/* Saving stays in reach however many scenes the preview holds. */
+#artist-foot {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0 -20px -16px;
+  padding: 12px 20px;
+  background: var(--panel);
+  border-top: 1px solid var(--line);
+}
+#artist-foot .note { flex: 1; }
+#artist-foot .primary { flex: none; min-height: 36px; }
+#artist-sheet, #artist-preview canvas {
+  display: block;
+  width: 100%;
+  border-radius: 8px;
+}
+#artist-preview { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+#artist-preview:empty, #artist-status:empty { display: none; }
+#artist-preview figure { margin: 0; font-size: 12px; }
+#artist-preview canvas { margin-bottom: 6px; }
+#artist-preview figcaption { margin-top: 2px; line-height: 1.45; color: var(--soft); }

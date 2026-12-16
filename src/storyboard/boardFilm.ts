@@ -1,0 +1,129 @@
+import { pictureModel, pictureModels } from '../ai/pictureModels.ts'
+import { sceneLimit } from '../ai/storyboard.ts'
+import { labelFilm } from '../story/composition.ts'
+import { copyBoard, filmKey, lengthOptions } from './board.ts'
+import type { BoardEditor, BoardFilm } from './boardEditor.ts'
+import { saveFilm, type Film } from './compositions.ts'
+import { get, select } from './elements.ts'
+import { planFilm, type Rehearsal } from './imageFilm.ts'
+import { poster } from './pictures.ts'
+
+export const filmPanel = `
+      <section id="board-film" role="tabpanel" aria-labelledby="board-tab-film" hidden>
+        <label class="stacked" for="board-idea">Story and style</label>
+        <textarea id="board-idea" rows="6" maxlength="2000" placeholder="The story, its recurring characters and the illustration style…"></textarea>
+        <p class="note">Shared by Studio AI and the AI Director for every scene.</p>
+        <div class="field"><label for="board-method">Sand engine</label><select id="board-method"><option value="classic">Classic</option><option value="local">Local AI</option><option value="director">AI Director</option></select></div>
+        <p class="note" id="board-method-note"></p>
+        <p class="note">With automatic Jev checks, TypeSafe receives each sand preview and description. The Director reviews flagged scenes. Checks may use credits.</p>
+        <div class="field"><label for="board-pace">Scene length</label><select id="board-pace">${lengthOptions}</select></div>
+        <p class="note" id="board-pace-note"></p>
+        <p class="note">Creating a picture sends its description and the picture before it through fal.ai to the model chosen at the top, and uses your paid fal.ai account. Keep one model for a whole board so its style holds. Uploads skip picture generation.</p>
+      </section>`
+
+const methodNotes: Record<string, string> = {
+  classic: 'Draws each picture by its light and shade, on this computer.',
+  local: 'Finds the subject and contours first, on this computer.',
+  director: 'Your AI model plans every scene. It sees the brief, neighbouring pictures and the simulated tray.',
+}
+
+// Drawing the board in sand. One button holds the next step, so the way to
+// a film is always clear.
+export function boardFilm(
+  editor: Pick<BoardEditor, 'open' | 'record' | 'job' | 'pictures' | 'conversation' | 'render' | 'say'>,
+  // Close the board and put the film on the table.
+  show: (film: Film) => void,
+): BoardFilm {
+  const { open, say } = editor
+  const method = select('board-method'), pace = select('board-pace'), artist = select('board-images')
+  // The director's plans for unchanged scenes, kept while the board is open.
+  let directions: Rehearsal['directions'] = new Map()
+  const isCurrent = () => !!open.film && open.film.key === filmKey(open.board, method.value, Number(pace.value))
+
+  function showNext() {
+    const button = get('board-next')
+    const { scenes } = open.board
+    const busy = editor.job.running
+    const blanks = scenes.filter(s => !s.image).length
+    const ready = scenes.length >= 2 && !blanks
+    const step = blanks ? 'create' : ready && isCurrent() ? 'open' : 'draw'
+    button.dataset.step = step
+    button.textContent = step === 'create' ? 'Create ' + (blanks === 1 ? '1 picture' : blanks + ' pictures')
+      : step === 'open' ? 'Open film' : open.film ? 'Draw again in sand' : 'Draw in sand'
+    button.title = step === 'create' ? 'Uses ' + pictureModels[pictureModel(artist.value)].name + ' on your paid fal.ai account'
+      : step === 'open' ? 'Put this film on the table on the lightbox'
+        : ready ? 'Draw and save the film. When configured, Jev checks rendered scenes and sends flags to the Director.' : 'Add at least two scenes with pictures'
+    button.disabled = busy || step === 'draw' && !ready
+    artist.disabled = busy
+    const older = get('board-open-film')
+    older.hidden = !open.film || step === 'open'
+    older.disabled = busy
+    older.title = 'The board has changed since this film was drawn'
+    get('board-add').disabled = get('board-import').disabled = scenes.length >= sceneLimit
+    get('board-method-note').textContent = methodNotes[method.value] ?? ''
+    const count = Math.max(1, scenes.length)
+    const minutes = Math.max(1, Math.round(((count + 0.5) * Number(pace.value) + 12 * count + 10) / 60))
+    get('board-pace-note').textContent = 'About ' + minutes + ' min in all, drawn at the arm’s own speed. A longer scene gets more marks. The first scene takes a little more.'
+  }
+
+  // The pictures go to the sand engine only when you ask. It draws a copy
+  // of the board, so you can keep working while it plans.
+  async function draw(signal: AbortSignal) {
+    const key = open.id!
+    const snapshot = copyBoard(open.board)
+    const version = editor.record.revision
+    const seconds = Number(pace.value)
+    const label = filmKey(snapshot, method.value, seconds)
+    const { scenes } = snapshot
+    const { working } = open
+    const drawn: NonNullable<Film['sand']> = {}
+    let still: HTMLCanvasElement | undefined
+    for (const scene of scenes) working.set(scene.id, 'Waiting…')
+    const plan = await planFilm(snapshot.title, scenes, {
+      method: method.value as Rehearsal['method'], brief: snapshot.idea, directions, length: seconds,
+      progress(i, stage = 'Planning the sand') {
+        working.set(scenes[i].id, stage + '…')
+        say(stage + ' · Scene ' + (i + 1) + ' of ' + scenes.length + '…')
+        editor.render()
+      },
+      reveal(i, canvas, note) {
+        still = canvas
+        working.delete(scenes[i].id)
+        open.sand[scenes[i].id] = drawn[scenes[i].id] = { image: poster(canvas), note }
+        editor.render()
+      },
+    }, signal).catch(error => {
+      open.sand = { ...open.film?.sand }
+      throw error
+    })
+    const result: Film = { ...plan, key: label, sand: drawn }
+    if (key === open.id) {
+      open.film = result
+      open.sand = { ...drawn }
+    }
+    await editor.record.flush()
+    await saveFilm(key, result, { title: snapshot.title, scenes: scenes.length, poster: poster(still!) })
+      .catch(() => { throw Error('The film is ready but could not be saved. Open it now, or check that Sand Studio is running and draw again.') })
+    if (key !== open.id) return
+    say('')
+    // Keep the board open when you have carried on working on it.
+    if (version === editor.record.revision && !editor.conversation.busy) openFilm()
+    else say('Your film is drawn and saved. Open it when you are ready.')
+  }
+  function openFilm() {
+    const { film, id, board } = open
+    if (!film || !id) return
+    const { holds } = film
+    const parts = isCurrent() ? board.scenes.map((s, i) => ({ prompt: s.prompt, title: s.title || 'Scene ' + (i + 1), hold: s.hold ?? holds?.[i] ?? 3 })) : []
+    show({ ...film, strokes: labelFilm(film.strokes, id, board.title, parts) })
+  }
+  get('board-next').onclick = () => {
+    const step = get('board-next').dataset.step
+    if (step === 'open') return openFilm()
+    void editor.job.run(step === 'create' ? editor.pictures.createAll : draw)
+  }
+  get('board-open-film').onclick = openFilm
+  method.onchange = artist.onchange = pace.onchange = () => editor.record.changed()
+
+  return { isCurrent, showNext, reset() { directions = new Map() } }
+}

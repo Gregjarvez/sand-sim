@@ -1,0 +1,17 @@
+/* Sound tab. */
+.kit .recording {
+  display: grid;
+  gap: 6px;
+  margin-top: 12px;
+  font-size: 12.5px;
+  color: var(--soft);
+}
+.kit .recording input {
+  width: 100%;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.kit .recording .link {
+  justify-self: start;
+  padding: 0;
+}

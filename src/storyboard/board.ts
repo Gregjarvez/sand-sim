@@ -5,6 +5,8 @@ import type { Entrance } from '../photo/continuity.ts'
 // Seconds the arm may spend on each scene, at its natural speed.
 export const sceneLengths = [30, 60, 90, 120, 180]
 export const defaultSceneLength = 90
+export const lengthOptions = sceneLengths.map(s =>
+  `<option value="${s}"${s === defaultSceneLength ? ' selected' : ''}>${s < 120 ? s + ' s' : s / 60 + ' min'}</option>`).join('')
 
 // A scene is a frame of the film plus its place on the canvas. Film order is
 // the order of the list. Positions only lay the cards out.

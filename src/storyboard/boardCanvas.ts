@@ -1,7 +1,6 @@
 import { Plus, RefreshCw, SlidersHorizontal, Sparkles, Upload, X } from 'lucide'
 import { diagram } from '../ui/diagrams.ts'
 import { icon, iconButton } from '../ui/icons.ts'
-export { iconButton }
 import { fitFrame } from './imageFilm.ts'
 import { card, entrances, isTidy, moveScene, outdated, removeScene, sticky, type Board, type Note, type Scene } from './board.ts'
 

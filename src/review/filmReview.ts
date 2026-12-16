@@ -2,7 +2,7 @@ import { Pause, Play } from 'lucide'
 import { blindTimes, type SceneTarget } from '../ai/vision.ts'
 import { automaticJev } from '../ai/autoReview.ts'
 import { relabel } from '../ui/icons.ts'
-import { reviewDialog } from './dialog.ts'
+import { reviewContents } from './markup.ts'
 import { visionReview } from './visionReview.ts'
 import type { Film } from '../ai/review.ts'
 import { contrast, diagnose, difference, luma, reviewPlan, type Finding, type Measurement } from './timeline.ts'
@@ -31,7 +31,7 @@ const sec = (t: number) => t.toFixed(2) + 's'
 // Use a private replay so scanning, scrubbing and looping never move the editor.
 export async function reviewTimeline({ film, targets, format, setup, strokes, timing, art, playhead, measure }: Source) {
   const dialog = document.getElementById('review-timeline') as HTMLDialogElement
-  dialog.innerHTML = reviewDialog()
+  dialog.innerHTML = reviewContents()
   const status = get('status'), progress = get<HTMLProgressElement>('progress'), workspace = get('workspace')
   const movie = get<HTMLCanvasElement>('movie'), ctx = movie.getContext('2d')!
   const source = document.createElement('canvas')

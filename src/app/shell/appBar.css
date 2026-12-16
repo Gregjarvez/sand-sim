@@ -1,0 +1,163 @@
+/* The bar across the top. */
+#export svg {
+  margin-right: 8px;
+}
+#export span {
+  white-space: pre;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: var(--text);
+  text-decoration: none;
+  font-size: 15px;
+  font-weight: 620;
+  letter-spacing: -0.4px;
+  white-space: nowrap;
+}
+.art .appbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 12px 0 16px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+}
+.art .doc {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+  margin-left: 14px;
+  padding-left: 16px;
+  border-left: 1px solid var(--line);
+}
+.art #drawing-name {
+  display: block;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: -0.2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.art #saved {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.art #saved[data-state='saved']::before {
+  content: '';
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: var(--ok);
+  vertical-align: 1px;
+}
+.art #saved[data-state='unsaved'] {
+  color: var(--warn);
+}
+
+/* Related actions sit together, split by a hairline. */
+.art .cluster {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  padding: 0 6px;
+  border-right: 1px solid var(--line);
+}
+.art .appbar .studio-button {
+  width: auto;
+  height: 34px;
+  margin-left: 6px;
+  padding: 0 12px 0 10px;
+  gap: 7px;
+  font-size: 12.5px;
+  font-weight: 580;
+  color: var(--text);
+  background: var(--raised);
+  border: 1px solid var(--line-strong);
+  border-radius: 9px;
+}
+.art .appbar .studio-button svg {
+  color: var(--accent-text);
+}
+.art .appbar button:not(.primary, .studio-button) {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+}
+.art #export {
+  margin-left: 8px;
+  padding: 0 14px;
+  gap: 8px;
+  min-height: 34px;
+  font-variant-numeric: tabular-nums;
+}
+.art #export svg {
+  margin: 0;
+}
+
+@media (max-width: 1180px) {
+  .art .doc #saved,
+  .art #help {
+    display: none;
+  }
+}
+
+@media (max-width: 980px) {
+  .art .brand span {
+    display: none;
+  }
+  .art .studio-button span {
+    display: none;
+  }
+  .art .appbar .studio-button {
+    width: 34px;
+    padding: 0;
+  }
+}
+
+@media (max-width: 950px) {
+  #saved {
+    display: none;
+  }
+}
+
+@media (max-width: 760px) {
+  #export span {
+    display: none;
+  }
+  .art .appbar {
+    padding: 0 8px 0 12px;
+    gap: 2px;
+  }
+  .art .doc {
+    margin-left: 8px;
+    padding-left: 10px;
+  }
+}
+
+@media (max-width: 520px) {
+  .art .history {
+    display: none;
+  }
+  .art #export {
+    padding: 0 10px;
+  }
+}
+
+@media (max-width: 360px) {
+  .art .brand {
+    display: none;
+  }
+  .art .doc {
+    margin-left: 0;
+    padding-left: 4px;
+    border: none;
+  }
+}

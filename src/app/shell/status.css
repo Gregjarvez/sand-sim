@@ -1,0 +1,46 @@
+/* The message that appears over the film. */
+.art #status {
+  position: fixed;
+  z-index: 20;
+  left: calc((100vw - var(--kit)) / 2);
+  bottom: 86px;
+  max-width: min(460px, 90vw);
+  padding: 10px 15px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: #f3f1ed;
+  background: var(--toast);
+  border: 1px solid #ffffff1c;
+  border-radius: 11px;
+  box-shadow: 0 12px 34px #0006;
+  opacity: 0;
+  transform: translate(-50%, 8px);
+  transition:
+    opacity 0.2s,
+    transform 0.2s;
+  pointer-events: none;
+}
+.art #status.show {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+.art[data-look='light'] #status {
+  --toast: #232220f2;
+}
+.art.film-only #status {
+  left: 50%;
+}
+
+@media (max-width: 760px) {
+  .art #status {
+    left: 50%;
+    bottom: auto;
+    top: 60px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .art #status {
+    transition: none;
+  }
+}

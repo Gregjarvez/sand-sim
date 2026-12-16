@@ -3,8 +3,10 @@ import { icon } from '../ui/icons.ts'
 
 const art = (node: IconNode) => icon(node).outerHTML
 
-// The review writes its own dialog each time it opens.
-export const reviewDialog = () => `
+export const reviewDialog = '<dialog id="review-timeline" aria-labelledby="timeline-title"></dialog>'
+
+// The review fills its dialog each time it opens.
+export const reviewContents = () => `
   <div class="dialog-head">
     <h2 id="timeline-title">Film review</h2>
     <span id="timeline-status" role="status"></span>

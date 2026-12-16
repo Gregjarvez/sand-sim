@@ -48,7 +48,6 @@ export const timelapse = {
   8: 'Time-lapse 8×',
   12: 'Time-lapse 12×',
 } as const
-export type Speed = keyof typeof timelapse
 
 const even = (n: number) => 2 * Math.round(n / 2)
 
