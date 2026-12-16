@@ -17,6 +17,7 @@ export type Sweep = {
   b: Pad
   pressure: number
   angle: number
+  gather?: boolean
   velocity?: number
   tool: 'finger' | 'palm' | 'blend'
 }
@@ -149,7 +150,8 @@ export async function createTray(
           words[at + 12] = kind[tool]
           data[at + 13] = sweep.angle
           data[at + 14] = sweep.velocity === undefined ? -1 : momentum(sweep.velocity)
-        } else words.fill(0, at + 4, at + 15)
+          words[at + 15] = Number(!!sweep.gather)
+        } else words.fill(0, at + 4, at + 16)
         pass.setBindGroup(0, forward, [offset])
         pass.setPipeline(predict)
         pass.dispatchWorkgroups(nx, ny)

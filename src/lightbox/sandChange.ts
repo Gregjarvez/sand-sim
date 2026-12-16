@@ -2,7 +2,7 @@ import { supplyForFilm } from './deposition.ts'
 import type { Contact } from './gesture.ts'
 import { applyContact, bareSeed, grains } from './grains.ts'
 import type { Clock } from './pivot.ts'
-import { height, width } from './sand.ts'
+import { height, width, type Stroke } from './sand.ts'
 import { landings } from './throw.ts'
 
 // Rehearse once on a private bed. Compare transmitted light in 4×4 patches,
@@ -55,3 +55,26 @@ export function sandChange(samples: Contact[], { duration, firstContact }: Clock
 }
 
 export type SandChange = ReturnType<typeof sandChange>
+
+// Reopening a long storyboard should not have to move millions of grains
+// before the first frame. Save only the three light measurements used for
+// reactions. The picture and the export still come from playing the marks.
+export type LightScan = { key: number; scan: SandChange }
+
+export function scanKey(strokes: Stroke[], samples: Contact[], clock: Clock) {
+  // The stroke controls determine contact. The start times also account
+  // for changes to the machine, refills and pauses. Bump the first field
+  // when the contact model changes.
+  const input = JSON.stringify([1, clock.duration, clock.firstContact, strokes, samples.filter(s => s.start).map(s => s.t)])
+  let key = 2166136261
+  for (let i = 0; i < input.length; i++) key = Math.imul(key ^ input.charCodeAt(i), 16777619)
+  return key
+}
+
+export function readScan(saved: LightScan, key: number, duration: number) {
+  const n = Math.ceil(duration * 20)
+  const scan = saved.scan
+  if (saved.key !== key || scan?.dt !== duration / n) return
+  if ([scan.amount, scan.fresh, scan.cleared].every(a => Array.isArray(a) && a.length === n + 1 &&
+    a.every(x => Number.isFinite(x) && x >= 0 && x <= width * height))) return scan
+}

@@ -1,4 +1,5 @@
 import { toolFor, type Tool } from './changer.ts'
+import { gateTime } from './quill.ts'
 import { streamFlow } from './mineral.ts'
 import type { Tip } from './tips.ts'
 import { width, type Stroke } from './sand.ts'
@@ -42,6 +43,7 @@ export type Contact = Point & {
   grip?: Stroke['grip']
   // Identifies the handful, so every frame of a throw shares its streaks.
   handful?: number
+  gather?: boolean
   guided?: { open: number; close: number }
   resume?: number
   dose?: number
@@ -68,12 +70,13 @@ const smooth = (u: number) => u * u * u * (10 + u * (6 * u - 15))
 
 // Run a speed limit forwards and backwards along the contact path. Look
 // several grains ahead so the hand brakes before a corner, not after it.
-function timeStroke(path: Contact[], start: number, speed: number, agility = 1) {
+function timeStroke(path: Contact[], start: number, speed: number, agility: number, length: number, beats: number, pace?: number[]) {
   const end = path.length - 1
   if (end === start) return
   const velocity = new Float64Array(end - start + 1)
   const accel = 10500 * agility
-  const cruise = 1050 * Math.sqrt(speed)
+  const cruise = Math.min(1050 * Math.sqrt(speed), beats ? length / beats / (4 * gateTime) : Infinity)
+  let along = 0
   for (let i = start + 1; i < end; i++) {
     const p = path[i]
     let a = i - 1,
@@ -87,10 +90,12 @@ function timeStroke(path: Contact[], start: number, speed: number, agility = 1) 
     const dot = ((p.x - left.x) * (right.x - p.x) + (p.y - left.y) * (right.y - p.y)) / Math.max(1, d1 * d2)
     const curvature = Math.sqrt(Math.max(0, 2 - 2 * dot)) / Math.max(12, (d1 + d2) / 2)
     const limit = Math.sqrt(9800 * agility / (0.003 + curvature))
+    const step = dist(path[i - 1], p)
+    along += step
     velocity[i - start] = Math.min(
-      cruise,
+      pace && length ? cruise * profile(pace, along / length, 1) : cruise,
       limit,
-      Math.sqrt(velocity[i - start - 1] ** 2 + 2 * accel * dist(path[i - 1], p)),
+      Math.sqrt(velocity[i - start - 1] ** 2 + 2 * accel * step),
     )
   }
   for (let i = end - 1; i > start; i--) {
@@ -193,7 +198,9 @@ export function gestures(strokes: Stroke[]) {
             t: 0,
             start: false,
           })
-        pending += Math.max(1, (tip === 'rake' ? Math.min(7, r) : r) * spacing)
+        // Resolve the pinched ends even when the belly spans a whole palm.
+        const step = (tip === 'rake' ? Math.min(7, r) : r) * spacing
+        pending += Math.max(1, expression?.aperture || expression?.pitch ? Math.min(2.5, step) : step)
       }
       pending -= len
     }
@@ -207,14 +214,17 @@ export function gestures(strokes: Stroke[]) {
     // batches must produce exactly the same velocities as a full replay.
     const offset = expression ? first.t : 0
     if (expression) first.t = 0
-    // A loose fist swings through a pour that a nozzle has to steer.
-    timeStroke(samples, start, speed, grip ? 1.6 : 1)
     const end = samples.length - 1
     if (hold && hold > 0) samples[end].hold = hold
     let pathLength = 0
     if (expression) {
       for (let i = start + 1; i <= end; i++) pathLength += dist(samples[i - 1], samples[i])
     }
+    // Fit whole beats to the path. Allow the gate to open, close and
+    // stay dry between drops, even at the smallest contact width.
+    const beats = expression?.pitch && pathLength
+      ? Math.max(1, Math.round(pathLength / Math.max(32, radius * expression.pitch))) : 0
+    timeStroke(samples, start, speed, grip ? 1.6 : 1, pathLength, beats, expression?.pace)
     let along = 0
     let wristDelay = 0
     // Continue the trailing direction briefly after lifting, and line
@@ -235,8 +245,25 @@ export function gestures(strokes: Stroke[]) {
       let bladeAxis: number | undefined
       if (expression) {
         if (i !== start) along += dist(samples[i - 1], point)
-        const u = pathLength ? along / pathLength : 0
+        // A tap has no room for two tapers. Leave a small pinch of sand.
+        const pinch = (expression.aperture || expression.pitch) && end - start < 2
+        const u = pinch ? 0.5 : pathLength ? along / pathLength : 0
         point.pressure = Math.max(0, Math.min(1, profile(expression.pressure, u, pressure)))
+        if (expression.aperture) {
+          const opening = profile(expression.aperture, u, 1)
+          point.r = Math.min(point.r, Math.max(4, pathLength / 4)) * opening
+          if (!opening) point.pressure = 0
+        }
+        if (beats && !pinch) {
+          const phase = u * beats
+          const beat = Math.floor(phase)
+          // Close completely for half a beat. A repeating three-beat
+          // accent keeps the smaller drops distinct from the downbeat.
+          const pulse = Math.max(0, -Math.cos(phase * 2 * Math.PI))
+          point.r *= Math.sqrt(pulse) * [1, 0.62, 0.8][beat % 3]
+          point.pressure *= pulse
+        }
+        if (expression.gather) point.gather = true
         if (expression.angle?.length) bladeAxis = profile(expression.angle, u, 0)
       }
       point.touch = (expression ? point.pressure : pressure) * (grip === 'stream' ? 1 : 0.4 + 0.6 * Math.min(1, point.r / radius))
@@ -250,7 +277,9 @@ export function gestures(strokes: Stroke[]) {
       const a = samples[Math.max(start, i - 1)]
       const b = i === start && i < end ? samples[i + 1] : point
       const across = tip === 'rake' || (tool === 'palm' && expression)
-      const angle = across && bladeAxis !== undefined ? bladeAxis - Math.PI / 2 : Math.atan2(b.y - a.y, b.x - a.x)
+      const angle = across && bladeAxis !== undefined
+        ? bladeAxis - Math.PI / 2
+        : Math.atan2(b.y - a.y, b.x - a.x) + (expression?.skew ?? 0)
       const turn = across ? Math.PI : 2 * Math.PI
       point.heading = i === start ? angle : angle + turn * Math.round((a.heading - angle) / turn)
       if (expression) {

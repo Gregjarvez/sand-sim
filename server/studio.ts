@@ -80,7 +80,7 @@ story camera. speed only affects preview. export-speed sets the delivered pace (
 SANDS. scene.sands describes each mineral. On the lit glass one sand can go from a translucent glow to a deep shadow.
 The lamp shines through the sand, so thin sand shows the sand's colour tinted by the light. A light near the sand's
 own hue makes it vivid; an opposite hue mutes it towards brown or grey. Build form through depth, negative space,
-layered pours and lifts. Keep shadows and outlines in the same sand as the subject. A sunset skyline, for example, gets its silhouetted lamps from thicker pours. Let the glass glow through
+broad banks and bright cuts. Push existing sand into a useful shadow before asking for a fresh pour. Keep shadows and outlines in the same sand as the subject. A sunset skyline, for example, gets its silhouetted lamps from thicker pours. Let the glass glow through
 the sky. Avoid tracing the photo's colours or assigning dark sand to dark objects.
 
 PHOTO DRAWINGS. Propose artist only when a fitted PHOTO is attached and a new or revised drawing is wanted. It replaces

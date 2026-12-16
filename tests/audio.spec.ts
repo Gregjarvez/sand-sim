@@ -40,6 +40,11 @@ for (const monoOnly of [false, true]) {
         },
       ])
       const calls: number[][] = []
+      let sourceImpact = 0
+      function rms(track: Float32Array, start: number, end: number) {
+        const slice = track.subarray(start * 48000, end * 48000)
+        return Math.sqrt(slice.reduce((sum, s) => sum + s * s, 0) / slice.length)
+      }
       async function soundtrack(seconds: number, trim: number) {
         calls.push([seconds, trim])
         const mix = lightboxAudio(
@@ -53,6 +58,7 @@ for (const monoOnly of [false, true]) {
           seconds,
           trim,
         )
+        sourceImpact = rms(mix.getChannelData(0), 0.45, 0.65)
         return Array.from({ length: mix.numberOfChannels }, (_, i) => mix.getChannelData(i))
       }
       const render = (audio: boolean) =>
@@ -72,14 +78,13 @@ for (const monoOnly of [false, true]) {
       const decoder = new OfflineAudioContext(1, 1, 48000)
       const decoded = await decoder.decodeAudioData(await clip.arrayBuffer())
       function level(start: number, end: number, channel = 0) {
-        const track = decoded.getChannelData(channel)
-        const slice = track.subarray(start * 48000, end * 48000)
-        return Math.sqrt(slice.reduce((sum, s) => sum + s * s, 0) / slice.length)
+        return rms(decoded.getChannelData(channel), start, end)
       }
       return {
         calls,
         duration: decoded.duration,
         channels: decoded.numberOfChannels,
+        sourceImpact,
         impact: level(0.45, 0.65),
         gap: level(0.95, 1.35),
         line: level(1.7, 2.42),
@@ -91,8 +96,11 @@ for (const monoOnly of [false, true]) {
     expect(result.channels).toBe(monoOnly ? 1 : 2)
     if (!monoOnly) expect(result.line).toBeGreaterThan(1.2 * result.farSide)
     expect(result.duration).toBeCloseTo(4, 1)
-    expect(result.impact).toBeGreaterThan(0.0012)
-    expect(result.impact).toBeLessThan(0.0028)
+    // The sheet landing is deliberately softer than the falling stream.
+    // Both AAC layouts must retain the level sent to the encoder.
+    expect(result.sourceImpact).toBeGreaterThan(0.0008)
+    expect(result.sourceImpact).toBeLessThan(0.0028)
+    expect(Math.abs(result.impact / result.sourceImpact - 1)).toBeLessThan(0.05)
     expect(result.line).toBeGreaterThan(0.001)
     expect(result.line).toBeLessThan(0.006)
     expect(result.gap).toBeLessThan(0.001)

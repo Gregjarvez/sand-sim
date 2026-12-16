@@ -34,7 +34,7 @@ export function sweeps(samples: Samples, drawing = false) {
     function advance(a: Samples[number], b: Samples[number]) {
       if (tool === 'palm' && b.velocity !== undefined) {
         rollBlade(a, b, (from, to, u) => {
-          steps.push({ a: from, b: to, tool, pressure: to.pressure, angle: to.angle ?? 0, velocity: to.velocity })
+          steps.push({ a: from, b: to, tool, pressure: to.pressure, angle: to.angle ?? 0, velocity: to.velocity, gather: b.gather })
           times.push(a.t + (b.t - a.t) * u)
         })
         return

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { threeTools } from './fixtures/three-tools.ts'
 import { exportFilm, exportSound, tab } from './lightbox-ui.ts'
 
 async function open(page: Page, planar = true) {
@@ -331,12 +332,30 @@ test('the sleeve is the default and the metering wheel, feed and damping survive
   await expect(head).toHaveValue('wheel')
 })
 
-test('Crescent changes cartridges in real time and preview speed leaves the drawing clock alone', async ({
-  page,
-}) => {
+test('Crescent keeps a single fine nozzle through the moon and stars', async ({ page }) => {
   await open(page)
   await tab(page, 'draw')
   await page.locator('#crescent').click()
+  await page.locator('#position').fill('1')
+  const reveal = await imageHash(page)
+  await page.locator('#position').fill('0.38')
+  expect(await imageHash(page)).not.toBe(reveal)
+  await page.locator('#position').fill('1')
+  expect(await imageHash(page)).toBe(reveal)
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('sand-lightbox.2')!).strokes)
+  expect(saved[0].grip).toBe('stream')
+  expect(saved.slice(1).map((s: { points: number[][] }) => s.points)).toEqual(threeTools().slice(-2).map(s => s.points))
+})
+
+test('a saved three-tool study changes cartridges in real time and preview speed leaves the drawing clock alone', async ({
+  page,
+}) => {
+  await page.addInitScript(strokes => {
+    localStorage.setItem('sand-lightbox.2', JSON.stringify({ bare: true, strokes }))
+    localStorage.setItem('sand-lightbox.film.1', JSON.stringify({ camera: 'story', mechanism: 'pivot', machine: true }))
+  }, threeTools())
+  await open(page)
+  await page.locator('#position').fill('0')
   const runtime = 'MP4 · 20.0s · Story timing'
   await expect(page.locator('#runtime')).toHaveText(runtime)
   await page.locator('#speed').selectOption('0.5')

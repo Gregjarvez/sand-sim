@@ -633,6 +633,25 @@ export function pivotArm() {
   for (const x of [20, 41]) rod(actuator, x - 1, 0, 3, x + 1, 0, 3, 5.7, slate)
   box(actuator, 24, 0, 15, 5, 8, 22, copper, 1)
   const cartridges = new Map<Tool, T.Group>()
+  const wings: { tool: 'brush' | 'blade'; rail: T.Group; side: number; stage: number }[] = []
+  // A row of splayed tufts travels with each section of the brush.
+  // One draw per row, even at full extension.
+  const hair = material('#e5bd8e', 0.04, 0.88)
+  function bristles(parent: T.Group, count: number) {
+    const geom = geometry('bristle', () => new T.CylinderGeometry(1, 1.5, 15, 7).rotateX(pi / 2))
+    const row = new T.InstancedMesh(geom, hair, count)
+    const tuft = new T.Object3D()
+    for (let i = 0; i < count; i++) {
+      const u = i - (count - 1) / 2
+      tuft.position.set(u * 2.34, 0, 7.5)
+      tuft.rotation.y = -u * 0.016
+      tuft.updateMatrix()
+      row.setMatrixAt(i, tuft.matrix)
+      row.setColorAt(i, new T.Color(i % 3 ? '#f9d9b8' : '#ac7650'))
+    }
+    row.castShadow = row.receiveShadow = true
+    parent.add(row)
+  }
   const jaws = [-1, 1].map((side) => {
     const jaw = group(root)
     box(jaw, 0, 0, 33, 6, 17, 15, steel, 1)
@@ -661,11 +680,19 @@ export function pivotArm() {
     else if (tool === 'blade' || tool === 'brush') {
       box(part, 0, 0, 19, 48, 11, 10, brass, 2)
       if (tool === 'blade') box(part, 0, 0, 8, 47, 3, 16, steel, 1)
-      else
-        for (let i = -9; i <= 9; i++) {
-          const tuft = drum(part, i * 2.4, 0, 8, 1.7, 16, i % 3 ? copper : ceramic, 1.1, 7)
-          tuft.rotation.y = -i * 0.018
-        }
+      else bristles(part, 19)
+      // Three nested leaves slide out either side of the shoe. They
+      // overlap even at full reach and fold inside the 48 px cartridge.
+      for (const side of [-1, 1]) for (let stage = 1; stage <= 3; stage++) {
+        const rail = group(part, side * 4, side * (1.5 + 2.6 * stage), 0)
+        if (tool === 'blade') {
+          box(rail, 0, 0, 8, 39, 2.4, 13, steel, 0.65)
+          box(rail, 0, 0, 1.4, 39, 2.4, 2.8, rubber, 0.6)
+        } else bristles(rail, 16)
+        box(rail, 0, 0, 15, 39, 3, 4, stage === 3 ? edge : brass, 0.8)
+        drum(rail, side * 16, 0, 17.5, 1.15, 1.1, slate)
+        wings.push({ tool, rail, side, stage })
+      }
     } else if (tool === 'suction') {
       drum(part, 0, 0, 14, 10, 22, slate, 14)
       ring(part, 0, 0, 3, 11, 2.5, copper)
@@ -721,6 +748,13 @@ export function pivotArm() {
         part.position.set(seat.x, -seat.y, seat.z)
         part.rotation.z = 0
       }
+    }
+    // Deploy while lowering onto the glass. The width follows the same
+    // contact samples as the sand, including a seek in mid-turn.
+    const down = p.y >= 0 ? lock * clamp(1 - p.z / 46) : 0
+    const spread = clamp(p.r - 23.5, 0, 105) * down * down * (3 - 2 * down)
+    for (const { tool: name, rail, side, stage } of wings) {
+      rail.position.x = side * (4 + (name === tool ? stage * spread / 3 : 0))
     }
     nib.scale.setScalar(1)
     marble.scale.setScalar(1)

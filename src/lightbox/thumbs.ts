@@ -1,3 +1,5 @@
+import { bladeThickness } from '../engine/blade.ts'
+import { gestures } from './gesture.ts'
 import { height, width, type Stroke } from './sand.ts'
 
 // A small plan of a drawing for the example cards: light grooves through
@@ -24,7 +26,10 @@ export function paintThumb(canvas: HTMLCanvasElement, strokes: Stroke[], glass: 
   c.lineCap = c.lineJoin = 'round'
   for (const stroke of strokes) {
     const pour = stroke.action === 'pour'
-    const strength = Math.max(0.15, Math.min(1, stroke.pressure ?? 1))
+    const profile = stroke.expression?.pressure
+    const variable = stroke.expression?.aperture || stroke.expression?.pitch || stroke.expression?.gather
+    const peak = variable && profile?.length ? Math.max(...profile) : stroke.pressure ?? 1
+    const strength = Math.max(0.15, Math.min(1, peak))
     if (pour) {
       c.globalCompositeOperation = 'multiply'
       c.strokeStyle = c.fillStyle = `rgba(120, 78, 40, ${0.28 + 0.5 * strength})`
@@ -35,6 +40,30 @@ export function paintThumb(canvas: HTMLCanvasElement, strokes: Stroke[], glass: 
       c.strokeStyle = c.fillStyle = glass
         ? `rgba(255, 246, 226, ${0.4 + 0.5 * strength})`
         : `rgba(255, 228, 176, ${soft ? 0.22 : 1})`
+    }
+    if (variable) {
+      // Use the moving opening, including the dry follow-through. Fill
+      // the overlapping footprints together so the ink stays translucent.
+      c.beginPath()
+      for (const { x, y, r, gather, angle = 0 } of gestures([stroke]).samples) {
+        if (!r) continue
+        if (gather) {
+          // The thumbnail must leave standing the same island that the
+          // sliding blade rolls around during playback.
+          const pad = r * bladeThickness
+          const u = Math.cos(angle), v = Math.sin(angle)
+          const dx = u * (r - pad), dy = v * (r - pad)
+          c.moveTo(x + dx + v * pad, y + dy - u * pad)
+          c.arc(x + dx, y + dy, pad, angle - Math.PI / 2, angle + Math.PI / 2)
+          c.arc(x - dx, y - dy, pad, angle + Math.PI / 2, angle + 1.5 * Math.PI)
+          c.closePath()
+          continue
+        }
+        c.moveTo(x + r, y)
+        c.arc(x, y, r, 0, 2 * Math.PI)
+      }
+      c.fill()
+      continue
     }
     // Keep fine grooves visible at thumbnail size.
     const radius = Math.max(stroke.radius, 1.6 / k)

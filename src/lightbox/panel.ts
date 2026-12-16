@@ -1,4 +1,4 @@
-import { storyboardPage } from '../studio/storyboardPanel.ts'
+import { lengthOptions, storyboardPage } from '../studio/storyboardPanel.ts'
 import { modelFields } from '../studio/models.ts'
 import { foldSections } from './folds.ts'
 import { defaultHue, defaultTint } from './backlight.ts'
@@ -225,7 +225,10 @@ export function mountPanel() {
           ${card('river', 'Moon River', 'Stylus')}
           ${card('paris', 'Paris', 'Stylus')}
           ${card('valley', 'Valley', 'Layered pours')}
-          ${card('crescent', 'Crescent', 'Three tools')}
+          ${card('crescent', 'Crescent', 'Whip pour')}
+          ${card('breaker', 'The Breaker', 'Wave and spray')}
+          ${card('lotus', 'Still Water', 'Leaves and ripples')}
+          ${card('night-watch', 'Night Watch', 'Owl to cat')}
           ${card('performance', 'The Last Light', 'Three scenes')}
           <button class="card" id="previous" hidden><canvas class="thumb" data-thumb="previous" width="208" height="141"></canvas><span>Earlier drawing</span><small>Replay with grains</small></button>
         </div>
@@ -261,6 +264,7 @@ export function mountPanel() {
         <div class="field" id="gesture-field" hidden><label for="gesture">Gesture</label>
           <select id="gesture"><option value="">Manual</option></select>
         </div>
+        <p class="note" id="gesture-hint" hidden></p>
         <div class="field" id="contact-label"><label for="contact">Stroke</label>
           <select id="contact"><option value="pour" disabled>Pour sand</option><option value="lift" disabled>Lift sand</option><option value="finger" selected>Clear</option><option value="palm">Soft sweep</option><option value="blend">Blend</option></select>
         </div>
@@ -310,11 +314,16 @@ export function mountPanel() {
         <div class="field"><label for="image-mode">Method</label>
           <select id="image-mode">
             <option value="director">AI Director</option>
+            <option value="performance">Sand performance</option>
             <option value="ai">Local AI</option>
             <option value="classic">Classic</option>
           </select>
         </div>
-        <div class="field"><label for="image-palette">Sand palette</label>
+        <div id="image-performance" hidden>
+          <div class="field"><label for="image-pace">Scene length</label><select id="image-pace">${lengthOptions}</select></div>
+          <p class="note">A longer scene allows more detail. The strokes set the actual running time.</p>
+        </div>
+        <div class="field" id="image-sands"><label for="image-palette">Sand palette</label>
           <select id="image-palette">
             <option value="mono" selected>One sand · Stage</option>
             <option value="auto">AI · Optional accent</option>
@@ -399,7 +408,7 @@ export function mountPanel() {
             <input id="source-query" type="search" aria-label="Search free photos or paste an image link" placeholder="Search, or paste an image link" autocomplete="off">
             <button id="source-search" class="primary" type="submit">Search</button>
           </form>
-          <div id="source-style" class="segmented" role="group" aria-label="Search for" title="Drawings are line art, colouring pages, silhouettes and cartoons from Pixabay. Dark lines on white read best in sand">
+          <div id="source-style" class="segmented" role="group" aria-label="Search for" title="Drawings from Pixabay include clean outlines to pour and bright shapes to carve through shadow">
             <button type="button" data-style="photo" aria-pressed="true">Photos</button>
             <button type="button" data-style="art" aria-pressed="false">Drawings</button>
           </div>

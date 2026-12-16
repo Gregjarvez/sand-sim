@@ -560,7 +560,7 @@ export function storyboard(lightbox: Lightbox) {
     const way = scene.entrance ?? 'auto'
     get<HTMLSelectElement>('scene-entrance').value = way
     get('scene-entrance-note').textContent = !i ? 'The film opens on bare glass.' : {
-      auto: 'The AI Director chooses. Classic and Local AI carry the sand forward.',
+      auto: 'The arm reuses the sand and works around features shared by both pictures.',
       carry: 'The last picture is reshaped into this one.',
       isolate: 'Everything is cleared except one part of the last picture.',
       clear: 'The tray is swept empty first, like a new chapter.',

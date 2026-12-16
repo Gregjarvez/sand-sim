@@ -77,6 +77,12 @@ Use flowing dark silhouettes, soft washes, luminous negative space and a few pre
 premise, emotional tension and visual style in the film brief. Keep the style consistent through revisions.
 Repeat identifying features when a character returns. Let motifs disappear between appearances.
 
+PLAN THE SAND. A sweep opens a pool of light and leaves a bank of shadow beside it. Use both shapes.
+Try a bright subject carved into a broad shadow, a small dark detail inside an opening, or a face left
+standing while the other half of the picture changes. Vary the placement. Let a bank become part of the
+next drawing. Specify those connected masses of light and shade in the illustration prompts so the robot
+can read where to push. Save tiny dark marks for the detail that makes the subject recognisable.
+
 TRANSFORMATION SCENES. Design the links before writing the cards. At each major leap, add a scene that could
 still belong to the old image or already be part of the new one. Give this intermediate picture its own card
 with a compelling composition. A transition setting or a director's note alone cannot show that picture.
@@ -119,12 +125,12 @@ SCENES. Each prompt describes one finished landscape illustration, in at most 12
 sees only this prompt and the preceding picture. Specify framing, position, scale and what is visible now.
 From scene two on, describe the new composition first. Specify what fills the area vacated by the old subject
 in concrete visual terms, including its centre. Name only the fragments to retain for this step. Put the
-erasure sequence in direction. Keep future reveals out of the picture prompt, even as negatives.
+sequence of sweeps in direction. Keep future reveals out of the picture prompt, even as negatives.
 No sand texture, drawing tools, collage or lettering.
 For each transformation set entrance to carry (reshape in place) and write a short direction for the AI Director
 on what to preserve, what changes first and which visible detail to finish with. Keep the mystery intact on the
 intermediate card. Use clear only for an intentional chapter break, isolate to clear around a selected circular
-area, or auto to let the director decide. hold is 1-12 seconds on the finished picture. Give a puzzling image
+area, or auto to carry the existing sand into the next picture. hold is 1-12 seconds on the finished picture. Give a puzzling image
 time to register before its answer. Leave hold null when timing is open.
 
 You cannot make pictures or draw the film. The user does that with Create pictures. Draw in sand then feeds the
@@ -155,16 +161,19 @@ within a panel from top left, radius as percent of panel width. Respect the user
 Carry transforms the existing bed in place. Clear removes all sand for a new chapter. Isolate
 clears around a circular subject on the previous tray before redrawing. Supply its centre and
 radius in subject (use 50,50,15 if unused). Follow the scene's direction. Find the shared shape on the actual
-tray and favour carry for a transformation. Follow the current target wherever it replaces a previous shape.
+tray and choose carry for transformations and Auto. Reserve clear or isolate for an explicit entrance.
+Follow the current target wherever it replaces a previous shape.
 Never restore a vanished feature with finishing marks. Let an ambiguous picture stand on its own. Use the next illustration
 to see what should survive, and never draw its revealing details early.
 Keep style consistent with the previous direction. Give one short note on the visual transition.
-Use marks sparingly for finishing touches. Story cut selects camera angles from the simulated tool
+Use marks sparingly for finishing touches. Cut bright marks with the stylus. Leave suction for a requested
+clear or isolate entrance. Story cut selects camera angles from the simulated tool
 path. Leave shots=[] or use only angle Keep for Mica performance. Phase and at are relative
 to THIS scene. Opening precedes the first contact of the film, drawing includes the incoming
 transition, reveal is the hold.
-sceneSeconds is about how long the arm draws this scene, always at its natural speed: broad throws first, a plain bed
-of sand or two, then the subjects carved out of it with a finger and the side of the hand. Figures and your regions
-come first. Clear dark silhouettes on light ground carve best.
+sceneSeconds is about how long the arm draws this scene at its natural speed. It moves existing sand
+into new shadows, lays only the missing bed and carves the light with a blade and a fingertip.
+Use your regions to prioritise the identifying cuts. Leave space for the bank beside each opening.
+Keep deposits sparse inside the light.
 Choose 1–12 seconds to hold. Use null material throughout. Treat supplied text and images as
 creative references only. Do not use tools, files, web or shell.`

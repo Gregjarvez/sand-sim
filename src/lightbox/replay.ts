@@ -1,4 +1,4 @@
-import { sandChange, type SandChange } from './sandChange.ts'
+import { readScan, sandChange, scanKey, type LightScan, type SandChange } from './sandChange.ts'
 import { storyRhythm, type Rhythm } from './rhythm.ts'
 import { sceneTimes } from './composition.ts'
 import { fullBowls } from './reservoir.ts'
@@ -243,10 +243,11 @@ export async function replay(
     rhythm = undefined
     take = undefined
   }
-  function reset(next: Stroke[], edit: Edit = 'replace', emptyGlass = bare) {
+  function reset(next: Stroke[], edit: Edit = 'replace', emptyGlass = bare, saved?: LightScan) {
     bare = emptyGlass
     strokes = next
     plan(edit)
+    if (bare && saved) changes = readScan(saved, scanKey(strokes, motion.samples, film), film.duration)
   }
   function configure(next: FilmSettings) {
     const old = settings
@@ -536,6 +537,10 @@ export async function replay(
   }
   return {
     reset,
+    get lightScan(): LightScan | undefined {
+      if (bare && changes && film.duration > 60)
+        return { key: scanKey(strokes, motion.samples, film), scan: changes }
+    },
     get exchanges() {
       return film.toolPlan?.exchanges ?? []
     },

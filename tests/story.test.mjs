@@ -5,7 +5,7 @@ import { aim, inFrame } from '../src/lightbox/camera.ts'
 import { dock, schedule } from '../src/lightbox/changer.ts'
 import { wheelOffset } from '../src/lightbox/dispenser.ts'
 import { scoutPerformance } from '../src/lightbox/scout.ts'
-import { crescent } from '../src/lightbox/crescent.ts'
+import { threeTools } from './fixtures/three-tools.ts'
 import { framing } from '../src/lightbox/framing.ts'
 import { gestures } from '../src/lightbox/gesture.ts'
 import { pivotPath, pourHeight } from '../src/lightbox/pivot.ts'
@@ -15,8 +15,8 @@ import { storyRhythm } from '../src/lightbox/rhythm.ts'
 import { sandChange } from '../src/lightbox/sandChange.ts'
 import { storyTime } from '../src/lightbox/storyTime.ts'
 
-test('Crescent keeps the same work inserts without Mica and holds wide through subsequent swaps', () => {
-  const motion = gestures(crescent())
+test('The three-tool study keeps the same work inserts without Mica and holds wide through subsequent swaps', () => {
+  const motion = gestures(threeTools())
   const rack = schedule(motion.samples, 'wheel', pourHeight)
   const clock = timeline(motion, false, true, 1, rack)
   const path = pivotPath(motion.samples, clock, { head: 'wheel', elbow: 'right', clearance: 14 })
@@ -304,8 +304,8 @@ test('multi-tool built-in drawings intersperse nozzle Detail close-ups across na
   }
 })
 
-test('Crescent follows visible sand, keeps the reveal and lets Mica react without freezing the wrist', () => {
-  const motion = gestures(crescent())
+test('The three-tool study follows visible sand, keeps the reveal and lets Mica react without freezing the wrist', () => {
+  const motion = gestures(threeTools())
   const rack = schedule(motion.samples, 'sleeve', pourHeight)
   const clock = timeline(motion, false, true, 1, rack)
   const path = pivotPath(motion.samples, clock, { head: 'sleeve', scout: true, elbow: 'right', clearance: 14 })
