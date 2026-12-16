@@ -2,7 +2,7 @@
 
 A local browser tool for sand-art films. A drawing machine works a backlit 58 × 39 cm tray, filmed upright for TikTok, Reels and Shorts or across for YouTube. Only the film and its soundtrack appear in the exported video.
 
-Read [What makes sand art worth watching?](docs/sand-art-direction.md) for timecoded examples from two performances, robot techniques and a storyboard for turning recognisable images into a continuous sand film.
+Read [What makes sand art worth watching?](docs/sand-art-direction.md) for timecoded studies of Karin Ito, Kseniya Simonova and Anna Strelkova, techniques for the robot and worked storyboards.
 
 ## Open Sand Studio
 
@@ -76,7 +76,9 @@ The library is a folder on this computer, `~/.sand-studio/compositions`, with on
 
 For **Plan with AI**, the story alone is enough. Try “A child grows up waiting for the same robin to return each spring.” Studio AI starts with images that evoke the feeling. A dark curve might survive when a bird disappears. Only in the next picture do we see it as a closed eyelid. A shadow beneath the lashes might lead us somewhere else entirely. If you mention a film, Studio AI takes inspiration from its mood or central idea. Name any characters, events or ending you want to keep.
 
-The planner keeps the illustration style and recurring features in the film brief and gives transformations their own scene cards. It uses a written description of the [watch sequence in Anna Strelkova’s sand art love story](https://www.youtube.com/watch?v=JLJiYl06oX8&t=160s) as an example. You can specify a different style or a scene count, which includes the transformation cards.
+The planner keeps the illustration style and recurring features in the film brief. It uses [written studies of the artists’ gestures and timing](docs/sand-art-direction.md#watch-how-the-picture-changes) and the [watch sequence in Anna Strelkova’s sand art love story](https://www.youtube.com/watch?v=JLJiYl06oX8&t=160s). The videos stay out of model requests. In the planner’s [worked example](docs/sand-art-direction.md#the-dry-place), a leaf becomes a shelter. Only the last picture shows whose wing it is.
+
+Tell Studio AI how many pictures you want. That total includes the moments when a shape can still mean two things. In a two-picture film the first picture can do both jobs. To slow down a change on an existing board, try “Keep the number of scenes. In scene 3 let the first new shape appear while the old outline still reads. Save the detail that explains it for scene 4.”
 
 Each transition can keep a different part of the drawing. For example, when the rings of a black hole become tree rings, the curves can stay while solid wood fills the centre. A crack in the wood can then guide the eye towards the bark. When revising a card, describe what fills the space where the old subject used to be. Put the order of the changes in the scene’s direction for the AI Director.
 
@@ -102,7 +104,9 @@ Renaming scenes or changing holds updates the finished film without drawing it a
 
 #### Stylised strokes
 
-**Stylised strokes** on the library page works without pictures. Select an **AI example** to preview it locally. In *The Shape of Sound*, a drop becomes a bead on a vibrating string, then the breast of a bird. *The Flower Sees* was generated from two reference drawings. The centre of a flower becomes a pupil.
+**Stylised strokes** on the library page works without pictures. Select an **AI example** to preview it locally. Try *When the Lantern Stilled*, a model-generated score refined on the simulated tray. A lantern swings in a fishing hut. As the water rises, its light becomes a fishing float and then a fish’s eye. Watch the lower wave under the float. Its curve is already drawing the belly of the fish.
+
+In *The Shape of Sound*, a drop becomes a bead on a vibrating string, then the breast of a bird. *The Flower Sees* was generated from two reference drawings. The centre of a flower becomes a pupil.
 
 For a new performance, run the dev server and sign in to Codex CLI or Claude Code CLI. Choose **Conceptual** for a story driven by a changing symbol or **Abstract** for rhythm, geometry and negative space. Enter an idea, add up to four reference images, or do both. Try “An eclipse becomes a clock, then a seed. Keep the first two scenes quiet and let the last one burst open.”
 

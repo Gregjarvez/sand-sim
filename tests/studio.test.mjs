@@ -76,6 +76,9 @@ for (const provider of ['codex', 'claude']) {
       assert.ok(choices.includes('light-hue'))
       assert.ok(!choices.includes('pour') && !choices.includes('feed'))
       assert.match(input, /GENERATE\./)
+      assert.match(input, /small late region/)
+      assert.match(input, /held back and drawn through every pass/)
+      assert.doesNotMatch(input, /The Dry Place|storyboard canvas/)
       if (provider === 'codex') {
         await writeFile(join(directory, 'result.json'), JSON.stringify(output))
         return ''

@@ -15,20 +15,22 @@ test('the local AI examples preview without a request, apply as one edit and res
   for (const [i, score] of examples.entries()) {
     await page.locator('#artist-example').selectOption(String(i))
     await expect(page.locator('#artist-preview canvas')).toHaveCount(score.scenes.length, { timeout: 15000 })
+    await expect(page.locator('#artist-preview figcaption')).toContainText(score.scenes.map(s => s.meaning))
     await expect(title).toHaveText(initial)
   }
   expect(requests).toBe(0)
+  const selected = examples.at(-1)!
   await page.locator('#artist-apply').click()
-  await expect(title).toHaveText(examples[1].title)
+  await expect(title).toHaveText(selected.title)
   await expect(page.locator('#storyboard')).toBeHidden()
-  await expect(page.locator('#film-shelf .composition')).toContainText(examples[1].title)
+  await expect(page.locator('#film-shelf .composition')).toContainText(selected.title)
   await expect(page.locator('#format-chip')).toContainText('16:9')
   await page.locator('#undo').click()
   await expect(title).toHaveText(initial)
   await page.locator('#redo').click()
   await page.reload()
-  await expect(title).toHaveText(examples[1].title)
-  await expect(page.locator('#scene-list button')).toHaveCount(2)
+  await expect(title).toHaveText(selected.title)
+  await expect(page.locator('#scene-list button')).toHaveCount(selected.scenes.length)
 })
 
 test('prompt, reference sheet, invalid replies and cancellation leave the open film intact until apply', async ({ page }) => {
