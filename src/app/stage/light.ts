@@ -1,6 +1,6 @@
 import type { GlowSource } from '../../replay/glow.ts'
 import { backlight, diffuser } from '../../sand/backlight.ts'
-import { button, get, input, select, updateRange } from '../dom.ts'
+import { button, get, input, select, showPercent, updateRange } from '../dom.ts'
 import type { Choices, Editor, LightControls } from '../editor.ts'
 
 // Read the lamp from its dial and paint the dial with it.
@@ -59,14 +59,9 @@ export function tableLight(
   // Local light: strength and pool size relight the same plan.
   for (const id of ['glow-strength', 'glow-pool']) {
     const range = input(id)
-    const label = range.parentElement!.querySelector('output')!
-    const sync = () => {
-      updateRange(range)
-      label.textContent = range.value + '%'
-    }
-    sync()
+    showPercent(range)
     range.oninput = () => {
-      sync()
+      showPercent(range)
       art.configure(settings.read())
       editor.playback.draw(editor.playback.position)
     }

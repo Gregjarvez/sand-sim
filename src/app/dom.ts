@@ -22,6 +22,12 @@ export function updateRange(range: HTMLInputElement) {
   )
 }
 
+// The same for a slider in percent, with its label.
+export function showPercent(range: HTMLInputElement) {
+  updateRange(range)
+  range.parentElement!.querySelector('output')!.textContent = range.value + '%'
+}
+
 // Tell the user something. shell/status.ts shows it as a toast.
 export const say = (text: string) => { get('status').textContent = text }
 

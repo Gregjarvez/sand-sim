@@ -6,7 +6,7 @@ import type { Guidance } from '../../photo/guidance.ts'
 import { cols, rows } from '../../photo/photo.ts'
 import type { PhotoPalette } from '../../photo/region.ts'
 import type { Stroke } from '../../sand/sand.ts'
-import { button, get, input, select, updateRange } from '../dom.ts'
+import { button, get, input, select, showPercent } from '../dom.ts'
 import type { Editor, PhotoToSand } from '../editor.ts'
 import { drawPhoto } from './drawPhoto.ts'
 import { fitPhoto, paintGuidance, upright } from './fitting.ts'
@@ -178,14 +178,9 @@ export function photoToSand(
 
   provider.addEventListener('change', describe)
   for (const range of document.querySelectorAll<HTMLInputElement>('#image-tools input[type=range]')) {
-    const label = range.parentElement!.querySelector('output')!
-    const sync = () => {
-      updateRange(range)
-      label.textContent = range.value + '%'
-    }
-    sync()
+    showPercent(range)
     range.oninput = () => {
-      sync()
+      showPercent(range)
       if (range.id === 'image-crop') prepare()
       changed()
     }
