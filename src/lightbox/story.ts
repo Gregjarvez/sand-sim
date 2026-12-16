@@ -40,6 +40,8 @@ export type Marker = {
   // Seconds to glide back into the Story camera after an insert. Unlike
   // blend, it leaves the shot on that camera.
   rejoin?: number
+  // Adaptive shots follow the glass unless an explicit speed is set.
+  adaptive?: boolean
   speed?: number
   volume?: number
   hue?: number
@@ -80,6 +82,7 @@ export function readStory(data?: Story): Story {
         angles.includes(m.name) &&
         (m.insert === undefined || (Object.hasOwn(inserts, m.insert) && inserts[m.insert] === m.name)) &&
         (m.acting === undefined || validBeats(m.acting)) &&
+        (m.adaptive === undefined || typeof m.adaptive === 'boolean') &&
         (m.continuous === undefined || typeof m.continuous === 'boolean') &&
         (m.pip === undefined || Object.hasOwn(reactions, m.pip)) &&
         Number.isFinite(m.start) &&
@@ -325,7 +328,9 @@ export function direct(
         Math.floor(clamp(p.x / width, 0, 0.999) * columns)
       return attention[tile] / 255
     }, variation)
-    if (path.scout) directPip(cut, path, clock, rate, variation)
+    // Keep the opening and chapter holds at their original lengths.
+    for (const shot of cut)
+      if (shot.start >= firstContact / duration && shot.name !== 'Reveal') shot.adaptive = true
     return cut
   }
 

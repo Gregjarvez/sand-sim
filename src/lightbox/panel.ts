@@ -583,6 +583,7 @@ export function mountPanel() {
         <details class="story-effects">
           <summary>Speed, sound and light</summary>
           <div class="field"><label for="marker-speed">Shot speed</label><select id="marker-speed">
+            <option value="auto">Adaptive</option>
             <option value="0.5">½×</option><option value="0.75">¾×</option><option value="1">Natural</option><option value="1.5">1.5×</option><option value="2">2×</option>
           </select></div>
           <div class="field slider"><label for="marker-volume">Sound level</label><output></output><input type="range" min="0" max="100" id="marker-volume"></div>

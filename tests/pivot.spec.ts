@@ -93,6 +93,8 @@ for (const planar of [true, false])
       await page.locator('#size').fill('26')
       await tab(page, 'camera')
       await page.locator('#camera').selectOption('follow')
+      // Follow opens at 52% of the source. Story's scrubber uses screen time.
+      await page.locator('#position').fill('0.52')
       const rake = await imageHash(page)
       await page.reload()
       await expect(page.locator('body.art main:not([inert])')).toBeVisible()
@@ -173,9 +175,9 @@ test('autoplay, repeat and stepping use the film clock and keep the drawing inta
   await expect(page.locator('#undo')).toBeDisabled()
   await page.keyboard.press('Home')
   await page.keyboard.press('ArrowRight')
-  expect(await progress()).toBeCloseTo(1 / (60 * 16.7515), 5)
+  expect(await progress()).toBeCloseTo(1 / (60 * 18.2206), 5)
   await page.keyboard.press('Shift+ArrowRight')
-  expect(await progress()).toBeCloseTo(61 / (60 * 16.7515), 5)
+  expect(await progress()).toBeCloseTo(61 / (60 * 18.2206), 5)
   await position.fill('0.997')
   await play.click()
   await expect.poll(progress).toBeLessThan(0.5)
@@ -202,8 +204,10 @@ test('exporting from a lifted inspection produces the selected film camera and t
   await page.locator('#head').selectOption('wheel')
   await exportSound(page, false)
   await page.locator('#position').fill('0.5')
-  // Include Mica's performance holds in the screen time.
-  const [moment, runtime] = (await page.locator('#clock').innerText()).split(' / ').map(parseFloat)
+  // Use the exact fraction for seeking. The visible clock rounds to tenths,
+  // which can be several frames away on a fast pass.
+  const runtime = parseFloat((await page.locator('#clock').innerText()).split(' / ')[1])
+  const fraction = Number(await page.locator('#position').inputValue())
   const snapshot = async (selector = '.paper canvas') =>
     page.locator(selector).evaluate((canvas: HTMLCanvasElement) => {
       const target = document.createElement('canvas')
@@ -231,7 +235,7 @@ test('exporting from a lifted inspection produces the selected film camera and t
     document.body.appendChild(input)
   })
   await page.locator('#movie-test').setInputFiles(await file.path())
-  const movie = await page.evaluate(async (moment) => {
+  const movie = await page.evaluate(async (fraction) => {
     const f = document.querySelector<HTMLInputElement>('#movie-test')!.files![0]
     const video = document.createElement('video')
     const url = URL.createObjectURL(f)
@@ -244,7 +248,8 @@ test('exporting from a lifted inspection produces the selected film camera and t
       await new Promise((resolve, reject) => {
         video.onseeked = resolve
         video.onerror = reject
-        video.currentTime = moment
+        // Seek inside the frame so timestamp rounding cannot select its predecessor.
+        video.currentTime = (Math.round(video.duration * fraction * 60) + 0.5) / 60
       })
       const canvas = document.createElement('canvas')
       canvas.id = 'decoded'
@@ -257,7 +262,7 @@ test('exporting from a lifted inspection produces the selected film camera and t
     } finally {
       URL.revokeObjectURL(url)
     }
-  }, moment)
+  }, fraction)
   expect(movie).toMatchObject({ width: 1080, height: 1920 })
   expect(Math.abs(movie.duration - runtime)).toBeLessThan(0.1)
   const actual = await snapshot('#decoded')
@@ -332,7 +337,7 @@ test('Crescent changes cartridges in real time and preview speed leaves the draw
   await open(page)
   await tab(page, 'draw')
   await page.locator('#crescent').click()
-  const runtime = 'MP4 · 27.2s · Story timing'
+  const runtime = 'MP4 · 20.0s · Story timing'
   await expect(page.locator('#runtime')).toHaveText(runtime)
   await page.locator('#speed').selectOption('0.5')
   await tab(page, 'stage')
