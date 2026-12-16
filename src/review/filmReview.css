@@ -41,6 +41,7 @@
 #timeline-play svg {
   fill: currentColor;
 }
+#timeline-title, #timeline-clock { white-space: nowrap; }
 #timeline-clock, #timeline-evidence button {
   font: 12px var(--mono);
 }
@@ -154,6 +155,11 @@
   #timeline-workspace { grid-template-columns: minmax(0, 1fr); }
   #timeline-movie { height: 34dvh; }
   #timeline-shot { display: none; }
+  #timeline-jump { margin-left: auto; }
+  #timeline-controls .bordered, #timeline-play { padding: 0 8px; }
+  #timeline-play { min-width: 66px; }
+  #timeline-controls { gap: 2px; }
+  #timeline-clock { font-size: 11px; }
   #timeline-screen { padding: 10px; }
   #timeline-moments { max-height: 19dvh; }
   #timeline-sidebar { padding: 12px; border-left: none; }

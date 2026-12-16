@@ -19,7 +19,7 @@ type Look = {
 // saved settings and the AI Director still read it. The buttons mirror it.
 export function choice(select: HTMLSelectElement, { names = {}, art = {}, tips = {}, layout = 'row' }: Look = {}) {
   const group = document.createElement('div')
-  group.className = 'choice ' + layout
+  group.className = layout === 'row' ? 'options' : 'options ' + layout
   group.setAttribute('role', 'radiogroup')
   const label = select.labels?.[0]
   const name = select.getAttribute('aria-label') ?? label?.textContent?.trim() ?? ''

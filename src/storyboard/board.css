@@ -363,8 +363,10 @@
 /* Stylised strokes */
 #strokes-dialog { width: min(600px, 94vw); }
 #strokes-dialog #ai-artist { display: grid; gap: 12px; padding: 0 20px 16px; }
-#artist-fields { display: grid; gap: 12px; }
+#artist-fields { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
 #strokes-dialog .field { min-height: 32px; margin: 0; }
+#strokes-dialog .field > label { margin: 0; }
+#strokes-dialog #artist-example { flex: 0 1 160px; min-width: 0; }
 #strokes-dialog .note { margin: 0; font-size: 12px; line-height: 1.5; color: var(--muted); }
 #strokes-dialog .row { gap: 8px; }
 #strokes-dialog .bordered svg, #strokes-dialog .primary svg { width: 15px; height: 15px; }
