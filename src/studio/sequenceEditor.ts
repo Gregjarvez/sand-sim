@@ -1,3 +1,4 @@
+import { rehearsalChecks } from './autoReview.ts'
 import { examples } from './sequenceExamples.ts'
 import { requestStudio } from './client.ts'
 import { compileSequence, sequencePlan, type SequencePlan } from './sequence.ts'
@@ -26,7 +27,7 @@ export const sequencePanel = `
       </div>
       <img id="artist-sheet" alt="Reference images in scene order" hidden>
       ${modelPair}
-      <p class="note">Generate sends your idea and the reference sheet to the selected provider. Review the sand before you draw it.</p>
+      <p class="note">Generate sends your idea and the reference sheet to the selected provider. When enabled, Jev checks each sand preview and the Director reviews flags.</p>
       <button id="artist-generate" class="primary">Generate composition</button>
     </fieldset>
     <button class="wide" id="artist-cancel" hidden>Cancel</button>
@@ -56,7 +57,8 @@ async function sheet(files: File[]) {
 
 // Work on a separate, continuous bed so even an abandoned proposal leaves
 // the open film and its history untouched. Yield between batches of grains.
-export async function previewScenes(strokes: Stroke[], signal: AbortSignal, captions?: string[]) {
+export async function previewScenes(strokes: Stroke[], signal: AbortSignal, captions?: string[],
+  check?: Awaited<ReturnType<typeof rehearsalChecks>>) {
   const bed = sand(bareSeed())
   const cards = document.createDocumentFragment()
   let start = 0
@@ -80,7 +82,10 @@ export async function previewScenes(strokes: Stroke[], signal: AbortSignal, capt
       canvas.height = 462
       canvas.getContext('2d')!.drawImage(bed.canvas, 0, 0, canvas.width, canvas.height)
       const caption = document.createElement('figcaption')
-      caption.textContent = captions?.[index] ?? ''
+      const meaning = captions?.[index] ?? ''
+      const review = await check?.(index, canvas, meaning || scene.title)
+      signal.throwIfAborted()
+      caption.textContent = [meaning, review].filter(Boolean).join(' · ')
       const label = document.createElement('strong')
       label.textContent = (index + 1) + ' · ' + scene.title
       card.append(canvas, label)
@@ -173,7 +178,10 @@ export function sequenceEditor(apply: (marks: Stroke[], title: string, still?: H
       if (!result.success) throw Error('Invalid composition. Try a shorter idea.')
       status.textContent = 'Simulating the scene transitions…'
       const strokes = compileSequence(result.data)
-      const cards = await previewScenes(strokes, signal, result.data.scenes.map(s => s.meaning))
+      const check = sample ? undefined : await rehearsalChecks(signal, (index, stage) => {
+        status.textContent = stage + ' · Scene ' + (index + 1)
+      })
+      const cards = await previewScenes(strokes, signal, result.data.scenes.map(s => s.meaning), check)
       signal.throwIfAborted()
       proposal = { strokes, title: result.data.title }
       status.textContent = result.data.title + ' · ' + result.data.scenes.length + ' scenes · ' + strokes.length + ' gestures'

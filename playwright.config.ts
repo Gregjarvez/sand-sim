@@ -15,7 +15,7 @@ export default defineConfig({
   webServer: {
     command: 'npm run dev -- --port 5193 --strictPort',
     url: 'http://127.0.0.1:5193',
-    // Never the real library.
-    env: { SAND_STUDIO_LIBRARY: 'test-results/library' },
+    // Tests use an isolated library and mock automatic Jev checks explicitly.
+    env: { SAND_STUDIO_LIBRARY: 'test-results/library', SAND_STUDIO_JEV_AUTO: 'off' },
   },
 })

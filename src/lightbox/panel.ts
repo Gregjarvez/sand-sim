@@ -148,7 +148,7 @@ export function mountPanel() {
       <span id="mode" class="mode" hidden></span>
       <div class="spacer"></div>
       <div class="toolgroup" role="group" aria-label="Preview">
-        <button id="film-review" title="Review the film locally" aria-label="Review film"><i data-lucide="scan-search"></i><span>Review</span></button>
+        <button id="film-review" title="Scan the film. When configured, Jev also checks rendered frames with TypeSafe." aria-label="Review film"><i data-lucide="scan-search"></i><span>Review</span></button>
         <button id="guides" aria-pressed="false" title="Safe zones and crops (G)"><i data-lucide="scan"></i><span>Guides</span></button>
         <button id="still" title="Save this frame as PNG (S)"><i data-lucide="camera"></i><span>Still</span></button>
         <button id="focus" aria-pressed="false" title="Film only (F)" aria-label="Film only">
@@ -667,15 +667,27 @@ export function mountPanel() {
       </div>
     </div>
     <div id="timeline-sidebar">
-      <h2 id="timeline-summary"></h2>
-      <div id="timeline-moments"></div>
-      <div id="timeline-detail" hidden>
-        <p id="timeline-reason"></p>
-        <div id="timeline-evidence"></div>
-        <button id="timeline-area" aria-pressed="false" hidden>Show measured area</button>
-        <button id="timeline-loop" class="bordered" aria-pressed="false">Loop passage</button>
-        <button id="timeline-keep" class="bordered">Keep as is</button>
+      <div id="timeline-tabs" class="segmented" role="group" aria-label="Review mode">
+        <button id="timeline-local-tab" aria-pressed="true">Local</button>
+        <button id="timeline-scene-tab" aria-pressed="false">Scene check</button>
+        <button id="timeline-blind-tab" aria-pressed="false">Blind read</button>
       </div>
+      <div id="timeline-auto" hidden>
+        <span id="timeline-auto-status" role="status"></span>
+        <button class="link" id="timeline-auto-stop">Stop Jev</button>
+      </div>
+      <div id="timeline-local">
+        <h2 id="timeline-summary"></h2>
+        <div id="timeline-moments"></div>
+        <div id="timeline-detail" hidden>
+          <p id="timeline-reason"></p>
+          <div id="timeline-evidence"></div>
+          <button id="timeline-area" aria-pressed="false" hidden>Show measured area</button>
+          <button id="timeline-loop" class="bordered" aria-pressed="false">Loop passage</button>
+          <button id="timeline-keep" class="bordered">Keep as is</button>
+        </div>
+      </div>
+      <div id="timeline-vision" hidden></div>
       <button id="timeline-jump" class="wide bordered">Open frame in editor</button>
     </div>
   </div>

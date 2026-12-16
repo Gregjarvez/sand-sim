@@ -142,7 +142,7 @@ export function compileSequence(plan: SequencePlan) {
     }
     result.push(...marks)
     const last = result.length - 1
-    result = finishScene(result, scene.title, scene.hold, last, title)
+    result = finishScene(result, scene.title, scene.hold, last, title, { required: scene.meaning })
   }
   return result
 }

@@ -5,7 +5,8 @@ import type { Contact } from './gesture.ts'
 // A scene ends on a real stroke. Its timing follows refills, tool changes
 // and machine settings. No extra bed, bitmap or scene clock is required.
 // The first stroke names the film and the library composition it came from.
-type Mark = Stroke & { scene?: string; sceneSubject?: Subject; composition?: string; board?: string }
+export type SceneBrief = { required: string; unwanted?: string }
+type Mark = Stroke & { brief?: SceneBrief; scene?: string; sceneSubject?: Subject; composition?: string; board?: string }
 export type Scene = { title: string; end: number; hold: number }
 export function scenes(strokes: Mark[]): Scene[] {
   const result: Scene[] = []
@@ -23,21 +24,26 @@ export const compositionId = (strokes: Mark[]) => strokes[0]?.board
 
 // Give a finished film its library id and current titles and holds. The
 // strokes stay the same, so renaming a scene never needs a new drawing.
-export function labelFilm(strokes: Mark[], id: string | undefined, name: string, parts: { title: string; hold: number }[] = []): Stroke[] {
+export function labelFilm(strokes: Mark[], id: string | undefined, name: string, parts: { title: string; hold: number; prompt?: string }[] = []): Stroke[] {
   let result: Mark[] = strokes.slice()
   if (!result.length) return result
   const list = scenes(strokes)
   if (list.length === parts.length)
-    list.forEach(({ end }, i) => { result = finishScene(result, parts[i].title, parts[i].hold, end) })
+    list.forEach(({ end }, i) => {
+      const { title, hold, prompt } = parts[i]
+      result = finishScene(result, title, hold, end)
+      if (prompt !== undefined) result[end].brief = prompt.trim() ? { required: prompt.trim() } : undefined
+    })
   result[0] = { ...result[0], composition: name.trim().slice(0, 48) || 'My composition', board: id }
   return result
 }
 
-export function finishScene(strokes: Mark[], title: string, hold = 3, end = strokes.length - 1, name = 'My composition'): Stroke[] {
+export function finishScene(strokes: Mark[], title: string, hold = 3, end = strokes.length - 1, name = 'My composition', brief?: SceneBrief): Stroke[] {
   if (!strokes[end]?.points.length) return strokes
   const next = strokes.slice()
   next[0] = { ...next[0], composition: compositionTitle(next) ?? name }
   next[end] = { ...next[end], scene: title.trim().slice(0, 48) || 'Untitled', hold: Math.max(1, Math.min(12, hold)) }
+  if (brief) next[end].brief = brief
   return next
 }
 
@@ -49,11 +55,11 @@ export function appendScene(previous: Stroke[], marks: Stroke[], title?: string)
   return finishScene(current.concat(marks), title ?? 'Scene ' + (scenes(current).length + 1))
 }
 
-export function compose(name: string, parts: { title: string; strokes: Stroke[]; subject?: Subject }[]) {
+export function compose(name: string, parts: { title: string; strokes: Stroke[]; subject?: Subject; brief?: SceneBrief }[]) {
   let result: Mark[] = []
   for (const part of parts) {
     if (!part.strokes.length) continue
-    result = finishScene(result.concat(part.strokes), part.title, 4, result.length + part.strokes.length - 1, name)
+    result = finishScene(result.concat(part.strokes), part.title, 4, result.length + part.strokes.length - 1, name, part.brief)
     if (part.subject) result[result.length - 1].sceneSubject = part.subject
   }
   return result
@@ -74,6 +80,6 @@ export function sceneTimes(strokes: Mark[], samples: Contact[], first: number, d
     const until = next ? first + next.t : duration
     const from = Math.min(until, first + (last.parkedAt ?? (last.t + 0.35)))
     const reveal = next ? Math.min(until, from + scene.hold / 2) / duration : 1
-    return { ...scene, subject: strokes[scene.end].sceneSubject, from: from / duration, until: until / duration, reveal }
+    return { ...scene, brief: strokes[scene.end].brief, subject: strokes[scene.end].sceneSubject, from: from / duration, until: until / duration, reveal }
   })
 }

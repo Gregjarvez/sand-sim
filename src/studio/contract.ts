@@ -119,6 +119,7 @@ export const brief = z
     pictureModel: z.enum(pictureModelIds).optional(),
     intent: z.enum(['generate', 'compose', 'board', 'illustrate', 'direct']).optional(),
     attachment: z.enum(['none', 'photo', 'review']),
+    frameOnly: z.literal(true).optional(),
     image: z
       .string()
       .max(900000)
@@ -128,6 +129,7 @@ export const brief = z
   .strict()
   // Only a review of rendered rushes has no other intent.
   .refine((v) => Boolean(v.intent) !== (v.attachment === 'review'))
+  .refine((v) => !v.frameOnly || (v.attachment === 'review' && !v.history.length))
   .refine((v) => v.intent !== 'direct' || (v.attachment === 'photo' && !v.history.length))
   .refine((v) => v.intent !== 'generate' || v.attachment === 'photo')
   .refine((v) => !['compose', 'board', 'illustrate'].includes(v.intent ?? '') || v.attachment === 'photo' || v.attachment === 'none')
