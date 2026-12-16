@@ -33,7 +33,7 @@ test('local bridge rejects foreign origins and malformed requests before provide
     data: { provider: 'claude', model: 'claude-unlisted', history: [], question: 'Hi', scene: '{}', intent: 'board', attachment: 'none' },
   })
   expect(unknown.status()).toBe(400)
-  expect((await unknown.json()).error).toContain('Choose a model')
+  expect((await unknown.json()).error).toContain('not available from Claude')
   // The model list needs the Studio header, which other sites cannot send.
   expect((await request.get('/api/studio/models')).status()).toBe(403)
   const list = await (await request.get('/api/studio/models', { headers: { 'x-sand-studio': 'chat' } })).json()

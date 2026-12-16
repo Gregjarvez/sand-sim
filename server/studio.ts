@@ -492,7 +492,7 @@ export async function studio(req: IncomingMessage, res: ServerResponse) {
     return send(400, { error: 'Check your message and attachment.' })
   }
   if (request.model && !(await models())[request.provider].some((m) => m.id === request.model))
-    return send(400, { error: 'That model is not available from ' + request.provider + '. Pick another.' })
+    return send(400, { error: 'That model is not available from ' + (request.provider === 'claude' ? 'Claude' : 'Codex') + '. Pick another.' })
   const lane = request.intent === 'illustrate' ? 'pictures' : 'cli'
   if (busy.has(lane)) return send(429, { error: 'Still working on another request. Try again in a moment.' })
   busy.add(lane)
