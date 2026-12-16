@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { applyContact, bareSeed, grains } from '../src/lightbox/grains.ts'
-import { gestures } from '../src/lightbox/gesture.ts'
-import { handwork } from '../src/lightbox/handwork.ts'
-import { aiCols, aiRows } from '../src/lightbox/photo.ts'
-import { unit } from '../src/lightbox/pour.ts'
-import { height, width } from '../src/lightbox/sand.ts'
+import { applyContact, bareSeed, grains } from '../src/sand/grains.ts'
+import { gestures } from '../src/tools/gesture.ts'
+import { handwork } from '../src/photo/handwork.ts'
+import { aiCols, aiRows } from '../src/photo/photo.ts'
+import { unit } from '../src/sand/pour.ts'
+import { height, width } from '../src/sand/sand.ts'
 
 // A dark figure, body and head, on pale ground.
 function figure(at) {

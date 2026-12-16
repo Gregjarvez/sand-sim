@@ -1,10 +1,10 @@
 import { statSync } from 'node:fs'
 import { expect, test, type Page } from '@playwright/test'
-import { supplyForFilm } from '../src/lightbox/deposition.ts'
-import { lightboxAudio } from '../src/lightbox/foley.ts'
-import { gestures } from '../src/lightbox/gesture.ts'
-import { timeline } from '../src/lightbox/prelude.ts'
-import type { Stroke } from '../src/lightbox/sand.ts'
+import { supplyForFilm } from '../src/tools/deposition.ts'
+import { lightboxAudio } from '../src/soundtrack/foley.ts'
+import { gestures } from '../src/tools/gesture.ts'
+import { timeline } from '../src/tools/prelude.ts'
+import type { Stroke } from '../src/sand/sand.ts'
 import { exportFilm, exportLoudness, exportSound, tab } from './lightbox-ui.ts'
 
 const line: Stroke = { tool: 'finger', radius: 20, points: [[40, 670], [862, 670]] }
@@ -159,9 +159,9 @@ test('2D falls back to matching Canvas lighting mid-pour without losing moving g
   await page.route('**/bed-test', (route) => route.fulfill({ contentType: 'text/html', body: '<main></main>' }))
   await page.goto('/bed-test')
   const result = await page.evaluate(async () => {
-    const path = '/src/lightbox/'
-    const { flatBed }: typeof import('../src/lightbox/bed.ts') = await import(path + 'bed.ts')
-    const { supplyForFilm }: typeof import('../src/lightbox/deposition.ts') = await import(path + 'deposition.ts')
+    const path = '/src/'
+    const { flatBed }: typeof import('../src/replay/bed.ts') = await import(path + 'replay/bed.ts')
+    const { supplyForFilm }: typeof import('../src/tools/deposition.ts') = await import(path + 'tools/deposition.ts')
     const { at } = supplyForFilm()
     const contexts: WebGL2RenderingContext[] = []
     const get = HTMLCanvasElement.prototype.getContext

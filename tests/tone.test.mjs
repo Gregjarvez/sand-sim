@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { tones } from '../src/lightbox/tone.ts'
+import { tones } from '../src/photo/tone.ts'
 
 const cols = 120,
   rows = 80

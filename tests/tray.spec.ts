@@ -9,9 +9,9 @@ test('Kare tray conserves grains, banks and settles after lift, and resumes exac
   const result = await page.evaluate(async () => {
     const src = '/src/'
     const { createTray, wakeSteps }: typeof import('../src/engine/tray.ts') = await import(src + 'engine/tray.ts')
-    const { gestures }: typeof import('../src/lightbox/gesture.ts') = await import(src + 'lightbox/gesture.ts')
-    const { sweeps }: typeof import('../src/lightbox/sweeps.ts') = await import(src + 'lightbox/sweeps.ts')
-    const { pour, supply }: typeof import('../src/lightbox/pour.ts') = await import(src + 'lightbox/pour.ts')
+    const { gestures }: typeof import('../src/tools/gesture.ts') = await import(src + 'tools/gesture.ts')
+    const { sweeps }: typeof import('../src/tools/sweeps.ts') = await import(src + 'tools/sweeps.ts')
+    const { pour, supply }: typeof import('../src/sand/pour.ts') = await import(src + 'sand/pour.ts')
     const device = await (await navigator.gpu.requestAdapter())!.requestDevice()
     try {
       const w = 192,
@@ -33,7 +33,7 @@ test('Kare tray conserves grains, banks and settles after lift, and resumes exac
         return data
       }
       const initial = await read()
-      const stroke = (pressure: number): import('../src/lightbox/sand.ts').Stroke => ({
+      const stroke = (pressure: number): import('../src/sand/sand.ts').Stroke => ({
         tool: 'finger',
         radius: 14,
         pressure,

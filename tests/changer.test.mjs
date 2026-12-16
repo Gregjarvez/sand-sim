@@ -1,12 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { scale } from '../src/lightbox/film.ts'
-import { dock, schedule, slots, pours } from '../src/lightbox/changer.ts'
-import { wheelOffset } from '../src/lightbox/dispenser.ts'
-import { gestures } from '../src/lightbox/gesture.ts'
-import { pivotPath, pourHeight } from '../src/lightbox/pivot.ts'
-import { timeline } from '../src/lightbox/prelude.ts'
-import { grains, bareSeed } from '../src/lightbox/grains.ts'
+import { scale } from '../src/tools/film.ts'
+import { dock, schedule, slots, pours } from '../src/tools/changer.ts'
+import { wheelOffset } from '../src/tools/dispenser.ts'
+import { gestures } from '../src/tools/gesture.ts'
+import { pivotPath, pourHeight } from '../src/robot/pivot.ts'
+import { timeline } from '../src/tools/prelude.ts'
+import { grains, bareSeed } from '../src/sand/grains.ts'
 
 const marks = [
   {},

@@ -71,10 +71,10 @@ test('a movie through a moving camera matches the scrubbed preview', async ({ pa
   await page.route('**/camera-test', (route) => route.fulfill({ contentType: 'text/html', body: '<main></main>' }))
   await page.goto('/camera-test')
   const result = await page.evaluate(async () => {
-    const root = '/src/lightbox/'
-    const { replay }: typeof import('../src/lightbox/replay.ts') = await import(root + 'replay.ts')
-    const { views }: typeof import('../src/lightbox/camera.ts') = await import(root + 'camera.ts')
-    const { backlight }: typeof import('../src/lightbox/backlight.ts') = await import(root + 'backlight.ts')
+    const root = '/src/'
+    const { replay }: typeof import('../src/replay/replay.ts') = await import(root + 'replay/replay.ts')
+    const { views }: typeof import('../src/camera/camera.ts') = await import(root + 'camera/camera.ts')
+    const { backlight }: typeof import('../src/sand/backlight.ts') = await import(root + 'sand/backlight.ts')
     const settings = {
       backlight: backlight(205, 75),
       brightness: 0.65,
@@ -105,7 +105,7 @@ test('a movie through a moving camera matches the scrubbed preview', async ({ pa
           ],
         },
       ])
-      function at(time: number, acting?: import('../src/lightbox/acting.ts').Acting) {
+      function at(time: number, acting?: import('../src/robot/acting.ts').Acting) {
         film.draw(time, undefined, 0, undefined, { acting })
         const words = new Uint32Array(ctx.getImageData(0, 0, 1080, 1920).data.buffer)
         let hash = 0
@@ -142,7 +142,7 @@ test('a movie through a moving camera matches the scrubbed preview', async ({ pa
       movie.film.configure(directed)
       const asleep = preview.at(0.6)
       const exported = movie.at(0.6)
-      const { storyTime }: typeof import('../src/lightbox/storyTime.ts') = await import(root + 'storyTime.ts')
+      const { storyTime }: typeof import('../src/story/storyTime.ts') = await import(root + 'story/storyTime.ts')
       const duration = movie.film.duration
       const edit = storyTime([{ start: 0, name: 'Detail', acting: [{ at: 60, pause: 1, seconds: 1,
         reaction: 'focus', gaze: 'scan', gesture: 'inspect', ears: 'uneven', chirp: 'curious' }] }], duration)!
@@ -234,9 +234,9 @@ test('Mica blocks the glass behind the visor even at full brightness', async ({ 
   await page.route('**/visor-test', (route) => route.fulfill({ contentType: 'text/html', body: '<main></main>' }))
   await page.goto('/visor-test')
   const result = await page.evaluate(async () => {
-    const root = '/src/lightbox/'
-    const { replay }: typeof import('../src/lightbox/replay.ts') = await import(root + 'replay.ts')
-    const { views, visorInFrame }: typeof import('../src/lightbox/camera.ts') = await import(root + 'camera.ts')
+    const root = '/src/'
+    const { replay }: typeof import('../src/replay/replay.ts') = await import(root + 'replay/replay.ts')
+    const { views, visorInFrame }: typeof import('../src/camera/camera.ts') = await import(root + 'camera/camera.ts')
     const canvas = document.createElement('canvas')
     canvas.width = 1080
     canvas.height = 1920
@@ -296,8 +296,8 @@ test('light reflected onto the arm follows the exposed area across the whole pan
   )
   await page.goto('/meter-test')
   const levels = await page.evaluate(async () => {
-    const path = '/src/lightbox/stage/lighting.ts'
-    const { paneMeter }: typeof import('../src/lightbox/stage/lighting.ts') = await import(path)
+    const path = '/src/stage/lighting.ts'
+    const { paneMeter }: typeof import('../src/stage/lighting.ts') = await import(path)
     const meter = paneMeter()
     const canvas = document.querySelector('canvas')!
     const c = canvas.getContext('2d')!
@@ -320,9 +320,9 @@ test('a close camera resolves sand facets while clear glass stays smooth', async
   await page.route('**/grain-test', (route) => route.fulfill({ contentType: 'text/html', body: '<main></main>' }))
   await page.goto('/grain-test')
   const result = await page.evaluate(async () => {
-    const root = '/src/lightbox/'
-    const { replay }: typeof import('../src/lightbox/replay.ts') = await import(root + 'replay.ts')
-    const { views }: typeof import('../src/lightbox/camera.ts') = await import(root + 'camera.ts')
+    const root = '/src/'
+    const { replay }: typeof import('../src/replay/replay.ts') = await import(root + 'replay/replay.ts')
+    const { views }: typeof import('../src/camera/camera.ts') = await import(root + 'camera/camera.ts')
     const canvas = document.createElement('canvas')
     canvas.width = 1080
     canvas.height = 1920

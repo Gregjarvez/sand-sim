@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { assessSandFit, fitVersion, isGoodFit, isStaleFit, refineSandFit } from '../src/lightbox/suitability.ts'
+import { assessSandFit, fitVersion, isGoodFit, isStaleFit, refineSandFit } from '../src/photo/suitability.ts'
 
 function makeColourImage(w, h, paint) {
   const data = new Uint8ClampedArray(w * h * 4)

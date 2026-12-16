@@ -2,9 +2,9 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
   applyEdits, blank, describeBoard, filmKey, insertScene, isTidy, moveScene, newScene, outdated, placeNote, removeScene, tidy,
-} from '../src/studio/board.ts'
-import { sceneLimit } from '../src/studio/storyboard.ts'
-import { labelFilm, scenes, compositionId, compositionTitle, finishScene } from '../src/lightbox/composition.ts'
+} from '../src/storyboard/board.ts'
+import { sceneLimit } from '../src/ai/storyboard.ts'
+import { labelFilm, scenes, compositionId, compositionTitle, finishScene } from '../src/story/composition.ts'
 
 const edit = (change) => ({ do: 'change', id: null, after: null, title: null, prompt: null, direction: null, entrance: null, hold: null, text: null, ...change })
 function film(...titles) {

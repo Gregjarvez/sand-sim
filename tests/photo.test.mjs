@@ -1,13 +1,13 @@
-import { extendEdges } from '../src/lightbox/edges.ts'
+import { extendEdges } from '../src/photo/edges.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { traceContours } from '../src/lightbox/contours.ts'
-import { schedule, toolFor } from '../src/lightbox/changer.ts'
-import { gestures } from '../src/lightbox/gesture.ts'
-import { applyContact, bareSeed, grains } from '../src/lightbox/grains.ts'
-import { width, height } from '../src/lightbox/sand.ts'
-import { pourHeight } from '../src/lightbox/pivot.ts'
-import { aiCols, aiRows, clearWith, cols, rows, interpret } from '../src/lightbox/photo.ts'
+import { traceContours } from '../src/photo/contours.ts'
+import { schedule, toolFor } from '../src/tools/changer.ts'
+import { gestures } from '../src/tools/gesture.ts'
+import { applyContact, bareSeed, grains } from '../src/sand/grains.ts'
+import { width, height } from '../src/sand/sand.ts'
+import { pourHeight } from '../src/robot/pivot.ts'
+import { aiCols, aiRows, clearWith, cols, rows, interpret } from '../src/photo/photo.ts'
 
 const options = { detail: 0.85, contrast: 1.1, texture: 0.6, relief: 0, passes: 3, material: 'river' }
 function image(value) {
@@ -265,7 +265,7 @@ test('one distinct feature earns one run of broad pours, even against a backgrou
 })
 
 test('colour match distinguishes mineral hues and keeps gravel for clumps', async () => {
-  const { layerOrder, pigment } = await import('../src/lightbox/mineral.ts')
+  const { layerOrder, pigment } = await import('../src/sand/mineral.ts')
   const input = image(() => 0)
   for (let i = 0; i < cols * rows; i++)
     input.set(pigment[layerOrder[Math.floor(i % cols * layerOrder.length / cols)]], 4 * i)
@@ -275,7 +275,7 @@ test('colour match distinguishes mineral hues and keeps gravel for clumps', asyn
 })
 
 test('colour match leaves out a sand that would cover only a sliver', async () => {
-  const { pigment } = await import('../src/lightbox/mineral.ts')
+  const { pigment } = await import('../src/sand/mineral.ts')
   const input = image(() => 0)
   // Desert everywhere, with a starry stripe across 2% of the width.
   for (let i = 0; i < cols * rows; i++) input.set(pigment[i % cols < cols * 0.02 ? 'starry' : 'desert'], 4 * i)

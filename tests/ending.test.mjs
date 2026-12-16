@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { required, views } from '../src/lightbox/camera.ts'
-import { schedule } from '../src/lightbox/changer.ts'
-import { frameSubject } from '../src/lightbox/cinematic.ts'
-import { gestures } from '../src/lightbox/gesture.ts'
-import { pivotPath, pourHeight } from '../src/lightbox/pivot.ts'
-import { retreatTime, timeline } from '../src/lightbox/prelude.ts'
-import { height, width } from '../src/lightbox/sand.ts'
-import { readStory } from '../src/lightbox/story.ts'
+import { required, views } from '../src/camera/camera.ts'
+import { schedule } from '../src/tools/changer.ts'
+import { frameSubject } from '../src/camera/cinematic.ts'
+import { gestures } from '../src/tools/gesture.ts'
+import { pivotPath, pourHeight } from '../src/robot/pivot.ts'
+import { retreatTime, timeline } from '../src/tools/prelude.ts'
+import { height, width } from '../src/sand/sand.ts'
+import { readStory } from '../src/story/story.ts'
 
 const base = { ...views.crane, distance: 74, stop: 16 }
 const inFrame = (view, x, y, orientation) => required(view, x, y, 0, 0, orientation) <= view.distance

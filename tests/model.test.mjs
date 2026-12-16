@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Box3, Vector3 } from 'three'
-import { readModel } from '../src/lightbox/model.ts'
+import { readModel } from '../src/stage/tableModel.ts'
 
 test('a local GLB is centred and set on the table without changing its proportions', async () => {
   const bytes = await readFile(new URL('./fixtures/model.glb', import.meta.url))

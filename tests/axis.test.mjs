@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { PerspectiveCamera, Vector3 } from 'three'
-import { aim, required, turn, views, viewsFor } from '../src/lightbox/camera.ts'
-import { fromGlass, onGlass, toGlass } from '../src/studio/direction.ts'
-import { left, top } from '../src/lightbox/film.ts'
-import { height, width } from '../src/lightbox/sand.ts'
+import { aim, required, turn, views, viewsFor } from '../src/camera/camera.ts'
+import { fromGlass, onGlass, toGlass } from '../src/ai/direction.ts'
+import { left, top } from '../src/tools/film.ts'
+import { height, width } from '../src/sand/sand.ts'
 
 const answer = (regions, marks = []) => ({
   message: '',

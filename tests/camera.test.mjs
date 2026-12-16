@@ -14,9 +14,9 @@ import {
   required,
   standOff,
   views,
-} from '../src/lightbox/camera.ts'
-import { frameHeight, frameWidth, left, plateWindow, top } from '../src/lightbox/film.ts'
-import { height, width } from '../src/lightbox/sand.ts'
+} from '../src/camera/camera.ts'
+import { frameHeight, frameWidth, left, plateWindow, top } from '../src/tools/film.ts'
+import { height, width } from '../src/sand/sand.ts'
 
 // Where a point on the glass appears in the picture, from the top left.
 function screen(camera, x, y, z = 0) {

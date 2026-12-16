@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { appendScene, compose, compositionTitle, finishScene, scenes, sceneTimes } from '../src/lightbox/composition.ts'
-import { schedule } from '../src/lightbox/changer.ts'
-import { gestures } from '../src/lightbox/gesture.ts'
-import { pourHeight } from '../src/lightbox/pivot.ts'
-import { timeline } from '../src/lightbox/prelude.ts'
-import { cols, rows, interpret } from '../src/lightbox/photo.ts'
+import { appendScene, compose, compositionTitle, finishScene, scenes, sceneTimes } from '../src/story/composition.ts'
+import { schedule } from '../src/tools/changer.ts'
+import { gestures } from '../src/tools/gesture.ts'
+import { pourHeight } from '../src/robot/pivot.ts'
+import { timeline } from '../src/tools/prelude.ts'
+import { cols, rows, interpret } from '../src/photo/photo.ts'
 
 const tap = { tool: 'finger', points: [[300, 300]], radius: 10 }
 const pour = { ...tap, action: 'pour', points: [[500, 300], [710, 300]] }

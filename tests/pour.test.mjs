@@ -1,14 +1,14 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { supplyForFilm, transforms } from '../src/lightbox/deposition.ts'
+import { supplyForFilm, transforms } from '../src/tools/deposition.ts'
 import { runout } from '../src/engine/runout.ts'
-import { bowl, frameWidth, left, top } from '../src/lightbox/film.ts'
-import { mound, slide } from '../src/lightbox/bowl.ts'
-import { gestures } from '../src/lightbox/gesture.ts'
-import { grains } from '../src/lightbox/grains.ts'
-import { bowlProgress, release, preparation, streamDuration, timeline } from '../src/lightbox/prelude.ts'
-import { width, height } from '../src/lightbox/sand.ts'
-import { parcelSize, supply } from '../src/lightbox/pour.ts'
+import { bowl, frameWidth, left, top } from '../src/tools/film.ts'
+import { mound, slide } from '../src/stage/bowl.ts'
+import { gestures } from '../src/tools/gesture.ts'
+import { grains } from '../src/sand/grains.ts'
+import { bowlProgress, release, preparation, streamDuration, timeline } from '../src/tools/prelude.ts'
+import { width, height } from '../src/sand/sand.ts'
+import { parcelSize, supply } from '../src/sand/pour.ts'
 
 const line = {
   points: [

@@ -2,15 +2,15 @@
 // node --experimental-strip-types docs/motion-study.mjs
 import { readFileSync } from 'node:fs'
 import { isDeepStrictEqual } from 'node:util'
-import { artist } from '../src/lightbox/artist.ts'
-import { breaker, breakerTitle } from '../src/lightbox/breaker.ts'
-import { gestures } from '../src/lightbox/gesture.ts'
-import { applyContact, bareSeed, grains } from '../src/lightbox/grains.ts'
-import { handwork } from '../src/lightbox/handwork.ts'
-import { lotus, lotusTitle } from '../src/lightbox/lotus.ts'
-import { nightWatch, nightWatchTitle } from '../src/lightbox/nightWatch.ts'
-import { height, place, width } from '../src/lightbox/sand.ts'
-import { sweeps } from '../src/lightbox/sweeps.ts'
+import { artist } from '../src/drawing/artist.ts'
+import { breaker, breakerTitle } from '../src/drawing/examples/breaker.ts'
+import { gestures } from '../src/tools/gesture.ts'
+import { applyContact, bareSeed, grains } from '../src/sand/grains.ts'
+import { handwork } from '../src/photo/handwork.ts'
+import { lotus, lotusTitle } from '../src/drawing/examples/lotus.ts'
+import { nightWatch, nightWatchTitle } from '../src/drawing/examples/nightWatch.ts'
+import { height, place, width } from '../src/sand/sand.ts'
+import { sweeps } from '../src/tools/sweeps.ts'
 
 // Narrow at entry and release. Turn with the curve, holding the long
 // edge at a fixed angle to the radius. Reverse only that offset.

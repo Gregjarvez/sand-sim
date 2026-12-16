@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { grains, bareSeed, applyContact } from '../src/lightbox/grains.ts'
-import { gestures } from '../src/lightbox/gesture.ts'
-import { cols, rows, interpret } from '../src/lightbox/photo.ts'
-import { width, height } from '../src/lightbox/sand.ts'
-import { clearTray } from '../src/studio/continuity.ts'
-import { filmShots } from '../src/studio/direction.ts'
+import { grains, bareSeed, applyContact } from '../src/sand/grains.ts'
+import { gestures } from '../src/tools/gesture.ts'
+import { cols, rows, interpret } from '../src/photo/photo.ts'
+import { width, height } from '../src/sand/sand.ts'
+import { clearTray } from '../src/photo/continuity.ts'
+import { filmShots } from '../src/ai/direction.ts'
 
 test('isolating a subject leaves its grains untouched and a full clear empties the tray', () => {
   const bed = grains(width, height, bareSeed())

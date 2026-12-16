@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { gestures } from '../src/lightbox/gesture.ts'
-import { blade, drive, parked, reach, travel } from '../src/lightbox/machine.ts'
-import { preparation, release, spoutAt, streamDuration, timeline } from '../src/lightbox/prelude.ts'
-import { river } from '../src/lightbox/river.ts'
-import { height, width } from '../src/lightbox/sand.ts'
+import { gestures } from '../src/tools/gesture.ts'
+import { blade, drive, parked, reach, travel } from '../src/robot/machine.ts'
+import { preparation, release, spoutAt, streamDuration, timeline } from '../src/tools/prelude.ts'
+import { river } from '../src/drawing/examples/river.ts'
+import { height, width } from '../src/sand/sand.ts'
 
 const stroke = (points, radius, tool = 'finger') => ({ points, radius, tool })
 const near = (a, b, tolerance = 1e-6) => assert.ok(Math.abs(a - b) < tolerance, `${a} != ${b}`)

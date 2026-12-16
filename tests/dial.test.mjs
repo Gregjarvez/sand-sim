@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { backlight } from '../src/lightbox/backlight.ts'
-import { park, schedule } from '../src/lightbox/changer.ts'
-import { dialAt, dialVisit, knobs, lampAt, lightAt, opening } from '../src/lightbox/dial.ts'
-import { gestures } from '../src/lightbox/gesture.ts'
-import { hinges, links, pivotPath, pourHeight, shoulder } from '../src/lightbox/pivot.ts'
-import { timeline } from '../src/lightbox/prelude.ts'
+import { backlight } from '../src/sand/backlight.ts'
+import { park, schedule } from '../src/tools/changer.ts'
+import { dialAt, dialVisit, knobs, lampAt, lightAt, opening } from '../src/tools/dial.ts'
+import { gestures } from '../src/tools/gesture.ts'
+import { hinges, links, pivotPath, pourHeight, shoulder } from '../src/robot/pivot.ts'
+import { timeline } from '../src/tools/prelude.ts'
 
 const target = { hue: 195, tint: 75 }
 

@@ -1,19 +1,19 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { PerspectiveCamera } from 'three'
-import { aim, inFrame } from '../src/lightbox/camera.ts'
-import { dock, schedule } from '../src/lightbox/changer.ts'
-import { wheelOffset } from '../src/lightbox/dispenser.ts'
-import { scoutPerformance } from '../src/lightbox/scout.ts'
+import { aim, inFrame } from '../src/camera/camera.ts'
+import { dock, schedule } from '../src/tools/changer.ts'
+import { wheelOffset } from '../src/tools/dispenser.ts'
+import { scoutPerformance } from '../src/robot/scout.ts'
 import { threeTools } from './fixtures/three-tools.ts'
-import { framing } from '../src/lightbox/framing.ts'
-import { gestures } from '../src/lightbox/gesture.ts'
-import { pivotPath, pourHeight } from '../src/lightbox/pivot.ts'
-import { timeline } from '../src/lightbox/prelude.ts'
-import { attentionMap, direct, readStory } from '../src/lightbox/story.ts'
-import { storyRhythm } from '../src/lightbox/rhythm.ts'
-import { sandChange } from '../src/lightbox/sandChange.ts'
-import { storyTime } from '../src/lightbox/storyTime.ts'
+import { framing } from '../src/camera/framing.ts'
+import { gestures } from '../src/tools/gesture.ts'
+import { pivotPath, pourHeight } from '../src/robot/pivot.ts'
+import { timeline } from '../src/tools/prelude.ts'
+import { attentionMap, direct, readStory } from '../src/story/story.ts'
+import { storyRhythm } from '../src/story/rhythm.ts'
+import { sandChange } from '../src/story/sandChange.ts'
+import { storyTime } from '../src/story/storyTime.ts'
 
 test('The three-tool study keeps the same work inserts without Mica and holds wide through subsequent swaps', () => {
   const motion = gestures(threeTools())
@@ -100,8 +100,8 @@ test('image emphasis changes shot choices and pacing while alternative cuts stay
 })
 
 test('Mica corrects the approach in air and stays in frame as the petals accelerate', async () => {
-  const { pattern, firstDrawing } = await import('../src/lightbox/patterns.ts')
-  const { aim, visorInFrame } = await import('../src/lightbox/camera.ts')
+  const { pattern, firstDrawing } = await import('../src/drawing/patterns.ts')
+  const { aim, visorInFrame } = await import('../src/camera/camera.ts')
   const { PerspectiveCamera } = await import('three')
   const motion = gestures(pattern(firstDrawing))
   const rack = schedule(motion.samples, 'sleeve', pourHeight)
@@ -143,9 +143,9 @@ test('Mica corrects the approach in air and stays in frame as the petals acceler
 })
 
 test('Mica and the hopper have separate silhouettes in automatic close-ups on both heads', async () => {
-  const { pattern, firstDrawing } = await import('../src/lightbox/patterns.ts')
-  const { aim, inFrame, visorInFrame } = await import('../src/lightbox/camera.ts')
-  const { hopperReach } = await import('../src/lightbox/dispenser.ts')
+  const { pattern, firstDrawing } = await import('../src/drawing/patterns.ts')
+  const { aim, inFrame, visorInFrame } = await import('../src/camera/camera.ts')
+  const { hopperReach } = await import('../src/tools/dispenser.ts')
   const { PerspectiveCamera } = await import('three')
   const camera = new PerspectiveCamera()
   for (const head of ['sleeve', 'wheel']) {
@@ -286,8 +286,8 @@ test('a long pass can stay on the drawing indefinitely and spaces details in scr
 })
 
 test('multi-tool built-in drawings intersperse nozzle Detail close-ups across natural and 30s cuts', async () => {
-  const { firstDrawing, pattern } = await import('../src/lightbox/patterns.ts')
-  const { valley } = await import('../src/lightbox/valley.ts')
+  const { firstDrawing, pattern } = await import('../src/drawing/patterns.ts')
+  const { valley } = await import('../src/drawing/examples/valley.ts')
   for (const [strokes, head, minNatural] of [
     [pattern({ ...firstDrawing, pattern: 'river' }), 'sleeve', 3],
     [pattern({ ...firstDrawing, pattern: 'paris' }), 'sleeve', 3],

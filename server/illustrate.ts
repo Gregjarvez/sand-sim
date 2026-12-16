@@ -1,6 +1,6 @@
 import { ApiError, fal, type FalClient } from '@fal-ai/client'
-import type { Brief } from '../src/studio/contract.ts'
-import { pictureModels, type PictureModel } from '../src/studio/pictureModels.ts'
+import type { Brief } from '../src/ai/contract.ts'
+import { pictureModels, type PictureModel } from '../src/ai/pictureModels.ts'
 
 // Each model's endpoints, and how it is asked for a 3:2 picture of about
 // 1.5 megapixels. Scenes after the first edit the previous picture.

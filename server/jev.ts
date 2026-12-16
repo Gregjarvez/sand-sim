@@ -1,6 +1,6 @@
 import { APIError, APITimeoutError, Image, TypeSafeClient, choice, noul } from '@typesafe-ai/sdk'
 import { z } from 'zod'
-import type { FrameAnswer } from '../src/studio/vision.ts'
+import type { FrameAnswer } from '../src/ai/vision.ts'
 
 const image = z.string().max(900000).regex(/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]*={0,2}$/)
 const question = z.discriminatedUnion('kind', [

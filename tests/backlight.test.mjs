@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { backlight, blendLamp, diffuser, warmLight } from '../src/lightbox/backlight.ts'
+import { backlight, blendLamp, diffuser, warmLight } from '../src/sand/backlight.ts'
 
 test('the original warm glass is preserved and the zero tint setting is neutral at every hue', () => {
   assert.deepEqual(warmLight, [244, 229, 198])
