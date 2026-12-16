@@ -78,6 +78,8 @@ For **Plan with AI**, the story alone is enough. Try “A child grows up waiting
 
 The planner keeps the illustration style and recurring features in the film brief and gives transformations their own scene cards. It uses a written description of the [watch sequence in Anna Strelkova’s sand art love story](https://www.youtube.com/watch?v=JLJiYl06oX8&t=160s) as an example. You can specify a different style or a scene count, which includes the transformation cards.
 
+Each transition can keep a different part of the drawing. For example, when the rings of a black hole become tree rings, the curves can stay while solid wood fills the centre. A crack in the wood can then guide the eye towards the bark. When revising a card, describe what fills the space where the old subject used to be. Put the order of the changes in the scene’s direction for the AI Director.
+
 Say what you want in the **Studio AI** panel, for example “Make the ending land harder” or “Add a scene where the bird hides under a leaf”. The AI sees the board and edits it directly: it adds, rewrites, moves and removes scenes and leaves notes. Changed cards light up, the reply lists each change and **Undo these changes** takes the whole reply back. Select a card first to talk about that scene. Rewriting a description keeps the picture and marks it **Description changed** until you choose **Redo**.
 
 It never makes pictures or draws the film by itself, because pictures use a paid service. Sending shares the board’s text and notes, up to ten recent messages and, when **Show it the pictures** is on, one JPEG sheet of at most 768 pixels with every picture on the board, including your own. They go to the CLI provider shown in the panel.
