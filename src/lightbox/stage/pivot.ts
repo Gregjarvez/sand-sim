@@ -8,6 +8,7 @@ import { fallTime } from '../gesture.ts'
 import { left, top, type Material } from '../film.ts'
 import { clamp, links, shoulder, visorZ, type Pivot, type PivotPath, type Spindle } from '../pivot.ts'
 import { mineral } from '../mineral.ts'
+import { friction } from '../throw.ts'
 import { tineSpacing, tineRadius } from '../tips.ts'
 import { height, randomSource, surface, width } from '../sand.ts'
 import { contact, texture } from './model.ts'
@@ -40,7 +41,11 @@ function scatter(parent: T.Group) {
     height: 1 + random() * 4,
   }))
   const hops = grains.slice(0, 96)
-  const capacity = grains.length + hops.length
+  // Landed grains that still skip along behind the moving outlet.
+  const skips = Array.from({ length: 360 }, () => ({
+    phase: random(), angle: random() * tau, density: random(), run: random(), speed: 0.4 + 0.6 * random(), height: 3 + 19 * random() ** 2,
+  }))
+  const capacity = grains.length + hops.length + skips.length
   const positions = new T.BufferAttribute(new Float32Array(capacity * 3), 3).setUsage(T.DynamicDrawUsage)
   const geometry = new T.BufferGeometry()
   geometry.setAttribute('position', positions)
@@ -80,14 +85,25 @@ function scatter(parent: T.Group) {
     if (!trail) return
     const metered = head === 'wheel'
     const drop = head === 'sleeve' ? flight : fallTime
+    // Loose grains are lit through the sand below them, so they take the
+    // colour the lamp keeps after passing through a thin layer.
+    const [red, green, blue] = mineral[kind].extinction
     material.color.set(grainTone[kind])
+    material.color.g *= Math.exp(red - green)
+    material.color.b *= Math.exp(red - blue)
     pitch = mineral[kind].pitch * 1.24
     let count = 0
+    // Every grain leaves with the speed the outlet had at that instant.
+    const velocity = (nozzle: Spindle, age: number) => {
+      const before = trail(age + 0.006)
+      if (!before?.flow || before.service) return { x: 0, y: 0 }
+      return { x: (nozzle.x - before.x) / 0.006, y: (nozzle.y - before.y) / 0.006 }
+    }
     for (const [i, grain] of grains.entries()) {
       const shade = 0.1 + 0.95 * grain.phase ** 2
       colours.setXYZ(count, shade, shade, shade)
       // Follow the same release through free fall and a small rebound.
-      // Most lateral travel happens on the glass, beyond the narrow jet.
+      // The jet stays narrow and keeps pace with the arm on the way down.
       const hop = 0.026 + grain.height * 0.004
       const elapsed = ((time / (drop + hop) + grain.phase) % 1) * (drop + hop)
       const nozzle = trail(elapsed)
@@ -109,8 +125,10 @@ function scatter(parent: T.Group) {
         const bore = Math.min(3, nozzle.r * 0.09)
         const d = (bore + nozzle.r * (0.06 * fall + 0.22 * bounce)) * grain.run
         const z = nozzle.z * (1 - fall * fall) + 4 * bounce * (1 - bounce) * grain.height
-        const x = nozzle.x + (metered ? wheelOffset : 0) + d * Math.cos(grain.angle)
-        const y = nozzle.y + d * Math.sin(grain.angle)
+        const v = velocity(nozzle, elapsed)
+        const carried = Math.min(elapsed, drop) + (0.4 + 0.6 * grain.run) * Math.max(0, elapsed - drop)
+        const x = nozzle.x + v.x * carried + (metered ? wheelOffset : 0) + d * Math.cos(grain.angle)
+        const y = nozzle.y + v.y * carried + d * Math.sin(grain.angle)
         if (x >= 0 && x <= width && y >= 0 && y <= height) positions.setXYZ(count++, x, -y, z)
         continue
       }
@@ -134,6 +152,26 @@ function scatter(parent: T.Group) {
       const y = p.y + offset * Math.cos(p.heading) + f * grain.drift * 8
       if (x < 0 || x > width || y < 0 || y > height) continue
       positions.setXYZ(count++, x, -y, 1 + 4 * f * (1 - f) * grain.height)
+    }
+    // Friction slows the landed grains. The quickest still skip clear of
+    // the sliding bed, each bounce lower than the last.
+    for (const grain of skips) {
+      const period = 0.36
+      const age = ((time / period + grain.phase) % 1) * period
+      const nozzle = trail(drop + age)
+      if (!nozzle?.flow || nozzle.service || grain.density > Math.sqrt(nozzle.flow)) continue
+      const v = velocity(nozzle, drop + age)
+      const stop = (grain.speed * Math.hypot(v.x, v.y)) / friction
+      if (age >= stop) continue
+      const left = 1 - age / stop
+      const carried = drop + grain.speed * age * (1 + left) / 2
+      const d = nozzle.r * (0.08 + 0.6 * (1 - left * left)) * grain.run
+      const x = nozzle.x + v.x * carried + (metered ? wheelOffset : 0) + d * Math.cos(grain.angle)
+      const y = nozzle.y + v.y * carried + d * Math.sin(grain.angle)
+      if (x < 0 || x > width || y < 0 || y > height) continue
+      const shade = 0.1 + 0.95 * grain.phase ** 2
+      colours.setXYZ(count, shade, shade, shade)
+      positions.setXYZ(count++, x, -y, 0.8 + grain.height * left * left * Math.abs(Math.sin(34 * age + grain.angle)))
     }
     // A single tap has no path to sample. Kick loose grains off the
     // newly formed rim, including while the tip is already lifting.

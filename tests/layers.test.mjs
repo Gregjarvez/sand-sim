@@ -94,7 +94,7 @@ test('clumped pours replay the same raised grains and respond to partial and ful
 
 test('a drawing dose lands progressively and rolls outward without changing the settled print', () => {
   const bed = grains(180, 160, { packed: new Uint32Array(), state: 1234 })
-  bed.sprinkle(90, 80, 48, 0, 0.8, 'diffuser', 1)
+  bed.sprinkle(90, 80, 48, 0, 0.8, 'diffuser', { at: 1, x: 90, y: 80, lag: 0, run: 0 })
   const settled = bed.coverage.slice()
   const loads = bed.loads.slice()
   function frame(time) {
