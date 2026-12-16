@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict'
+import { writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import test from 'node:test'
 import { createFalClient } from '@fal-ai/client'
 import { illustrate } from '../server/illustrate.ts'
 import { cliModel, consult } from '../server/studio.ts'
+import { applyEdits, blank, describeBoard } from '../src/studio/board.ts'
 import { brief } from '../src/studio/contract.ts'
 import { pictureModel, pictureModelIds } from '../src/studio/pictureModels.ts'
 
@@ -11,6 +14,33 @@ const question = 'A robin watching the sky'
 const image = 'data:image/jpeg;base64,/9j/2Q=='
 
 const edit = (change) => ({ do: 'add', id: null, after: null, title: null, prompt: null, direction: null, entrance: null, hold: null, text: null, ...change })
+
+test('a story alone gets the visual poem instructions and can carry a transformation card into revisions', async () => {
+  const story = 'A sailor dreams of home.'
+  const job = brief.parse({
+    intent: 'board', provider: 'codex', attachment: 'none', question: story, scene: describeBoard(blank()), history: [],
+  })
+  const plan = { message: 'A curve connects the sea and sleep.', edits: [
+    edit({ do: 'film', title: 'Home', text: 'Soft ink washes. A deep curve returns.' }),
+    edit({ id: 'a', title: 'Adrift', prompt: 'A solitary sailor in a dark curved hull.' }),
+    edit({ id: 'b', title: 'Stillness', prompt: 'Keep the dark curve in place on a pale wash.',
+      direction: 'Let the water recede around the curve.', entrance: 'carry', hold: 3 }),
+    edit({ id: 'c', title: 'Rest', prompt: 'Keep the curve as the closed lid of a sleeping face.', entrance: 'carry' }),
+  ] }
+  const model = cliModel('codex', async (_name, _args, dir, input) => {
+    assert.ok(input.includes(story))
+    assert.match(input, /wordless visual poem/)
+    assert.match(input, /transformation scene in every new film/)
+    assert.match(input, /JLJiYl06oX8[\s\S]*pocket watch/)
+    await writeFile(join(dir, 'result.json'), JSON.stringify(plan))
+  })
+  const reply = await consult(job, signal, model)
+  const { board } = applyEdits(blank(), reply.edits)
+  const next = JSON.parse(describeBoard(board))
+  assert.equal(next.brief, plan.edits[0].text)
+  assert.deepEqual(next.scenes.map(scene => scene.title), ['Adrift', 'Stillness', 'Rest'])
+  for (const key of ['prompt', 'direction', 'entrance', 'hold']) assert.equal(next.scenes[1][key], plan.edits[2][key])
+})
 
 test('the board AI reads the board and its history and answers with edits', async () => {
   const reply = { message: 'Two scenes.', edits: [edit({ id: 'a', title: 'Perched', prompt: question })] }
@@ -56,6 +86,9 @@ test('every picture model creates the first scene and edits the previous picture
     assert.ok(!options.body.includes('test-key'))
     const input = JSON.parse(options.body)
     assert.ok(input.prompt.includes(question))
+    assert.match(input.prompt, /deliberate ambiguity/)
+    assert.equal(input.prompt.includes('retained outlines'), !!previous)
+    assert.doesNotMatch(input.prompt, /pocket watch|JLJiYl06oX8/)
     assert.deepEqual(input.image_urls, previous && [previous])
     assert.equal(input.sync_mode, true)
     assert.equal(input.num_images, 1)
@@ -103,6 +136,7 @@ test('Director receives the tray contact sheet and validates structured scene pl
   assert.ok(!brief.safeParse({ ...request, attachment: 'none', image: undefined }).success)
   const model = cliModel('claude', async (_name, _args, _dir, input) => {
     assert.ok(input.includes('simulated tray') && input.includes('Scene two') && input.includes(question))
+    assert.match(input, /never draw its revealing details early/)
     return JSON.stringify({ type: 'result', structured_output: plan })
   })
   assert.deepEqual(await consult(brief.parse(request), signal, model), plan)

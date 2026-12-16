@@ -74,6 +74,8 @@ The library is a folder on this computer, `~/.sand-studio/compositions`, with on
 
 #### Work with Studio AI
 
+For **Plan with AI**, the story alone is enough. Try “A child grows up waiting for the same robin to return each spring.” Studio AI plans a wordless visual poem. It keeps the illustration style and recurring features in the film brief and gives transformations their own scene cards. A dark curve might survive when a bird disappears. Only in the next picture do we see it as a closed eyelid. The [watch sequence in Anna Strelkova’s sand art love story](https://www.youtube.com/watch?v=JLJiYl06oX8&t=160s) is the planning example. The AI gets a written description of the sequence. You can specify a different style or a scene count, which includes the transformation cards.
+
 Say what you want in the **Studio AI** panel, for example “Make the ending land harder” or “Add a scene where the bird hides under a leaf”. The AI sees the board and edits it directly: it adds, rewrites, moves and removes scenes and leaves notes. Changed cards light up, the reply lists each change and **Undo these changes** takes the whole reply back. Select a card first to talk about that scene. Rewriting a description keeps the picture and marks it **Description changed** until you choose **Redo**.
 
 It never makes pictures or draws the film by itself, because pictures use a paid service. Sending shares the board’s text and notes, up to ten recent messages and, when **Show it the pictures** is on, one JPEG sheet of at most 768 pixels with every picture on the board, including your own. They go to the CLI provider shown in the panel.

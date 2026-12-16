@@ -31,8 +31,8 @@ export const storyboardPage = `
   <section id="board-home" aria-label="Compositions">
     <form id="home-form">
       <h2>What film shall we make?</h2>
-      <p>Describe it in a sentence or two. Studio AI lays out the scenes and you shape them together.</p>
-      <textarea id="home-idea" rows="3" maxlength="2000" aria-label="Film idea" placeholder="A child watches a robin learn to fly. Quiet and warm, five scenes."></textarea>
+      <p>Tell us the story. Studio AI plans the scenes and how each picture transforms into the next.</p>
+      <textarea id="home-idea" rows="3" maxlength="2000" aria-label="Film idea" placeholder="A child grows up waiting for the same robin to return each spring."></textarea>
       <div class="home-ways">
         <button type="button" id="home-blank" class="bordered">Blank board</button>
         <button type="button" id="home-pictures" class="bordered">Start from pictures</button>
