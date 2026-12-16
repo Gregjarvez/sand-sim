@@ -346,14 +346,14 @@ export async function searchSources(
   // filter and NASA holds photographs.
   if (style === 'art') {
     if (!bankStatus().pixabay)
-      return { items: [], warnings: ['Drawings come from Pixabay. Add a Pixabay key to .env.local and restart the dev server'] }
+      return { items: [], warnings: ['Drawings need a Pixabay key. Add it to .env.local and restart'] }
     bank = 'pixabay'
   }
   // All searches every keyed stock bank. NASA joins only when chosen, so space
   // photos stay out of other searches.
   const keyed = stockBanks.filter((b) => bankStatus()[b])
   if (bank === 'all' && !keyed.length)
-    return { items: [], warnings: ['Add a Pixabay or Unsplash key to .env.local and restart the dev server'] }
+    return { items: [], warnings: ['Add a Pixabay or Unsplash key to .env.local and restart'] }
   const banks: Exclude<ImageBank, 'all'>[] = bank === 'all' ? keyed : [bank]
   const limit = bank === 'all' ? 10 : maxResultsPerBank
   const settled = await Promise.allSettled(
@@ -387,9 +387,9 @@ async function downloadPublicImage(rawUrl: string, maxBytes: number, signal: Abo
     }
     if (!response.ok) throw Error(`Source returned ${response.status}.`)
     const contentType = (response.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase()
-    if (!allowedMime.has(contentType)) throw Error('Link did not return a PNG, JPEG, or WebP image.')
+    if (!allowedMime.has(contentType)) throw Error('That link is not a PNG, JPEG or WebP image.')
     const declared = Number(response.headers.get('content-length'))
-    if (declared && declared > maxBytes) throw Error('Image file is too large.')
+    if (declared && declared > maxBytes) throw Error('That image is too large.')
     const reader = response.body?.getReader()
     if (!reader) throw Error('Empty image response.')
     const chunks: Uint8Array[] = []
@@ -400,7 +400,7 @@ async function downloadPublicImage(rawUrl: string, maxBytes: number, signal: Abo
       total += value.byteLength
       if (total > maxBytes) {
         await reader.cancel()
-        throw Error('Image file is too large.')
+        throw Error('That image is too large.')
       }
       chunks.push(value)
     }
@@ -423,7 +423,7 @@ export async function sources(req: IncomingMessage, res: ServerResponse) {
     res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
     res.end(JSON.stringify(data))
   }
-  if (!isLoopbackRequest(req)) return send(403, { error: 'Use Photo finder on localhost.' })
+  if (!isLoopbackRequest(req)) return send(403, { error: 'Open Sand Studio on localhost.' })
   const url = new URL(req.url ?? '/', 'http://' + req.headers.host)
   const controller = new AbortController()
   res.on('close', () => controller.abort())
@@ -464,7 +464,7 @@ export async function sources(req: IncomingMessage, res: ServerResponse) {
     req.headers['x-sand-studio'] !== 'sources' ||
     req.headers['content-type'] !== 'application/json'
   )
-    return send(403, { error: 'Use Photo finder on localhost.' })
+    return send(403, { error: 'Open Sand Studio on localhost.' })
 
   let raw = ''
   try {
@@ -487,7 +487,7 @@ export async function sources(req: IncomingMessage, res: ServerResponse) {
     try {
       send(200, await searchSources(parsed.query, parsed.bank, parsed.page, controller.signal, parsed.style))
     } catch {
-      if (!res.destroyed) send(502, { error: 'Could not reach the free image banks. Check your connection.' })
+      if (!res.destroyed) send(502, { error: 'Image search is not answering. Check your connection.' })
     }
     return
   }
@@ -497,7 +497,7 @@ export async function sources(req: IncomingMessage, res: ServerResponse) {
     try {
       parsed = fetchSchema.parse(JSON.parse(raw))
     } catch {
-      return send(400, { error: 'Paste a direct HTTP(S) image link.' })
+      return send(400, { error: 'Paste a direct image link.' })
     }
     try {
       const { buffer, contentType } = await downloadPublicImage(parsed.url, maxImageBytes, controller.signal)

@@ -59,17 +59,17 @@ export async function illustrate({ question, image, pictureModel = 'nano-banana-
   })
   const picture: unknown = data?.images?.[0]?.url
   if (typeof picture !== 'string' || !/^data:image\/(jpeg|png|webp);base64,/.test(picture))
-    throw Error(name + ' returned no usable picture. Revise the description or add your own picture.')
+    throw Error(name + ' returned no image. Change the description or upload your own.')
   return { image: picture }
 }
 
 function failure({ status, body }: ApiError<unknown>, name: string) {
-  if (status === 401) return 'fal.ai did not accept FAL_KEY. Check the key in .env.local and restart Studio.'
-  if (status === 403) return 'fal.ai refused the request. Check the key’s access and your fal.ai balance.'
+  if (status === 401) return 'fal.ai rejected FAL_KEY. Check it in .env.local and restart.'
+  if (status === 403) return 'fal.ai refused. Check the key’s access and your fal.ai balance.'
   if (status === 422) {
     // Usually the model's content filter, which says why.
     const reason = (body as { detail?: { msg?: unknown }[] } | undefined)?.detail?.[0]?.msg
-    return name + ' could not make this picture' + (typeof reason === 'string' ? ': ' + reason.slice(0, 200) : '. Revise the description.')
+    return name + ' could not make this image' + (typeof reason === 'string' ? ': ' + reason.slice(0, 200) : '. Change the description.')
   }
-  return name + ' request failed at fal.ai (' + status + '). Try again or choose another picture model.'
+  return name + ' failed at fal.ai (' + status + '). Try again or pick another image model.'
 }

@@ -55,7 +55,7 @@ export async function rehearsalChecks(signal: AbortSignal, progress: (index: num
     signal.throwIfAborted()
     if (offline) return 'Jev unavailable'
     const required = sceneDescription(description)
-    progress(index, 'Checking the sand with Jev')
+    progress(index, 'Checking with Jev')
     try {
       const image = thumbnail(tray)
       const result = await automaticRead({ kind: 'scene', required, unwanted: '' }, image, signal)
@@ -66,14 +66,14 @@ export async function rehearsalChecks(signal: AbortSignal, progress: (index: num
       const previous = opinions.get(result)
       const flag = 'Jev flagged · ' + value + ' · Director · '
       if (previous?.model === model) return flag + previous.message
-      progress(index, 'Asking the Director about the flagged drawing')
+      progress(index, 'Asking the Director')
       try {
         const message = await directorOpinion(image, required, '', signal)
         opinions.set(result, { model, message })
         return flag + message
       } catch {
         signal.throwIfAborted()
-        return flag + 'Second opinion unavailable.'
+        return flag + 'Second opinion unavailable'
       }
     } catch {
       signal.throwIfAborted()

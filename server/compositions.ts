@@ -104,8 +104,8 @@ export async function compositions(req: IncomingMessage, res: ServerResponse) {
   const allowed = reading && picture
     ? ['same-origin', 'none', undefined].includes(req.headers['sec-fetch-site'] as string | undefined)
     : req.headers['x-sand-studio'] === 'library' && (reading || origin === 'http://' + host)
-  if (!local || !allowed) return send(403, { error: 'Use the library on localhost.' })
-  if (!match) return send(404, { error: 'No such composition.' })
+  if (!local || !allowed) return send(403, { error: 'Open Sand Studio on localhost.' })
+  if (!match) return send(404, { error: 'That storyboard no longer exists.' })
   const folder = join(library(), key ?? '')
   try {
     if (!key) return reading ? send(200, await list()) : send(405, { error: 'Not supported.' })
@@ -131,7 +131,7 @@ export async function compositions(req: IncomingMessage, res: ServerResponse) {
       const file = join(folder, part + '.json')
       if (reading) {
         const data = await json(file)
-        if (!data) return send(404, { error: 'No such composition.' })
+        if (!data) return send(404, { error: 'That storyboard no longer exists.' })
         if (part === 'board') await change(() => sweep(key, data))
         return send(200, data)
       }
@@ -161,9 +161,9 @@ export async function compositions(req: IncomingMessage, res: ServerResponse) {
     send(405, { error: 'Not supported.' })
   } catch (error) {
     if (res.destroyed || res.headersSent) return
-    if (missing(error)) return send(404, { error: 'No such composition.' })
-    if (error instanceof RangeError) return send(413, { error: 'Too large for the library.' })
-    if (error instanceof SyntaxError || error instanceof z.ZodError) return send(400, { error: 'Could not read this composition.' })
-    send(500, { error: 'The library folder could not be used. Check that ' + library() + ' is writable.' })
+    if (missing(error)) return send(404, { error: 'That storyboard no longer exists.' })
+    if (error instanceof RangeError) return send(413, { error: 'That file is too large for the library.' })
+    if (error instanceof SyntaxError || error instanceof z.ZodError) return send(400, { error: 'This storyboard could not be read.' })
+    send(500, { error: 'Could not use the library folder. Check that ' + library() + ' is writable.' })
   }
 }

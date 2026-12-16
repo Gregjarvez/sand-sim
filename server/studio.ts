@@ -461,20 +461,20 @@ export async function studio(req: IncomingMessage, res: ServerResponse) {
   // A same-origin GET carries no Origin header. The custom header alone
   // keeps other sites out, since they cannot send it without a preflight.
   if (req.method === 'GET' && req.url === '/jev/status') {
-    if (!local) return send(403, { error: 'Use Sand Studio on localhost.' })
+    if (!local) return send(403, { error: 'Open Sand Studio on localhost.' })
     return send(200, { automatic: !!process.env.TYPESAFE_API_KEY?.trim() && process.env.SAND_STUDIO_JEV_AUTO !== 'off' })
   }
   if (req.method === 'GET' && req.url === '/models')
-    return local ? send(200, await models()) : send(403, { error: 'Use Sand Studio on localhost.' })
+    return local ? send(200, await models()) : send(403, { error: 'Open Sand Studio on localhost.' })
   if (
     req.method !== 'POST' ||
     !local ||
     origin !== 'http://' + host ||
     req.headers['content-type'] !== 'application/json'
   )
-    return send(403, { error: 'Use Sand Studio on localhost.' })
+    return send(403, { error: 'Open Sand Studio on localhost.' })
   const vision = req.url === '/jev'
-  if (!vision && busy.size === 2) return send(429, { error: 'Studio is busy. Try again in a moment.' })
+  if (!vision && busy.size === 2) return send(429, { error: 'Still working on another request. Try again in a moment.' })
   const controller = new AbortController()
   res.on('close', () => controller.abort())
   let request: Brief
@@ -483,7 +483,7 @@ export async function studio(req: IncomingMessage, res: ServerResponse) {
     req.setEncoding('utf8')
     for await (const chunk of req) {
       body += chunk
-      if (body.length > 1000000) return send(413, { error: 'Attachment too large.' })
+      if (body.length > 1000000) return send(413, { error: 'The attachment is too large. Use a smaller image.' })
     }
     const data = JSON.parse(body)
     if (vision) return jev(data, controller.signal, process.env.TYPESAFE_API_KEY, send)
@@ -492,9 +492,9 @@ export async function studio(req: IncomingMessage, res: ServerResponse) {
     return send(400, { error: 'Check your message and attachment.' })
   }
   if (request.model && !(await models())[request.provider].some((m) => m.id === request.model))
-    return send(400, { error: 'Choose a model ' + request.provider + ' offers.' })
+    return send(400, { error: 'That model is not available from ' + request.provider + '. Pick another.' })
   const lane = request.intent === 'illustrate' ? 'pictures' : 'cli'
-  if (busy.has(lane)) return send(429, { error: 'Studio is busy. Try again in a moment.' })
+  if (busy.has(lane)) return send(429, { error: 'Still working on another request. Try again in a moment.' })
   busy.add(lane)
   try {
     send(200, await consult(request, controller.signal))
@@ -509,10 +509,10 @@ export async function studio(req: IncomingMessage, res: ServerResponse) {
       // Keep raw CLI output and validation details on the server.
       const reply = TypeValidationError.isInstance(error.cause) ? answer.safeParse(error.cause.value).data : undefined
       if (reply?.artist === null && reply.message.trim())
-        return send(502, { error: provider + ' replied without a drawing plan. “' + reply.message.trim().slice(0, 400) + '”' })
-      return send(502, { error: provider + ' returned an invalid drawing plan. Your drawing is unchanged.' })
+        return send(502, { error: provider + ' sent no drawing: “' + reply.message.trim().slice(0, 400) + '”' })
+      return send(502, { error: provider + ' returned an invalid drawing plan. Nothing changed. Try again.' })
     }
-    send(502, { error: 'No valid reply from ' + provider + '. Check CLI sign-in, model access or try a shorter request.' })
+    send(502, { error: 'No valid reply from ' + provider + '. Check its CLI sign-in and model access, or shorten the request.' })
   } finally {
     busy.delete(lane)
   }
