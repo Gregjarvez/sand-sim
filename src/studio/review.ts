@@ -1,4 +1,5 @@
 import type { Beat } from '../lightbox/acting.ts'
+import type { Answer } from './contract.ts'
 
 // The director reviews a film from a handful of rendered frames and facts
 // measured by the engine, never from an encoded video. Times are screen
@@ -173,4 +174,47 @@ export function contactSheet(frames: Picture[], reference: Picture | undefined, 
     const url = canvas.toDataURL('image/jpeg', quality)
     if (url.length < 880000 || quality < 0.4) return url
   }
+}
+
+// Plain-language lines for a proposed revision, shown before it is applied.
+export function proposalLines({ shots, changes }: Pick<Answer, 'shots' | 'changes'>) {
+  const lines: string[] = []
+  const line = (text: string) => lines.push(text)
+  for (const { control, value } of changes) line(control.replaceAll('-', ' ') + ' → ' + value)
+  if (shots.length) line('Story direction')
+  for (const s of shots) {
+    const acting = () => {
+      if (s.acting?.length === 0) line('Clear Mica beats')
+      for (const b of s.acting ?? [])
+        line('Mica at ' + b.at + '% of shot · ' + b.seconds + 's · ' + b.reaction + ' · ' + b.gesture +
+          ' · gaze ' + b.gaze + ' · ears ' + b.ears + (b.pause ? ' · pause ' + b.pause + 's' : '') +
+          (b.chirp === 'none' ? '' : ' · ' + b.chirp + ' chirp'))
+    }
+    const where = (s.phase && s.phase !== 'drawing' ? s.phase + ' ' : '') + s.at
+    if (s.angle === 'Keep') {
+      line(where + '% · Mica · ' + (s.pip ?? 'acting') + ' · keep existing shot')
+      acting()
+      continue
+    }
+    line(
+      where +
+        '% · ' +
+        s.angle +
+        ' · ' +
+        s.seconds +
+        's · ' +
+        s.motion +
+        ' · ' +
+        s.zoom +
+        '% · ' +
+        s.speed +
+        ' · ' +
+        s.light + (s.pip ? ' · Mica · ' + s.pip : '') + (['brightness', 'volume', 'orbit', 'stop', 'blend'] as const).map(key => {
+          const value = s[key]
+          return value == null ? '' : ' · ' + key + ' ' + value
+        }).join(''),
+    )
+    acting()
+  }
+  return lines
 }

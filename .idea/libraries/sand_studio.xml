@@ -1,0 +1,9 @@
+<component name="libraryTable">
+  <library name="sand-studio">
+    <CLASSES>
+      <root url="jar://$PROJECT_DIR$/renders/ideas/sand-studio.zip!/" />
+    </CLASSES>
+    <JAVADOC />
+    <SOURCES />
+  </library>
+</component>

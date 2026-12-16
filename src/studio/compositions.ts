@@ -1,6 +1,7 @@
 import type { Stroke } from '../lightbox/sand.ts'
 import type { Story } from '../lightbox/story.ts'
 import { decode, pictureName, storable } from './pictures.ts'
+import { pictureModel } from './pictureModels.ts'
 import { insertScene, newScene, type Board, type Message, type Scene } from './board.ts'
 import type { SceneDirection } from './storyboard.ts'
 
@@ -16,7 +17,9 @@ export type Card = {
   drawn?: number
   poster?: string
 }
-export type Document = Board & { method: string; imageProvider: string; chat: Message[] }
+// imageProvider holds the picture model. Older boards name Gemini or OpenAI.
+// pace is the seconds the arm may spend drawing each scene.
+export type Document = Board & { method: string; imageProvider: string; pace?: number; chat: Message[] }
 export type Film = {
   strokes: Stroke[]
   shots?: SceneDirection['shots'][]
@@ -143,7 +146,7 @@ export async function adoptDraft() {
       })
       if (old?.frames.length) {
         const doc: Document = {
-          title: old.title, idea: old.idea, method: old.method, imageProvider: old.imageProvider ?? 'gemini',
+          title: old.title, idea: old.idea, method: old.method, imageProvider: pictureModel(old.imageProvider),
           scenes: [], notes: [], chat: [],
         }
         for (const frame of old.frames) {

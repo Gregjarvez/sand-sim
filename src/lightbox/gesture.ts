@@ -1,4 +1,5 @@
 import { toolFor, type Tool } from './changer.ts'
+import { streamFlow } from './mineral.ts'
 import type { Tip } from './tips.ts'
 import { width, type Stroke } from './sand.ts'
 import { home, type Scoop } from './film.ts'
@@ -38,6 +39,9 @@ export type Contact = Point & {
   material?: Stroke['material']
   action?: Stroke['action']
   clump?: boolean
+  grip?: Stroke['grip']
+  // Identifies the handful, so every frame of a throw shares its streaks.
+  handful?: number
   guided?: { open: number; close: number }
   resume?: number
   dose?: number
@@ -64,11 +68,11 @@ const smooth = (u: number) => u * u * u * (10 + u * (6 * u - 15))
 
 // Run a speed limit forwards and backwards along the contact path. Look
 // several grains ahead so the hand brakes before a corner, not after it.
-function timeStroke(path: Contact[], start: number, speed: number) {
+function timeStroke(path: Contact[], start: number, speed: number, agility = 1) {
   const end = path.length - 1
   if (end === start) return
   const velocity = new Float64Array(end - start + 1)
-  const accel = 10500
+  const accel = 10500 * agility
   const cruise = 1050 * Math.sqrt(speed)
   for (let i = start + 1; i < end; i++) {
     const p = path[i]
@@ -82,7 +86,7 @@ function timeStroke(path: Contact[], start: number, speed: number) {
       d2 = dist(right, p)
     const dot = ((p.x - left.x) * (right.x - p.x) + (p.y - left.y) * (right.y - p.y)) / Math.max(1, d1 * d2)
     const curvature = Math.sqrt(Math.max(0, 2 - 2 * dot)) / Math.max(12, (d1 + d2) / 2)
-    const limit = Math.sqrt(9800 / (0.003 + curvature))
+    const limit = Math.sqrt(9800 * agility / (0.003 + curvature))
     velocity[i - start] = Math.min(
       cruise,
       limit,
@@ -122,18 +126,19 @@ export function gestures(strokes: Stroke[]) {
   let dose = 0
   const samples: Contact[] = []
   for (const stroke of strokes) {
-    const { points, radius, tool, action, material, clump, tip = 'stylus', speed = 1, pressure = 1, expression, hold } = stroke
+    const { points, radius, tool, action, material, clump, grip, tip = 'stylus', speed = 1, pressure = 1, expression, hold } = stroke
     if (!points.length) continue
     // Keep the shape of the contact fixed for a whole stroke.
     const palm = Number(radius >= (tool === 'palm' ? 28 : 40))
     const [x, y, w = 1] = points[0]
     const start = samples.length
-    const attachment = toolFor({ action, clump, tool, tip, radius })
+    const attachment = toolFor({ action, clump, grip, tool, tip, radius })
     const first: Contact = {
       attachment,
       action,
       material,
       clump,
+      ...(grip && { grip, handful: Math.round(7 * x + 131 * y) }),
       x,
       y,
       r: radius * w,
@@ -174,6 +179,7 @@ export function gestures(strokes: Stroke[]) {
             action,
             material,
             clump,
+            ...(grip && { grip, handful: first.handful }),
             x: mix(ax, bx, u),
             y: mix(ay, by, u),
             r,
@@ -201,7 +207,8 @@ export function gestures(strokes: Stroke[]) {
     // batches must produce exactly the same velocities as a full replay.
     const offset = expression ? first.t : 0
     if (expression) first.t = 0
-    timeStroke(samples, start, speed)
+    // A loose fist swings through a pour that a nozzle has to steer.
+    timeStroke(samples, start, speed, grip ? 1.6 : 1)
     const end = samples.length - 1
     if (hold && hold > 0) samples[end].hold = hold
     let pathLength = 0
@@ -232,10 +239,10 @@ export function gestures(strokes: Stroke[]) {
         point.pressure = Math.max(0, Math.min(1, profile(expression.pressure, u, pressure)))
         if (expression.angle?.length) bladeAxis = profile(expression.angle, u, 0)
       }
-      point.touch = (expression ? point.pressure : pressure) * (0.4 + 0.6 * Math.min(1, point.r / radius))
+      point.touch = (expression ? point.pressure : pressure) * (grip === 'stream' ? 1 : 0.4 + 0.6 * Math.min(1, point.r / radius))
       if (action === 'pour') {
         const length = i === start ? point.r * 0.92 : dist(samples[i - 1], point)
-        dose += point.touch * point.r * length
+        dose += point.touch * point.r * length * (grip === 'stream' ? streamFlow : 1)
       }
       if (dose) point.dose = dose
       // Use the incoming tangent so extending a live stroke cannot change

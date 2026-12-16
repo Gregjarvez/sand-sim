@@ -38,3 +38,31 @@ export async function storyboard(page: Page, board = true) {
 // The library lives on the server, so tests share it. Start with none.
 export const library = 'test-results/library'
 export const emptyLibrary = () => rm(library, { recursive: true, force: true })
+
+// Choose a small photo of two bars, optionally with a red dot, in the Photo tab.
+export async function loadLines(page: Page, withAccent = false) {
+  const png = await page.evaluate((withAccent) => {
+    const canvas = document.createElement('canvas')
+    canvas.width = 340
+    canvas.height = 231
+    const c = canvas.getContext('2d')!
+    c.fillStyle = 'white'
+    c.fillRect(0, 0, 340, 231)
+    c.fillStyle = '#242424'
+    c.fillRect(25, 40, 150, 150)
+    c.fillRect(240, 40, 3, 150)
+    c.fillStyle = 'white'
+    c.fillRect(100, 40, 3, 150)
+    if (withAccent) {
+      c.fillStyle = '#dc2722'
+      c.beginPath()
+      c.arc(61, 115, 20, 0, Math.PI * 2)
+      c.fill()
+    }
+    return canvas.toDataURL().split(',')[1]
+  }, withAccent)
+  const picker = page.waitForEvent('filechooser')
+  await tab(page, 'photo')
+  await page.locator('#choose-image').click()
+  await (await picker).setFiles({ name: 'lines.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') })
+}

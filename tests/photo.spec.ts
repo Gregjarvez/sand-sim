@@ -1,32 +1,5 @@
-import { expect, test, type Page } from '@playwright/test'
-import { tab } from './lightbox-ui.ts'
-
-async function loadLines(page: Page, withAccent = false) {
-  const png = await page.evaluate((withAccent) => {
-    const canvas = document.createElement('canvas')
-    canvas.width = 340
-    canvas.height = 231
-    const c = canvas.getContext('2d')!
-    c.fillStyle = 'white'
-    c.fillRect(0, 0, 340, 231)
-    c.fillStyle = '#242424'
-    c.fillRect(25, 40, 150, 150)
-    c.fillRect(240, 40, 3, 150)
-    c.fillStyle = 'white'
-    c.fillRect(100, 40, 3, 150)
-    if (withAccent) {
-      c.fillStyle = '#dc2722'
-      c.beginPath()
-      c.arc(61, 115, 20, 0, Math.PI * 2)
-      c.fill()
-    }
-    return canvas.toDataURL().split(',')[1]
-  }, withAccent)
-  const picker = page.waitForEvent('filechooser')
-  await tab(page, 'photo')
-  await page.locator('#choose-image').click()
-  await (await picker).setFiles({ name: 'lines.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') })
-}
+import { expect, test } from '@playwright/test'
+import { loadLines, tab } from './lightbox-ui.ts'
 
 test('image conversion preserves a narrow highlight and dark edge, undoes and replays without the source', async ({
   page,
@@ -177,16 +150,11 @@ test('Photo directs one image, saves its plan and replays it offline after reloa
   await page.goto('/?physics=2d')
   await loadLines(page)
   await expect(page.locator('#image-mode')).toHaveValue('director')
-  await expect(page.locator('#image-director [data-ai-model]')).toHaveText('Codex CLI · CLI default')
-  // The Director's provider and model are chosen in the Studio sheet.
-  await page.locator('#image-director [data-ai-model]').click()
-  await expect(page.locator('#image-provider')).toBeFocused()
+  await expect(page.locator('#image-director #image-provider')).toHaveValue('codex')
   await expect(page.locator('#image-model option')).toHaveText(['CLI default', 'GPT Test'])
   await page.locator('#image-provider').selectOption('claude')
   await expect(page.locator('#image-model option')).toHaveText(['CLI default', 'Opus (latest)', 'Sonnet (latest)'])
   await page.locator('#image-model').selectOption('opus')
-  await page.keyboard.press('Escape')
-  await expect(page.locator('#image-director [data-ai-model]')).toHaveText('Claude Code CLI · Opus (latest)')
   await page.locator('#image-palette').selectOption('duo')
   await page.locator('#image-brief').fill('Highlight the stripe.')
   await page.locator('#image-crop').fill('3')
@@ -229,10 +197,8 @@ test('Photo directs one image, saves its plan and replays it offline after reloa
   await expect(page.locator('#image-summary')).toContainText('Claude · Opus (latest)')
   await expect(page.locator('#image-palette')).toHaveValue('mono')
   // Each provider remembers its model on this device.
-  await page.locator('#image-director [data-ai-model]').click()
   await page.locator('#image-provider').selectOption('claude')
   await expect(page.locator('#image-model')).toHaveValue('opus')
-  await page.keyboard.press('Escape')
   await page.getByRole('button', { name: 'Rebuild in one sand' }).click()
   await expect(page.locator('#image-report')).toContainText('Story edits applied', { timeout: 20000 })
   await expect(page.locator('#image-report')).toContainText('River sand')
@@ -250,16 +216,6 @@ test('Photo directs one image, saves its plan and replays it offline after reloa
   await expect(page.locator('#image-crop')).toHaveValue('3')
   await expect(page.locator('#image-brief')).toHaveValue('Highlight the stripe.')
   expect(requests).toHaveLength(1)
-  await page.getByRole('button', { name: 'Refine in Chat' }).click()
-  await expect(page.locator('#chat-question')).toHaveValue(/Highlight the stripe/)
-  await page.locator('#chat-send').click()
-  await expect(page.locator('#chat-apply')).toBeVisible()
-  expect(requests[1].intent).toBeUndefined()
-  expect(JSON.parse(requests[1].scene).savedPhotoPlan.artist.regions[0].label).toBe('Stripe')
-  await page.locator('#chat-question').fill('What tools can I use?')
-  await page.locator('#chat-send').click()
-  await expect.poll(() => requests.length).toBe(3)
-  expect(JSON.parse(requests[2].scene).savedPhotoPlan).toBeUndefined()
 })
 
 test('a directed film keeps Mica and the chosen Look sand despite contrary suggestions', async ({ page }) => {
@@ -297,10 +253,8 @@ test('Claude with CLI default chooses the sand and Mica dials its light in befor
   } }))
   await page.goto('/?physics=2d')
   await loadLines(page)
-  await page.locator('#image-director [data-ai-model]').click()
   await page.locator('#image-provider').selectOption('claude')
   await expect(page.locator('#image-model option:checked')).toHaveText('CLI default')
-  await page.keyboard.press('Escape')
   const generation = page.waitForRequest('**/api/studio')
   await page.locator('#convert-image').click()
   const brief = (await generation).postDataJSON()

@@ -16,7 +16,7 @@ export function requestStudio(request: Brief & { intent: 'illustrate' }, signal:
 export function requestStudio(request: Brief & { intent: 'board' }, signal: AbortSignal): Promise<BoardReply>
 export function requestStudio(request: Brief & { intent: 'compose' }, signal: AbortSignal): Promise<SequencePlan>
 export function requestStudio(request: Brief & { attachment: 'review' }, signal: AbortSignal): Promise<Review>
-export function requestStudio(request: Brief, signal: AbortSignal): Promise<Answer>
+export function requestStudio(request: Brief & { intent: 'generate' }, signal: AbortSignal): Promise<Answer>
 export async function requestStudio(request: Brief, signal: AbortSignal): Promise<Answer | SceneDirection | Review | SequencePlan | BoardReply | { image: string }> {
   if (!['localhost', '127.0.0.1', '[::1]'].includes(location.hostname) || location.protocol !== 'http:')
     throw Error('Start Sand Studio with npm run dev and open the localhost URL.')

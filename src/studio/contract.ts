@@ -3,6 +3,7 @@ import { chirps, fins, gazes, gestures } from '../lightbox/acting.ts'
 import { reactions, type Reaction } from '../lightbox/scout.ts'
 import { controls } from './controls.ts'
 import { photoControls } from './generation.ts'
+import { pictureModelIds } from './pictureModels.ts'
 import { tools } from '../lightbox/changer.ts'
 
 const percent = z.number().min(0).max(100)
@@ -80,7 +81,7 @@ export const providerAnswer = answer.extend({
   artist: artist.extend({ palette, regions: z.array(region.extend({ material: sand.nullable() })).max(12) }).nullable(),
   marks: z.array(mark.extend({ material: markMaterial })).max(12),
 })
-// Chat may offer advice about a photo. Generate must deliver a drawing.
+// Generate must deliver a drawing.
 const photoChanges = z.array(change.extend({ control: z.enum(photoControls) })).max(photoControls.length)
 export const drawing = answer.extend({ artist, changes: photoChanges })
 export const providerDrawing = providerAnswer.extend({ artist: providerAnswer.shape.artist.unwrap(), changes: photoChanges })
@@ -115,9 +116,9 @@ export const brief = z
     question: z.string().trim().min(1).max(2000),
     // A full board of 24 written scenes with notes is the longest.
     scene: z.string().max(80000),
-    imageProvider: z.enum(['gemini', 'openai']).optional(),
+    pictureModel: z.enum(pictureModelIds).optional(),
     intent: z.enum(['generate', 'compose', 'board', 'illustrate', 'direct']).optional(),
-    attachment: z.enum(['none', 'photo', 'frame', 'review']),
+    attachment: z.enum(['none', 'photo', 'review']),
     image: z
       .string()
       .max(900000)
@@ -125,6 +126,8 @@ export const brief = z
       .optional(),
   })
   .strict()
+  // Only a review of rendered rushes has no other intent.
+  .refine((v) => Boolean(v.intent) !== (v.attachment === 'review'))
   .refine((v) => v.intent !== 'direct' || (v.attachment === 'photo' && !v.history.length))
   .refine((v) => v.intent !== 'generate' || v.attachment === 'photo')
   .refine((v) => !['compose', 'board', 'illustrate'].includes(v.intent ?? '') || v.attachment === 'photo' || v.attachment === 'none')

@@ -49,7 +49,7 @@ export function validateChanges(scene: Panel, changes: Change[] = []): Values {
       ? rule.choices.includes(value)
       : /^-?\d+(\.\d+)?$/.test(value) && n >= rule.min && n <= rule.max &&
         Math.abs((n - rule.min) / rule.step - Math.round((n - rule.min) / rule.step)) < 1e-6
-    if (!valid) throw Error('Invalid value for ' + control + '. Ask Studio to revise the edit.')
+    if (!valid) throw Error('Invalid value for ' + control + '. Try again.')
     result[control] = value
   }
   return result

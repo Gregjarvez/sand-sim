@@ -48,7 +48,7 @@ test('plan with AI, make the pictures, draw them in sand and find the film again
   const images = await signs(page)
   await expect(page.locator('#storyboard-open')).toBeEnabled()
   const initial = await page.locator('#drawing-name').innerText()
-  const calls: { intent: string; question: string; image?: string; imageProvider?: string }[] = []
+  const calls: { intent: string; question: string; image?: string; pictureModel?: string }[] = []
   await page.route('**/api/studio', route => {
     calls.push(route.request().postDataJSON())
     return route.fulfill({ json: calls.length === 1 ? { message: 'A sign changes its mind.', edits: [
@@ -67,10 +67,12 @@ test('plan with AI, make the pictures, draw them in sand and find the film again
   expect(calls.map(c => c.intent)).toEqual(['board'])
   await expect(next(page)).toHaveText('Create 2 pictures')
   await page.getByLabel('Scene 2 picture description').fill('The same sign points left')
+  await expect(page.locator('#board-images')).toHaveValue('nano-banana-3')
+  await page.locator('#board-images').selectOption('flux-klein')
   await next(page).click()
   await expect(page.locator('#board-scenes .picture canvas')).toHaveCount(2)
   expect(calls.map(c => c.intent)).toEqual(['board', 'illustrate', 'illustrate'])
-  expect(calls[1].imageProvider).toBe('gemini')
+  expect(calls.slice(1).map(c => c.pictureModel)).toEqual(['flux-klein', 'flux-klein'])
   expect(calls[1].image).toBeUndefined()
   expect(calls[2].image).toMatch(/^data:image\/jpeg;base64,/)
   expect(calls[2].question).toBe('The same sign points left')
@@ -90,6 +92,7 @@ test('plan with AI, make the pictures, draw them in sand and find the film again
   await expect(title).toHaveText('Turning')
   await page.locator('#scenes-board').click()
   await expect(scenes(page)).toHaveCount(2)
+  await expect(page.locator('#board-images')).toHaveValue('flux-klein')
   await expect(page.locator('.scene .in-sand')).toHaveCount(2)
   await expect(next(page)).toHaveText('Open film')
   await expect(page.locator('#board-log')).toContainText('A sign changes its mind.')
@@ -112,6 +115,8 @@ test('a film too large for localStorage survives a reload', async ({ page }) => 
   await page.goto('/?physics=2d')
   const images = await signs(page, true)
   await storyboard(page)
+  // Leave room for a small drawing only.
+  await page.evaluate(() => localStorage.setItem('filler', 'x'.repeat(4_900_000)))
   await page.locator('#board-files').setInputFiles(upload(images, 6))
   await page.locator('#board-title').fill('Many marks')
   await next(page).click()
@@ -125,6 +130,31 @@ test('a film too large for localStorage survives a reload', async ({ page }) => 
   await page.locator('#bloom').click()
   await page.reload()
   await expect(page.locator('#drawing-name')).toHaveText('Bloom')
+})
+
+test('the scene length sets how much is drawn, at natural speed with sound', async ({ page }) => {
+  await page.goto('/?physics=2d')
+  const images = await signs(page, true)
+  await storyboard(page)
+  await page.locator('#board-files').setInputFiles(upload(images))
+  await expect(scenes(page)).toHaveCount(2)
+  await page.locator('#board-tab-film').click()
+  await expect(page.locator('#board-pace')).toHaveValue('90')
+  await expect(page.locator('#board-pace-note')).toContainText('About 4 min in all')
+  await page.locator('#board-pace').selectOption('30')
+  await next(page).click()
+  await expect(page.locator('#storyboard')).toBeHidden({ timeout: 60000 })
+  await expect(page.locator('#listen')).toBeEnabled()
+  const [, minutes] = (await page.locator('#clock').innerText()).match(/\/ (\d+):/)!
+  expect(Number(minutes)).toBeLessThan(3)
+  // Another length is another drawing. The finished one stays available.
+  await page.locator('#scenes-board').click()
+  await page.locator('#board-tab-film').click()
+  await expect(page.locator('#board-pace')).toHaveValue('30')
+  await expect(page.locator('#board-open-film')).toBeHidden()
+  await page.locator('#board-pace').selectOption('120')
+  await expect(next(page)).toHaveText('Draw again in sand')
+  await expect(page.locator('#board-open-film')).toBeVisible()
 })
 
 test('AI edits land on the board as one undoable step and keep the pictures', async ({ page }) => {
@@ -307,6 +337,7 @@ test('the single draft of earlier versions moves into the library', async ({ pag
   await page.locator('#board-tab-film').click()
   await expect(page.locator('#board-idea')).toHaveValue('A brief')
   await expect(page.locator('#board-method')).toHaveValue('local')
+  await expect(page.locator('#board-images')).toHaveValue('gpt-image-sunburst')
   await page.reload()
   await page.locator('#board-home-link').click()
   await expect(page.locator('#home-list .composition')).toHaveCount(1)

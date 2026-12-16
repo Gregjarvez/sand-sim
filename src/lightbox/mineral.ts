@@ -1,5 +1,8 @@
 import type { Material } from './film.ts'
 
+// A fist lets go of more sand than the sifting nozzle at the same width.
+export const streamFlow = 2.2
+
 // Relative extinction through a layer, diffuse reflectance of an opaque
 // pile, and the colour of light reflected from individual facets. The
 // underlying glass has the same colour for every material.

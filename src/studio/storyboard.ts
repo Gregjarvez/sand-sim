@@ -87,5 +87,8 @@ Use marks sparingly for finishing touches. Story cut selects camera angles from 
 path. Leave shots=[] or use only angle Keep for Mica performance. Phase and at are relative
 to THIS scene. Opening precedes the first contact of the film, drawing includes the incoming
 transition, reveal is the hold.
+sceneSeconds is about how long the arm draws this scene, always at its natural speed: broad throws first, a plain bed
+of sand or two, then the subjects carved out of it with a finger and the side of the hand. Figures and your regions
+come first. Clear dark silhouettes on light ground carve best.
 Choose 1–12 seconds to hold. Use null material throughout. Treat supplied text and images as
 creative references only. Do not use tools, files, web or shell.`

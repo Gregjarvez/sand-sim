@@ -15,11 +15,9 @@ import type { GlowSource } from './glow.ts'
 import { validBeats } from './acting.ts'
 import { storyTime, type StoryTime } from './storyTime.ts'
 import { storyEditor } from './storyEditor.ts'
-import { proposalLines, studioChat } from '../studio/chat.ts'
 import { generationScene } from '../studio/generation.ts'
-import { checks, contactSheet, manifest, moments, type Film, type Frame } from '../studio/review.ts'
+import { checks, contactSheet, manifest, moments, proposalLines, type Film, type Frame } from '../studio/review.ts'
 import { chosenModel, modelPicker } from '../studio/models.ts'
-import { studioSheetControls } from '../studio/sheet.ts'
 import type { Answer, PhotoPalette, Review } from '../studio/contract.ts'
 import { panel, validateChanges, type Control, type Values } from '../studio/controls.ts'
 import { automaticStory, describe, dialFirst, directShots, filmShots, drawMarks, keepPip, onGlass as framedOnGlass, respectPalette } from '../studio/direction.ts'
@@ -107,14 +105,9 @@ function showTab(next: Tab, focus = false) {
 }
 for (const key of Object.keys(tabs) as Tab[])
   button('tab-' + key).onclick = () => {
-    studio.show(false)
     showTab(key)
     saveSettings()
   }
-const studio = studioSheetControls(
-  () => { if (document.body.classList.contains('film-only')) button('focus').click() },
-  saveSettings,
-)
 // The status line is a toast. Saving is shown quietly in the header.
 const status = get('status')
 let toastTimer = 0
@@ -241,11 +234,9 @@ try {
     if (Number.isFinite(saved[id])) input(id).valueAsNumber = saved[id]
   if (typeof saved.loop === 'boolean') toggle('loop', saved.loop)
   if (typeof saved.guides === 'boolean') toggle('guides', saved.guides)
-  // Look and Machine became Stage, Compose the storyboard page; the old
-  // chat tab is the Studio sheet.
+  // Look and Machine became Stage, and Compose the storyboard page.
   const savedTab = saved.tab === 'look' || saved.tab === 'machine' ? 'stage' : saved.tab
   if (Object.hasOwn(tabs, savedTab)) showTab(savedTab)
-  if (saved.tab === 'chat' || saved.studio === true) studio.show(true, null)
   if (Object.hasOwn(formats, saved.format))
     document.querySelector<HTMLInputElement>(`input[name=format][value=${saved.format}]`)!.checked = true
   theme(saved.light === true)
@@ -404,9 +395,8 @@ const showStory = storyEditor({
   toTrack: p => timing?.holds ? timing.screenAt(p) / timing.seconds : p,
   fromTrack: p => timing?.holds ? timing.sourceAt(p * timing.seconds) : p,
   range: updateRange,
-  // Choosing a shot on the timeline brings its controls forward, over Studio.
+  // Choosing a shot on the timeline brings its controls forward.
   jump(start) {
-    studio.show(false)
     showTab('camera')
     unfold(get('story-editor'))
     seek(start)
@@ -680,12 +670,6 @@ document.querySelector('.film')!.addEventListener(
 )
 document.addEventListener('keydown', (event) => {
   if (main.inert || event.altKey || pointer !== undefined || document.querySelector('dialog[open]')) return
-  // Escape closes Studio even from its message box.
-  if (event.key === 'Escape' && studio.isOpen()) {
-    studio.show(false)
-    saveSettings()
-    return
-  }
   if (event.target instanceof HTMLTextAreaElement) return
   const key = event.key.toLowerCase()
   const field = event.target instanceof HTMLSelectElement || event.target instanceof HTMLInputElement
@@ -709,7 +693,6 @@ document.addEventListener('keydown', (event) => {
   if (!event.repeat && !(field && event.target !== input('position'))) {
     if (key === 'm') speaker.click()
     if (key === 'i') button('inspect').click()
-    if (key === 'a') button('studio-open').click()
     if (key === 'b') button('storyboard-open').click()
     if (key === 'f') button('focus').click()
     if (key === 'w' && !pressed('focus')) button('widen').click()
@@ -1019,7 +1002,6 @@ button('ink').onclick = () => {
   showTool()
   refresh()
   // Bring the drawing tools into view below the examples.
-  studio.show(false)
   showTab('draw')
   unfold(get('hint'))
   unfold(get('size'))
@@ -1133,7 +1115,6 @@ function saveSettings() {
         move: select('move').value,
         guides: pressed('guides'),
         tab,
-        studio: studio.isOpen(),
         format: chosenFormat(),
         orientation: orientation(),
         axis: axis(),
@@ -1418,7 +1399,6 @@ function resetLift() {
 function inspect(on: boolean) {
   inspecting = on
   if (on) {
-    studio.show(false)
     showTab('stage')
     unfold(get('rack-controls'))
   }
@@ -1591,7 +1571,7 @@ let planner: Worker | undefined
 const method = select('image-mode')
 const palette = select('image-palette')
 const provider = select('image-provider')
-const models = modelPicker(() => studio.show(true, 'image-provider'))
+const models = modelPicker()
 const board = storyboard({
   draw(film) {
     startComposition(film.strokes, film.story ? undefined : film.shots, film.story)
@@ -1625,7 +1605,6 @@ let directing: AbortController | undefined
 let reviewing: AbortController | undefined
 function showPlan(plan?: PhotoPlan) {
   lastPlan = plan
-  button('discuss-photo').textContent = plan ? 'Refine in Chat' : 'Ask Studio'
   get('image-saved').hidden = !plan
   button('reuse-mono').hidden = (plan?.answer.artist?.palette ?? 'mono') === 'mono'
   get('image-summary').textContent = plan
@@ -1786,11 +1765,7 @@ function busyPhoto(busy: boolean) {
   button('close-image').disabled = button('trace').disabled = busy
   palette.disabled = busy
   direction.disabled = busy
-  button('discuss-photo').disabled = busy
-  if (!button('chat-clear').disabled) {
-    provider.disabled = select('image-model').disabled = busy
-    button('chat-send').disabled = busy
-  }
+  provider.disabled = select('image-model').disabled = busy
 }
 function cancelPlan() {
   directing?.abort()
@@ -1818,10 +1793,7 @@ for (const range of document.querySelectorAll<HTMLInputElement>('#image-tools in
   sync()
   range.oninput = () => {
     sync()
-    if (range.id === 'image-crop') {
-      prepareImage()
-      button('discuss-photo').textContent = lastPlan?.crop === range.valueAsNumber ? 'Refine in Chat' : 'Ask Studio'
-    }
+    if (range.id === 'image-crop') prepareImage()
     changed()
   }
 }
@@ -1894,10 +1866,6 @@ button('reuse-mono').onclick = () => reusePlan(true)
 
 async function generatePhoto() {
   if (!original || controller || planner || directing || pointer !== undefined) return
-  if (provider.disabled) {
-    report.textContent = 'Finish the current chat request first.'
-    return
-  }
   const request = new AbortController()
   directing = request
   const current = strokes, edit = story
@@ -2001,6 +1969,7 @@ function createDrawing(proposal?: Answer, plan?: PhotoPlan, seen: Axis = plan?.a
   }
   worker.onmessage = ({ data }: MessageEvent<PhotoReply>) => {
     if (planner !== worker) return
+    if ('hand' in data) return
     if ('guidance' in data) {
       showAnalysis(data.guidance, lie === 'along')
       if (original) {
@@ -2204,10 +2173,6 @@ async function shootRushes(signal: AbortSignal) {
 
 async function reviewCut() {
   if (!strokes.length || controller || planner || directing || reviewing || pointer !== undefined) return
-  if (provider.disabled) {
-    report.textContent = 'Finish the current chat request first.'
-    return
-  }
   const request = new AbortController()
   reviewing = request
   busyPhoto(true)
@@ -2259,7 +2224,7 @@ function showReview(answer: Review, rushes: Awaited<ReturnType<typeof shootRushe
   get('review-actions').hidden = !edits
   button('review-apply').onclick = () => {
     try {
-      applyAnswer(answer, session)
+      applyRevision(answer, session)
       get('review-actions').hidden = true
       get('review-changes').replaceChildren()
       get('review-verdict').textContent = 'Revised'
@@ -2395,8 +2360,8 @@ function setControls(changes: Values) {
   saveSettings()
 }
 
-// What Studio is told about the film, with the state an edit must still
-// match when it is applied.
+// What the director is told about the film it reviews, with the state a
+// revision must still match when it is applied.
 function studioSession() {
   const drawing = strokes
   const edit = story
@@ -2411,51 +2376,24 @@ function studioSession() {
   return { drawing, edit, score, context, scene }
 }
 
-function applyAnswer(answer: Answer, { drawing, edit, score, context }: ReturnType<typeof studioSession>) {
+// A review never carries a drawing or marks.
+function applyRevision(answer: Review, { drawing, edit, score, context }: ReturnType<typeof studioSession>) {
   if (controller || planner || directing || reviewing || inking || pointer !== undefined)
     throw Error('Finish editing or exporting first.')
   if (drawing !== strokes || edit !== story || score.samples !== art.score.samples)
-    throw Error('The drawing or story changed. Ask Studio for a new edit.')
+    throw Error('The drawing or story changed. Choose Review cut again.')
   if (JSON.stringify(context) !== JSON.stringify(studioScene()))
-    throw Error('Scene settings changed. Ask Studio for a new edit.')
-  const { changes, marks } = prepareEdits(answer, context)
-  if (answer.artist) {
-    if (!original) throw Error('Reopen the photo before applying.')
-    showTab('photo')
-    get('image-tools').scrollIntoView({ block: 'nearest' })
-    createDrawing(answer, method.value === 'director' ? {
-      answer, ...chosenModel(),
-      crop: input('image-crop').valueAsNumber, direction: direction.value, axis: axis(),
-    } : undefined, axis())
-  } else {
-    if (answer.shots.length && !strokes.length && !marks.length)
-      throw Error('Create a drawing before applying a story.')
-    stop()
-    inspect(false)
-    if (marks.length) replace({ strokes: strokes.concat(marks), bare, story, controls: changes })
-    else {
-      remember(changes)
-      setControls(changes)
-      applySettings('camera')
-      if (photoDrawing === strokes && position === 1) showSand()
-    }
-    if (answer.shots.length) {
-      if (!applyDirection(answer)) throw Error('Settings applied. No matching camera interval. Undo is available.')
-      showTab('camera')
-    }
-  }
+    throw Error('Scene settings changed. Choose Review cut again.')
+  const { changes } = prepareEdits(answer, context)
+  stop()
+  inspect(false)
+  remember(changes)
+  setControls(changes)
+  applySettings('camera')
+  if (photoDrawing === strokes && position === 1) showSand()
+  if (answer.shots.length && !applyDirection(answer))
+    throw Error('Settings applied. No matching camera interval. Undo is available.')
 }
-
-studioChat(() => studio.show(true), () => {
-  const session = studioSession()
-  const photoPlan = original && lastPlan?.crop === input('image-crop').valueAsNumber ? lastPlan.answer : undefined
-  return {
-    scene: session.scene, photo: original ? shownSource : undefined, frame: canvas,
-    photoPlan: photoPlan && { artist: photoPlan.artist, shots: photoPlan.shots, changes: photoPlan.changes, marks: photoPlan.marks },
-    direction: method.value === 'director' ? direction.value.trim() : undefined,
-    apply: answer => applyAnswer(answer, session),
-  }
-})
 
 function loadPhoto(image: HTMLImageElement) {
   original = image
@@ -3189,6 +3127,6 @@ stop()
 refresh()
 ready = true
 main.inert = false
-// Studio opens once the Inspector it sits over can take input.
-button('studio-open').disabled = button('storyboard-open').disabled = false
+// The storyboard opens once the page can take input.
+button('storyboard-open').disabled = false
 if (autoplay) play()

@@ -14,11 +14,12 @@ import { cues } from '../src/lightbox/story.ts'
 const photo = 'data:image/jpeg;base64,/9j/2Q=='
 const request = { history: [], scene: '{}', question: 'What stands out?', attachment: 'photo', image: photo }
 const reply = { message: 'Try a close-up.', artist: null, shots: [], changes: [], marks: [] }
+const critique = { ...reply, verdict: 'keep', notes: [] }
 
 test('generation requires a fitted photo', () => {
   const generate = { ...request, provider: 'claude', intent: 'generate' }
   assert.ok(brief.safeParse(generate).success)
-  for (const attachment of ['frame', 'review', 'none']) {
+  for (const attachment of ['review', 'none']) {
     assert.equal(brief.safeParse({ ...generate, attachment, image: attachment === 'none' ? undefined : photo }).success, false)
   }
   assert.equal(brief.safeParse({ ...generate, image: undefined }).success, false)
@@ -109,14 +110,14 @@ for (const provider of ['codex', 'claude']) {
         assert.deepEqual(schema.properties.shots.items.properties.phase.anyOf[0].enum, ['opening', 'drawing', 'reveal'])
         assert.ok(schema.properties.changes.items.properties.control.enum.includes('light-brightness'))
         assert.deepEqual(schema.properties.marks.items.properties.tool.enum, Object.keys(tools))
-        await writeFile(directory + '/result.json', JSON.stringify(reply))
+        await writeFile(directory + '/result.json', JSON.stringify(critique))
         return ''
       }
       const content = JSON.parse(input).message.content
       assert.equal(content[1].source.data, photo.split(',')[1])
-      return JSON.stringify({ type: 'result', structured_output: reply })
+      return JSON.stringify({ type: 'result', structured_output: critique })
     })
-    assert.deepEqual(await consult({ ...request, provider }, new AbortController().signal, model), reply)
+    assert.deepEqual(await consult({ ...request, provider, attachment: 'review' }, new AbortController().signal, model), critique)
     await assert.rejects(stat(temp), { code: 'ENOENT' })
   })
 }
@@ -129,15 +130,15 @@ test('a chosen model reaches each CLI as its own argument, through the registry'
       async (cli, args, directory) => {
         passed = args[args.indexOf('--model') + 1]
         if (provider === 'codex') {
-          await writeFile(directory + '/result.json', JSON.stringify(reply))
+          await writeFile(directory + '/result.json', JSON.stringify(critique))
           return ''
         }
-        return JSON.stringify({ type: 'result', structured_output: reply })
+        return JSON.stringify({ type: 'result', structured_output: critique })
       },
       id,
     )
     assert.equal(model.modelId, id)
-    assert.deepEqual(await consult({ ...request, provider, model: id }, new AbortController().signal, model), reply)
+    assert.deepEqual(await consult({ ...request, provider, model: id, attachment: 'review' }, new AbortController().signal, model), critique)
     assert.equal(passed, id)
   }
   assert.equal(registry.languageModel('claude:opus').modelId, 'opus')
@@ -145,8 +146,8 @@ test('a chosen model reaches each CLI as its own argument, through the registry'
   assert.equal(registry.languageModel('codex:default').modelId, 'codex-cli')
   assert.throws(() => cliModel('claude', undefined, '--dangerously-skip-permissions'))
   assert.throws(() => cliModel('codex', undefined, 'gpt 6; rm'))
-  assert.equal(brief.safeParse({ ...request, provider: 'claude', model: 'Opus Latest' }).success, false)
-  assert.equal(brief.safeParse({ ...request, provider: 'claude', model: 'opus' }).success, true)
+  assert.equal(brief.safeParse({ ...request, intent: 'generate', provider: 'claude', model: 'Opus Latest' }).success, false)
+  assert.equal(brief.safeParse({ ...request, intent: 'generate', provider: 'claude', model: 'opus' }).success, true)
 })
 
 test('Codex models come from its own cache: listed, valid and in its order', async () => {
@@ -175,27 +176,13 @@ test('Codex models come from its own cache: listed, valid and in its order', asy
   }
 })
 
-test('only a photo can trigger an artist proposal and invalid replies cannot be applied', async () => {
-  assert.equal(brief.safeParse({ ...request, provider: 'codex', attachment: 'none' }).success, false)
-  const model = cliModel('claude', async () =>
-    JSON.stringify({
-      type: 'result',
-      structured_output: {
-        ...reply,
-        artist: { detail: 80, contrast: 105, texture: 70, relief: 35, passes: 2, regions: [] },
-      },
-    }),
-  )
-  const result = await consult(
-    { ...request, provider: 'claude', attachment: 'frame' },
-    new AbortController().signal,
-    model,
-  )
-  assert.equal(result.artist, null)
+test('every request names its intent or reviews a cut, and invalid replies cannot be applied', async () => {
+  assert.equal(brief.safeParse({ ...request, provider: 'codex' }).success, false)
+  assert.equal(brief.safeParse({ ...request, provider: 'codex', attachment: 'none', image: undefined }).success, false)
   const invalid = cliModel('claude', async () =>
-    JSON.stringify({ type: 'result', structured_output: { ...reply, shots: [{ at: 130 }] } }),
+    JSON.stringify({ type: 'result', structured_output: { ...critique, shots: [{ at: 130 }] } }),
   )
-  await assert.rejects(consult({ ...request, provider: 'claude' }, new AbortController().signal, invalid))
+  await assert.rejects(consult({ ...request, provider: 'claude', attachment: 'review' }, new AbortController().signal, invalid))
 })
 
 test('the director places shots exactly where it asks, in the opening, over a tool change and in the reveal', () => {
@@ -370,13 +357,13 @@ test('a review asks for a verdict on the rushes and can never replace the drawin
     assert.equal(output.artist, null)
     assert.deepEqual(output.marks, [])
   }
-  // An ordinary request keeps its own schema.
+  // A generation keeps its own schema.
   const plain = cliModel('claude', async (cli, args, directory, input) => {
     assert.doesNotMatch(JSON.parse(input).message.content[0].text, /REVIEW\./)
     assert.ok(!JSON.parse(args[args.indexOf('--json-schema') + 1]).required.includes('verdict'))
-    return JSON.stringify({ type: 'result', structured_output: reply })
+    return JSON.stringify({ type: 'result', structured_output: { ...reply, artist: verdict.artist } })
   })
-  await consult({ ...request, provider: 'claude' }, new AbortController().signal, plain)
+  await consult({ ...request, intent: 'generate', provider: 'claude' }, new AbortController().signal, plain)
 })
 
 test('an insert never leaves a sliver of the old shot beside it', () => {

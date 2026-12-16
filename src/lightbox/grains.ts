@@ -1,9 +1,10 @@
 import { bladeThickness, momentum, rollBlade } from '../engine/blade.ts'
 import type { Contact as Sample } from './gesture.ts'
 import { teeth, tine } from './tips.ts'
-import { banks, layerOrder, mineral } from './mineral.ts'
+import { banks, layerOrder, mineral, streamFlow } from './mineral.ts'
 import type { Material } from './film.ts'
 import type { Tool } from './changer.ts'
+import type { Grip } from './sand.ts'
 import type { Sweep } from '../engine/tray.ts'
 import { cell, unit, initialSand, parcelSize } from './pour.ts'
 import type { Landing } from './throw.ts'
@@ -15,6 +16,10 @@ const rollTime = 0.24
 export const runTime = 0.7
 
 export const bareSeed = () => ({ packed: new Uint32Array(), state: 74823 })
+
+export type Hand = { grip: Grip; heading: number; handful: number }
+const lanes = 17
+const hash = (n: number) => (Math.imul(n ^ (n >>> 13), 0x5bd1e995) >>> 0) / 4294967296
 
 // One linked-list entry per physical grain. Coordinates are sixteenths of a
 // pixel. A cell only accelerates contact queries, it doesn't store the art.
@@ -252,6 +257,7 @@ export function grains(width: number, height: number, seed = initialSand(width, 
     attachment: Tool = 'diffuser',
     impact?: Landing,
     material?: Material,
+    hand?: Hand,
   ) {
     // Narrow bores constrain the spray and suppress long bounces. Keep
     // the metered dose independent of which cartridge distributes it.
@@ -269,13 +275,32 @@ export function grains(width: number, height: number, seed = initialSand(width, 
     const kind = material ? layerOrder.indexOf(material) + 1 : 0
     if (kind) layers[kind - 1] ??= new Int32Array(total.length)
     const ids: number[] | undefined = impact === undefined ? undefined : []
-    const dose = flow * 4.2 * r * (distance || r * 0.92)
+    const dose = flow * 4.2 * r * (distance || r * 0.92) * (hand?.grip === 'stream' ? streamFlow : 1)
     const n = Math.floor(dose + random())
     for (let i = 0; i < n; i++) {
       const angle = 2 * Math.PI * random()
-      const reach = Math.sqrt(-2 * Math.log(1 - random())) * r * runout * (random() < 1 - stray ? spread : 0.92)
-      const qx = Math.round((cx + reach * Math.cos(angle)) * unit)
-      const qy = Math.round((cy + reach * Math.sin(angle)) * unit)
+      let ox: number, oy: number
+      if (hand?.grip === 'throw' && random() < 0.65) {
+        // Sand leaves between the fingers in lanes that hold their place
+        // across the whole throw, so it lands as streaks and not as mist.
+        const lane = Math.floor(random() * lanes)
+        const centre = (hash(hand.handful + lane * 7919) * 2 - 1) * 0.92
+        const loose = random() < 0.16
+        const side = r * (loose ? 1.5 * (random() + random() - 1) : centre + (0.05 + 0.16 * hash(hand.handful + lane * 104729)) * (random() + random() - 1) * 2)
+        const along = r * 0.5 * (random() - 0.5)
+        ox = Math.cos(hand.heading) * along - Math.sin(hand.heading) * side
+        oy = Math.sin(hand.heading) * along + Math.cos(hand.heading) * side
+      } else {
+        // A poured stream piles up across its whole width and stops at a
+        // firm edge, with a few grains rolling clear of the foot.
+        const reach = hand?.grip === 'stream'
+          ? random() < 0.985 ? r * Math.sqrt(random()) * 0.97 + (random() - 0.5) * (0.6 + 0.06 * r) : r * (1 + 0.5 * random() * random()) + 2 * random()
+          : Math.sqrt(-2 * Math.log(1 - random())) * r * runout * (random() < 1 - stray ? spread : 0.92)
+        ox = reach * Math.cos(angle)
+        oy = reach * Math.sin(angle)
+      }
+      const qx = Math.round((cx + ox) * unit)
+      const qy = Math.round((cy + oy) * unit)
       if (qx < 0 || qy < 0 || qx > xmax || qy > ymax) continue
       // A saturated patch sheds excess back into the supply.
       if (loads[bucket(qx, qy)] >= cell * cell * 8) continue
@@ -460,7 +485,8 @@ export function applyContact(
 ) {
   if (s.start) prev = s
   if (s.action === 'pour') {
-    bed.sprinkle(s.x, s.y, s.r, Math.hypot(s.x - prev.x, s.y - prev.y), s.touch, s.attachment, impact, s.material)
+    bed.sprinkle(s.x, s.y, s.r, Math.hypot(s.x - prev.x, s.y - prev.y), s.touch, s.attachment, impact, s.material,
+      s.grip && { grip: s.grip, heading: s.heading, handful: s.handful ?? 0 })
   } else if (s.action === 'lift') {
     bed.push(s.x, s.y, s.r, 0, 0, 'finger', s.touch, true)
   } else if (s.tip === 'rake') {

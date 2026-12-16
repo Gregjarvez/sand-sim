@@ -94,7 +94,7 @@ test('new notes never cover a card or each other', () => {
 test('only changes that reach the sand make a film out of date', () => {
   const board = film('A', 'B')
   board.scenes.forEach((s, i) => { s.picture = 'p' + i })
-  const key = (method = 'classic') => filmKey(board, method)
+  const key = (method = 'classic', length) => filmKey(board, method, length)
   const drawn = key()
   board.title = 'Renamed'
   board.scenes[0].title = 'Dawn'
@@ -104,6 +104,7 @@ test('only changes that reach the sand make a film out of date', () => {
   board.scenes[1].direction = 'Eyes last'
   assert.equal(key(), drawn)
   assert.notEqual(key('local'), drawn)
+  assert.notEqual(key('classic', 30), drawn)
   const directed = key('director')
   board.scenes[1].direction = 'Feet last'
   assert.notEqual(key('director'), directed)

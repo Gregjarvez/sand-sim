@@ -6,10 +6,10 @@ import { studio } from './server/studio.ts'
 // Discover the photo worker dependency on startup. Optimising it on the
 // first conversion would reload the editor and discard the local photo.
 export default defineConfig(({ mode }) => {
-  // Stock photo keys stay on the server. Without the VITE_ prefix they never
+  // Photo and picture keys stay on the server. Without the VITE_ prefix they never
   // reach the browser bundle.
   const env = loadEnv(mode, process.cwd(), '')
-  for (const name of ['PIXABAY_API_KEY', 'UNSPLASH_ACCESS_KEY', 'OPENAI_API_KEY', 'OPENAI_IMAGE_MODEL', 'GEMINI_API_KEY', 'SAND_STUDIO_LIBRARY'])
+  for (const name of ['PIXABAY_API_KEY', 'UNSPLASH_ACCESS_KEY', 'FAL_KEY', 'SAND_STUDIO_LIBRARY'])
     if (env[name] && !process.env[name]) process.env[name] = env[name]
   return {
     plugins: [

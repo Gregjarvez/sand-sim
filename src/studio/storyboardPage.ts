@@ -1,11 +1,12 @@
 import { Copy, Pencil, Play, Trash2 } from 'lucide'
 import { requestStudio, thumbnail } from './client.ts'
+import { pictureModel, pictureModels } from './pictureModels.ts'
 import { boardReply, sceneLimit } from './storyboard.ts'
 import { chosenModel } from './models.ts'
 import { fitFrame, planFilm, type Rehearsal } from './imageFilm.ts'
 import { boardSheet, decode, importPicture, pictureName, poster } from './pictures.ts'
 import {
-  applyEdits, blank, copyBoard, describeBoard, filmKey, insertScene, moveScene, newId, newScene, placeNote, removeScene, tidy,
+  applyEdits, blank, copyBoard, defaultSceneLength, sceneLengths, describeBoard, filmKey, insertScene, moveScene, newId, newScene, placeNote, removeScene, tidy,
   type Board, type Message, type Scene,
 } from './board.ts'
 import {
@@ -40,6 +41,8 @@ export function storyboard(lightbox: Lightbox) {
   const title = get<HTMLInputElement>('board-title')
   const idea = get<HTMLTextAreaElement>('board-idea')
   const method = get<HTMLSelectElement>('board-method')
+  const pace = get<HTMLSelectElement>('board-pace')
+  pace.value = String(defaultSceneLength)
   const artist = get<HTMLSelectElement>('board-images')
   const message = get<HTMLTextAreaElement>('board-message')
   const status = get('board-status')
@@ -99,7 +102,7 @@ export function storyboard(lightbox: Lightbox) {
   })
 
   // Saving. Each composition has its own record, written as you work.
-  const doc = () => ({ ...board, method: method.value, imageProvider: artist.value, chat })
+  const doc = () => ({ ...board, method: method.value, imageProvider: artist.value, pace: Number(pace.value), chat })
   function cover() {
     if (film) return
     const first = board.scenes.find(s => s.image)
@@ -170,7 +173,7 @@ export function storyboard(lightbox: Lightbox) {
 
   // One button holds the next step, so the way to a film is always clear.
   const missing = () => board.scenes.filter(s => !s.image)
-  const current = () => !!film && film.key === filmKey(board, method.value)
+  const current = () => !!film && film.key === filmKey(board, method.value, Number(pace.value))
   function next() {
     const button = get('board-next')
     const blanks = missing().length
@@ -179,10 +182,11 @@ export function storyboard(lightbox: Lightbox) {
     button.dataset.step = step
     button.textContent = step === 'create' ? 'Create ' + (blanks === 1 ? '1 picture' : blanks + ' pictures')
       : step === 'open' ? 'Open film' : film ? 'Draw again in sand' : 'Draw in sand'
-    button.title = step === 'create' ? 'Uses your paid ' + artist.selectedOptions[0].text + ' key'
+    button.title = step === 'create' ? 'Uses ' + pictureModels[pictureModel(artist.value)].name + ' on your paid fal.ai account'
       : step === 'open' ? 'Put this film on the table on the lightbox'
         : ready ? 'Feed the pictures to the sand engine and save the film' : 'Add at least two scenes with pictures'
     button.disabled = !!job || step === 'draw' && !ready
+    artist.disabled = !!job
     const older = get('board-open-film')
     older.hidden = !film || step === 'open'
     older.disabled = !!job
@@ -191,8 +195,11 @@ export function storyboard(lightbox: Lightbox) {
     get('board-method-note').textContent = {
       classic: 'Draws each picture by its light and shade, on this computer.',
       local: 'Finds the subject and contours first, on this computer.',
-      director: 'Your Studio model plans every scene. It sees the brief, neighbouring pictures and the simulated tray.',
+      director: 'Your AI model plans every scene. It sees the brief, neighbouring pictures and the simulated tray.',
     }[method.value] ?? ''
+    const count = Math.max(1, board.scenes.length)
+    const minutes = Math.max(1, Math.round(((count + 0.5) * Number(pace.value) + 12 * count + 10) / 60))
+    get('board-pace-note').textContent = 'About ' + minutes + ' min in all, drawn at the arm’s own speed. A longer scene gets more marks. The first scene takes a little more.'
   }
   get('board-next').onclick = () => {
     const step = get('board-next').dataset.step
@@ -248,7 +255,7 @@ export function storyboard(lightbox: Lightbox) {
     try {
       const prompt = scene.prompt
       const result = await requestStudio({
-        imageProvider: artist.value === 'gemini' ? 'gemini' : 'openai',
+        pictureModel: pictureModel(artist.value),
         intent: 'illustrate', question: prompt, provider: chosenModel().provider, history: [], scene: '{}',
         attachment: before ? 'photo' : 'none', image: before && thumbnail(fitFrame(before)),
       }, signal)
@@ -343,13 +350,14 @@ export function storyboard(lightbox: Lightbox) {
     const key = id!
     const snapshot = copyBoard(board)
     const version = revision
-    const label = filmKey(snapshot, method.value)
+    const seconds = Number(pace.value)
+    const label = filmKey(snapshot, method.value, seconds)
     const { scenes } = snapshot
     const drawn: NonNullable<Film['sand']> = {}
     let still: HTMLCanvasElement | undefined
     for (const scene of scenes) working.set(scene.id, 'Waiting…')
     const plan = await planFilm(snapshot.title, scenes, {
-      method: method.value as Rehearsal['method'], brief: snapshot.idea, directions,
+      method: method.value as Rehearsal['method'], brief: snapshot.idea, directions, length: seconds,
       progress(i) {
         working.set(scenes[i].id, 'Planning the sand…')
         say('Planning the sand for scene ' + (i + 1) + ' of ' + scenes.length + '…')
@@ -655,7 +663,7 @@ export function storyboard(lightbox: Lightbox) {
   title.oninput = () => { board.title = title.value; changed() }
   track(idea)
   idea.oninput = () => { board.idea = idea.value; changed() }
-  method.onchange = artist.onchange = changed
+  method.onchange = artist.onchange = pace.onchange = changed
 
   function render() {
     if (!board.scenes.some(s => s.id === selected)) selected = undefined
@@ -697,7 +705,7 @@ export function storyboard(lightbox: Lightbox) {
     const home = view === 'home'
     get('board-home').hidden = !home
     get('board-view').hidden = home
-    for (const name of ['title', 'saved', 'history', 'next'] as const) get('board-' + name).hidden = home
+    for (const name of ['title', 'saved', 'history', 'images', 'next'] as const) get('board-' + name).hidden = home
     dialog.querySelector<HTMLElement>('.crumb')!.hidden = home
     get('board-home-link').toggleAttribute('aria-current', home)
     if (home) get('board-open-film').hidden = true
@@ -727,7 +735,8 @@ export function storyboard(lightbox: Lightbox) {
     board = { title: saved.title, idea: saved.idea, scenes: saved.scenes, notes: saved.notes }
     chat = saved.chat
     method.value = saved.method
-    artist.value = saved.imageProvider
+    artist.value = pictureModel(saved.imageProvider)
+    pace.value = String(sceneLengths.includes(saved.pace ?? 0) ? saved.pace : defaultSceneLength)
     film = drawn
     sand = { ...drawn?.sand }
     get('board-saved').textContent = 'Saved'
@@ -740,7 +749,7 @@ export function storyboard(lightbox: Lightbox) {
   // A new board is saved from the start, so it is already in the library.
   async function start(name = 'Untitled film') {
     const key = crypto.randomUUID()
-    await saveBoard(key, { ...blank(), title: name, method: method.value || 'classic', imageProvider: artist.value || 'gemini', chat: [] }, '')
+    await saveBoard(key, { ...blank(), title: name, method: method.value || 'classic', imageProvider: pictureModel(artist.value), chat: [] }, '')
     window.history.pushState(null, '', route + '/' + key)
     await openBoard(key)
   }

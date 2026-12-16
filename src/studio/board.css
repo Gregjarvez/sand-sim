@@ -48,6 +48,7 @@
 #board-saved { margin-left: 6px; font-size: 11.5px; color: var(--muted); white-space: nowrap; }
 #board-history button { width: 32px; padding: 0; }
 #storyboard .board-bar .primary { margin-left: 6px; min-width: 112px; }
+#storyboard #board-images { margin-left: 8px; height: 34px; min-width: 0; }
 #storyboard #board-open-film { margin-left: 8px; }
 #storyboard :is(.primary, .bordered) { min-height: 34px; padding: 0 14px; font-size: 12.5px; }
 
@@ -372,6 +373,9 @@
   #board-home-link, #storyboard .crumb, #board-tools :is(#board-zoom-out, #board-zoom-in, #board-scale, .rule) { display: none; }
   #board-home-link[aria-current] { display: inline-flex; }
   #storyboard .board-bar .primary { min-width: 0; }
+  #storyboard[open] { grid-template-rows: auto minmax(0, 1fr); }
+  #storyboard .board-bar { flex-wrap: wrap; min-height: 54px; padding-block: 8px; }
+  #storyboard #board-images { order: 1; width: 100%; margin: 4px 0 0 4px; }
   #board-home { padding-top: 28px; }
 }
 @media (prefers-reduced-motion: reduce) {
