@@ -1,4 +1,4 @@
-import type { Material } from './film.ts'
+import type { Material } from '../sand/material.ts'
 
 // Glass coordinates. River starts under the fixed pickup pointer.
 export const order: Material[] = [

@@ -1,4 +1,5 @@
-import { interpret, type Guidance, type PhotoOptions } from './photo.ts'
+import type { Guidance } from './guidance.ts'
+import { interpret, type PhotoOptions } from './photo.ts'
 import { analyse } from './vision.ts'
 import { handwork, type HandOptions } from './handwork.ts'
 import { planEntrance, type SceneHand } from './entrance.ts'

@@ -1,5 +1,8 @@
 import type { gestures } from './gesture.ts'
+import type { Material } from '../sand/material.ts'
 import { height, width } from '../sand/sand.ts'
+
+export { materials, type Material } from '../sand/material.ts'
 
 // The flat picture is a 9:16 plate of the table, in table pixels. The glass
 // is inset from its left and top. Pen and hand positions are local to the
@@ -27,20 +30,6 @@ export const bowl = { x: 172, y: 68 + shiftDown, radius: 150 } as const
 export const home = { x: width - 275, y: height + 420 } as const
 // One scale for lengths and the gravitational drop, in pixels per mm.
 export const scale = 2.36
-
-export const materials = {
-  quartz: 'Fine quartz',
-  river: 'River sand',
-  basalt: 'Volcanic basalt',
-  ivory: 'Ivory',
-  marble: 'Marble',
-  desert: 'Desert',
-  coral: 'Coral',
-  garnet: 'Garnet',
-  gravel: 'Gravel',
-  starry: 'Starry',
-} as const
-export type Material = keyof typeof materials
 
 export const settings = {
   morning: 'Morning sun',
@@ -70,12 +59,15 @@ export interface Scoop {
   height?: number
 }
 
+// A moment the robot looks up from its work.
+export type Glance = { time: number; side: number; kind: 'supply' | 'survey' | 'check' | 'wonder' }
+
 // All cues use seconds on the natural timeline, including tool exchanges.
 export interface FilmScore {
   refills?: import('./reservoir.ts').Refill[]
   clicks?: number[]
   scoutFinish?: number
-  glances?: import('../robot/scout.ts').Glance[]
+  glances?: Glance[]
   metered?: boolean
   // The initial bed is independent of whether the opening pour is shown.
   bare?: boolean

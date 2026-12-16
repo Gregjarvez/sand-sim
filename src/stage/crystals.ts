@@ -1,6 +1,6 @@
 import type { Backlight } from '../sand/backlight.ts'
 import { DataTexture, FloatType, RGBAFormat, type CanvasTexture, ShaderMaterial, Vector3, Vector4 } from 'three'
-import type { Material } from '../tools/film.ts'
+import type { Material } from '../sand/material.ts'
 import type { PivotPath } from '../robot/pivot.ts'
 import { cell } from '../sand/pour.ts'
 import { banks, layerOrder, mineral } from '../sand/mineral.ts'

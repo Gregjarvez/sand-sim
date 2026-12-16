@@ -2,11 +2,10 @@ import { actionCut, inserts } from './actionCut.ts'
 import { validBeats, type Beat } from '../robot/acting.ts'
 import { reactions, type Reaction } from '../robot/scout.ts'
 import { pours, tools, type Exchange, type Tool } from '../tools/changer.ts'
-import type { Guidance } from '../photo/photo.ts'
+import type { Guidance } from '../photo/guidance.ts'
 import { clamp, type Clock, type PivotPath } from '../robot/pivot.ts'
 import { release, preparation, streamDuration } from '../tools/prelude.ts'
 import { height, width, randomSource } from '../sand/sand.ts'
-import type { Move } from '../camera/camera.ts'
 
 export const angles = [
   'Pickup',
@@ -23,6 +22,15 @@ export const angles = [
   'Reveal',
 ] as const
 export type Angle = (typeof angles)[number]
+// How the operator carries the camera through the film.
+export const moves = {
+  still: 'Locked off',
+  handheld: 'Handheld',
+  push: 'Slow push in',
+  arc: 'Slow arc',
+} as const
+export type Move = keyof typeof moves
+
 export type Marker = {
   start: number
   name: Angle

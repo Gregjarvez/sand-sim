@@ -16,7 +16,7 @@ import {
   Vector3,
   WebGLRenderer,
 } from 'three'
-import type { Material } from './film.ts'
+import type { Material } from '../sand/material.ts'
 import { scale } from './film.ts'
 import { mineral } from '../sand/mineral.ts'
 import { width, height } from '../sand/sand.ts'

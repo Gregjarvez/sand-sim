@@ -1,4 +1,5 @@
 import type { ToolPlan } from '../tools/changer.ts'
+import type { Glance } from '../tools/film.ts'
 import type { Contact } from '../tools/gesture.ts'
 import { randomSource, width } from '../sand/sand.ts'
 import { gap } from '../tools/quill.ts'
@@ -15,8 +16,6 @@ export const reactions = {
   nod: 'Nod',
 } as const
 export type Reaction = keyof typeof reactions
-
-export type Glance = { time: number; side: number; kind: 'supply' | 'survey' | 'check' | 'wonder' }
 
 // Use the same decisions for the head and the soundtrack. Prefer a real
 // lift, allowing a continuous stroke to get a look back on a long run.

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { transitions } from '../photo/continuity.ts'
 import { providerDrawing } from './contract.ts'
 
 export const sceneLimit = 24
@@ -195,7 +196,7 @@ export const sceneDirection = z.object({
   marks: providerDrawing.shape.marks,
   shots: providerDrawing.shape.shots.max(4),
   artist: providerDrawing.shape.artist.omit({ palette: true }),
-  transition: z.enum(['carry', 'clear', 'isolate']),
+  transition: z.enum(transitions),
   subject: z.object({
     x: z.number().min(0).max(100), y: z.number().min(0).max(100),
     radius: z.number().min(3).max(50),

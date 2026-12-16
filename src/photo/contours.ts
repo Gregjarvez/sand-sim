@@ -1,4 +1,4 @@
-import type { Guidance } from './photo.ts'
+import type { Guidance } from './guidance.ts'
 import { width, type Point, type Stroke } from '../sand/sand.ts'
 
 // Keep saved paths compact while retaining subpixel placement.

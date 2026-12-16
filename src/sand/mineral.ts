@@ -1,4 +1,4 @@
-import type { Material } from '../tools/film.ts'
+import type { Material } from './material.ts'
 
 // A fist lets go of more sand than the sifting nozzle at the same width.
 export const streamFlow = 2.2

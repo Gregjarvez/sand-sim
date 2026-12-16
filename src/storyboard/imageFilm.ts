@@ -1,6 +1,6 @@
 import { rehearsalChecks } from '../ai/autoReview.ts'
 import { extendEdges } from '../photo/edges.ts'
-import { aiCols, aiRows } from '../photo/photo.ts'
+import { aiCols, aiRows } from '../photo/guidance.ts'
 import type { PhotoReply, Rehearsed } from '../photo/photo.worker.ts'
 import type { SceneHand } from '../photo/entrance.ts'
 import { riverProof, type Stroke } from '../sand/sand.ts'

@@ -3,7 +3,7 @@ import test from 'node:test'
 import { applyContact, bareSeed, grains } from '../src/sand/grains.ts'
 import { gestures } from '../src/tools/gesture.ts'
 import { handwork } from '../src/photo/handwork.ts'
-import { aiCols, aiRows } from '../src/photo/photo.ts'
+import { aiCols, aiRows } from '../src/photo/guidance.ts'
 import { unit } from '../src/sand/pour.ts'
 import { height, width } from '../src/sand/sand.ts'
 

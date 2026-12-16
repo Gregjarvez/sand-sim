@@ -2,7 +2,7 @@ import type { Backlight } from './backlight.ts'
 import { evenLight, glowUniforms, type GlowField } from './localLight.ts'
 import { hash } from '../engine/contacts.ts'
 import { width, height, surface } from './sand.ts'
-import type { Material } from '../tools/film.ts'
+import type { Material } from './material.ts'
 import { mineral } from './mineral.ts'
 import { parcelSize, supply } from './pour.ts'
 

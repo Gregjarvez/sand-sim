@@ -4,6 +4,7 @@ import { hopperReach, type Head } from '../tools/dispenser.ts'
 import { left, scale, top } from '../tools/film.ts'
 import { visorHeight, visorZ, type Pivot, type Spindle } from '../robot/pivot.ts'
 import { height, width } from '../sand/sand.ts'
+import type { Move } from '../story/story.ts'
 
 // A camera on a boom over the table. Angles are in degrees and lengths in
 // centimetres, measured from the centre of the glass as seen from its long
@@ -157,15 +158,6 @@ export function reorient(
   if (orbit > 180) orbit -= 360
   return clampView({ ...view, orbit, distance: (view.distance * target.crane.distance) / before.distance })
 }
-
-// How the operator carries the camera through the film.
-export const moves = {
-  still: 'Locked off',
-  handheld: 'Handheld',
-  push: 'Slow push in',
-  arc: 'Slow arc',
-} as const
-export type Move = keyof typeof moves
 
 // Breathing and small corrections of a held camera. A few incommensurate
 // periods never repeat within a film, and any frame can be found again.

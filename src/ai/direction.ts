@@ -1,9 +1,11 @@
 import { sliceBeats } from '../robot/acting.ts'
 import { pours, toolFor } from '../tools/changer.ts'
-import type { FilmScore, Material } from '../tools/film.ts'
+import type { Material } from '../sand/material.ts'
+import type { FilmScore } from '../tools/film.ts'
 import { height, width, type Stroke } from '../sand/sand.ts'
 import { followsStory, type Cue, type Marker } from '../story/story.ts'
-import type { Answer, PhotoPalette, Region } from './contract.ts'
+import type { PhotoPalette } from '../photo/region.ts'
+import type { Answer } from './contract.ts'
 import type { Axis } from '../camera/camera.ts'
 
 // The director works on the picture as it is filmed: upright from the near
@@ -55,11 +57,6 @@ export function onGlass(answer: Answer, seen: Axis, axis: Axis, aspect: number):
     regions: answer.artist.regions.map(r => ({ ...r, ...point(r.x, r.y), radius: radius(r.radius) })),
   }
   return { ...answer, marks, artist }
-}
-
-export function emphasis(x: number, y: number, region: Region) {
-  const distance = Math.hypot(x - (width * region.x) / 100, y - (height * region.y) / 100)
-  return Math.max(0, 1 - distance / ((region.radius * width) / 100))
 }
 
 // The film has three phases: the opening before the first contact, the

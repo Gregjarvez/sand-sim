@@ -1,5 +1,5 @@
-import type { Region } from '../ai/contract.ts'
-import type { Material } from '../tools/film.ts'
+import type { Region } from './region.ts'
+import type { Material } from '../sand/material.ts'
 import { pigment } from '../sand/mineral.ts'
 
 // Project away the grey axis. The angle between the remaining vectors

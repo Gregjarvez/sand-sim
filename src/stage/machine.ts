@@ -14,7 +14,7 @@ import {
   Vector3,
   type Material as Surface,
 } from 'three'
-import type { Material } from '../tools/film.ts'
+import type { Material } from '../sand/material.ts'
 import { blade, reach, travel, type Rig } from '../robot/machine.ts'
 import { height, width } from '../sand/sand.ts'
 import { texture } from './model.ts'

@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { chirps, fins, gazes, gestures } from '../robot/acting.ts'
 import { reactions, type Reaction } from '../robot/scout.ts'
+import { palettes, type Region } from '../photo/region.ts'
 import { controls } from './controls.ts'
 import { photoControls } from './generation.ts'
 import { pictureModelIds } from './pictureModels.ts'
@@ -8,7 +9,6 @@ import { tools } from '../tools/changer.ts'
 
 const percent = z.number().min(0).max(100)
 const sand = z.enum(['quartz', 'river', 'basalt', 'ivory', 'marble', 'desert', 'coral', 'garnet', 'gravel', 'starry'])
-// A region may pin one sand for a mixed palette. Older plans leave it out.
 const region = z.object({
   label: z.string(),
   x: percent,
@@ -16,9 +16,8 @@ const region = z.object({
   radius: z.number().min(3).max(50),
   order: z.enum(['early', 'late', 'natural']),
   material: sand.nullable().optional(),
-})
-const palette = z.enum(['mono', 'auto', 'duo', 'natural', 'full'])
-export type PhotoPalette = z.infer<typeof palette>
+}) satisfies z.ZodType<Region>
+const palette = z.enum(palettes)
 const artist = z.object({
   palette: palette.optional(),
   detail: percent,
@@ -95,7 +94,6 @@ export const review = answer.extend(verdict)
 export const providerReview = providerAnswer.extend(verdict)
 export type Answer = z.infer<typeof answer>
 export type Review = z.infer<typeof review>
-export type Region = z.infer<typeof region>
 
 // A model the CLI is asked to run. Left out, each CLI uses its own default.
 export type ModelChoice = { id: string; label: string }

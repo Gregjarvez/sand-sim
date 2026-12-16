@@ -1,6 +1,6 @@
 import { pigment } from '../sand/mineral.ts'
 import type { Contact } from './gesture.ts'
-import type { Material } from './film.ts'
+import type { Material } from '../sand/material.ts'
 import { width, height, randomSource, surface } from '../sand/sand.ts'
 
 export type Clump = { material?: Material; x: number; y: number; r: number; shape: number }

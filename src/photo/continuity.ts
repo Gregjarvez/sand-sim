@@ -1,8 +1,10 @@
 import { height, width, type Stroke } from '../sand/sand.ts'
-import type { SceneDirection } from '../ai/storyboard.ts'
 
-export type Subject = SceneDirection['subject']
-export type Entrance = SceneDirection['transition'] | 'auto'
+// The part of the last picture that stays, in percentages of the glass.
+export type Subject = { x: number; y: number; radius: number }
+// How a scene takes over the sand of the one before it.
+export const transitions = ['carry', 'clear', 'isolate'] as const
+export type Entrance = typeof transitions[number] | 'auto'
 
 // Broad alternating suction passes. Split each pass outside the subject
 // plus the tool's contact radius so even the ends of strokes miss it.

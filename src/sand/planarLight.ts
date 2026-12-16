@@ -16,7 +16,7 @@ import {
   Vector4,
   WebGLRenderer,
 } from 'three'
-import type { Material } from '../tools/film.ts'
+import type { Material } from './material.ts'
 import { layerOrder, mineral } from './mineral.ts'
 import { cell } from './pour.ts'
 

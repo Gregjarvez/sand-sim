@@ -1,8 +1,7 @@
 import { sliceBeats, validBeats, type Beat } from '../../robot/acting.ts'
 import { tools } from '../../tools/changer.ts'
-import type { Move } from '../../camera/camera.ts'
 import { clamp } from '../../robot/pivot.ts'
-import { followsStory, type Angle, type Cue, type Marker, type Story } from '../../story/story.ts'
+import { followsStory, type Angle, type Cue, type Marker, type Move, type Story } from '../../story/story.ts'
 
 type Controls = {
   story: () => Story

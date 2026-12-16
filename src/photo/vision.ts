@@ -1,6 +1,6 @@
 import { env, InferenceSession, Tensor } from 'onnxruntime-web/wasm'
 import wasm from 'onnxruntime-web/ort-wasm-simd-threaded.wasm?url'
-import { aiCols, aiRows, type Guidance } from './photo.ts'
+import { aiCols, aiRows, type Guidance } from './guidance.ts'
 
 // One worker per conversion. No cross-origin isolation, model service or
 // access to the original file is needed. Release one network before the next.

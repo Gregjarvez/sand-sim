@@ -7,7 +7,8 @@ import { gestures } from '../src/tools/gesture.ts'
 import { applyContact, bareSeed, grains } from '../src/sand/grains.ts'
 import { width, height } from '../src/sand/sand.ts'
 import { pourHeight } from '../src/robot/pivot.ts'
-import { aiCols, aiRows, clearWith, cols, rows, interpret } from '../src/photo/photo.ts'
+import { aiCols, aiRows } from '../src/photo/guidance.ts'
+import { clearWith, cols, rows, interpret } from '../src/photo/photo.ts'
 
 const options = { detail: 0.85, contrast: 1.1, texture: 0.6, relief: 0, passes: 3, material: 'river' }
 function image(value) {

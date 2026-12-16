@@ -1,5 +1,5 @@
-import type { PhotoPalette, Region } from '../ai/contract.ts'
-import { emphasis } from '../ai/direction.ts'
+import type { Guidance } from './guidance.ts'
+import { emphasis, type PhotoPalette, type Region } from './region.ts'
 import { chooseAccent } from './accent.ts'
 import { traceContours } from './contours.ts'
 import { tones } from './tone.ts'
@@ -11,13 +11,10 @@ import { layerOrder, mineral, pigment } from '../sand/mineral.ts'
 import { findOpening, openLight, photoGround } from '../drawing/opening.ts'
 import { revealZones } from './reveal.ts'
 import { height, width, randomSource, type Stroke, type Point } from '../sand/sand.ts'
-import type { Material } from '../tools/film.ts'
+import type { Material } from '../sand/material.ts'
 
 export const cols = width / 4,
   rows = height / 4
-export const aiCols = width / 2,
-  aiRows = height / 2
-export type Guidance = { focus: Float32Array; contour: Float32Array }
 
 export type PhotoOptions = {
   previous?: Stroke[]

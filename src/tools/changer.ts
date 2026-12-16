@@ -1,5 +1,5 @@
 import { drain, gap, gateTime, longMove, strokeTime } from './quill.ts'
-import type { Material } from './film.ts'
+import type { Material } from '../sand/material.ts'
 import { capacity, reservoir, pickup } from './reservoir.ts'
 import type { Contact } from './gesture.ts'
 import type { Stroke } from '../sand/sand.ts'
