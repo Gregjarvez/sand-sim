@@ -1,6 +1,8 @@
+import { Sparkles } from 'lucide'
 import { automaticRead, directorOpinion } from '../ai/autoReview.ts'
 import { readFrame } from '../ai/client.ts'
-import { chosenModel } from '../ai/models.ts'
+import { providerName } from '../ai/models.ts'
+import { relabel } from '../ui/icons.ts'
 import type { Film } from '../ai/review.ts'
 import {
   blindTimes, commonSubjects, drawingLabel, expectedSubject, revealReadings, scenePass, subjectsFor,
@@ -28,24 +30,24 @@ const field = (name: string) => get<HTMLTextAreaElement>('vision-' + name)
 export function visionReview(film: Film, targets: SceneTarget[], signal: AbortSignal, player: Player) {
   const root = get('timeline-vision')
   root.innerHTML = `
-    <p><strong>Jev · Beta</strong> · <span id="vision-privacy"></span></p>
     <fieldset id="vision-fields">
       <div id="vision-scene">
         <label>Scene<select id="vision-target"></select></label>
-        <label>Must show<textarea id="vision-required" rows="2" maxlength="1200" placeholder="Describe the visible subject"></textarea></label>
-        <label>Keep out · optional<textarea id="vision-unwanted" rows="1" maxlength="500" placeholder="A spoiler or obstruction"></textarea></label>
-        <div class="vision-row"><button id="vision-reveal" class="bordered">Go to reveal</button>
+        <label>Must show<textarea id="vision-required" rows="2" maxlength="1200" placeholder="A lighthouse at dusk"></textarea></label>
+        <label>Must not show<textarea id="vision-unwanted" rows="1" maxlength="500" placeholder="Optional"></textarea></label>
+        <div class="vision-row"><button id="vision-reveal" class="bordered" title="Go to this scene’s reveal">Reveal</button>
           <button id="vision-all" class="bordered"></button></div>
       </div>
       <div id="vision-blind">
-        <label>Possible drawings · one per line<textarea id="vision-subjects" rows="3" placeholder="Add subjects to recognise"></textarea></label>
-        <p>Also checks for a robot portrait, a tool or loose grains, and other or unclear.</p>
-        <label>Your pick · optional<select id="vision-guess"></select></label>
+        <label>What could it be?<textarea id="vision-subjects" rows="3" placeholder="One per line"></textarea></label>
+        <p class="vision-common" title="Every read offers these too">${commonSubjects.map(name => `<span>${name}</span>`).join('')}</p>
+        <label>Your pick<select id="vision-guess"></select></label>
       </div>
       <div class="vision-row">
         <button id="vision-frame" class="primary"></button>
         <button id="vision-sample" class="bordered"></button>
       </div>
+      <p id="vision-privacy"></p>
     </fieldset>
     <button id="vision-cancel" class="bordered" hidden>Cancel</button>
     <label id="vision-threshold">Pass threshold<output for="vision-gate" id="vision-percent"></output>
@@ -97,7 +99,7 @@ export function visionReview(film: Film, targets: SceneTarget[], signal: AbortSi
   function showTarget() {
     required.value = scene().required
     unwanted.value = scene().unwanted
-    button('reveal').textContent = 'Reveal · ' + sec(scene().time)
+    button('reveal').textContent = 'Reveal ' + sec(scene().time)
   }
   function current() {
     return readings.find(r => r.answer.kind === mode && Math.abs(r.time - player.current()) < 0.001 &&
@@ -121,9 +123,9 @@ export function visionReview(film: Film, targets: SceneTarget[], signal: AbortSi
     get('vision-scene').hidden = get('vision-threshold').hidden = !check
     get('vision-blind').hidden = button('sample').hidden = check
     get('vision-privacy').textContent = check
-      ? 'Sends each selected frame and its requirements to TypeSafe.'
-      : 'Sends one frame and these choices to TypeSafe per read. Your pick stays here.'
-    button('frame').textContent = check ? 'Check current frame' : 'Read frame'
+      ? 'Jev (beta) sends the frame and these descriptions to TypeSafe. May use credits.'
+      : 'Jev (beta) sends the frame and these choices to TypeSafe. May use credits. Your pick stays here.'
+    button('frame').textContent = check ? 'Check frame' : 'Read frame'
     if (check) player.move(scene().time)
     else if (!local()) player.move(player.current())
     update()
@@ -152,7 +154,7 @@ export function visionReview(film: Film, targets: SceneTarget[], signal: AbortSi
     if (completed) {
       const flagged = readings.filter(r => mismatch(r, labels)).length
       progress.textContent = 'Jev · ' + readings.length + ' checks · ' + flagged + ' flagged' +
-        (skipped ? ' · Some frames skipped' : '')
+        (skipped ? ' · some skipped' : '')
     }
     if (!list.length) return
     const name = (row: Reading) => row.answer.kind === 'blind' ? labels[row.answer.choice]
@@ -167,7 +169,7 @@ export function visionReview(film: Film, targets: SceneTarget[], signal: AbortSi
       for (const cue of revealReadings(authored, labels, list)) {
         const jump = document.createElement('button')
         const result = !cue.matched ? 'Unclear at reveal' : cue.lead > 0.05
-          ? 'Recognised ' + sec(cue.lead) + ' before reveal' : 'Recognised at reveal'
+          ? sec(cue.lead) + ' before reveal' : 'At reveal'
         jump.textContent = cue.title + ' · ' + result
         jump.onclick = () => player.move(cue.time)
         timing.append(jump)
@@ -216,8 +218,8 @@ export function visionReview(film: Film, targets: SceneTarget[], signal: AbortSi
       } else if (!pass(a)) {
         const ask = document.createElement('button')
         ask.className = 'bordered vision-ask'
-        ask.textContent = 'Ask ' + (chosenModel().provider === 'claude' ? 'Claude' : 'Codex') + ' about this frame'
-        ask.title = 'Send this frame and its requirements to the Director for a second opinion'
+        relabel(ask, Sparkles, 'Ask ' + providerName())
+        ask.title = 'Sends this frame and its descriptions to ' + providerName() + ' for a second opinion'
         ask.disabled = !!request
         ask.onclick = () => void opinion(row)
         detail.append(ask)
@@ -239,8 +241,8 @@ export function visionReview(film: Film, targets: SceneTarget[], signal: AbortSi
       status.textContent = ''
     } catch (e) {
       if (signal.aborted) return
-      const message = controller.signal.aborted ? 'Cancelled.' : (e as Error).message
-      if (scanning) progress.textContent = 'Jev · ' + message + ' Local review is ready.'
+      const message = controller.signal.aborted ? 'Cancelled' : (e as Error).message
+      if (scanning) progress.textContent = 'Jev · ' + message
       else if (mode === started) status.textContent = message
     } finally {
       signal.removeEventListener('abort', cancel)
@@ -256,7 +258,7 @@ export function visionReview(film: Film, targets: SceneTarget[], signal: AbortSi
   }
   async function opinion(row: Reading) {
     await run(async signal => {
-      status.textContent = 'Asking the Director…'
+      status.textContent = 'Asking ' + providerName() + '…'
       const { required, unwanted } = targets[row.scene!]
       row.opinion = await directorOpinion(player.capture(row.time), required, unwanted, signal, row.time)
     })
@@ -290,11 +292,11 @@ export function visionReview(film: Film, targets: SceneTarget[], signal: AbortSi
     const labels = subjectsFor(subjects.value)
     const index = target.selectedIndex
     if (isScene && (batch ? targets : [scene()]).some(t => !t.required.trim())) {
-      status.textContent = 'Describe what each selected scene must show.'
+      status.textContent = 'Fill in “Must show” for every scene you check.'
       return
     }
     if (!isScene && (labels.length > 24 || labels.some(l => l.length > 160))) {
-      status.textContent = 'Use up to 24 drawings, each up to 160 characters.'
+      status.textContent = 'Use up to 24 lines of 160 characters.'
       return
     }
     const frames = batch ? (isScene ? targets.map(t => t.time) : times) : [player.current()]
@@ -312,7 +314,7 @@ export function visionReview(film: Film, targets: SceneTarget[], signal: AbortSi
           inspect(existing)
           continue
         }
-        status.textContent = 'Reading frame ' + (i + 1) + ' of ' + frames.length + '…'
+        status.textContent = 'Frame ' + (i + 1) + ' / ' + frames.length + '…'
         const answer = await readFrame(q, player.capture(time), signal)
         signal.throwIfAborted()
         if (answer.kind !== q.kind) throw Error('Unexpected Jev reply.')

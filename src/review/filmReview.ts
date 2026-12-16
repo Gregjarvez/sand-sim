@@ -1,5 +1,8 @@
+import { Pause, Play } from 'lucide'
 import { blindTimes, type SceneTarget } from '../ai/vision.ts'
 import { automaticJev } from '../ai/autoReview.ts'
+import { relabel } from '../ui/icons.ts'
+import { reviewDialog } from './dialog.ts'
 import { visionReview } from './visionReview.ts'
 import type { Film } from '../ai/review.ts'
 import { contrast, diagnose, difference, luma, reviewPlan, type Finding, type Measurement } from './timeline.ts'
@@ -28,7 +31,8 @@ const sec = (t: number) => t.toFixed(2) + 's'
 // Use a private replay so scanning, scrubbing and looping never move the editor.
 export async function reviewTimeline({ film, targets, format, setup, strokes, timing, art, playhead, measure }: Source) {
   const dialog = document.getElementById('review-timeline') as HTMLDialogElement
-  const status = get('status'), workspace = get('workspace')
+  dialog.innerHTML = reviewDialog()
+  const status = get('status'), progress = get<HTMLProgressElement>('progress'), workspace = get('workspace')
   const movie = get<HTMLCanvasElement>('movie'), ctx = movie.getContext('2d')!
   const source = document.createElement('canvas')
   const area = crop(format, setup.orientation)
@@ -47,9 +51,7 @@ export async function reviewTimeline({ film, targets, format, setup, strokes, ti
     }, { once: true })
   })
   get('close').addEventListener('click', () => dialog.close(), { signal })
-  workspace.hidden = true
-  get('auto-status').textContent = ''
-  status.textContent = 'Preparing frames…'
+  status.textContent = 'Preparing…'
   dialog.showModal()
   const automatic = automaticJev(signal)
   try {
@@ -61,7 +63,7 @@ export async function reviewTimeline({ film, targets, format, setup, strokes, ti
       player!.draw(timing?.sourceAt(time) ?? time / film.runtime, undefined, 0, undefined, {
         rhythm: art.rhythm, acting: timing?.actingAt(time),
       })
-      if (setup.view && !player!.camera) throw Error('The review camera needs WebGL 2.')
+      if (setup.view && !player!.camera) throw Error('This view needs WebGL 2. Turn on hardware acceleration in Chrome.')
       ctx.drawImage(source, area.x / 2, area.y / 2, movie.width, movie.height, 0, 0, movie.width, movie.height)
     }
     const plan = reviewPlan(film), samples = new Map<number, Measurement>(), jumps = new Map<number, number>()
@@ -83,7 +85,6 @@ export async function reviewTimeline({ film, targets, format, setup, strokes, ti
     const frames = [...new Set([...plan.times, ...keyframes, ...cues])].sort((a, b) => a - b)
     const checks = new Set(plan.times)
     const thumbs = get('thumbs')
-    thumbs.replaceChildren()
     // Retain extra luma planes only while straddling a possible insert.
     const cuts = plan.passages.filter(p => p.cuts.length)
     const edges = new Map<number, Uint8Array>()
@@ -120,7 +121,8 @@ export async function reviewTimeline({ film, targets, format, setup, strokes, ti
         }
       }
       if (performance.now() - start > 90) {
-        status.textContent = 'Checking frames · ' + (i + 1) + ' / ' + frames.length
+        status.textContent = 'Frame ' + (i + 1) + ' / ' + frames.length
+        progress.value = (i + 1) / frames.length
         await new Promise(resolve => setTimeout(resolve))
         start = performance.now()
       }
@@ -128,7 +130,8 @@ export async function reviewTimeline({ film, targets, format, setup, strokes, ti
     if (signal.aborted || !dialog.open) return
     const scout = !!setup.scout && !!setup.machine && setup.mechanism === 'pivot'
     const rows = diagnose(plan, samples, jumps, { vertical: format === 'vertical', scout })
-    status.textContent = formats[format].name + ' · ' + samples.size + ' frames checked locally · Silent'
+    status.textContent = formats[format].name + ' · ' + samples.size + ' frames'
+    get('silent').hidden = false
     const seek = get<HTMLInputElement>('seek'), loop = get('loop'), keep = get('keep'), areaButton = get('area')
     const pins = get('pins'), list = get('moments')
     const kept = new Set<Finding>()
@@ -154,7 +157,7 @@ export async function reviewTimeline({ film, targets, format, setup, strokes, ti
     function stop() {
       cancelAnimationFrame(animation)
       animation = 0
-      get('play').textContent = 'Play'
+      relabel(get('play'), Play, 'Play')
       loop.setAttribute('aria-pressed', 'false')
     }
     function move(t: number) {
@@ -174,7 +177,7 @@ export async function reviewTimeline({ film, targets, format, setup, strokes, ti
         if (time >= until) stop()
         else animation = requestAnimationFrame(tick)
       }
-      get('play').textContent = 'Pause'
+      relabel(get('play'), Pause, 'Pause')
       loop.setAttribute('aria-pressed', String(repeat))
       tick()
     }
@@ -193,7 +196,7 @@ export async function reviewTimeline({ film, targets, format, setup, strokes, ti
         buttons[i].setAttribute('aria-pressed', String(active === row))
         if (n >= 0) markers[n].textContent = kept.has(row) ? '✓' : String(n + 1)
       }
-      keep.textContent = active && kept.has(active) ? 'Undo keep' : 'Keep as is'
+      keep.setAttribute('aria-pressed', String(!!active && kept.has(active)))
     }
     function inspect(row: Finding) {
       active = row
@@ -203,7 +206,6 @@ export async function reviewTimeline({ film, targets, format, setup, strokes, ti
       buttons[rows.indexOf(row)].scrollIntoView({ block: 'nearest' })
       keep.hidden = !!row.protected
       areaButton.hidden = !row.box
-      areaButton.textContent = 'Show measured area'
       areaButton.setAttribute('aria-pressed', 'false')
       get('evidence').replaceChildren(...(row.evidence ?? []).map(t => {
         const button = document.createElement('button')
@@ -214,7 +216,6 @@ export async function reviewTimeline({ film, targets, format, setup, strokes, ti
       update()
       move(row.time)
     }
-    get('detail').hidden = true
     list.replaceChildren(...buttons)
     pins.replaceChildren(...markers)
     for (const [i, row] of rows.entries()) buttons[i].onclick = () => inspect(row)
@@ -237,7 +238,6 @@ export async function reviewTimeline({ film, targets, format, setup, strokes, ti
     on('area', () => {
       outline = !outline
       areaButton.setAttribute('aria-pressed', String(outline))
-      areaButton.textContent = outline ? 'Hide measured area' : 'Show measured area'
       move(active!.time)
     })
     on('jump', () => {
@@ -250,7 +250,6 @@ export async function reviewTimeline({ film, targets, format, setup, strokes, ti
       capture(t) {
         outline = false
         areaButton.setAttribute('aria-pressed', 'false')
-        areaButton.textContent = 'Show measured area'
         move(t)
         // Capture the delivery crop without measurement overlays or editor labels.
         const image = jpeg()
@@ -276,17 +275,19 @@ export async function reviewTimeline({ film, targets, format, setup, strokes, ti
     }, { signal })
     update()
     paint(playhead)
+    progress.hidden = true
     workspace.hidden = false
     seek.focus()
     if (scan) vision.scan(images)
     await closed
     return jump
   } catch (error) {
-    status.textContent = 'Review unavailable · ' + (error as Error).message
+    progress.hidden = true
+    status.textContent = 'Review stopped · ' + (error as Error).message
     await closed
   } finally {
     player?.dispose()
     source.width = movie.width = 0
-    for (const id of ['thumbs', 'pins', 'moments', 'evidence', 'vision']) get(id).replaceChildren()
+    dialog.replaceChildren()
   }
 }
