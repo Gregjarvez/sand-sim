@@ -29,7 +29,7 @@ export function sceneEditor(list: HTMLElement, seek: (at: number) => void, edit:
         }
         const hold = document.createElement('select')
         hold.setAttribute('aria-label', 'Scene ' + (index + 1) + ' hold')
-        hold.title = 'Pause before continuing'
+        hold.title = 'Hold'
         for (let i = 1; i <= 12; i++) hold.add(new Option(i + ' s', String(i)))
         hold.value = String(scene.hold)
         hold.onchange = () => edit({ ...scene, hold: Number(hold.value) })

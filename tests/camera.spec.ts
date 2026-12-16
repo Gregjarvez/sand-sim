@@ -463,7 +463,7 @@ test('trying a different cut persists the edit and undo returns to the original'
   await tab(page, 'camera')
   const shots = () => page.locator('#shot-marks button').evaluateAll((items) => items.map((b) => b.getAttribute('title')))
   const first = await shots()
-  const next = page.getByRole('button', { name: 'Try another cut' })
+  const next = page.getByRole('button', { name: 'New cut' })
   await next.click()
   const alternate = await shots()
   expect(alternate).not.toEqual(first)

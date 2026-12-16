@@ -1,5 +1,7 @@
+import { RefreshCw, RotateCcw } from 'lucide'
 import { sliceBeats, validBeats, type Beat } from '../../robot/acting.ts'
 import { tools } from '../../tools/changer.ts'
+import { relabel } from '../../ui/icons.ts'
 import { clamp } from '../../robot/pivot.ts'
 import { followsStory, type Angle, type Cue, type Marker, type Move, type Story } from '../../story/story.ts'
 
@@ -207,7 +209,9 @@ export function storyEditor(api: Controls) {
     button('marker-next').disabled = index === cues.length - 1
     button('marker-delete').disabled = !index
     button('marker-reset').disabled = !markers
-    button('story-reset').textContent = markers ? 'Reset story' : 'Try another cut'
+    if (markers) relabel(button('story-reset'), RotateCcw, 'Reset cut')
+    else relabel(button('story-reset'), RefreshCw, 'New cut')
+    button('story-reset').title = markers ? 'Discard your edits to the shots' : 'Cut the film another way'
     button('story-reset').disabled =
       !markers &&
       (shots.at(-2)?.name === 'Pour' || !shots.some((s) => ['Artwork', 'Wide', 'Detail', 'Side', 'Arm'].includes(s.name)))
