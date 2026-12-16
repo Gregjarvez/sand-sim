@@ -5,10 +5,10 @@ import ts from 'typescript-eslint'
 // each one is for.
 const folders = [
   'engine', 'audio', 'sand', 'tools', 'robot', 'drawing', 'photo', 'story', 'camera',
-  'soundtrack', 'stage', 'replay', 'export', 'ai', 'review', 'storyboard', 'app',
+  'soundtrack', 'stage', 'replay', 'export', 'ui', 'ai', 'review', 'storyboard', 'app',
 ]
-// The engine and the signal processing stand alone.
-const standalone = ['engine', 'audio']
+// The engine, the signal processing and the shared controls stand alone.
+const standalone = ['engine', 'audio', 'ui']
 const restrict = (names, message) => ({ patterns: [{ group: names.map(name => `**/${name}/**`), message }] })
 
 export default ts.config(...ts.configs.recommended, {
@@ -36,7 +36,7 @@ export default ts.config(...ts.configs.recommended, {
   files: ['server/**/*.ts'],
   rules: {
     'no-restricted-imports': ['error', restrict(
-      ['stage', 'replay', 'export', 'review', 'storyboard', 'app'], 'The server must not depend on the page.',
+      ['stage', 'replay', 'export', 'ui', 'review', 'storyboard', 'app'], 'The server must not depend on the page.',
     )],
   },
 })
