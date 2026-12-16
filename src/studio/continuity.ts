@@ -6,9 +6,7 @@ export type Entrance = SceneDirection['transition'] | 'auto'
 
 // Broad alternating suction passes. Split each pass outside the subject
 // plus the tool's contact radius so even the ends of strokes miss it.
-export function clearTray(subject?: Subject): Stroke[] {
-  const radius = 56
-  const rows = Math.ceil(height / radius)
+export function clearTray(subject?: Subject, radius = 56, rows = Math.ceil(height / radius)): Stroke[] {
   const marks: Stroke[] = []
   const cx = width * (subject?.x ?? 0) / 100
   const cy = height * (subject?.y ?? 0) / 100

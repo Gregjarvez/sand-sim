@@ -24,7 +24,7 @@ for (const monoOnly of [false, true]) {
       return (await AudioEncoder.isConfigSupported(config)).supported
     }, monoOnly)
     test.skip(!aac, 'AAC encoding is unavailable in this browser')
-    const result = await page.evaluate(async () => {
+    const result = await page.evaluate(async (mono) => {
       const src = '/src/'
       const { encode }: typeof import('../src/export/index.ts') = await import(src + 'export/index.ts')
       const { gestures }: typeof import('../src/lightbox/gesture.ts') = await import(src + 'lightbox/gesture.ts')
@@ -40,6 +40,11 @@ for (const monoOnly of [false, true]) {
         },
       ])
       const calls: number[][] = []
+      let sourceImpact = 0
+      function rms(track: Float32Array, start: number, end: number) {
+        const slice = track.subarray(start * 48000, end * 48000)
+        return Math.sqrt(slice.reduce((sum, s) => sum + s * s, 0) / slice.length)
+      }
       async function soundtrack(seconds: number, trim: number) {
         calls.push([seconds, trim])
         const mix = lightboxAudio(
@@ -53,7 +58,10 @@ for (const monoOnly of [false, true]) {
           seconds,
           trim,
         )
-        return Array.from({ length: mix.numberOfChannels }, (_, i) => mix.getChannelData(i))
+        const left = mix.getChannelData(0), right = mix.getChannelData(1)
+        // Measure before the encoder folds channels in place for mono AAC.
+        sourceImpact = rms(mono ? left.map((v, i) => (v + right[i]) / 2) : left, 0.45, 0.65)
+        return [left, right]
       }
       const render = (audio: boolean) =>
         encode(
@@ -72,27 +80,27 @@ for (const monoOnly of [false, true]) {
       const decoder = new OfflineAudioContext(1, 1, 48000)
       const decoded = await decoder.decodeAudioData(await clip.arrayBuffer())
       function level(start: number, end: number, channel = 0) {
-        const track = decoded.getChannelData(channel)
-        const slice = track.subarray(start * 48000, end * 48000)
-        return Math.sqrt(slice.reduce((sum, s) => sum + s * s, 0) / slice.length)
+        return rms(decoded.getChannelData(channel), start, end)
       }
       return {
         calls,
         duration: decoded.duration,
         channels: decoded.numberOfChannels,
+        sourceImpact,
         impact: level(0.45, 0.65),
         gap: level(0.95, 1.35),
         line: level(1.7, 2.42),
         farSide: level(1.7, 2.42, decoded.numberOfChannels - 1),
         hold: level(3, 3.8),
       }
-    })
+    }, monoOnly)
     expect(result.calls).toEqual([[4, 2048]])
     expect(result.channels).toBe(monoOnly ? 1 : 2)
     if (!monoOnly) expect(result.line).toBeGreaterThan(1.2 * result.farSide)
     expect(result.duration).toBeCloseTo(4, 1)
-    expect(result.impact).toBeGreaterThan(0.0012)
-    expect(result.impact).toBeLessThan(0.0028)
+    expect(result.sourceImpact).toBeCloseTo(0.00094, 4)
+    expect(result.impact / result.sourceImpact).toBeGreaterThan(0.9)
+    expect(result.impact / result.sourceImpact).toBeLessThan(1.1)
     expect(result.line).toBeGreaterThan(0.001)
     expect(result.line).toBeLessThan(0.006)
     expect(result.gap).toBeLessThan(0.001)

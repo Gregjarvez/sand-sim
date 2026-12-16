@@ -1,3 +1,4 @@
+import { cameraGains, type SoundCamera } from './soundCamera.ts'
 import type { StoryTime } from './storyTime.ts'
 import { AudioPreview } from '../audio/preview.ts'
 import { sampleRate, sandLevel } from '../audio/track.ts'
@@ -6,11 +7,11 @@ import { channels, defaultMix, portableScore, type Channel, type Recordings } fr
 import type { FoleyReply, FoleyRequest } from './foley.worker.ts'
 
 type Tracks = Partial<Record<Channel, AudioBuffer>>
-type Take = { timing?: StoryTime; score: FilmScore; seconds: number; tracks?: Tracks; worker?: Worker }
+type Take = { camera?: SoundCamera; timing?: StoryTime; score: FilmScore; seconds: number; tracks?: Tracks; worker?: Worker }
 type Cue = { offset: number; rate: number; failed: () => void; at: number }
 
 // A change of drawing, material, opening or duration changes the sound.
-// Visual edits and seeks can reuse the same PCM. A new take is synthesized
+// Seeks within a Story camera take can reuse the same PCM. A new take is synthesized
 // in a worker so the picture keeps playing, and the sound joins it in step.
 export class FilmMonitor extends AudioPreview {
   private take?: Take
@@ -42,13 +43,13 @@ export class FilmMonitor extends AudioPreview {
   }
 
   // Synthesize a take ahead of playback.
-  prepare(score: FilmScore, seconds: number, timing?: StoryTime) {
+  prepare(score: FilmScore, seconds: number, timing?: StoryTime, camera?: SoundCamera) {
     this.warm()
-    this.load(score, seconds, timing)
+    this.load(score, seconds, timing, camera)
   }
 
-  start(score: FilmScore, seconds: number, offset: number, failed: () => void, rate = 1, timing?: StoryTime) {
-    const { tracks } = this.load(score, seconds, timing)
+  start(score: FilmScore, seconds: number, offset: number, failed: () => void, rate = 1, timing?: StoryTime, camera?: SoundCamera) {
+    const { tracks } = this.load(score, seconds, timing, camera)
     if (tracks) {
       this.cue = undefined
       this.playTake(tracks, offset, failed, rate)
@@ -64,12 +65,13 @@ export class FilmMonitor extends AudioPreview {
     super.stop()
   }
 
-  private load(score: FilmScore, seconds: number, timing?: StoryTime) {
+  private load(score: FilmScore, seconds: number, timing?: StoryTime, camera?: SoundCamera) {
     const { take } = this
     if (
       take &&
       take.seconds === seconds &&
       take.timing === timing &&
+      take.camera?.take === camera?.take &&
       take.score.axes === score.axes &&
       take.score.scoutFinish === score.scoutFinish &&
       take.score.bare === score.bare &&
@@ -81,7 +83,7 @@ export class FilmMonitor extends AudioPreview {
     )
       return take
     this.discard()
-    const next: Take = { score, seconds, timing }
+    const next: Take = { score, seconds, timing, camera }
     this.take = next
     const worker = new Worker(new URL('./foley.worker.ts', import.meta.url), { type: 'module' })
     next.worker = worker
@@ -125,6 +127,7 @@ export class FilmMonitor extends AudioPreview {
         seconds,
         clips: this.clips,
         story: timing?.source,
+        gains: camera && cameraGains(camera, score.duration, timing),
       }
       worker.postMessage(request)
     } catch (error) {

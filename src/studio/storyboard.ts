@@ -87,7 +87,7 @@ reveals out of the picture prompt, even as negatives. No sand texture, drawing t
 For each transformation set entrance to carry (reshape in place) and write a short direction for the AI Director
 on what to preserve, what changes first and which visible detail to finish with. Keep the mystery intact on the
 intermediate card. Use clear only for an intentional chapter break, isolate to clear around a selected circular
-area, or auto to let the director decide. hold is 1-12 seconds on the finished picture. Give a puzzling image
+area, or auto to let the sand engine compare entrances. hold is 1-12 seconds on the finished picture. Give a puzzling image
 time to register before its answer. Leave hold null when timing is open.
 
 You cannot make pictures or draw the film. The user does that with Create pictures. Draw in sand then feeds the
@@ -120,7 +120,8 @@ clears around a circular subject on the previous tray before redrawing. Supply i
 radius in subject (use 50,50,15 if unused). Follow the scene's direction. Find the shared shape on the actual
 tray and favour carry for a transformation. Let an ambiguous picture stand on its own. Use the next illustration
 to see what should survive, and never draw its revealing details early.
-Keep style consistent with the previous direction. Give one short note on the visual transition.
+For Auto the sand engine rehearses the entrances and decides. Treat transition as a suggestion only.
+Keep style consistent with the previous direction. Give one short note on the visual idea, without promising a particular entrance.
 Use marks sparingly for finishing touches. Story cut selects camera angles from the simulated tool
 path. Leave shots=[] or use only angle Keep for Mica performance. Phase and at are relative
 to THIS scene. Opening precedes the first contact of the film, drawing includes the incoming

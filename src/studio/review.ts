@@ -8,7 +8,9 @@ export type Film = {
   runtime: number
   firstSand: number
   reveal: number
-  shots: { name: string; from: number; to: number; pip?: string }[]
+  shots: { name: string; from: number; to: number; pip?: string; label?: string; continuous?: boolean }[]
+  outlines?: { from: number; to: number }[]
+  holds?: { title: string; from: number; to: number }[]
   beats: { beat: Beat; from: number; to: number }[]
 }
 export type Moment = {
@@ -104,7 +106,8 @@ export function checks(film: Film, frames: Frame[], { vertical, scout }: { verti
       found.push('#' + last.n + ': Mica is in front of the finished drawing.')
   }
   for (const s of film.shots)
-    if (s.to - s.from < 0.7 && s.to - s.from > 0)
+    if (!s.continuous && s.name !== 'Mica' && s.name !== 'Reveal' && s.to - s.from < 0.7 && s.to > s.from &&
+        ![...film.beats, ...(film.holds ?? [])].some(hold => hold.from < s.to && hold.to > s.from))
       found.push(s.name + ' at ' + seconds(s.from) + ' lasts only ' + seconds(s.to - s.from) + '.')
   return found
 }

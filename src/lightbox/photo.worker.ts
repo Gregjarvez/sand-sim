@@ -1,14 +1,14 @@
 import { interpret, type Guidance, type PhotoOptions } from './photo.ts'
 import { analyse } from './vision.ts'
 
-import { handwork, type HandOptions } from './handwork.ts'
+import { planEntrance, type SceneHand } from '../studio/entrance.ts'
 import { grains, bareSeed } from './grains.ts'
-import { width, height, type Stroke } from './sand.ts'
+import { width, height } from './sand.ts'
 
 // One dedicated worker per rehearsal. Advance the tray once per frame.
 let tray: ReturnType<typeof grains> | undefined
-type Request = { hand?: HandOptions; pixels: Uint8ClampedArray<ArrayBuffer>; options?: PhotoOptions; ai: boolean; guidance?: Guidance }
-export type PhotoReply = { guidance: Guidance } | { error: string } | ReturnType<typeof interpret> | { hand: Stroke[] }
+type Request = { hand?: SceneHand; pixels: Uint8ClampedArray<ArrayBuffer>; options?: PhotoOptions; ai: boolean; guidance?: Guidance }
+export type PhotoReply = { guidance: Guidance } | { error: string } | ReturnType<typeof interpret> | ReturnType<typeof planEntrance>
 
 self.onmessage = async ({ data }: MessageEvent<Request>) => {
   const { pixels, options, hand, ai } = data
@@ -26,7 +26,7 @@ self.onmessage = async ({ data }: MessageEvent<Request>) => {
   try {
     // A storyboard film is drawn by hand, gesture by gesture. A single photo
     // keeps its patient tonal passes.
-    if (hand) self.postMessage({ hand: handwork(pixels, hand, guidance, tray ??= grains(width, height, bareSeed())).strokes })
+    if (hand) self.postMessage(planEntrance(pixels, hand, guidance, tray ??= grains(width, height, bareSeed())))
     else self.postMessage(interpret(pixels, options!, guidance))
   } catch (error) {
     console.error('Stroke planning failed', error)

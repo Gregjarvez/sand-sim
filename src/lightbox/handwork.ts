@@ -399,6 +399,8 @@ export type HandOptions = {
   marks?: Stroke[]
   // Strokes played on the tray before this scene.
   previous?: Stroke[]
+  // A planned entrance already decided which parts should stay.
+  preserve?: boolean
   // Start on clean glass.
   clear?: boolean
 }
@@ -408,6 +410,12 @@ type Bed = ReturnType<typeof grains>
 const depths = [0, 0.32, 0.85, 1.75, 3.6]
 
 export function handwork(pixels: Uint8ClampedArray, options: HandOptions, guidance: Guidance | undefined, bed: Bed) {
+  return drawHand(prepareHand(pixels, options, guidance), options, bed)
+}
+
+// Only the residual strokes depend on the entrance. Share the expensive
+// tone and contour analysis across alternate routes into the same scene.
+export function prepareHand(pixels: Uint8ClampedArray, options: HandOptions, guidance?: Guidance) {
   const { luma } = tones(pixels, cols, rows)
   const focus = guidance?.focus ?? new Float32Array(count).fill(0.5)
   const contour = guidance?.contour ?? new Float32Array(count)
@@ -439,6 +447,29 @@ export function handwork(pixels: Uint8ClampedArray, options: HandOptions, guidan
   })
   const cuts = [0.78, 0.58, 0.36, 0.2]
   const level = Uint8Array.from(tone, t => cuts.filter(c => t < c).length)
+  // The tone of the open ground. Read it beside the shapes and not through
+  // them, so no halo has to be cleaned off a figure.
+  const open = Float32Array.from(level, l => Number(l < 3))
+  const tint = blur(Float32Array.from(tone, (t, i) => open[i] * Math.max(0, Math.min(0.8, 1.7 * (0.8 - t)))), 12)
+  const cover = blur(open, 12)
+  const haze = tint.map((v, i) => cover[i] > 0.04 ? v / cover[i] : 0.3)
+  const film = Float32Array.from(level, (l, i) => l < 3 ? Math.max(depths[l], 0.8 * haze[i]) : depths[l])
+  const loosely = (test: (i: number) => boolean, radius: number) =>
+    Uint8Array.from(blur(Float32Array.from(level, (_, i) => Number(test(i))), radius), v => Number(v > 0.5))
+  const beds = [
+    { mask: loosely(i => level[i] >= 3 || leafy[i] > 0.2, 2), depth: 2, margin: 20, least: 45, share: 0.18 },
+    { mask: loosely(i => level[i] >= 4, 3), depth: 3.3, margin: 8, least: 90, share: 0.08 },
+  ]
+  const importance = (least: number) => Float32Array.from(attention, v => (0.4 + 2.4 * v) / least)
+  const lines = guidance && traceContours(guidance, luma, 1, 0.6)
+  const dense = blur(Float32Array.from(level, l => depths[l]), 4, 1)
+  const dark = tidy(Uint8Array.from(level, l => Number(l >= 3)), 1, importance(30))
+  const ring = isolines(blur(depthOf(Uint8Array.from(dark, v => 1 - v)), 1, 1), 3.6, 0)
+  return { attention, contour, focus, level, haze, film, beds, importance, lines, dense, ring }
+}
+
+export function drawHand(drawing: ReturnType<typeof prepareHand>, options: HandOptions, bed: Bed) {
+  const { attention, contour, focus, level, haze, film, beds, importance, lines, dense, ring } = drawing
   const strokes: Stroke[] = []
   const sandAt = new Float32Array(count)
   function measure() {
@@ -465,7 +496,6 @@ export function handwork(pixels: Uint8ClampedArray, options: HandOptions, guidan
     const radius = Math.max(...path.points.map(p => p[2])) * 2
     return { radius, points: path.points.map(([x, y, r]) => [(x + 0.5) * 2, (y + 0.5) * 2, r * 2 / radius]) }
   }
-  const importance = (least: number) => Float32Array.from(attention, v => (0.4 + 2.4 * v) / least)
   const cellOf = (x: number, y: number) =>
     Math.min(rows - 1, Math.max(0, Math.floor(y / 2))) * cols + Math.min(cols - 1, Math.max(0, Math.floor(x / 2)))
   // Spend the hand's time where it changes the picture most. What one
@@ -490,13 +520,6 @@ export function handwork(pixels: Uint8ClampedArray, options: HandOptions, guidan
     }
     return kept
   }
-  // The tone of the open ground. Read it beside the shapes and not through
-  // them, so no halo has to be cleaned off a figure.
-  const open = Float32Array.from(level, l => Number(l < 3))
-  const tint = blur(Float32Array.from(tone, (t, i) => open[i] * Math.max(0, Math.min(0.8, 1.7 * (0.8 - t)))), 12)
-  const cover = blur(open, 12)
-  const haze = tint.map((v, i) => cover[i] > 0.04 ? v / cover[i] : 0.3)
-  const film = Float32Array.from(level, (l, i) => l < 3 ? Math.max(depths[l], 0.8 * haze[i]) : depths[l])
   // Brush sand away with the side of the hand and leave a film of it. Each
   // grain is brushed about six times as the hand goes over it.
   const brush = (stroke: Stroke): Stroke => {
@@ -518,7 +541,7 @@ export function handwork(pixels: Uint8ClampedArray, options: HandOptions, guidan
     const old = sandAt.reduce((sum, v) => sum + Number(v > 1.35), 0)
     const lost = stale.reduce((sum, v) => sum + v, 0)
     // A new place starts on clean glass.
-    if (lost > 0.5 * old) {
+    if (!options.preserve && lost > 0.5 * old) {
       apply(everywhere())
       carried = false
     } else apply(order(sweeps(tidy(Uint8Array.from(near, d => Number(d < 7)), 260)).map(brush)))
@@ -532,12 +555,6 @@ export function handwork(pixels: Uint8ClampedArray, options: HandOptions, guidan
   // 2. Lay a bed wherever something dark will stand, well past its outline,
   // so nothing can be recognised in it yet. A second handful goes over the
   // deepest shadows.
-  const loosely = (test: (i: number) => boolean, radius: number) =>
-    Uint8Array.from(blur(Float32Array.from(level, (_, i) => Number(test(i))), radius), v => Number(v > 0.5))
-  const beds = [
-    { mask: loosely(i => level[i] >= 3 || leafy[i] > 0.2, 2), depth: 2, margin: 20, least: 45, share: 0.18 },
-    { mask: loosely(i => level[i] >= 4, 3), depth: 3.3, margin: 8, least: 90, share: 0.08 },
-  ]
   for (const { mask, depth, margin, least, share } of beds) {
     // Judge a shape by the sand inside it and not by the edge a finger has
     // run along, nor by thin spots, which are part of the look.
@@ -561,14 +578,10 @@ export function handwork(pixels: Uint8ClampedArray, options: HandOptions, guidan
   // 3. Carve. One finger goes round each shape and frees its edge. Then the
   // side of the hand gathers the bed up behind it, leaving a film of sand,
   // until the picture is what was left standing.
-  const lines = guidance && traceContours(guidance, luma, 1, 0.6)
-  const dense = blur(Float32Array.from(level, l => depths[l]), 4, 1)
-  const dark = tidy(Uint8Array.from(level, l => Number(l >= 3)), 1, importance(30))
   const over = () => {
     const spill = blur(sandAt, 2, 1)
     return (i: number) => spill[i] - film[i]
   }
-  const ring = isolines(blur(depthOf(Uint8Array.from(dark, v => 1 - v)), 1, 1), 3.6, 0)
   const laid = over()
   const edges = ring.flatMap(({ points, closed }) => pieces(closed ? [...points, points[0]] : points, ([x, y]) => {
     const i = Math.round(y) * cols + Math.round(x)

@@ -68,7 +68,14 @@ export function rackView(clock: Clock, time: number): View | undefined {
   }
 }
 
-export type Take = ((progress: number) => View) & { shots?: ShotCue[]; generated?: Marker[]; continuous?: boolean }
+export type Take = ((progress: number) => View) & {
+  shots?: ShotCue[]
+  generated?: Marker[]
+  continuous?: boolean
+  glassFocus?: (p: number) => boolean
+  // Uninterrupted views of the emerging silhouette, in screen seconds.
+  outlines?: { from: number; to: number }[]
+}
 
 export function framing(
   path: PivotPath,

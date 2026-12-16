@@ -142,7 +142,7 @@ export function storyRhythm(scan: SandChange, path: PivotPath, clock: Clock, sho
   }
 
   const pace = { rates: smooth(keys.map(key => key.speed), 5), approval }
-  return { pace, pose }
+  return { pace, pose, reveals: scan.reveals }
 }
 
 export type Rhythm = ReturnType<typeof storyRhythm>
