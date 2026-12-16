@@ -146,9 +146,9 @@ Return only the requested JSON object.`
 
 const generating = `GENERATE. The user chose Generate drawing & story for the attached fitted PHOTO. Always return a
 complete artist object for a new drawing, even if the brief is empty or phrased as a question. The drawing starts
-on layered glass with no opening pour or feed settings. Leave shots=[] when the automatic Story cut already serves the
-piece, or add 1-4 motivated blended inserts (e.g. a shallow-focus Detail glide on the focal subject, a smooth emotional
-backlight colour shift, or a Reveal push) when they make the film more striking. Studio applies a valid plan
+on layered glass with no opening pour or feed settings. Story cut selects angles, movement and focus from
+the simulated tool path. Leave shots=[] or use only angle Keep for Mica performance. Omit camera,
+move and view-* controls from changes. Studio applies a valid plan
 automatically. In message, summarise the main choices in two short sentences without asking for approval.`
 
 // Appended for a review. The director sees rendered rushes of its own plan.

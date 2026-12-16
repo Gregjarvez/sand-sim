@@ -122,7 +122,7 @@ export function storyEditor(api: Controls) {
     if (Number.isFinite(input('start').valueAsNumber)) retime(index, api.fromClock(input('start').valueAsNumber))
     else input('start').value = api.clock(cues[index].start).toFixed(2)
   }
-  select('angle').onchange = () => patch({ name: select('angle').value as Angle, continuous: undefined })
+  select('angle').onchange = () => patch({ name: select('angle').value as Angle, insert: undefined, continuous: undefined })
   select('pip').onchange = () => patch({ pip: select('pip').value as Marker['pip'] })
   select('move').onchange = () => patch({ move: (select('move').value || undefined) as Move | undefined })
   select('blend').onchange = () => patch(select('blend').value === 'story'
@@ -151,7 +151,7 @@ export function storyEditor(api: Controls) {
     const label = document.createElement('span')
     label.textContent = cue.name
     mark.append(label)
-    mark.title = cue.name + ' · ' + api.clock(cue.start).toFixed(2) + 's'
+    mark.title = (cue.insert ?? cue.name) + ' · ' + api.clock(cue.start).toFixed(2) + 's'
     mark.setAttribute('aria-label', mark.title)
     mark.onclick = () => api.jump(cue.start)
     if (i)
@@ -204,7 +204,7 @@ export function storyEditor(api: Controls) {
     index = current
     const { attention, markers } = api.story()
     get('story-source').textContent = markers ? 'Edited' : attention ? 'AI guided' : 'Automatic'
-    get('marker-label').textContent = [index + 1 + ' / ' + cues.length, cue.tool && tools[cue.tool]]
+    get('marker-label').textContent = [index + 1 + ' / ' + cues.length, cue.insert ?? (cue.tool && tools[cue.tool])]
       .filter(Boolean)
       .join(' · ')
     button('marker-prev').disabled = !index
@@ -221,7 +221,9 @@ export function storyEditor(api: Controls) {
       option.disabled =
         option.value === 'Tool'
           ? !cue.tool
-          : ['Pickup', 'Pour'].includes(option.value) && !api.generated()?.some((m) => m.name === option.value)
+          : option.value === 'Mica'
+            ? select('pip').disabled
+            : ['Pickup', 'Pour'].includes(option.value) && !api.generated()?.some((m) => m.name === option.value)
     }
     select('angle').value = cue.name
     showBeat(0)

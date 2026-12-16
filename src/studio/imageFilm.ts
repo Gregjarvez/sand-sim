@@ -7,7 +7,7 @@ import { applyContact, bareSeed } from '../lightbox/grains.ts'
 import { gestures } from '../lightbox/gesture.ts'
 import { warmLight } from '../lightbox/backlight.ts'
 import { requestStudio, thumbnail } from './client.ts'
-import { drawMarks } from './direction.ts'
+import { drawMarks, performanceNotes } from './direction.ts'
 import { validBeats } from '../lightbox/acting.ts'
 import { chosenModel } from './models.ts'
 import { sceneDirection, type SceneDirection } from './storyboard.ts'
@@ -131,6 +131,7 @@ export async function planFilm(title: string, frames: Frame[], job: Rehearsal, s
           signal.throwIfAborted()
           plan = sceneDirection.safeParse(answer).data
           if (!plan) throw Error('Invalid direction for scene ' + (index + 1) + '. Revise its notes and retry.')
+          plan.shots = performanceNotes(plan.shots)
           job.directions.delete(index)
           const marks = drawMarks(plan.marks, true)
           job.directions.set(index, { key, plan, marks })
@@ -171,8 +172,7 @@ export async function planFilm(title: string, frames: Frame[], job: Rehearsal, s
       tray = await rehearse(bed, batch, signal)
       signal.throwIfAborted()
       previous = plan && { transition: entrance, hold, note: plan.note, shots: plan.shots }
-      const camera = plan?.shots.map(s => s.angle + ' · ' + s.motion).join(', ')
-      const note = [index ? entrance : 'Opening', hold + 's hold', plan?.note, camera].filter(Boolean).join(' · ')
+      const note = [index ? entrance : 'Opening', hold + 's hold', plan?.note].filter(Boolean).join(' · ')
       job.reveal(index, tray, note)
     }
     return { strokes, shots, holds }

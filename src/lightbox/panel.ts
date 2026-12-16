@@ -325,7 +325,7 @@ export function mountPanel() {
         </div>
         <div id="image-director">
           ${modelFields}
-          <textarea id="image-brief" rows="3" maxlength="1200" aria-label="Creative direction (optional)" placeholder="Direction, optional. Save the eyes for last, keep the camera steady…"></textarea>
+          <textarea id="image-brief" rows="3" maxlength="1200" aria-label="Creative direction (optional)" placeholder="Direction, optional. Save the eyes for last, let Mica look curious…"></textarea>
           <div id="image-saved" hidden>
             <p class="note" id="image-summary"></p>
             <button id="reuse-plan" class="link">Reuse saved plan</button>

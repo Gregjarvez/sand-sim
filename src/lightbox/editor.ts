@@ -20,7 +20,7 @@ import { checks, contactSheet, manifest, moments, proposalLines, type Film, type
 import { chosenModel, modelPicker } from '../studio/models.ts'
 import type { Answer, PhotoPalette, Review } from '../studio/contract.ts'
 import { panel, validateChanges, type Control, type Values } from '../studio/controls.ts'
-import { describe, dialFirst, directShots, filmShots, drawMarks, keepPip, onGlass as framedOnGlass, respectPalette } from '../studio/direction.ts'
+import { automaticStory, describe, dialFirst, directShots, filmShots, drawMarks, keepPip, onGlass as framedOnGlass, respectPalette } from '../studio/direction.ts'
 import { requestStudio, thumbnail } from '../studio/client.ts'
 import { photoLibrary, type PhotoCredit, type PhotoPlan } from './library.ts'
 import type { PhotoReply } from './photo.worker.ts'
@@ -1245,7 +1245,7 @@ function cameraPreview() {
 const keys = Object.keys(boom) as (keyof View)[]
 const cameraNotes: Record<AutomaticView, string> = {
   story:
-    'Moves from Mica to the drawing, easing in for details. Jump to a moment or edit the timeline below.',
+    'Cuts between Mica, the tool at work and the full drawing. Jump to a moment or edit the timeline below.',
   arm: 'Keeps the elbow and wrist in view until the final lift, then shows the finished drawing.',
   detail: 'Follows the tool low across the sand, then cuts to the full drawing.',
   film: 'Starts close to the first mark and pulls back for the reveal.',
@@ -1895,13 +1895,13 @@ async function generatePhoto() {
   report.textContent =
     provider.selectedOptions[0].text +
     (plan.model ? ' · ' + models.label(plan.provider, plan.model) : '') +
-    ' is planning the drawing and camera…'
+    ' is planning the drawing and performance…'
   try {
     const proposal = await requestStudio({
       provider: plan.provider,
       model: plan.model,
       intent: 'generate',
-      question: 'Direct a new sand film of this fitted photo. Return the artist plan and any shots, Mica performance, marks and setting changes your vision needs. ' +
+      question: 'Direct a new sand film of this fitted photo. Return the artist plan, optional Mica performance, marks and setting changes. Story cut handles the camera. ' +
         'Use the ' + scene.photoPalette + ' palette. ' +
         (scene.photoPalette !== 'mono' && scene.photoPalette !== 'auto' ? 'Set the table light to suit the sands. '
           : scene.userChoseSand ? 'Keep the Look sand the user chose and set the table light to suit it. '
@@ -1917,9 +1917,8 @@ async function generatePhoto() {
     if (current !== strokes || story !== edit || controller || pointer !== undefined ||
       JSON.stringify(scene) !== JSON.stringify(studioScene()))
       throw Error('The scene changed. Generate again when ready.')
-    // The shots are optional: the director may keep the automatic cut.
     if (!proposal.artist) throw Error('The provider returned no drawing plan.')
-    const answer = respectPalette(proposal, scene.photoPalette, scene.userChoseSand)
+    const answer = automaticStory(respectPalette(proposal, scene.photoPalette, scene.userChoseSand), scene.cameraAvailable)
     directing = undefined
     answer.changes = dialFirst(keepPip(answer.changes, scene.controls), scene.controls)
     createDrawing(answer, { ...plan, answer })

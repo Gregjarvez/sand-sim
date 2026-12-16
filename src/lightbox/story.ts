@@ -1,3 +1,4 @@
+import { actionCut, inserts } from './actionCut.ts'
 import { validBeats, type Beat } from './acting.ts'
 import { reactions, type Reaction } from './scout.ts'
 import { pours, tools, type Exchange, type Tool } from './changer.ts'
@@ -12,6 +13,7 @@ export const angles = [
   'Pickup',
   'Pour',
   'Tool',
+  'Mica',
   'Arm',
   'Side',
   'Artwork',
@@ -25,6 +27,7 @@ export type Angle = (typeof angles)[number]
 export type Marker = {
   start: number
   name: Angle
+  insert?: keyof typeof inserts
   pip?: Reaction
   acting?: Beat[]
   tool?: Tool
@@ -77,6 +80,7 @@ export function readStory(data?: Story): Story {
       (m, i) =>
         m &&
         angles.includes(m.name) &&
+        (m.insert === undefined || (Object.hasOwn(inserts, m.insert) && inserts[m.insert] === m.name)) &&
         (m.acting === undefined || validBeats(m.acting)) &&
         (m.continuous === undefined || typeof m.continuous === 'boolean') &&
         (m.pip === undefined || Object.hasOwn(reactions, m.pip)) &&
@@ -315,6 +319,19 @@ export function direct(
   } else work(lead ? firstContact : 0, path.lifted)
   add(path.lifted, 'Reveal')
 
+  // At time-lapse speeds the short physical exchanges no longer have
+  // enough screen time. Use the longer, merged passages below instead.
+  if (pivot && rate >= 0.55 && transfers[0]?.stops.some(s => s.phase === 'Lock') && !clock.toolPlan?.bridge) {
+    const cut = actionCut(markers, path, clock, rate, p => {
+      if (!attention) return 0
+      const tile = Math.floor(clamp(p.y / height, 0, 0.999) * rows) * columns +
+        Math.floor(clamp(p.x / width, 0, 0.999) * columns)
+      return attention[tile] / 255
+    }, variation)
+    if (path.scout) directPip(cut, path, clock, rate, variation)
+    return cut
+  }
+
   // Score Detail close-ups across each merged Artwork stretch (rather than
   // per short tool pass) so multi-tool drawings intersperse engaging nozzle shots.
   const restSeconds = restBetween(seconds)
@@ -350,11 +367,18 @@ function directPip(markers: Marker[], path: PivotPath, clock: Clock, rate: numbe
   function cue(time: number, beat: Omit<Beat, 'at'>) {
     const index = markers.findLastIndex(m => m.start <= time / duration)
     const marker = markers[index]
-    if (!marker || time >= duration) return
+    if (!marker || time >= duration || marker.name === 'Detail' && marker.insert) return
     const end = markers[index + 1]?.start ?? 1
     const at = 100 * (time / duration - marker.start) / (end - marker.start)
     const beats = marker.acting ??= []
-    if (beats.length < 4 && at < 100 && at > (beats.at(-1)?.at ?? -1)) beats.push({ ...beat, at })
+    if (at >= 100 || at <= (beats.at(-1)?.at ?? -1)) return
+    if (beats.length < 4) beats.push({ ...beat, at })
+    else if (marker.name === 'Artwork') {
+      // Long, uninterrupted work can outlast the editor's four beats per
+      // marker. Continue on the same boom and retain the exact pause times.
+      for (const previous of beats) previous.at *= 100 / at
+      markers.splice(index + 1, 0, { ...marker, start: time / duration, acting: [{ ...beat, at: 0 }] })
+    }
   }
 
   const first = firstContact + (toolPlan?.exchanges[0]?.end ?? 0)
@@ -379,13 +403,21 @@ function directPip(markers: Marker[], path: PivotPath, clock: Clock, rate: numbe
     const length = left * rate < 21 ? left : (11 + 5 * random()) / rate
     const target = start + length * (0.4 + 0.18 * random())
     let turn = start, best = -Infinity
-    // Prefer a completed deposit, especially one in a close-up.
+    // React to a completed deposit while the face is visible.
     while (rest < path.rests.length && path.rests[rest] < start + length * 0.88) {
       const time = path.rests[rest++]
       if (time < start + length * 0.12) continue
       const shot = markers.findLast(m => m.start <= time / duration)
+      if (shot?.name === 'Detail' && shot.insert) continue
       const score = (shot?.name === 'Detail' ? 0.18 : 0) - Math.abs(time - target) / length
       if (score > best) { best = score; turn = time }
+    }
+    // If the deposit was a close-up, let Mica react at the next lock
+    // instead of pausing the sand with the face outside the frame.
+    if (best === -Infinity) {
+      const look = markers.find(m => m.insert === 'Mica looks' && m.start * duration >= start &&
+        m.start * duration + 1.18 < start + length)
+      if (look) { turn = look.start * duration + 1.18; best = 0 }
     }
     const deposit = best > -Infinity
     // For contact tools, look for a change of mind at a bend or lift.
