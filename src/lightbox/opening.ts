@@ -1,4 +1,4 @@
-import { bladeThickness } from '../engine/blade.ts'
+import { bladeSwath } from '../engine/blade.ts'
 import { artist } from './artist.ts'
 import { width, height, type Point, type Stroke } from './sand.ts'
 
@@ -148,7 +148,7 @@ export function islandOf({ x, y, reach }: Opening, dark: Uint8Array, cols: numbe
 // before it can leave a second ring. No template is stamped on the bed.
 export function openLight({ x, y, radius, reach }: Opening, keep?: (angle: number) => number): Stroke {
   const blade = Math.min(115, radius * 0.48), skew = 0.48
-  const half = blade * (bladeThickness + (1 - bladeThickness) * Math.cos(skew))
+  const half = bladeSwath(blade, skew)
   const outer = Math.max(...Array.from({ length: 80 }, (_, i) => reach(i * tau / 80)))
   const gap = Math.max(...Array.from({ length: 80 }, (_, i) => {
     const t = i * tau / 80
@@ -172,23 +172,57 @@ export function openLight({ x, y, radius, reach }: Opening, keep?: (angle: numbe
     const distance = u ** 1.22 * (reach(angle) - half)
     return [x + distance * Math.cos(angle), y + distance * Math.sin(angle), Math.min(1, 0.75 + 2 * u)]
   })
-  const pressure = radius < 160 ? 1 : [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0.98, 0.86, 0.94, 0.78, 0.95, 0.88, 0.96, 0.74, 0.44]
+  const pressure = radius < 160 ? [1, 1] : [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0.98, 0.86, 0.94, 0.78, 0.95, 0.88, 0.96, 0.74, 0.44]
   // A tight bend around a tip can make a blade following the path
   // tangent slice into the island. Instead, roll steadily about the
   // centre. Angle keyframes, like pressure, are spaced by arc length.
-  if (!keep) return artist('gather', points, blade, { skew: -skew, pressure, speed: 1.34 })
-  const along = new Float64Array(points.length)
-  for (let i = 1; i <= n; i++)
-    along[i] = along[i - 1] + Math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1])
-  const keys = Math.ceil(along[n] / 16)
+  const axis = keep ? points.map((_, i) => ((turns + 1.28) * i / n - turns) * tau - 1.1 + Math.PI - skew) : []
+  const measure = () => {
+    const along = new Float64Array(points.length)
+    for (let i = 1; i < points.length; i++)
+      along[i] = along[i - 1] + Math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1])
+    return along
+  }
+  const orbit = measure()[n]
+  let middle = Infinity
+  if (!keep) {
+    // A thin edge that turns on the spot drags the grains at its inner end
+    // backwards, so the first orbit leaves a handful in the middle. Ease off
+    // the rim, square up behind it and push it across to the other side.
+    const [ex, ey] = points[n], [px, py] = points[n - 1]
+    const pace = Math.hypot(ex - px, ey - py), far = Math.hypot(ex - x, ey - y)
+    const bx = ex + (ex - px) / pace * far * 0.55, by = ey + (ey - py) / pace * far * 0.55
+    const steps = Math.ceil(1.4 * far / 9)
+    for (let i = 1; i <= steps; i++) {
+      const u = i / steps, v = 1 - u
+      points.push([v * v * ex + 2 * u * v * bx + u * u * x, v * v * ey + 2 * u * v * by + u * u * y, 1 - 0.2 * Math.min(1, 2 * u)])
+    }
+    middle = measure()[n + steps]
+    const angle = Math.atan2(y - by, x - bx)
+    const stop = Math.sqrt(Math.max(0, reach(angle) ** 2 - (0.8 * blade) ** 2)) - 8
+    for (let d = 9; d < stop; d += 9) points.push([x + d * Math.cos(angle), y + d * Math.sin(angle), 0.8])
+    for (const [i, [a, b]] of points.entries()) {
+      const [c, d] = points[Math.max(0, i - 1)], [e, f] = points[i ? i : 1]
+      const square = Math.max(0, Math.min(1, (i - n) / (0.6 * steps)))
+      const next = Math.atan2(i ? b - d : f - b, i ? a - c : e - a) + Math.PI / 2 - skew * (1 - square)
+      axis.push(i ? next + tau * Math.round((axis[i - 1] - next) / tau) : next)
+    }
+  }
+  const along = measure(), whole = along.at(-1)!
+  const keys = Math.ceil(whole / 16)
   let i = 1
   const angle = Array.from({ length: keys + 1 }, (_, k) => {
-    const d = along[n] * k / keys
-    while (i < n && along[i] < d) i++
-    const at = i - 1 + (d - along[i - 1]) / Math.max(1e-6, along[i] - along[i - 1])
-    return ((turns + 1.28) * at / n - turns) * tau - 1.1 + Math.PI - skew
+    const d = whole * k / keys
+    while (i < points.length - 1 && along[i] < d) i++
+    return axis[i - 1] + (axis[i] - axis[i - 1]) * (d - along[i - 1]) / Math.max(1e-6, along[i] - along[i - 1])
   })
-  return artist('gather', points, blade, { angle, pressure, speed: 1.34 })
+  if (keep) return artist('gather', points, blade, { angle, pressure, speed: 1.34 })
+  const firm = angle.map((_, k) => {
+    const d = whole * k / keys, at = d / orbit * (pressure.length - 1), j = Math.floor(at)
+    if (d >= orbit) return Math.max(0.03, Math.min(1, 2.5 - (middle - d) / (0.3 * blade)))
+    return pressure[j] + (pressure[j + 1] - pressure[j]) * (at - j)
+  })
+  return artist('gather', points, blade, { angle, pressure: firm, speed: 1.34 })
 }
 
 type Field = (x: number, y: number) => number

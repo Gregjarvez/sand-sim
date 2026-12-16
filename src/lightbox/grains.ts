@@ -1,6 +1,6 @@
-import { bladeThickness, momentum, rollBlade } from '../engine/blade.ts'
+import { bladeEdge, bladeReach, bristleDepth, momentum, rollBlade, tuft, tuftWidth } from '../engine/blade.ts'
 import type { Contact as Sample } from './gesture.ts'
-import { teeth, tine } from './tips.ts'
+import { teeth, tine, type Tip } from './tips.ts'
 import { banks, layerOrder, mineral, streamFlow } from './mineral.ts'
 import type { Material } from './film.ts'
 import type { Tool } from './changer.ts'
@@ -20,6 +20,14 @@ export const bareSeed = () => ({ packed: new Uint32Array(), state: 74823 })
 export type Hand = { grip: Grip; heading: number; handful: number }
 const lanes = 17
 const hash = (n: number) => (Math.imul(n ^ (n >>> 13), 0x5bd1e995) >>> 0) / 4294967296
+
+// A layer of one grain per pixel stands this many pixels tall. Dry sand
+// slides once a face is steeper than 34 degrees, so this is the most that
+// a cell can hold above the one beside it.
+export const grainHeight = 0.79
+export const repose = Math.round(Math.tan(34 * Math.PI / 180) * cell / grainHeight * cell * cell)
+// Grains a burnisher leaves under its rounded rim, for each pixel of rise.
+const rise = cell * cell / grainHeight
 
 // One linked-list entry per physical grain. Coordinates are sixteenths of a
 // pixel. A cell only accelerates contact queries, it doesn't store the art.
@@ -44,6 +52,8 @@ export function grains(width: number, height: number, seed = initialSand(width, 
   let used = count,
     free = -1,
     active = count
+  // What the suction tip has taken into its jar, and what fell past the rim.
+  let lifted = 0, spilled = 0
   function allocate() {
     active++
     if (free !== -1) {
@@ -109,6 +119,36 @@ export function grains(width: number, height: number, seed = initialSand(width, 
     y[id] = qy
     stamp(id, qx, qy, 1)
   }
+  // Let a grain roll down the steepest face until the slope can hold it.
+  // `held` says whether a tool is standing in the way.
+  const spot = { x: 0, y: 0 }
+  function roll(qx: number, qy: number, held?: (x: number, y: number) => boolean) {
+    const span = cell * unit
+    for (let n = 0; n < 48; n++) {
+      const here = bucket(qx, qy), load = loads[here]
+      if (load < repose) break
+      const i = here % columns, j = (here - i) / columns
+      let steepest = repose, dx = 0, dy = 0
+      const first = Math.floor(8 * random())
+      for (let m = 0; m < 8; m++) {
+        const k = (first + m) & 7
+        const u = k < 3 ? -1 : k < 5 ? 0 : 1, v = k < 3 ? k - 1 : k < 5 ? 2 * k - 7 : k - 6
+        if (i + u < 0 || i + u >= columns || j + v < 0 || j + v >= rows) continue
+        const drop = (load - loads[here + u + v * columns]) * (u && v ? Math.SQRT1_2 : 1)
+        if (drop <= steepest || held?.((i + u + 0.5) * cell, (j + v + 0.5) * cell)) continue
+        steepest = drop
+        dx = u
+        dy = v
+      }
+      if (!dx && !dy) break
+      qx = Math.max(0, Math.min(xmax, qx + dx * span))
+      qy = Math.max(0, Math.min(ymax, qy + dy * span))
+    }
+    spot.x = qx
+    spot.y = qy
+    return spot
+  }
+  let touched = new Int32Array(4096)
   const previous = new Float32Array(Math.ceil(count / parcelSize) * 4)
   let pouring = false
   let landed = count
@@ -116,6 +156,7 @@ export function grains(width: number, height: number, seed = initialSand(width, 
   function reset() {
     rolling.length = 0
     used = active = count
+    lifted = spilled = 0
     free = -1
     heads.fill(-1)
     loads.fill(0)
@@ -299,11 +340,14 @@ export function grains(width: number, height: number, seed = initialSand(width, 
         ox = reach * Math.cos(angle)
         oy = reach * Math.sin(angle)
       }
-      const qx = Math.round((cx + ox) * unit)
-      const qy = Math.round((cy + oy) * unit)
-      if (qx < 0 || qy < 0 || qx > xmax || qy > ymax) continue
-      // A saturated patch sheds excess back into the supply.
-      if (loads[bucket(qx, qy)] >= cell * cell * 8) continue
+      const fellX = Math.round((cx + ox) * unit)
+      const fellY = Math.round((cy + oy) * unit)
+      if (fellX < 0 || fellY < 0 || fellX > xmax || fellY > ymax) {
+        spilled++
+        continue
+      }
+      // A pour onto a full pile runs down its sides and makes it wider.
+      const { x: qx, y: qy } = roll(fellX, fellY)
       const id = allocate()
       if (layers.length) kinds[id] = kind
       ids?.push(id)
@@ -324,19 +368,33 @@ export function grains(width: number, height: number, seed = initialSand(width, 
     pressure = 1,
     lift = false,
     velocity?: number,
-    angle = 0,
+    angle?: number,
     gather = false,
+    tip?: Tip,
+    turn = 0,
   ) {
     // A new contact takes ownership of the grains and can recycle IDs.
     rolling.length = 0
     const blend = tool === 'blend'
-    const pickup = velocity === undefined ? 0.32 : pressure * 0.44
-    const blade = tool === 'palm' && velocity !== undefined
     const throwScale = velocity === undefined ? 1 : 0.55 + 1.25 * momentum(velocity)
-    const pad = blade ? r * bladeThickness : r
+    // A blade is a thin lip and a brush a long patch of bristles. Both have
+    // a direction. Every other tip is round.
+    const blade = tool === 'palm' && angle !== undefined
+    const bar = blade || (blend && angle !== undefined)
+    if (blade) r = Math.min(r, bladeReach)
+    const pad = blade ? bladeEdge(r) : bar ? bristleDepth(r) : r
     const half = r - pad
-    const axisX = blade ? Math.cos(angle) : 0, axisY = blade ? Math.sin(angle) : 0
-    const spanX = pad + half * Math.abs(axisX), spanY = pad + half * Math.abs(axisY)
+    const axisX = bar ? Math.cos(angle!) : 0, axisY = bar ? Math.sin(angle!) : 0
+    let spanX = pad + half * Math.abs(axisX), spanY = pad + half * Math.abs(axisY)
+    // Odds of catching a grain at one touch. A patch that is shorter along
+    // the path has fewer touches to carry the sand the same distance.
+    const loose = velocity === undefined ? 0.32 : pressure * 0.44
+    const odds = loose / (1 - loose) * (bar ? Math.PI / 2 * r / (2 * pad) : 1)
+    // How far the face of a blade moves forwards at its middle.
+    const ahead = blade ? dy * axisX - dx * axisY : 0
+    const crossing = blade ? Math.abs(ahead) + half * Math.abs(turn) : 0
+    spanX += crossing * Math.abs(axisY)
+    spanY += crossing * Math.abs(axisX)
     const l = Math.max(0, Math.floor((cx - spanX) / cell)),
       h = Math.min(columns - 1, Math.floor((cx + spanX) / cell))
     const t = Math.max(0, Math.floor((cy - spanY) / cell)),
@@ -345,14 +403,31 @@ export function grains(width: number, height: number, seed = initialSand(width, 
     // flow around the rounded corners instead of striking a circular pad.
     const along = (u: number, v: number) => Math.max(-half, Math.min(half, u * axisX + v * axisY))
     function distanceSquared(u: number, v: number) {
-      if (!blade) return u * u + v * v
+      if (!bar) return u * u + v * v
       const offset = along(u, v)
       return (u - offset * axisX) ** 2 + (v - offset * axisY) ** 2
     }
-    let moved = -1
+    // A thin lip passes over more glass in one step than it is thick. It
+    // catches what it crossed as if it stood there. This is how far behind
+    // the face a point may lie, at its place along the edge.
+    function crossed(u: number, v: number, margin: number) {
+      const s = u * axisX + v * axisY, front = ahead + s * turn
+      const behind = front < 0 ? v * axisX - u * axisY : u * axisY - v * axisX
+      return Math.abs(s) <= half + margin && behind >= 0 && behind <= Math.abs(front) + margin
+    }
+    // A pitched blade holds the pile on its leading face. The normal
+    // component of travel carries grains forward, the rest slips along
+    // the face towards the low corner. Never choose a side at rest.
+    // When the wrist turns, the two ends move at different speeds and can
+    // even go opposite ways. Use the speed of the face beside each grain.
+    const collecting = blade && gather && (Math.abs(ahead) > 1e-6 || Math.abs(turn) > 1e-6)
+    const margin = cell * Math.SQRT1_2, corner = (pad + margin) ** 2
+    let moved = 0
     for (let j = t; j <= b; j++)
       for (let i = l; i <= h; i++) {
         const cellId = j * columns + i
+        const cu = (i + 0.5) * cell - cx, cv = (j + 0.5) * cell - cy
+        if (!loads[cellId] || (distanceSquared(cu, cv) > corner && !(blade && crossed(cu, cv, margin)))) continue
         let prev = -1
         for (let id = heads[cellId]; id !== -1;) {
           const after = next[id],
@@ -360,63 +435,81 @@ export function grains(width: number, height: number, seed = initialSand(width, 
             v = y[id] / unit - cy
           const d2 = distanceSquared(u, v)
           // A flat hand catches the upper layers and leaves some grains below.
-          const fraction = d2 / (pad * pad)
-          const firm = blade || tool === 'finger' ? Math.min(1, (1 - fraction) * 4.6) : 0.84 - 0.45 * fraction
-          // A grazing contact catches only loose grains at the centre.
-          // Interpolate into the full contact profile near firm pressure.
-          const fade = Math.max(0, (pressure - 0.55) / 0.45)
-          const chance = lift
-            ? pressure * Math.min(1, 2.4 * (1 - fraction))
-            : blend
-              ? pickup
-              : pressure === 1
-                ? firm
-                : pressure * (1 - fraction) ** 2 * (1 - fade) + fade * firm
-          const touch = fraction < 1 && (chance >= 1 || random() < chance)
-          if (touch) {
+          const fraction = blade && crossed(u, v, 0) ? 0 : d2 / (pad * pad)
+          let chance = 0
+          if (fraction < 1) {
+            if (lift) chance = pressure * Math.min(1, 2.4 * (1 - fraction))
+            else if (blend) {
+              const o = bar ? odds * tuft(Math.floor((u * axisX + v * axisY) / tuftWidth)) : odds
+              chance = o / (1 + o)
+            } else {
+              const firm = blade || tool === 'finger' ? Math.min(1, (1 - fraction) * 4.6) : 0.84 - 0.45 * fraction
+              // A grazing contact catches only loose grains at the centre.
+              // Interpolate into the full contact profile near firm pressure.
+              const fade = Math.max(0, (pressure - 0.55) / 0.45)
+              chance = pressure === 1 ? firm : pressure * (1 - fraction) ** 2 * (1 - fade) + fade * firm
+              // Below full pressure the film that a blade leaves depends on
+              // the way it goes and not on the length of the steps.
+              if (blade && chance < 1) chance = 1 - (1 - chance) ** ((collecting ? 2.8 : 2.2) * Math.sqrt(r / 60) * Math.min(1, Math.max(0.25, Math.abs(ahead + along(u, v) * turn) / (2 * pad))))
+              // The rounded underside of a burnisher rides over a thin film
+              // towards its rim. A flat ceramic tip scrapes down to the glass.
+              if (tip === 'ball' && loads[cellId] <= 0.08 * r * fraction * fraction * rise) chance = 0
+            }
+          }
+          if (chance >= 1 || (chance > 0 && random() < chance)) {
             if (prev === -1) heads[cellId] = after
             else next[prev] = after
-            next[id] = moved
-            moved = id
             loads[cellId]--
             stamp(id, x[id], y[id], -1)
             dirty(x[id], y[id])
+            if (lift) {
+              next[id] = free
+              free = id
+              active--
+              lifted++
+            } else {
+              if (moved === touched.length) {
+                const more = new Int32Array(2 * moved)
+                more.set(touched)
+                touched = more
+              }
+              touched[moved++] = id
+            }
           } else prev = id
           id = after
         }
       }
+    if (!moved) return
     const distance = Math.sqrt(dx * dx + dy * dy)
     const drag = distance ? Math.min(1, (r * 0.22) / distance) : 0
     // Only the normal component pushes the bank. Friction also carries
     // some sand along the edge when the blade travels obliquely.
     const slide = blade ? dx * axisX + dy * axisY : 0
-    // A pitched blade holds the pile on its leading face. The normal
-    // component of travel carries grains forward, the rest slips along
-    // the face towards the low corner. Never choose a side at rest.
-    const collecting = blade && gather && Math.abs(dx * axisY - dy * axisX) > 1e-6
     // A square pass carries the load, keeping spill along the blade
     // small. Turning the wrist lets it run off the low corner.
     const square = collecting ? Math.max(0, 1 - 3 * Math.abs(slide) / distance) : 0
-    const biasX = blade ? (dx - slide * axisX) * 0.75 : dx * drag * 0.46
-    const biasY = blade ? (dy - slide * axisY) * 0.75 : dy * drag * 0.46
-    while (moved !== -1) {
-      const id = moved
-      moved = next[id]
-      if (lift) {
-        next[id] = free
-        free = id
-        active--
-        continue
-      }
+    const held = (px: number, py: number) => {
+      const u = px - cx, v = py - cy
+      if (distanceSquared(u, v) < corner) return true
+      // Sand rolls back onto neither the tool nor the glass just behind it.
+      const side = v * axisX - u * axisY, s = u * axisX + v * axisY
+      return blade && Math.abs(s) < r && side * (ahead + s * turn) < 0 && Math.abs(side) < 4 * cell
+    }
+    // Visit the grains in a scattered order. Laying them back row by row
+    // would let the first rows fill the hollows and push the rest one way.
+    const stride = moved % 7919 ? 7919 : 7907
+    for (let m = 0, at = 0; m < moved; m++, at = (at + stride) % moved) {
+      const id = touched[at]
       const px = x[id] / unit,
         py = y[id] / unit
       const offset = blade ? along(px - cx, py - cy) : 0
       const ox = cx + axisX * offset, oy = cy + axisY * offset
-      let nx = px - ox + biasX,
-        ny = py - oy + biasY
-      if (collecting && Math.abs(offset) < half) {
-        nx = dx - slide * axisX
-        ny = dy - slide * axisY
+      const front = ahead + offset * turn
+      let nx = px - ox + (blade ? -front * axisY * 0.75 : dx * drag * 0.46),
+        ny = py - oy + (blade ? front * axisX * 0.75 : dy * drag * 0.46)
+      if (blade && Math.abs(offset) < half && (collecting || crossed(px - cx, py - cy, 0))) {
+        nx = -front * axisY
+        ny = front * axisX
       }
       let norm = Math.sqrt(nx * nx + ny * ny)
       if (norm < 0.001) {
@@ -434,6 +527,7 @@ export function grains(width: number, height: number, seed = initialSand(width, 
       const reach = pad + 0.25 + random() * (0.65 + (0.046 + 0.04 * square) * r) * runout * throwScale
       const ax = blend ? px + dx * drag : ox + nx * reach + slide * axisX * 0.32
       const ay = blend ? py + dy * drag : oy + ny * reach + slide * axisY * 0.32
+      const deep = blend ? Math.min(1, loads[bucket(x[id], y[id])] / (2.5 * cell * cell)) : 0
       let qx = x[id],
         qy = y[id],
         score = Infinity
@@ -441,8 +535,18 @@ export function grains(width: number, height: number, seed = initialSand(width, 
       for (let k = 0; k < 5; k++) {
         const out = blend ? 0 : spread * runout * random() * random()
         const side = spread * (1 - 0.95 * square) * (random() - 0.5) * (k === 0 ? 0.18 : 1.27)
-        const sx = blend ? spread * (random() - 0.5) : nx * out - ny * side
-        const sy = blend ? spread * (random() - 0.5) : ny * out + nx * side
+        let sx: number, sy: number
+        if (bar && blend) {
+          // Bristles flick the grains of a thin layer along the pass, and few
+          // reach another tuft. A ridge parts around them to both sides.
+          const flick = spread * (random() - 0.5)
+          const stray = 1.8 * spread * (random() - 0.5) * Math.max(deep, random() * random() * 0.55)
+          sx = axisY * flick + axisX * stray
+          sy = -axisX * flick + axisY * stray
+        } else {
+          sx = blend ? spread * (random() - 0.5) : nx * out - ny * side
+          sy = blend ? spread * (random() - 0.5) : ny * out + nx * side
+        }
         // Reflect overshoot at the frame instead of losing grains off glass.
         const mx = Math.abs(Math.round((ax + sx) * unit)),
           my = Math.abs(Math.round((ay + sy) * unit))
@@ -459,8 +563,9 @@ export function grains(width: number, height: number, seed = initialSand(width, 
           qy = ty
         }
       }
-      link(id, qx, qy)
-      dirty(qx, qy)
+      const rest = roll(qx, qy, blend ? undefined : held)
+      link(id, rest.x, rest.y)
+      dirty(rest.x, rest.y)
     }
   }
   // Branch a settled, single-sand storyboard tray without replaying the film.
@@ -490,6 +595,12 @@ export function grains(width: number, height: number, seed = initialSand(width, 
     get count() {
       return active
     },
+    get lifted() {
+      return lifted
+    },
+    get spilled() {
+      return spilled
+    },
     get x() {
       return x
     },
@@ -513,16 +624,24 @@ export function applyContact(
       s.grip && { grip: s.grip, heading: s.heading, handful: s.handful ?? 0 })
   } else if (s.action === 'lift') {
     bed.push(s.x, s.y, s.r, 0, 0, 'finger', s.touch, true)
-  } else if (s.tip === 'rake') {
-    for (const index of teeth) {
-      const a = tine(prev, index), b = tine(s, index)
-      bed.push(b.x, b.y, b.r, b.x - a.x, b.y - a.y, s.tool, s.pressure, false, s.velocity)
+  } else if (s.tool === 'finger' && s.tip === 'rake') {
+    // Teeth sweep arcs when the bar turns, even about a fixed centre. Keep
+    // each step shorter than a tooth so that no groove has gaps.
+    const ends = teeth.map(index => [tine(prev, index), tine(s, index)] as const)
+    let steps = 1
+    for (const [a, b] of ends) steps = Math.max(steps, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / (2 * b.r)))
+    for (let k = 1; k <= steps; k++) for (const [a, b] of ends) {
+      const u = k / steps, dx = (b.x - a.x) / steps, dy = (b.y - a.y) / steps
+      bed.push(a.x + (b.x - a.x) * u, a.y + (b.y - a.y) * u, b.r, dx, dy, s.tool, s.pressure, false, s.velocity)
     }
-  } else if (s.tool === 'palm' && s.velocity !== undefined) {
+  } else if (s.tool === 'palm') {
+    const stride = Math.max(1, 0.28 * Math.min(s.r, bladeReach) / bladeEdge(s.r))
     rollBlade(prev, s, (a, b) => {
-      bed.push(b.x, b.y, b.r, b.x - a.x, b.y - a.y, s.tool, b.pressure, false, b.velocity, b.angle, s.gather)
-    })
+      bed.push(b.x, b.y, b.r, b.x - a.x, b.y - a.y, s.tool, b.pressure, false, s.velocity && b.velocity, b.angle, s.gather,
+        undefined, b.angle! - (a.angle ?? b.angle!))
+    }, stride, stride)
   } else {
-    bed.push(s.x, s.y, s.r, s.x - prev.x, s.y - prev.y, s.tool, s.pressure, false, s.velocity)
+    bed.push(s.x, s.y, s.r, s.x - prev.x, s.y - prev.y, s.tool, s.pressure, false, s.velocity,
+      s.tool === 'blend' ? s.angle ?? s.heading + Math.PI / 2 : undefined, false, s.tip)
   }
 }

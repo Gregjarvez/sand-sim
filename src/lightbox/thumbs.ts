@@ -1,4 +1,4 @@
-import { bladeThickness } from '../engine/blade.ts'
+import { bladeEdge } from '../engine/blade.ts'
 import { gestures } from './gesture.ts'
 import { height, width, type Stroke } from './sand.ts'
 
@@ -50,7 +50,7 @@ export function paintThumb(canvas: HTMLCanvasElement, strokes: Stroke[], glass: 
         if (gather) {
           // The thumbnail must leave standing the same island that the
           // sliding blade rolls around during playback.
-          const pad = r * bladeThickness
+          const pad = bladeEdge(r)
           const u = Math.cos(angle), v = Math.sin(angle)
           const dx = u * (r - pad), dy = v * (r - pad)
           c.moveTo(x + dx + v * pad, y + dy - u * pad)

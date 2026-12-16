@@ -1,4 +1,4 @@
-import { bladeThickness } from '../engine/blade.ts'
+import { bladeEdge, bladeFor, wedge } from '../engine/blade.ts'
 import { components } from './shapeField.ts'
 import { artist } from './artist.ts'
 import type { Opening } from './opening.ts'
@@ -64,8 +64,8 @@ function route(source: Patch, to: Patch | { x: number; y: number }, keep: Tile[]
     const variance = to.cells.reduce((sum, p) => sum + p.missing * side(p) ** 2, 0) / to.mass
     // Equal second moment to a rectangular band of this half-width.
     const half = Math.sqrt(3 * variance + pitch ** 2 / 4)
-    const radius = (half + 6) / (1 - bladeThickness)
-    const pad = radius * bladeThickness
+    const radius = bladeFor(half + 10)
+    const pad = bladeEdge(radius)
     const start = back - pad - 12, stop = far - pad
     const point = (t: number): [number, number] => [source.x + t * u, source.y + t * v]
     const clear = () => {
@@ -95,9 +95,11 @@ function route(source: Patch, to: Patch | { x: number; y: number }, keep: Tile[]
   const run = right - left + 2 * pitch
   const strokes = Math.ceil(run / 126)
   const step = run / strokes
-  const radius = Math.min(90, (step / 2 + 12) / (1 - bladeThickness))
-  const pad = radius * bladeThickness
-  const start = back - pad - pitch, stop = distance - pad - 0.055 * radius
+  const radius = Math.min(90, bladeFor(step / 2 + 16))
+  const pad = bladeEdge(radius)
+  // Put the middle of the load on the target, not the face behind it.
+  const load = source.mass * pitch ** 2 / run
+  const start = back - pad - pitch, stop = distance - pad - wedge(load) / 3 - 0.055 * radius
   if (strokes > 6 || stop <= start) return
   // Reject a route if even a corner of the moving blade would graze a
   // part of the old drawing that belongs in the new one.
@@ -162,7 +164,7 @@ function rollBank(source: Patch, pool: Opening, air: Float32Array, rim: Uint8Arr
     const side = (p: Tile) => Math.abs((y - p.y) * u - (x - p.x) * v)
     const path = (d: number, s = 0): [number, number] => [x - u * d - v * s, y - v * d + u * s]
     for (const radius of [110, 74, 44]) {
-      const pad = radius * bladeThickness, half = radius - pad
+      const pad = bladeEdge(radius), half = radius - pad
       const lane = source.cells.filter(p => side(p) <= half - 4 && depth(p) > 0)
       if (!lane.length) continue
       const far = Math.max(...lane.map(depth)) + pad + pitch
@@ -190,23 +192,23 @@ function rollBank(source: Patch, pool: Opening, air: Float32Array, rim: Uint8Arr
       }
       // Skim the front of the bank, carry the load over the clear
       // glass and gradually let it go over the length of the shadow.
-      const begin = -0.32 * pad
+      const skim = 0.42 * radius, begin = -skim
       const from = path(begin)
       const near = Math.min(...caught.map(depth)) - pad
       const last = Math.max(...caught.map(depth)) - pad
-      if (near < 2 * pad || last - near < 60 || !onGlass(from)) continue
+      if (near < 2 * skim || last - near < 60 || !onGlass(from)) continue
       // The drawn rim can be patchy. Sample the leading face before
       // committing to a reach that would return empty.
       let available = 0
       for (let k = -6; k <= 6; k++) for (let m = -2; m <= 2; m++) {
-        const [a, b] = path(pad * m / 3, k * half / 6)
+        const [a, b] = path(skim * m / 3, k * half / 6)
         if (a >= 0 && a < width && b >= 0 && b < height)
           available += Math.min(4, supply[Math.floor(b / scale) * cols + Math.floor(a / scale)])
       }
       if (available < 0.4 * 65) continue
       const pressure = Array.from({ length: 41 }, (_, i) => {
         const d = begin + i * (last - begin) / 40
-        if (d < pad) return 0.16 + 0.16 * (d - begin) / (pad - begin)
+        if (d < skim) return 0.26 + 0.18 * (d - begin) / (skim - begin)
         if (d < near) return 1
         return 0.6 - 0.34 * (d - near) / (last - near)
       })
@@ -328,9 +330,9 @@ export function bankSpill(sand: Float32Array, room: Float32Array, cols: number, 
         front = Math.max(front, t)
       }
       const centre = (left + right) / 2
-      const radius = ((right - left) / 2 + 4) / (1 - bladeThickness)
+      const radius = bladeFor((right - left) / 2 + 8)
       if (radius > 102) continue
-      const pad = radius * bladeThickness
+      const pad = bladeEdge(radius)
       const point = (t: number, side = 0): [number, number] =>
         [x + t * u - (centre + side) * v, y + t * v + (centre + side) * u]
       const start = back - pad - 4

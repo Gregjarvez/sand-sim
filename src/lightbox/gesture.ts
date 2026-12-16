@@ -276,14 +276,25 @@ export function gestures(strokes: Stroke[]) {
       // earlier pushes. For a symmetric rake the shortest turn is modulo pi.
       const a = samples[Math.max(start, i - 1)]
       const b = i === start && i < end ? samples[i + 1] : point
-      const across = tip === 'rake' || (tool === 'palm' && expression)
+      const across = tip === 'rake' || tool !== 'finger'
       const angle = across && bladeAxis !== undefined
         ? bladeAxis - Math.PI / 2
         : Math.atan2(b.y - a.y, b.x - a.x) + (expression?.skew ?? 0)
       const turn = across ? Math.PI : 2 * Math.PI
       point.heading = i === start ? angle : angle + turn * Math.round((a.heading - angle) / turn)
+      if (across && !expression && i > start) {
+        // The wrist of a plain mark comes round over a short way, so the
+        // tool trails a sharp bend. It slows down to stay under two turns
+        // a second. The mark on the glass does not depend on the speed.
+        const reach = dist(a, point) / Math.max(8, 0.35 * point.r)
+        point.heading = a.heading + Math.max(-reach, Math.min(reach, point.heading - a.heading))
+        point.t += wristDelay
+        const wait = Math.max(0, Math.abs(point.heading - a.heading) / (4 * Math.PI) - (point.t - a.t))
+        point.t += wait
+        wristDelay += wait
+      }
+      if (expression) point.angle = point.heading + Math.PI / 2
       if (expression) {
-        point.angle = point.heading + Math.PI / 2
         // Limit the spindle to one full turn per second. A tight corner
         // slows the reach, and that slower contact also drives the sand.
         point.t += wristDelay
