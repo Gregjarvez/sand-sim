@@ -1,3 +1,4 @@
+import type { FrameQuestion, FrameAnswer } from './vision.ts'
 import type { BoardReply, SceneDirection } from './storyboard.ts'
 import type { SequencePlan } from './sequence.ts'
 import type { Answer, Brief, ModelChoice, Review } from './contract.ts'
@@ -15,12 +16,21 @@ export function requestStudio(request: Brief & { intent: 'direct' }, signal: Abo
 export function requestStudio(request: Brief & { intent: 'illustrate' }, signal: AbortSignal): Promise<{ image: string }>
 export function requestStudio(request: Brief & { intent: 'board' }, signal: AbortSignal): Promise<BoardReply>
 export function requestStudio(request: Brief & { intent: 'compose' }, signal: AbortSignal): Promise<SequencePlan>
+export function requestStudio(request: Brief & { attachment: 'review'; frameOnly: true }, signal: AbortSignal): Promise<{ message: string }>
 export function requestStudio(request: Brief & { attachment: 'review' }, signal: AbortSignal): Promise<Review>
 export function requestStudio(request: Brief & { intent: 'generate' }, signal: AbortSignal): Promise<Answer>
-export async function requestStudio(request: Brief, signal: AbortSignal): Promise<Answer | SceneDirection | Review | SequencePlan | BoardReply | { image: string }> {
+export async function requestStudio(request: Brief, signal: AbortSignal): Promise<{ message: string } | Answer | SceneDirection | Review | SequencePlan | BoardReply | { image: string }> {
+  return post('/api/studio', request, signal)
+}
+
+export async function readFrame(question: FrameQuestion, image: string, signal: AbortSignal): Promise<FrameAnswer> {
+  return post('/api/studio/jev', { ...question, image }, signal)
+}
+
+async function post(path: string, request: unknown, signal: AbortSignal) {
   if (!['localhost', '127.0.0.1', '[::1]'].includes(location.hostname) || location.protocol !== 'http:')
     throw Error('Start Sand Studio with npm run dev and open the localhost URL.')
-  const response = await fetch('/api/studio', {
+  const response = await fetch(path, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'X-Sand-Studio': 'chat' },
     body: JSON.stringify(request),

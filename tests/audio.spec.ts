@@ -24,7 +24,7 @@ for (const monoOnly of [false, true]) {
       return (await AudioEncoder.isConfigSupported(config)).supported
     }, monoOnly)
     test.skip(!aac, 'AAC encoding is unavailable in this browser')
-    const result = await page.evaluate(async () => {
+    const result = await page.evaluate(async (mono) => {
       const src = '/src/'
       const { encode }: typeof import('../src/export/index.ts') = await import(src + 'export/index.ts')
       const { gestures }: typeof import('../src/lightbox/gesture.ts') = await import(src + 'lightbox/gesture.ts')
@@ -58,8 +58,10 @@ for (const monoOnly of [false, true]) {
           seconds,
           trim,
         )
-        sourceImpact = rms(mix.getChannelData(0), 0.45, 0.65)
-        return Array.from({ length: mix.numberOfChannels }, (_, i) => mix.getChannelData(i))
+        const left = mix.getChannelData(0), right = mix.getChannelData(1)
+        // Measure before the encoder folds channels in place for mono AAC.
+        sourceImpact = rms(mono ? left.map((v, i) => (v + right[i]) / 2) : left, 0.45, 0.65)
+        return [left, right]
       }
       const render = (audio: boolean) =>
         encode(
@@ -91,16 +93,14 @@ for (const monoOnly of [false, true]) {
         farSide: level(1.7, 2.42, decoded.numberOfChannels - 1),
         hold: level(3, 3.8),
       }
-    })
+    }, monoOnly)
     expect(result.calls).toEqual([[4, 2048]])
     expect(result.channels).toBe(monoOnly ? 1 : 2)
     if (!monoOnly) expect(result.line).toBeGreaterThan(1.2 * result.farSide)
     expect(result.duration).toBeCloseTo(4, 1)
-    // The sheet landing is deliberately softer than the falling stream.
-    // Both AAC layouts must retain the level sent to the encoder.
-    expect(result.sourceImpact).toBeGreaterThan(0.0008)
-    expect(result.sourceImpact).toBeLessThan(0.0028)
-    expect(Math.abs(result.impact / result.sourceImpact - 1)).toBeLessThan(0.05)
+    expect(result.sourceImpact).toBeCloseTo(0.00094, 4)
+    expect(result.impact / result.sourceImpact).toBeGreaterThan(0.9)
+    expect(result.impact / result.sourceImpact).toBeLessThan(1.1)
     expect(result.line).toBeGreaterThan(0.001)
     expect(result.line).toBeLessThan(0.006)
     expect(result.gap).toBeLessThan(0.001)

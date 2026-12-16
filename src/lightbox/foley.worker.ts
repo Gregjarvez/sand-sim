@@ -1,4 +1,5 @@
-import { channels, exportMix, filmTracks, liveScore, type Channel, type Mix, type PortableScore, type Recordings } from './foley.ts'
+import { channels, exportMix, playbackTracks, liveScore, type Channel, type Mix, type PortableScore, type Recordings } from './foley.ts'
+import type { CameraGains } from './soundCamera.ts'
 import { storyTime, type StoryTime } from './storyTime.ts'
 import { normalize } from '../audio/loudness.ts'
 
@@ -9,6 +10,7 @@ export type FoleyRequest = {
   seconds: number
   clips: Recordings
   story?: Story
+  gains?: CameraGains
 }
 // An export needs one stereo mix at the film's exact length, less the
 // samples reserved for AAC padding.
@@ -22,14 +24,13 @@ const planes = (track: AudioBuffer) =>
   Array.from({ length: track.numberOfChannels }, (_, i) => track.getChannelData(i) as Float32Array<ArrayBuffer>)
 
 function preview(data: FoleyRequest) {
-  const tracks = filmTracks(liveScore(data.score), data.seconds, 0, data.clips)
   const timing = timingOf(data.story)
+  const tracks = playbackTracks(liveScore(data.score), timing?.seconds ?? data.seconds, 0, data.clips, timing, data.gains)
   const reply: Partial<Record<Channel, Float32Array<ArrayBuffer>[]>> = {}
   const transfer: ArrayBuffer[] = []
   for (const key of channels) {
-    let track = tracks[key]
+    const track = tracks[key]
     if (!track) continue
-    if (timing) track = timing.audio(track, timing.seconds, 0, key === 'joints' ? 1 : 0)
     const pcm = planes(track)
     reply[key] = pcm
     for (const channel of pcm) transfer.push(channel.buffer)
@@ -41,7 +42,7 @@ function preview(data: FoleyRequest) {
 // while they render.
 function mix(data: MixRequest) {
   const { seconds, trim, level, mix, clips, story } = data
-  const pcm = planes(exportMix(liveScore(data.score), seconds, trim, level, mix, clips, timingOf(story)))
+  const pcm = planes(exportMix(liveScore(data.score), seconds, trim, level, mix, clips, timingOf(story), data.gains))
   const levels = data.loudness === undefined ? {} : normalize(pcm, data.loudness)
   self.postMessage({ pcm, ...levels } satisfies MixReply, { transfer: pcm.map((p) => p.buffer) })
 }

@@ -148,6 +148,7 @@ export function mountPanel() {
       <span id="mode" class="mode" hidden></span>
       <div class="spacer"></div>
       <div class="toolgroup" role="group" aria-label="Preview">
+        <button id="film-review" title="Scan the film. When configured, Jev also checks rendered frames with TypeSafe." aria-label="Review film"><i data-lucide="scan-search"></i><span>Review</span></button>
         <button id="guides" aria-pressed="false" title="Safe zones and crops (G)"><i data-lucide="scan"></i><span>Guides</span></button>
         <button id="still" title="Save this frame as PNG (S)"><i data-lucide="camera"></i><span>Still</span></button>
         <button id="focus" aria-pressed="false" title="Film only (F)" aria-label="Film only">
@@ -342,7 +343,7 @@ export function mountPanel() {
           </div>
           <div class="review-options">
             <span class="note">Render key frames for the director to critique.</span>
-            <button id="review-cut" class="link" title="Render key frames and ask the director to critique the current cut">Review cut</button>
+            <button id="review-cut" class="link" title="Render key frames and ask the director to critique the current cut">Ask director</button>
           </div>
         </div>
         <div class="field slider"><label for="image-crop">Trim border</label><output></output><input id="image-crop" type="range" min="0" max="15" value="0"></div>
@@ -651,6 +652,55 @@ export function mountPanel() {
     </div>
   </aside>
 </main>
+<dialog id="review-timeline" aria-labelledby="timeline-title">
+  <div class="dialog-head">
+    <h2 id="timeline-title">Film review</h2>
+    <span id="timeline-status" role="status"></span>
+    <div class="spacer"></div>
+    <button id="timeline-close" aria-label="Close film review" autofocus><i data-lucide="x"></i></button>
+  </div>
+  <div id="timeline-workspace" hidden>
+    <div id="timeline-screen">
+      <div id="timeline-stage"><canvas id="timeline-movie" aria-label="Review playback"></canvas></div>
+      <div id="timeline-controls">
+        <button id="timeline-play" class="primary">Play</button>
+        <button id="timeline-prev" aria-label="Previous frame"><i data-lucide="chevron-left"></i></button>
+        <button id="timeline-next" aria-label="Next frame"><i data-lucide="chevron-right"></i></button>
+        <output id="timeline-clock"></output>
+        <span id="timeline-shot"></span>
+      </div>
+      <div id="timeline-strip">
+        <div id="timeline-thumbs"></div><div id="timeline-pins"></div>
+        <input id="timeline-seek" type="range" min="0" step="0.001" aria-label="Review time">
+        <span id="timeline-cursor"></span>
+      </div>
+    </div>
+    <div id="timeline-sidebar">
+      <div id="timeline-tabs" class="segmented" role="group" aria-label="Review mode">
+        <button id="timeline-local-tab" aria-pressed="true">Local</button>
+        <button id="timeline-scene-tab" aria-pressed="false">Scene check</button>
+        <button id="timeline-blind-tab" aria-pressed="false">Blind read</button>
+      </div>
+      <div id="timeline-auto" hidden>
+        <span id="timeline-auto-status" role="status"></span>
+        <button class="link" id="timeline-auto-stop">Stop Jev</button>
+      </div>
+      <div id="timeline-local">
+        <h2 id="timeline-summary"></h2>
+        <div id="timeline-moments"></div>
+        <div id="timeline-detail" hidden>
+          <p id="timeline-reason"></p>
+          <div id="timeline-evidence"></div>
+          <button id="timeline-area" aria-pressed="false" hidden>Show measured area</button>
+          <button id="timeline-loop" class="bordered" aria-pressed="false">Loop passage</button>
+          <button id="timeline-keep" class="bordered">Keep as is</button>
+        </div>
+      </div>
+      <div id="timeline-vision" hidden></div>
+      <button id="timeline-jump" class="wide bordered">Open frame in editor</button>
+    </div>
+  </div>
+</dialog>
 <dialog id="export-dialog" aria-labelledby="export-title">
   <form method="dialog" id="export-form">
     <div class="dialog-head">

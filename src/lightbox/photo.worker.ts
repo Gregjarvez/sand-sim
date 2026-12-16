@@ -1,18 +1,19 @@
 import { interpret, type Guidance, type PhotoOptions } from './photo.ts'
 import { analyse } from './vision.ts'
-
 import { handwork, type HandOptions } from './handwork.ts'
+import { planEntrance, type SceneHand } from '../studio/entrance.ts'
 import { grains, bareSeed } from './grains.ts'
-import { width, height, type RiverSurface, type Stroke } from './sand.ts'
+import { width, height, type RiverSurface } from './sand.ts'
 
 // One dedicated worker per rehearsal. Advance the tray once per frame.
 let tray: ReturnType<typeof grains> | undefined
 let before: Uint8ClampedArray | undefined
 type Request = { pixels: Uint8ClampedArray<ArrayBuffer>; ai: boolean; guidance?: Guidance } & (
-  | { hand: HandOptions; single?: boolean; options?: never }
+  | { hand: HandOptions; single: true; options?: never }
+  | { hand: SceneHand; single?: false; options?: never }
   | { options: PhotoOptions; hand?: never }
 )
-export type Rehearsed = { hand: Stroke[]; surface: RiverSurface }
+export type Rehearsed = ReturnType<typeof planEntrance> & { surface: RiverSurface }
 export type PhotoReply = { guidance: Guidance } | { error: string } | ReturnType<typeof interpret> | Rehearsed
 
 self.onmessage = async ({ data }: MessageEvent<Request>) => {
@@ -37,11 +38,10 @@ self.onmessage = async ({ data }: MessageEvent<Request>) => {
         self.postMessage({ strokes, errors: [], subject: undefined, accentRegion: undefined } satisfies PhotoReply)
         return
       }
-      const source = hand.previous?.length ? undefined : before
-      const { strokes } = handwork(pixels, { ...hand, before: source }, guidance, tray ??= grains(width, height, bareSeed()))
+      const route = planEntrance(pixels, { ...data.hand, before }, guidance, tray ??= grains(width, height, bareSeed()))
       before = pixels
       const { coverage, loads } = tray
-      self.postMessage({ hand: strokes, surface: { coverage, loads } } satisfies Rehearsed)
+      self.postMessage({ ...route, surface: { coverage, loads } } satisfies Rehearsed)
     } else self.postMessage(interpret(pixels, options!, guidance))
   } catch (error) {
     console.error('Stroke planning failed', error)

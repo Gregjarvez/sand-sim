@@ -120,6 +120,7 @@ export const storyboardPage = `
             <label class="check switch" id="scene-ghost-field"><input id="scene-ghost" type="checkbox" checked><span>Overlay the previous picture</span></label>
             ${(['zoom', 'x', 'y'] as const).map(key => `<div class="field slider"><label for="scene-${key}">${{ zoom: 'Zoom', x: 'Left to right', y: 'Top to bottom' }[key]}</label><output></output><input id="scene-${key}" type="range" min="${key === 'zoom' ? 100 : 0}" max="${key === 'zoom' ? 180 : 100}"></div>`).join('')}
           </details>
+          <p class="note" id="scene-rehearsal" hidden></p>
           <label class="stacked" for="scene-direction">Note for the AI Director</label>
           <textarea id="scene-direction" rows="3" maxlength="500" placeholder="What to keep, or reveal last…"></textarea>
           <div class="row scene-actions">
@@ -136,9 +137,10 @@ export const storyboardPage = `
         <p class="note">Shared by Studio AI and the AI Director for every scene.</p>
         <div class="field"><label for="board-method">Sand engine</label><select id="board-method"><option value="classic">Classic</option><option value="local">Local AI</option><option value="director">AI Director</option></select></div>
         <p class="note" id="board-method-note"></p>
+        <p class="note">With automatic Jev checks, TypeSafe receives each sand preview and description. The Director reviews flagged scenes. Checks may use credits.</p>
         <div class="field"><label for="board-pace">Scene length</label><select id="board-pace">${lengthOptions}</select></div>
         <p class="note" id="board-pace-note"></p>
-        <p class="note">Creating a picture sends its description and the picture before it through fal.ai to the model chosen at the top, and uses your paid fal.ai account. Keep one model for a whole board so its style holds. Your own pictures are free.</p>
+        <p class="note">Creating a picture sends its description and the picture before it through fal.ai to the model chosen at the top, and uses your paid fal.ai account. Keep one model for a whole board so its style holds. Uploads skip picture generation.</p>
       </section>
     </aside>
   </section>

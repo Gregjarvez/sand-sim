@@ -463,8 +463,20 @@ export function grains(width: number, height: number, seed = initialSand(width, 
       dirty(qx, qy)
     }
   }
+  // Branch a settled, single-sand storyboard tray without replaying the film.
+  // Reversing each bucket preserves the contact order when reset links grains
+  // at the head. The next partial pickup must draw the same random numbers.
+  function settledSeed() {
+    if (layers.length || pouring || rolling.length) throw Error('Expected a settled, single-sand tray')
+    const packed = new Uint32Array(active)
+    let i = active
+    for (const head of heads)
+      for (let id = head; id !== -1; id = next[id]) packed[--i] = x[id] | y[id] << 16
+    return { packed, state }
+  }
   reset()
   return {
+    settledSeed,
     push,
     sprinkle,
     expose,

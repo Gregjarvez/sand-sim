@@ -288,7 +288,7 @@ export function boardCanvas(host: Host) {
       foot.hidden = !scene.image && !busy
       redo.hidden = !scene.image || !!busy || !scene.prompt.trim()
       swap.hidden = !scene.image || !!busy
-      const key = [scene.picture, scene.x, scene.y, scene.zoom, busy, sand?.image.length, sand?.image.slice(-40)].join('|')
+      const key = [scene.picture, scene.x, scene.y, scene.zoom, busy, sand?.note, sand?.image.length, sand?.image.slice(-40)].join('|')
       if (key === painted) return
       painted = key
       if (scene.image) picture.replaceChildren(fitFrame(scene, 600, 408))

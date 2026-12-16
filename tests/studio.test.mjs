@@ -76,6 +76,9 @@ for (const provider of ['codex', 'claude']) {
       assert.ok(choices.includes('light-hue'))
       assert.ok(!choices.includes('pour') && !choices.includes('feed'))
       assert.match(input, /GENERATE\./)
+      assert.match(input, /small late region/)
+      assert.match(input, /held back and drawn through every pass/)
+      assert.doesNotMatch(input, /The Dry Place|storyboard canvas/)
       if (provider === 'codex') {
         await writeFile(join(directory, 'result.json'), JSON.stringify(output))
         return ''
@@ -330,6 +333,23 @@ test('camera inserts keep existing acting beats at their original times without 
     assert.equal(m.acting.length, 1)
     return Math.round(m.start * 100 + m.acting[0].at * span)
   }), [10, 40, 80])
+})
+
+test('a single-frame second opinion can only return a short message', async () => {
+  const frame = { ...request, provider: 'codex', attachment: 'review', frameOnly: true,
+    scene: JSON.stringify({ review: { required: 'Owl' } }) }
+  assert.ok(brief.safeParse(frame).success)
+  assert.ok(!brief.safeParse({ ...frame, intent: 'generate', attachment: 'photo' }).success)
+  const model = cliModel('codex', async (_, args, directory, input) => {
+    assert.match(input, /single rendered sand drawing/)
+    assert.match(input, /Owl/)
+    assert.doesNotMatch(input, /contact sheet/)
+    const schema = JSON.parse(await readFile(directory + '/answer.json'))
+    assert.deepEqual(Object.keys(schema.properties), ['message'])
+    await writeFile(directory + '/result.json', JSON.stringify({ message: 'I see an owl.' }))
+    return ''
+  })
+  assert.deepEqual(await consult(frame, new AbortController().signal, model), { message: 'I see an owl.' })
 })
 
 test('a review asks for a verdict on the rushes and can never replace the drawing', async () => {

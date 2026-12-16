@@ -54,7 +54,8 @@ test('plan with AI, make the pictures, draw them in sand and find the film again
     return route.fulfill({ json: calls.length === 1 ? { message: 'A sign changes its mind.', edits: [
       edit({ do: 'film', title: 'Turning', text: 'One sign, two directions.' }),
       edit({ id: 'a', title: 'East', prompt: 'A sign points right' }),
-      edit({ id: 'b', title: 'West', prompt: 'Turns left' }),
+      edit({ id: 'b', title: 'West', prompt: 'Turns left', entrance: 'carry', hold: 5,
+        direction: 'Keep the post. Clear the right side and finish with the new tip.' }),
     ] } : { image: images[calls.length - 2] } })
   })
   await page.keyboard.press('b')
@@ -76,12 +77,16 @@ test('plan with AI, make the pictures, draw them in sand and find the film again
   expect(calls[1].image).toBeUndefined()
   expect(calls[2].image).toMatch(/^data:image\/jpeg;base64,/)
   expect(calls[2].question).toBe('The same sign points left')
+  await page.getByLabel('How scene 2 arrives: Carry forward').click()
+  await expect(page.locator('#scene-direction')).toHaveValue('Keep the post. Clear the right side and finish with the new tip.')
+  await expect(page.locator('#scene-hold')).toHaveValue('5')
 
   await next(page).click()
   await expect(page.locator('#storyboard')).toBeHidden({ timeout: 45000 })
   const title = page.locator('#drawing-name')
   await expect(title).toHaveText('Turning')
   await expect(page.locator('#scene-list button')).toHaveCount(2)
+  await expect(page.getByLabel('Scene 2 hold')).toHaveValue('5')
   await expect(page.locator('#format-chip')).toContainText('16:9')
   await page.locator('#undo').click()
   await expect(title).toHaveText(initial)
@@ -478,4 +483,71 @@ test('a storyboard reveal has the same light and banks as a full replay of its m
     }
   })
   expect(same).toEqual([true, true, true])
+})
+
+test('rehearsal automatically checks the simulated tray and refers only flagged scenes', async ({ page }) => {
+  await page.route('**/api/studio/jev/status', route => route.fulfill({ json: { automatic: true } }))
+  const frames: string[] = []
+  const reviews: string[] = []
+  await page.route('**/api/studio/jev', async route => {
+    const q = route.request().postDataJSON()
+    expect(q.kind).toBe('scene')
+    expect(q.required).toBe(frames.length ? 'A sign pointing left' : 'A sign pointing right')
+    frames.push(q.image)
+    return route.fulfill({ json: { kind: 'scene', subject: frames.length === 1 ? 0.91 : 0.35 } })
+  })
+  await page.route('**/api/studio', route => {
+    const q = route.request().postDataJSON()
+    expect(q.attachment).toBe('review')
+    expect(q.frameOnly).toBe(true)
+    reviews.push(q.image)
+    return route.fulfill({ json: { message: 'Check the left edge.' } })
+  })
+  const originals = await open(page, 2)
+  await page.getByLabel('Scene 1 picture description').fill('A sign pointing right')
+  await page.getByLabel('Scene 2 picture description').fill('A sign pointing left')
+  await next(page).click()
+  await expect(page.locator('#storyboard')).toBeHidden({ timeout: 45000 })
+  expect(frames).toHaveLength(2)
+  expect(frames[0]).not.toBe(frames[1])
+  expect(frames.some(frame => originals.includes(frame))).toBe(false)
+  expect(reviews).toEqual([frames[1]])
+  await page.locator('#scenes-board').click()
+  await expect(page.locator('.in-sand').first()).toHaveAttribute('title', /Jev passed/)
+  await expect(page.locator('.in-sand').last()).toHaveAttribute('title', /Jev flagged.*Check the left edge/)
+  await next(page).click()
+  await expect(page.locator('#storyboard')).toBeHidden()
+  expect(frames).toHaveLength(2)
+})
+
+test('a Jev outage leaves the rehearsal usable and does not send frames to the Director', async ({ page }) => {
+  await page.route('**/api/studio/jev/status', route => route.fulfill({ json: { automatic: true } }))
+  let calls = 0, reviews = 0
+  await page.route('**/api/studio/jev', route => {
+    calls++
+    return route.fulfill({ status: 502, json: { error: 'Jev unavailable' } })
+  })
+  await page.route('**/api/studio', route => { reviews++; return route.abort() })
+  await open(page, 2)
+  await next(page).click()
+  await expect(page.locator('#storyboard')).toBeHidden({ timeout: 45000 })
+  await expect(page.locator('#scene-list button')).toHaveCount(2)
+  expect(calls).toBe(1)
+  expect(reviews).toBe(0)
+})
+
+test('a missing Director leaves the Jev flag visible and the rest of rehearsal continues', async ({ page }) => {
+  await page.route('**/api/studio/jev/status', route => route.fulfill({ json: { automatic: true } }))
+  let count = 0
+  await page.route('**/api/studio/jev', route => {
+    expect(route.request().postDataJSON().required).toBe('A clearly recognisable subject in sand')
+    return route.fulfill({ json: { kind: 'scene', subject: ++count === 1 ? 0.1 : 0.9 } })
+  })
+  await page.route('**/api/studio', route => route.fulfill({ status: 502, json: { error: 'Offline' } }))
+  await open(page, 2)
+  await next(page).click()
+  await expect(page.locator('#storyboard')).toBeHidden({ timeout: 45000 })
+  await page.locator('#scenes-board').click()
+  await expect(page.locator('.in-sand').first()).toHaveAttribute('title', /Jev flagged.*Second opinion unavailable/)
+  await expect(page.locator('.in-sand').last()).toHaveAttribute('title', /Jev passed/)
 })

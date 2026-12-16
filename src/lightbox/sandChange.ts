@@ -1,3 +1,5 @@
+import { recognition } from './recognition.ts'
+import type { Subject } from './story.ts'
 import { supplyForFilm } from './deposition.ts'
 import type { Contact } from './gesture.ts'
 import { applyContact, bareSeed, grains } from './grains.ts'
@@ -8,7 +10,9 @@ import { landings } from './throw.ts'
 // Rehearse once on a private bed. Compare transmitted light in 4×4 patches,
 // including grains still rolling from a throw. Only revisit dirty patches.
 // The prepared opening runs in real time, so start with its settled bed.
-export function sandChange(samples: Contact[], { duration, firstContact }: Clock, bare: boolean) {
+export function sandChange(samples: Contact[], { duration, firstContact }: Clock, bare: boolean,
+  scenes: { until: number; subject?: Subject }[] = [], subject?: Subject) {
+  const scan = recognition(duration, scenes, subject)
   const bed = grains(width, height, bare ? bareSeed() : supplyForFilm().seed)
   const impacts = landings(samples)
   const previous = new Float32Array(width * height / 16)
@@ -35,6 +39,7 @@ export function sandChange(samples: Contact[], { duration, firstContact }: Clock
             sum += mass[i] + mass[i + 1] + mass[i + 2] + mass[i + 3]
           // Fixed-point coverage has 256 units per grain.
           const light = Math.fround(Math.exp(-1.09 * sum / (16 * 256)))
+          scan.patch(cell, light)
           const delta = light - previous[cell]
           previous[cell] = light
           if (frame < 0 || Math.abs(delta) <= 0.035) continue
@@ -45,22 +50,21 @@ export function sandChange(samples: Contact[], { duration, firstContact }: Clock
         }
       }
     })
+    scan.expose(frame, frames)
     if (frame >= 0) {
       amount.push(Math.round(area * 16))
       fresh.push(Math.round(untouched * 16))
       cleared.push(Math.round(lightened * 16))
     }
   }
-  return { dt, amount, fresh, cleared }
+  return { dt, amount, fresh, cleared, reveals: scan.reveals }
 }
 
 export type SandChange = ReturnType<typeof sandChange>
 
 // Reopening a long storyboard should not have to move millions of grains
-// before the first frame. Save only the three light measurements used for
-// reactions. The picture and the export still come from playing the marks.
-export type LightScan = { key: number; scan: SandChange }
-
+// before the first frame. Save light changes and recognition times only.
+// The picture and the export still come from playing the marks.
 export function scanKey(strokes: Stroke[], samples: Contact[], clock: Clock) {
   // The stroke controls determine contact. The start times also account
   // for changes to the machine, refills and pauses. Bump the first field
@@ -71,10 +75,11 @@ export function scanKey(strokes: Stroke[], samples: Contact[], clock: Clock) {
   return key
 }
 
-export function readScan(saved: LightScan, key: number, duration: number) {
+export function readScan(scan: SandChange, duration: number) {
   const n = Math.ceil(duration * 20)
-  const scan = saved.scan
-  if (saved.key !== key || scan?.dt !== duration / n) return
+  if (scan?.dt !== duration / n || !Array.isArray(scan.reveals)) return
+  if (!scan.reveals.every(r => r && [r.first, r.outline, r.detail ?? r.outline, r.until]
+    .every(x => Number.isFinite(x) && x >= 0 && x <= 1))) return
   if ([scan.amount, scan.fresh, scan.cleared].every(a => Array.isArray(a) && a.length === n + 1 &&
     a.every(x => Number.isFinite(x) && x >= 0 && x <= width * height))) return scan
 }

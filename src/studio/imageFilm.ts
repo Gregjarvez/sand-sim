@@ -1,7 +1,8 @@
+import { rehearsalChecks } from './autoReview.ts'
 import { extendEdges } from '../lightbox/edges.ts'
 import { aiCols, aiRows } from '../lightbox/photo.ts'
 import type { PhotoReply, Rehearsed } from '../lightbox/photo.worker.ts'
-import type { HandOptions } from '../lightbox/handwork.ts'
+import type { SceneHand } from './entrance.ts'
 import { riverProof, type Stroke } from '../lightbox/sand.ts'
 import { finishScene } from '../lightbox/composition.ts'
 import { requestStudio, thumbnail } from './client.ts'
@@ -9,7 +10,7 @@ import { drawMarks, performanceNotes } from './direction.ts'
 import { validBeats } from '../lightbox/acting.ts'
 import { chosenModel } from './models.ts'
 import { sceneDirection, type SceneDirection } from './storyboard.ts'
-import { clearTray, type Entrance, type Subject } from './continuity.ts'
+import type { Entrance, Subject } from './continuity.ts'
 
 export type Frame = {
   entrance?: Entrance
@@ -54,7 +55,7 @@ export type Rehearsal = {
   // Seconds the arm may spend on each scene.
   length: number
   directions: Map<number, { key: string; plan: SceneDirection; marks: Stroke[] }>
-  progress: (index: number) => void
+  progress: (index: number, stage?: string) => void
   // The finished sand of each scene, once its strokes are planned.
   reveal: (index: number, sand: HTMLCanvasElement, note: string) => void
 }
@@ -93,6 +94,7 @@ export async function planFilm(title: string, frames: Frame[], job: Rehearsal, s
   let tray: HTMLCanvasElement | undefined
   let previous: Pick<SceneDirection, 'hold' | 'transition' | 'note' | 'shots'> | undefined
   try {
+    const check = await rehearsalChecks(signal, job.progress)
     for (const [index, frame] of frames.entries()) {
       signal.throwIfAborted()
       job.progress(index)
@@ -124,22 +126,17 @@ export async function planFilm(title: string, frames: Frame[], job: Rehearsal, s
           job.directions.set(index, { key, plan, marks })
         }
       }
-      const requested = frame.entrance ?? 'auto'
-      // Reserve removal for explicit chapter breaks. Automatic
-      // direction can emphasise a feature without emptying the bed.
-      const entrance = index && requested !== 'auto' ? requested : 'carry'
-      const subject = frame.subject
-      const clearing = entrance === 'isolate' ? clearTray(subject ?? { x: 50, y: 50, radius: 15 }) : []
       shots.push(plan?.shots.map(shot => ({
         ...shot, acting: shot.acting && validBeats(shot.acting) ? shot.acting : null,
       })) ?? [])
       const artist = plan?.artist
       const pixels = source.getContext('2d')!.getImageData(0, 0, source.width, source.height).data
-      const hand: HandOptions = {
+      const hand: SceneHand = {
+        entrance: index ? frame.entrance ?? 'auto' : 'carry', subject: frame.subject,
         marks: plan ? job.directions.get(index)?.marks : undefined,
-        previous: clearing, clear: entrance === 'clear', regions: artist?.regions, contrast: (artist?.contrast ?? 110) / 100, seconds: job.length,
+        regions: artist?.regions, contrast: (artist?.contrast ?? 110) / 100, seconds: job.length,
       }
-      const { hand: marks, surface } = await new Promise<Rehearsed>((resolve, reject) => {
+      const { entrance, hand: batch, surface } = await new Promise<Rehearsed>((resolve, reject) => {
         signal.onabort = () => reject(signal.reason)
         worker.onerror = () => reject(Error('Photo planner failed. Try Classic.'))
         worker.onmessage = ({ data }: MessageEvent<PhotoReply>) => {
@@ -150,15 +147,17 @@ export async function planFilm(title: string, frames: Frame[], job: Rehearsal, s
         worker.postMessage({ pixels, ai, hand }, [pixels.buffer])
       })
       signal.onabort = null
-      const batch = clearing.concat(marks)
       if (!batch.length) throw Error('No new marks for scene ' + (index + 1) + '. Try a different image or crop.')
       holds.push(plan?.hold ?? 3)
       const hold = frame.hold ?? holds[index]
-      strokes = finishScene(strokes.concat(batch), frame.title || 'Scene ' + (index + 1), hold, strokes.length + batch.length - 1, title)
+      strokes = finishScene(strokes.concat(batch), frame.title || 'Scene ' + (index + 1), hold, strokes.length + batch.length - 1, title,
+        frame.prompt.trim() ? { required: frame.prompt.trim() } : undefined)
       signal.throwIfAborted()
       tray = reveal(proof.render(surface))
       previous = plan && { transition: entrance, hold, note: plan.note, shots: plan.shots }
-      const note = [index ? entrance : 'Opening', hold + 's hold', plan?.note].filter(Boolean).join(' · ')
+      const review = await check?.(index, tray, frame.prompt.trim() || frame.title)
+      signal.throwIfAborted()
+      const note = [index ? entrance : 'Opening', hold + 's hold', plan?.note, review].filter(Boolean).join(' · ')
       job.reveal(index, tray, note)
     }
     return { strokes, shots, holds }

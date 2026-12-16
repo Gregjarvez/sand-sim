@@ -46,6 +46,11 @@ type Bed = ReturnType<typeof grains>
 const depths = [0, 0.32, 0.85, 1.75, 3.6]
 
 export function handwork(pixels: Uint8ClampedArray, options: HandOptions, guidance: Guidance | undefined, bed: Bed) {
+  return drawHand(prepareHand(pixels, options, guidance), options, bed)
+}
+
+// Compute tone and contours once for the different routes into a scene.
+export function prepareHand(pixels: Uint8ClampedArray, options: HandOptions, guidance?: Guidance) {
   const { luma } = tones(pixels, cols, rows)
   const focus = guidance?.focus ?? new Float32Array(count).fill(0.5)
   const contour = guidance?.contour ?? new Float32Array(count)
@@ -77,6 +82,22 @@ export function handwork(pixels: Uint8ClampedArray, options: HandOptions, guidan
   })
   const cuts = [0.78, 0.58, 0.36, 0.2]
   const level = Uint8Array.from(tone, t => cuts.filter(c => t < c).length)
+  // The tone of the open ground. Read it beside the shapes and not through
+  // them, so no halo has to be cleaned off a figure.
+  const open = Float32Array.from(level, l => Number(l < 3))
+  const tint = blur(Float32Array.from(tone, (t, i) => open[i] * Math.max(0, Math.min(0.8, 1.7 * (0.8 - t)))), 12)
+  const cover = blur(open, 12)
+  const haze = tint.map((v, i) => cover[i] > 0.04 ? v / cover[i] : 0.3)
+  const film = Float32Array.from(level, (l, i) => l < 3 ? Math.max(depths[l], 0.8 * haze[i]) : depths[l])
+  const lines = guidance && traceContours(guidance, luma, 1, 0.6)
+  const dense = blur(Float32Array.from(level, l => depths[l]), 4, 1)
+  const prior = options.before && tones(options.before, cols, rows).luma
+  const changed = prior && tidy(Uint8Array.from(prior, (a, i) => Number(Math.abs(a - luma[i]) > 0.09)), 6)
+  return { luma, focus, contour, attention, leafy, level, haze, film, lines, dense, prior, changed }
+}
+
+export function drawHand(drawing: ReturnType<typeof prepareHand>, options: HandOptions, bed: Bed) {
+  const { luma, focus, contour, attention, level, haze, film, lines, dense } = drawing
   const strokes: Stroke[] = []
   const sandAt = new Float32Array(count)
   function measure() {
@@ -116,9 +137,8 @@ export function handwork(pixels: Uint8ClampedArray, options: HandOptions, guidan
   const carried = bed.count > 0 && !options.clear
   // Use the pictures to tell an intentional hold from a missing
   // feature. Use the actual grains to decide how to make the change.
-  const prior = carried && options.before
-    ? tones(options.before, cols, rows).luma : undefined
-  const changed = prior && tidy(Uint8Array.from(prior, (a, i) => Number(Math.abs(a - luma[i]) > 0.09)), 6)
+  const prior = carried ? drawing.prior : undefined
+  const changed = carried ? drawing.changed : undefined
   if (changed && !changed.some(Boolean)) return finish()
   const distanceToEdit = changed && depthOf(Uint8Array.from(changed, v => 1 - v))
   const active = (i: number) => !distanceToEdit || distanceToEdit[i] < 46
@@ -203,17 +223,11 @@ export function handwork(pixels: Uint8ClampedArray, options: HandOptions, guidan
     }
     return kept
   }
-  // The tone of the open ground. Read it beside the shapes and not through
-  // them, so no halo has to be cleaned off a figure.
-  const open = Float32Array.from(level, l => Number(l < 3))
-  const tint = blur(Float32Array.from(tone, (t, i) => open[i] * Math.max(0, Math.min(0.8, 1.7 * (0.8 - t)))), 12)
-  const cover = blur(open, 12)
-  const haze = tint.map((v, i) => cover[i] > 0.04 ? v / cover[i] : 0.3)
-  const film = Float32Array.from(level, (l, i) => l < 3 ? Math.max(depths[l], 0.8 * haze[i]) : depths[l])
   // A bare tray has everything still to draw.
   const seconds = options.seconds * hands * (carried ? 1 : 1.6)
   const dark = tidy(Uint8Array.from(level, (l, i) => Number(!rim[i] && l >= 3)), 1, importance(30))
   const pinches = details(dark, cols, false, i => active(i) && sandAt[i] < 0.25)
+  const leafy = drawing.leafy.slice()
   if (pinches.marks.length) {
     // Withhold the whole deposit, including its soft fringe, until the
     // edge work is over. Otherwise it would land twice.
@@ -351,8 +365,6 @@ export function handwork(pixels: Uint8ClampedArray, options: HandOptions, guidan
   }
   // 3. Bank each loose layer against the nearest silhouette. Cut the
   // remaining lights with a fingertip once the broad passes are done.
-  const lines = guidance && traceContours(guidance, luma, 1, 0.6)
-  const dense = blur(Float32Array.from(level, l => depths[l]), 4, 1)
   const over = () => {
     const spill = blur(sandAt, 2, 1)
     return (i: number) => spill[i] - film[i]

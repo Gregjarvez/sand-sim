@@ -6,6 +6,8 @@ import { texture } from '../audio/grains.ts'
 import { master, sampleBuffer, sampleLength, sampleRate, sandLevel } from '../audio/track.ts'
 import { frameWidth, type FilmScore } from './film.ts'
 import type { StoryTime } from './storyTime.ts'
+import { cameraMix } from './cameraMix.ts'
+import type { CameraGains } from './soundCamera.ts'
 import { width } from './sand.ts'
 
 type Contact = FilmScore['samples'][number]
@@ -238,6 +240,10 @@ export function liveScore({ prelude, axes, ...rest }: PortableScore): FilmScore 
 }
 
 export function filmTracks(score: FilmScore, seconds: number, trim = 0, clips: Recordings = {}) {
+  return synthesize(score, seconds, trim, clips, false)
+}
+
+function synthesize(score: FilmScore, seconds: number, trim: number, clips: Recordings, separateVoice: boolean) {
   const audio = sampleBuffer(seconds, trim, 2)
   const track = audio.getChannelData(0)
   const scale = (sampleRate * seconds) / score.duration
@@ -260,9 +266,10 @@ export function filmTracks(score: FilmScore, seconds: number, trim = 0, clips: R
       ? material.transfer(a.action === 'pour' ? track : marks, first, seed)
       : stroke(marks, score, first, scale, seed, material.sweep)
   }
-  const joints = score.axes ? sampleBuffer(seconds, trim) : undefined
+  const joints = score.axes ? sampleBuffer(seconds, trim, separateVoice ? 2 : 1) : undefined
   if (joints && score.axes) {
     const motors = joints.getChannelData(0)
+    const voice = separateVoice ? joints.getChannelData(1) : motors
     servos(motors, score.axes, scale)
     replaceTexture(motors, clips.joints)
     if (score.scoutFinish !== undefined) {
@@ -273,7 +280,7 @@ export function filmTracks(score: FilmScore, seconds: number, trim = 0, clips: R
         for (let i = 0; i < count; i++) {
           const u = i / count
           const phase = 2 * Math.PI * hz * (i / sampleRate) * (1 + 0.16 * u)
-          motors[start + i] += 0.075 * Math.sin(phase) * Math.sin(Math.PI * u) ** 2
+          voice[start + i] += 0.075 * Math.sin(phase) * Math.sin(Math.PI * u) ** 2
         }
       }
       chirp(0.14, 540)
@@ -289,6 +296,7 @@ export function filmTracks(score: FilmScore, seconds: number, trim = 0, clips: R
     }
     score.clicks?.forEach((t, index) => latch(motors, Math.round((score.firstContact + t) * scale), index))
     master(motors)
+    if (separateVoice) master(voice)
   }
   // Round off sharp grain impacts while preserving the body of the pour.
   // Filter only synthesized sand, leaving recordings and the drives alone.
@@ -326,6 +334,26 @@ function spatialize(audio: AudioBuffer, balance: Float32Array, step: number) {
   master(right)
 }
 
+// Share the same screen-clock stems between the live faders and camera export.
+type Edit = Pick<NonNullable<StoryTime>, 'audio'>
+export function playbackTracks(
+  score: FilmScore,
+  seconds: number,
+  trim: number,
+  clips: Recordings = {},
+  timing?: Edit,
+  gains?: CameraGains,
+) {
+  const tracks = synthesize(score, timing ? score.duration : seconds, timing ? 0 : trim, clips, !!gains)
+  if (timing) {
+    tracks.sand = timing.audio(tracks.sand, seconds, trim)
+    tracks.drawing = timing.audio(tracks.drawing, seconds, trim)
+    if (tracks.joints) tracks.joints = timing.audio(tracks.joints, seconds, trim, gains ? [0, 1] : 1)
+  }
+  if (gains && tracks.joints) cameraMix(tracks.sand, tracks.drawing, tracks.joints, gains)
+  return tracks
+}
+
 export function lightboxAudio(
   score: FilmScore,
   seconds: number,
@@ -334,13 +362,16 @@ export function lightboxAudio(
   mix = defaultMix,
   clips?: Recordings,
 ) {
-  const { sand, drawing, joints } = filmTracks(score, seconds, trim, clips)
-  const motors = joints?.getChannelData(0)
+  return sumTracks(filmTracks(score, seconds, trim, clips), level, mix)
+}
+
+function sumTracks({ sand, drawing, joints }: ReturnType<typeof filmTracks>, level: number, mix: Mix) {
   // Reuse the sand buffer for export. Web Audio centres the mono motors
   // in both speakers with the same gain during live playback.
   for (let ch = 0; ch < 2; ch++) {
     const out = sand.getChannelData(ch)
     const marks = drawing.getChannelData(ch)
+    const motors = joints?.getChannelData(joints.numberOfChannels === 1 ? 0 : ch)
     for (let i = 0; i < out.length; i++)
       out[i] = level * (mix.sand * out[i] + mix.drawing * marks[i] + mix.joints * (motors?.[i] ?? 0))
   }
@@ -356,8 +387,10 @@ export function exportMix(
   level: number,
   mix: Mix,
   clips: Recordings | undefined,
-  timing?: Pick<NonNullable<StoryTime>, 'audio'>,
+  timing?: Edit,
+  gains?: CameraGains,
 ) {
+  if (gains) return sumTracks(playbackTracks(score, seconds, trim, clips, timing, gains), level, mix)
   return timing
     ? timing.audio(lightboxAudio(score, score.duration, 0, level, mix, clips), seconds, trim, level * mix.joints)
     : lightboxAudio(score, seconds, trim, level, mix, clips)

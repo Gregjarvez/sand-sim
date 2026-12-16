@@ -34,10 +34,17 @@ export async function illustrate({ question, image, pictureModel = 'nano-banana-
   const { create, edit, input } = endpoints[pictureModel]
   const { name } = pictureModels[pictureModel]
   const prompt = [
-    'Produce one full-bleed landscape illustration with bold silhouettes, clear greyscale values and luminous negative space. Where the composition allows, place a broad connected shadow beside an opening of light. Shape the subject with both, keeping small contrasting marks for the focal detail. Preserve any deliberate ambiguity or impossible scale. Leave suggestive shapes incomplete where described. No sand texture, tray, drawing tools, text, panels or borders.',
-    image ? 'Edit the previous illustration to match the new composition below. Keep the style and the identity of returning characters. Align only the features explicitly retained for this step. Fully redraw replaced areas, including any old outlines, shadows and highlights within them. The new description takes priority over the reference.' : '',
+    'Produce one full-bleed landscape illustration of a single instant with bold silhouettes, clear greyscale values and luminous negative space.',
+    'Where the composition allows, place a broad connected shadow beside an opening of light. Use both to shape the subject and save small contrasting marks for the focal detail.',
+    'Preserve any deliberate ambiguity or impossible scale. Leave suggestive shapes incomplete where described.',
+    'No sand texture, tray, drawing tools, text, panels or borders.',
+    image && 'Edit the previous illustration in place. Keep the style and the identity of returning characters. ' +
+      'Align only the features explicitly retained for this step. Match their position, scale, angle and light-dark edges exactly. ' +
+      'Change the surroundings without reframing or centring the subject unless asked. ' +
+      'Fully redraw replaced areas, including any old outlines, shadows and highlights within them. ' +
+      'The new description takes priority over the reference.',
     question,
-  ].join(' ')
+  ].filter(Boolean).join(' ')
   const endpoint = image ? edit : create
   let requestId: string | undefined
   const { data } = await client.subscribe(endpoint, {
