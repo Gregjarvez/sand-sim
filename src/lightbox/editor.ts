@@ -156,11 +156,12 @@ let playhead = 0
 function updateTiming() {
   const next = tracking === 'story' && view ? (story.markers ?? art.generated) : undefined
   const scout = input('machine').checked && input('scout').checked && select('mechanism').value === 'pivot'
-  if (timedMarkers === next && timedDuration === duration() && timedScout === scout) return
+  const pace = next && art.rhythm?.pace
+  if (timedMarkers === next && timedDuration === duration() && timedScout === scout && timing?.source.pace === pace) return
   timedScout = scout
   timedMarkers = next
   timedDuration = duration()
-  timing = storyTime(next, timedDuration, scout)
+  timing = storyTime(next, timedDuration, scout, pace)
   // Rebuilding an unchanged cut during inspection must not rewind Mica
   // to the start of a hold that shares this exact source position.
   if (!timing?.holds || playhead > timing.seconds || timing.sourceAt(playhead) !== position) playhead = screenTime(position)
@@ -392,8 +393,8 @@ const showStory = storyEditor({
   duration,
   story: () => story,
   generated: () => art.generated,
-  toTrack: p => timing?.holds ? timing.screenAt(p) / timing.seconds : p,
-  fromTrack: p => timing?.holds ? timing.sourceAt(p * timing.seconds) : p,
+  toTrack: p => timing?.retimed ? timing.screenAt(p) / timing.seconds : p,
+  fromTrack: p => timing?.retimed ? timing.sourceAt(p * timing.seconds) : p,
   range: updateRange,
   // Choosing a shot on the timeline brings its controls forward.
   jump(start) {
@@ -517,7 +518,7 @@ function draw(at: number, editing = false, elapsed?: number, clock?: number) {
   }
   showShots()
   showScenes(art.scenes, position, screenTime, timing)
-  input('position').value = String(timing?.holds ? playhead / runtime() : position)
+  input('position').value = String(timing?.retimed ? playhead / runtime() : position)
   updateRange(input('position'))
   get('clock').textContent = formatTime(playhead) + ' / ' + formatTime(runtime())
   get('runtime').textContent = 'MP4 · ' + formatTime(runtime()) + (timing ? ' · Story timing' : ' at natural speed')
@@ -736,7 +737,7 @@ document.addEventListener('keydown', (event) => {
   if (inking || input('position').disabled) return
   if (['arrowleft', 'arrowright', 'home', 'end'].includes(key)) {
     event.preventDefault()
-    if (timing?.holds && key.startsWith('arrow')) {
+    if (timing?.retimed && key.startsWith('arrow')) {
       seekScreen(playhead + (key === 'arrowleft' ? -1 : 1) * (event.shiftKey ? 1 : 1 / 60))
       return
     }
@@ -1025,13 +1026,14 @@ function seekScreen(seconds: number) {
 }
 input('position').oninput = () => {
   const p = input('position').valueAsNumber
-  if (timing?.holds) seekScreen(p * runtime())
+  if (timing?.retimed) seekScreen(p * runtime())
   else seek(p)
 }
 function applySettings(control: string) {
   const resume = !!frame
   if (control === 'mechanism' || control === 'machine' || control === 'camera') inspect(false)
   const before = art.score
+  const previousTiming = timing
   const previousLead = art.lead
   art.configure(settings())
   // Keep the same grain contact when the opening or mechanism changes.
@@ -1082,7 +1084,7 @@ function applySettings(control: string) {
   if (!resume || button('replay').disabled) {
     stop()
     prime()
-  } else if (restartSound) syncPreview(playhead)
+  } else if (restartSound || previousTiming !== timing) syncPreview(playhead)
   saveSettings()
 }
 function saveSettings() {
@@ -2881,6 +2883,7 @@ async function exportVideo() {
   const cut = crop(format, shape)
   const area = { x: cut.x * scaleUp, y: cut.y * scaleUp, width: cut.width * scaleUp, height: cut.height * scaleUp }
   const edit = timing
+  const rhythm = art.rhythm
   const seconds = Math.ceil((runtime() / pace) * fps) / fps
   const audio = pace === 1 && input('sound').checked
   const target = audio && input('loudness').checked ? loudnessTarget : undefined
@@ -2910,7 +2913,7 @@ async function exportVideo() {
       async render(t) {
         const progress = t / seconds
         const time = progress * (edit?.seconds ?? seconds)
-        playback.draw(edit ? edit.sourceAt(time) : progress, undefined, 0, undefined, { acting: edit?.actingAt(time) })
+        playback.draw(edit ? edit.sourceAt(time) : progress, undefined, 0, undefined, { rhythm, acting: edit?.actingAt(time) })
         out?.drawImage(full, area.x, area.y, area.width, area.height, 0, 0, target.width, target.height)
       },
       dispose() {

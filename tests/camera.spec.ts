@@ -381,7 +381,7 @@ test('story markers can be added, retimed, edited, restored, removed and regener
   await expect(page.locator('#runtime')).toContainText('Story timing')
   const mark = track.filter({ hasText: 'Above' })
   await expect(mark).toHaveText('Above')
-  // Slowing this shot changes its share of the timeline with Mica's holds.
+  // Slowing this shot changes its share of the timeline with adaptive pacing.
   const beforeDrag = Number(await page.locator('#position').inputValue())
   const box = (await mark.boundingBox())!
   await page.mouse.move(box.x + 3, box.y + 5)
@@ -411,8 +411,14 @@ test('a slow Mica portrait carries its edited timing into the MP4 with sound', a
   await page.goto('/?physics=2d')
   await tab(page, 'camera')
   await page.locator('.story-effects summary').click()
-  await page.locator('#marker-speed').selectOption('0.5')
-  await expect(page.locator('#runtime')).toContainText('20.8s')
+  const speed = page.locator('#marker-speed')
+  await expect(speed).toHaveValue('auto')
+  await speed.selectOption('1')
+  await expect(speed).toHaveValue('1')
+  await speed.selectOption('auto')
+  await expect(page.locator('#runtime')).toContainText('18.2s')
+  await speed.selectOption('0.5')
+  await expect(page.locator('#runtime')).toContainText('18.7s')
   await page.getByText('Mica performance').click()
   await page.locator('#beat-add').click()
   await page.locator('#marker-pause').fill('0.75')
@@ -421,7 +427,7 @@ test('a slow Mica portrait carries its edited timing into the MP4 with sound', a
   await page.locator('#marker-chirp').selectOption('happy')
   await page.locator('#marker-volume').fill('65')
   await page.locator('#marker-hue').selectOption('35')
-  await expect(page.locator('#runtime')).toContainText('21.5s')
+  await expect(page.locator('#runtime')).toContainText('19.4s')
   await page.locator('#export').click()
   await page.locator('#quality').selectOption('draft')
   await page.locator('#sound').check()
@@ -449,7 +455,7 @@ test('a slow Mica portrait carries its edited timing into the MP4 with sound', a
       URL.revokeObjectURL(url)
     }
   })
-  expect(seconds).toBeCloseTo(21.51, 1)
+  expect(seconds).toBeCloseTo(19.41, 1)
 })
 
 test('trying a different cut persists the edit and undo returns to the original', async ({ page }) => {

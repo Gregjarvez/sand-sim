@@ -96,7 +96,7 @@ export function storyEditor(api: Controls) {
     const cue = cues[index]
     const fraction = (start - cue.start) / (cue.end - cue.start)
     list[index].acting = sliceBeats(cue.acting, 0, fraction)
-    list.splice(index + 1, 0, { name, start, tool: cue.tool, acting: sliceBeats(cue.acting, fraction, 1) })
+    list.splice(index + 1, 0, { name, start, tool: cue.tool, adaptive: cue.adaptive, acting: sliceBeats(cue.acting, fraction, 1) })
     api.commit(list, start)
   }
   button('marker-delete').onclick = () => {
@@ -126,7 +126,7 @@ export function storyEditor(api: Controls) {
     ? { continuous: true, blend: undefined, move: undefined }
     : { blend: Number(select('blend').value) })
   select('stop').onchange = () => patch({ stop: Number(select('stop').value) })
-  select('speed').onchange = () => patch({ speed: Number(select('speed').value) })
+  select('speed').onchange = () => patch({ speed: select('speed').value === 'auto' ? undefined : Number(select('speed').value) })
   select('hue').onchange = () => patch({ hue: Number(select('hue').value) || undefined })
   function range(key: string) {
     const field = input(key)
@@ -231,7 +231,8 @@ export function storyEditor(api: Controls) {
     select('stop').value = String(cue.stop ?? 0)
     input('zoom').value = String((cue.zoom ?? 1) * 100)
     input('orbit').value = String(cue.orbit ?? 0)
-    select('speed').value = String(cue.speed ?? 1)
+    select('speed').options[0].hidden = !cue.adaptive
+    select('speed').value = String(cue.speed ?? (cue.adaptive ? 'auto' : 1))
     select('hue').value = String(cue.hue ?? '')
     for (const key of ['volume', 'brightness'] as const) {
       input(key).value = String((cue[key] ?? 1) * 100)

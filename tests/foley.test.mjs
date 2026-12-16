@@ -613,3 +613,25 @@ test('mid-drawing chirps survive preview worker transport and follow the joint m
   const muted = { drawing: 0, joints: 0, sand: 0 }
   assert.equal(rms(lightboxAudio(worker, 4, 0, 1, muted).pcm), 0)
 })
+
+test('adaptive audio follows the same source clock after worker transport and keeps portrait chirps on joints', () => {
+  const markers = [{ start: 0, name: 'Mica', insert: 'Mica looks', adaptive: true }]
+  const pace = { rates: [0.83, 0.94, 1, 2.65, 1.5, 0.65], approval: 2 }
+  const edit = storyTime(markers, 2, true, pace)
+  const data = structuredClone(edit.source)
+  const worker = storyTime(data.markers, data.duration, data.scout, data.pace)
+  const source = new AudioBuffer({ sampleRate: rate, numberOfChannels: 1, length: rate * 2 })
+  const input = source.getChannelData(0)
+  for (let i = 0; i < input.length; i++) input[i] = i / input.length
+  const pcm = worker.audio(source).pcm
+  for (let i = 0; i < pcm.length - 2; i += 17)
+    assert.ok(Math.abs(pcm[i] - edit.sourceAt(i / pcm.length * edit.seconds)) < 1e-6)
+  input.fill(0)
+  assert.equal(rms(worker.audio(source).pcm), 0)
+  const chirps = worker.audio(source, edit.seconds, 0, 1).pcm
+  const mark = edit.screenAt(0.56)
+  assert.ok(rms(range(chirps, mark - 0.1, mark + 0.1)) > 0)
+  assert.equal(rms(range(chirps, 0, mark - 0.15)), 0)
+  const off = storyTime(markers, 2, false, pace)
+  assert.equal(rms(off.audio(source, off.seconds, 0, 1).pcm), 0)
+})

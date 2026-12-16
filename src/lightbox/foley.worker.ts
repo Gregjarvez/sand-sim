@@ -17,7 +17,7 @@ export type MixRequest = FoleyRequest & { kind: 'mix'; trim: number; level: numb
 export type FoleyReply = { tracks: Partial<Record<Channel, Float32Array<ArrayBuffer>[]>> } | { error: string }
 export type MixReply = { pcm: Float32Array<ArrayBuffer>[]; before?: number; gain?: number } | { error: string }
 
-const timingOf = (story?: Story) => story && storyTime(story.markers, story.duration, story.scout)
+const timingOf = (story?: Story) => story && storyTime(story.markers, story.duration, story.scout, story.pace)
 const planes = (track: AudioBuffer) =>
   Array.from({ length: track.numberOfChannels }, (_, i) => track.getChannelData(i) as Float32Array<ArrayBuffer>)
 

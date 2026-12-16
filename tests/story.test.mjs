@@ -11,6 +11,8 @@ import { gestures } from '../src/lightbox/gesture.ts'
 import { pivotPath, pourHeight } from '../src/lightbox/pivot.ts'
 import { timeline } from '../src/lightbox/prelude.ts'
 import { attentionMap, direct, readStory } from '../src/lightbox/story.ts'
+import { storyRhythm } from '../src/lightbox/rhythm.ts'
+import { sandChange } from '../src/lightbox/sandChange.ts'
 import { storyTime } from '../src/lightbox/storyTime.ts'
 
 test('Crescent keeps the same work inserts without Mica and holds wide through subsequent swaps', () => {
@@ -97,7 +99,7 @@ test('image emphasis changes shot choices and pacing while alternative cuts stay
   }
 })
 
-test('Mica corrects the approach in air, studies a turn and inspects the finished drawing before smiling', async () => {
+test('Mica corrects the approach in air and stays in frame as the petals accelerate', async () => {
   const { pattern, firstDrawing } = await import('../src/lightbox/patterns.ts')
   const { aim, visorInFrame } = await import('../src/lightbox/camera.ts')
   const { PerspectiveCamera } = await import('three')
@@ -108,12 +110,15 @@ test('Mica corrects the approach in air, studies a turn and inspects the finishe
   const plain = pivotPath(motion.samples, clock, options)
   const path = pivotPath(motion.samples, clock, { ...options, scout: true })
   const take = framing(path, clock, 'story', 'right', 'still', clock.duration)
-  const edit = storyTime(take.generated, clock.duration)
+  const rhythm = storyRhythm(sandChange(motion.samples, clock, false), path, clock, take.shots)
+  const edit = storyTime(take.generated, clock.duration, true, rhythm.pace)
   assert.deepEqual(readStory({ markers: take.generated }).markers, take.generated)
-  assert.deepEqual(edit.beats.map(e => e.beat.reaction), ['curious', 'focus', 'surprise', 'auto'])
+  assert.equal(edit.holds, false)
+  assert.ok(Math.abs(edit.seconds - 18.18) < 0.2)
+  const screen = t => edit.screenAt(t / clock.duration)
+  assert.ok(screen(10) - screen(8) < screen(5) - screen(3))
   assert.ok(!direct(plain, clock, clock.duration, true).some(m => m.acting))
-  const [start, , , finish] = edit.beats
-  const hover = edit.sourceAt(start.from) * clock.duration
+  const hover = rack.exchanges[0].end - 0.26
   const tip = path.spindle(hover)
   const aligned = plain.spindle(hover)
   assert.ok(tip.z > 0 && Math.hypot(tip.x - aligned.x, tip.y - aligned.y) > 20)
@@ -121,17 +126,15 @@ test('Mica corrects the approach in air, studies a turn and inspects the finishe
     const time = sample.t + clock.firstContact
     assert.deepEqual(path.spindle(time), plain.spindle(time))
   }
-  for (const { from, beat } of edit.beats) {
-    assert.equal(edit.sourceAt(from), edit.sourceAt(from + beat.pause / 2))
-  }
   assert.ok(path.approval > path.lifted && path.approval < path.parked)
-  assert.ok(Math.abs(edit.sourceAt(finish.from) * clock.duration - path.approval) < 1e-6)
+  const performance = scoutPerformance(path, clock)
   const camera = new PerspectiveCamera()
   for (const shot of take.shots.filter(s => s.name === 'Mica')) {
     for (let i = 0; i < 30; i++) {
       const t = shot.start + (shot.end - shot.start) * i / 30
       aim(camera, take(t))
       const p = path.pose(t * clock.duration)
+      p.scout = rhythm.pose(performance.at(t * clock.duration), t * clock.duration, shot)
       const face = visorInFrame(camera, p, 22)
       assert.ok(face.x > face.width / 2 && face.x < 1 - face.width / 2 && face.y > 0.05 && face.y < 0.95)
       assert.ok(face.width > 0.16)
@@ -175,15 +178,15 @@ test('Mica and the hopper have separate silhouettes in automatic close-ups on bo
   }
 })
 
-test('Mica studies finished deposits at varied intervals after the stream clears', () => {
+test('time-lapse retains Mica’s spaced holds after the stream clears', () => {
   const motion = gestures(Array.from({ length: 90 }, (_, i) => ({
     action: 'pour', tool: 'finger', radius: 8, points: [[i % 2 ? 300 : 810, 350 + i]],
   })))
   const rack = schedule(motion.samples, 'sleeve', pourHeight)
   const clock = timeline(motion, false, true, 1, rack)
   const path = pivotPath(motion.samples, clock, { head: 'sleeve', scout: true, elbow: 'right', clearance: 14 })
-  const cuts = direct(path, clock, clock.duration, true)
-  assert.deepEqual(direct(path, clock, clock.duration, true), cuts)
+  const cuts = direct(path, clock, clock.duration / 2, true)
+  assert.deepEqual(direct(path, clock, clock.duration / 2, true), cuts)
   assert.deepEqual(readStory({ markers: cuts }).markers, cuts)
   const edit = storyTime(cuts, clock.duration)
   const pauses = edit.beats.slice(1, -1)
@@ -299,4 +302,60 @@ test('multi-tool built-in drawings intersperse nozzle Detail close-ups across na
     const short = framing(path, clock, 'story', 'right', 'still', 30, 'pivot', undefined, 'portrait')
     assert.ok(short.shots.filter(s => s.name === 'Detail').length >= 1)
   }
+})
+
+test('Crescent follows visible sand, keeps the reveal and lets Mica react without freezing the wrist', () => {
+  const motion = gestures(crescent())
+  const rack = schedule(motion.samples, 'sleeve', pourHeight)
+  const clock = timeline(motion, false, true, 1, rack)
+  const path = pivotPath(motion.samples, clock, { head: 'sleeve', scout: true, elbow: 'right', clearance: 14 })
+  const take = framing(path, clock, 'story', 'right', 'still', clock.duration)
+  const original = structuredClone(motion.samples)
+  const scan = sandChange(motion.samples, clock, true)
+  assert.deepEqual(motion.samples, original)
+  assert.ok(scan.fresh.some(v => v > 50) && scan.cleared.some(v => v > 50))
+  const rhythm = storyRhythm(scan, path, clock, take.shots)
+  const edit = storyTime(take.generated, clock.duration, true, rhythm.pace)
+  assert.ok(!edit.holds && edit.retimed)
+  assert.ok(Math.abs(edit.seconds - 20.21) < 0.35)
+  const shot = label => take.shots.find(s => (s.insert ?? s.name) === label)
+  const stretch = s => (edit.screenAt(s.end) - edit.screenAt(s.start)) / ((s.end - s.start) * clock.duration)
+  assert.ok(stretch(shot('Tool')) < 0.6)
+  for (const name of ['Cleanup', 'Fine line']) assert.ok(stretch(shot(name)) > 1)
+  assert.ok(Math.abs(stretch(shot('Reveal')) - 1) < 1e-10)
+  for (let i = 0; i <= 1000; i++) {
+    const p = i / 1000
+    assert.ok(Math.abs(edit.sourceAt(edit.screenAt(p)) - p) < 1e-10)
+  }
+  const face = scoutPerformance(path, clock)
+  function at(s, u) {
+    const t = (s.start + u * (s.end - s.start)) * clock.duration
+    return rhythm.pose(Object.freeze(face.at(t)), t, s)
+  }
+  const look = shot('Mica looks')
+  const blink = at(look, 0.46)
+  assert.ok(blink.open < at(look, 0.3).open / 2)
+  assert.ok(at(shot('Mica smiles'), 0.5).smile)
+  assert.ok(at(shot('Mica wakes'), 0.5).viewer > 0.95)
+  assert.deepEqual(at(look, 0.46), blink)
+})
+
+test('manual speed and a hold can interrupt a ramp without moving adjacent source cuts', () => {
+  const pace = { rates: [1, 2, 0.5, 1, 2], approval: 3 }
+  const beat = { at: 25, pause: 0.6, seconds: 4, chirp: 'none' }
+  const markers = [
+    { start: 0, name: 'Artwork', adaptive: true, acting: [beat] },
+    { start: 0.33, name: 'Detail', adaptive: true, speed: 1 },
+    { start: 0.73, name: 'Artwork', adaptive: true },
+  ]
+  const edit = storyTime(markers, 4, true, pace)
+  assert.equal(edit.holds, true)
+  const hold = edit.screenAt(0.33 * 0.25)
+  assert.equal(edit.sourceAt(hold + 0.5), 0.33 * 0.25)
+  assert.equal(edit.beats[0].to, edit.screenAt(0.33))
+  assert.ok(Math.abs(edit.screenAt(0.73) - edit.screenAt(0.33) - 1.6) < 1e-10)
+  const mute = storyTime(markers, 4, false, pace)
+  assert.ok(Math.abs(edit.seconds - mute.seconds - 0.6) < 1e-10)
+  assert.equal(storyTime([{ start: 0, name: 'Detail' }], 4), undefined)
+  assert.equal(readStory({ markers: [{ start: 0, name: 'Detail', adaptive: 'yes' }] }).markers, undefined)
 })

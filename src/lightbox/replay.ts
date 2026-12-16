@@ -1,3 +1,5 @@
+import { sandChange, type SandChange } from './sandChange.ts'
+import { storyRhythm, type Rhythm } from './rhythm.ts'
 import { sceneTimes } from './composition.ts'
 import { fullBowls } from './reservoir.ts'
 import { followsStory, glide, type Story } from './story.ts'
@@ -66,7 +68,7 @@ export type FilmSettings = {
   glow?: GlowSettings
 }
 
-type Preview = { acting?: Acting; inspect?: boolean; lift?: number; drawing?: boolean; fixed?: View }
+type Preview = { rhythm?: Rhythm; acting?: Acting; inspect?: boolean; lift?: number; drawing?: boolean; fixed?: View }
 function usesPivot(settings: FilmSettings) {
   return !!(settings.view || settings.overheadArm) && settings.mechanism !== 'bridge'
 }
@@ -90,6 +92,8 @@ export async function replay(
   let scenes: ReturnType<typeof sceneTimes> = []
   let arm = pivotPath(motion.samples, film)
   let axes = bridgeAxes(film.pose)
+  let changes: SandChange | undefined
+  let rhythm: Rhythm | undefined
   let take: ReturnType<typeof framing> | undefined
   let pivot: Pivot | undefined
   let performance: ReturnType<typeof scoutPerformance> | undefined
@@ -235,6 +239,8 @@ export async function replay(
     const drives = usesPivot(settings) ? armAxes(arm.pose) : bridgeAxes(film.pose)
     const first = film.firstContact
     axes = tools?.tank.rotations.length ? t => [...drives(t), tools.tank.angleAt(t - first)] : drives
+    changes = undefined
+    rhythm = undefined
     take = undefined
   }
   function reset(next: Stroke[], edit: Edit = 'replace', emptyGlass = bare) {
@@ -264,6 +270,7 @@ export async function replay(
     else if (next.orientation !== old.orientation || next.axis !== old.axis || next.tracking !== old.tracking ||
       next.move !== old.move || next.storySpeed !== old.storySpeed || next.story !== old.story) {
       if (next.story !== old.story && lighting) lighting = lightPlan(film.glow)
+      rhythm = undefined
       take = undefined
     }
   }
@@ -280,8 +287,8 @@ export async function replay(
     // Inspection overrides the camera only. Rebuild the underlying story
     // after a machine edit so the playhead retains its timed holds.
     const move = settings.move ?? 'still'
-    if (settings.tracking && (motion.samples.length || film.lead)) {
-      take ??= framing(
+    if (!take && settings.tracking && (motion.samples.length || film.lead)) {
+      take = framing(
         arm,
         film,
         settings.tracking,
@@ -293,6 +300,10 @@ export async function replay(
         settings.orientation,
         settings.axis,
       )
+      if (settings.tracking === 'story' && take.shots?.some(s => s.adaptive)) {
+        // Camera edits reuse the rehearsal. Export can reuse the complete performance.
+        rhythm = preview.rhythm ?? storyRhythm(changes ??= sandChange(motion.samples, film, bare), arm, film, take.shots)
+      }
     }
     if (film.toolPlan && (preview.inspect || settings.tracking === 'film')) {
       const rack = rackView(film, progress * seconds)
@@ -374,9 +385,13 @@ export async function replay(
     const visible = settings.machine && !preview.drawing
     pivot = armLayout && visible ? arm.pose(time, preview.lift) : undefined
     view = cameraAt(progress, seconds, preview)
-    const shot = marker ?? take?.shots?.findLast(s => s.start <= progress)
+    const shot = take?.shots?.findLast(s => s.start <= progress)
     if (pivot && performance) {
-      const base = performance.at(time)
+      const natural = performance.at(time)
+      const automatic = !marker?.pip || marker.pip === 'auto'
+      const base = rhythm && shot?.adaptive && automatic && !preview.inspect && !preview.fixed && !preview.drawing
+        ? rhythm.pose(natural, time, shot)
+        : natural
       const end = markers?.[index + 1]?.start ?? 1
       pivot.scout = marker?.pip
         ? perform(base, marker.pip, time - marker.start * duration, (end - marker.start) * duration)
@@ -527,6 +542,9 @@ export async function replay(
     get loading() { return loading },
     get pivot() {
       return pivot
+    },
+    get rhythm() {
+      return rhythm
     },
     get generated() {
       return take?.generated
