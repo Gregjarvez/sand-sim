@@ -1,0 +1,11 @@
+/* Stylised strokes. */
+#artist-fields { min-width: 0; margin: 0; padding: 0; border: none; }
+#artist-sheet, #artist-preview canvas {
+  display: block;
+  width: 100%;
+  border-radius: 8px;
+  margin: 10px 0 6px;
+}
+#artist-preview figure { margin: 14px 0; font-size: 12px; }
+#artist-preview figcaption { margin-top: 4px; line-height: 1.45; color: var(--soft); }
+#artist-status:empty { display: none; }
