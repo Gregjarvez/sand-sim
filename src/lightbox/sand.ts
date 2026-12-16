@@ -29,7 +29,18 @@ export type Stroke = {
   pressure?: number
   hold?: number
   // Keyframes at equal intervals of arc length. The blade's long axis is measured in radians from +X.
-  expression?: { pressure?: number[]; angle?: number[] }
+  expression?: {
+    pressure?: number[]
+    angle?: number[]
+    skew?: number
+    // Keep sand rolling in front of the blade instead of spilling past its ends.
+    gather?: boolean
+    // Spacing between successive releases, in radii.
+    pitch?: number
+    // Multipliers of the local width and cruise speed respectively.
+    aperture?: number[]
+    pace?: number[]
+  }
 }
 // Move a drawing composed for another tray onto this one. Contacts keep
 // their proportions, down to the narrowest a fingertip can draw.
@@ -66,13 +77,14 @@ export function bloom(canvas: HTMLCanvasElement) {
   return { halo: halo.canvas, scatter }
 }
 
+type Surface = Pick<ReturnType<typeof grains>, 'coverage' | 'loads' | 'layers' | 'bounds'>
+
 // Optical depth comes from the live grains. The narrow kernel resolves
 // individual grains, the wider one scatters light into the sides of piles.
-export function sand(seed?: ReturnType<typeof initialSand>) {
+function illuminate(bed: Surface) {
   const ctx = surface(width, height)
   const image = ctx.createImageData(width, height)
   const rgb = image.data
-  const bed = grains(width, height, seed)
   const { halo, scatter } = bloom(ctx.canvas)
   const attenuation = Float32Array.from({ length: 8192 }, (_, i) => Math.exp(-i / 256))
   const noise = randomSource(20143)
@@ -256,9 +268,34 @@ export function sand(seed?: ReturnType<typeof initialSand>) {
     ctx.putImageData(image, 0, 0, x0, y0, x1 - x0, y1 - y0)
     scatter()
   }
+  return { canvas: ctx.canvas, halo, paint, dispose: () => lighting?.dispose() }
+}
+
+// A storyboard uses river sand throughout. Transfer the two measured
+// fields for each reveal while the worker keeps the actual grains and
+// random state for the next picture.
+export type RiverSurface = Pick<Surface, 'coverage' | 'loads'>
+export function riverProof() {
+  const coverage = new Int32Array(width * height), loads = new Uint32Array(width * height / (cell * cell))
+  const { canvas, paint, dispose } = illuminate({
+    coverage, loads, layers: [], bounds: () => ({ left: 0, top: 0, right: width, bottom: height }),
+  })
   return {
-    canvas: ctx.canvas,
-    halo,
+    dispose,
+    render(field: RiverSurface) {
+      coverage.set(field.coverage)
+      loads.set(field.loads)
+      paint()
+      return canvas
+    },
+  }
+}
+
+export function sand(seed?: ReturnType<typeof initialSand>) {
+  const bed = grains(width, height, seed)
+  const { paint, ...light } = illuminate(bed)
+  return {
+    ...light,
     get composition() { return bed.composition },
     get grainCount() { return bed.count },
     sprinkle: bed.sprinkle,
@@ -267,6 +304,5 @@ export function sand(seed?: ReturnType<typeof initialSand>) {
     deposit: bed.deposit,
     paint: (material: Material, light: Backlight, time: number, glow?: GlowField) =>
       bed.expose(time, () => paint(material, light, glow)),
-    dispose: () => lighting?.dispose(),
   }
 }

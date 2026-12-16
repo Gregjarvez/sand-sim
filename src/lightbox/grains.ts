@@ -325,6 +325,7 @@ export function grains(width: number, height: number, seed = initialSand(width, 
     lift = false,
     velocity?: number,
     angle = 0,
+    gather = false,
   ) {
     // A new contact takes ownership of the grains and can recycle IDs.
     rolling.length = 0
@@ -389,6 +390,13 @@ export function grains(width: number, height: number, seed = initialSand(width, 
     // Only the normal component pushes the bank. Friction also carries
     // some sand along the edge when the blade travels obliquely.
     const slide = blade ? dx * axisX + dy * axisY : 0
+    // A pitched blade holds the pile on its leading face. The normal
+    // component of travel carries grains forward, the rest slips along
+    // the face towards the low corner. Never choose a side at rest.
+    const collecting = blade && gather && Math.abs(dx * axisY - dy * axisX) > 1e-6
+    // A square pass carries the load, keeping spill along the blade
+    // small. Turning the wrist lets it run off the low corner.
+    const square = collecting ? Math.max(0, 1 - 3 * Math.abs(slide) / distance) : 0
     const biasX = blade ? (dx - slide * axisX) * 0.75 : dx * drag * 0.46
     const biasY = blade ? (dy - slide * axisY) * 0.75 : dy * drag * 0.46
     while (moved !== -1) {
@@ -406,6 +414,10 @@ export function grains(width: number, height: number, seed = initialSand(width, 
       const ox = cx + axisX * offset, oy = cy + axisY * offset
       let nx = px - ox + biasX,
         ny = py - oy + biasY
+      if (collecting && Math.abs(offset) < half) {
+        nx = dx - slide * axisX
+        ny = dy - slide * axisY
+      }
       let norm = Math.sqrt(nx * nx + ny * ny)
       if (norm < 0.001) {
         const a = 6.2831853 * random()
@@ -419,16 +431,16 @@ export function grains(width: number, height: number, seed = initialSand(width, 
       // the finger. Loose grains slip sideways and roll down crowded banks.
       const kind = kinds[id]
       const runout = kind ? mineral[layerOrder[kind - 1]].runout : 1
-      const reach = pad + 0.25 + random() * (0.65 + 0.046 * r) * runout * throwScale
+      const reach = pad + 0.25 + random() * (0.65 + (0.046 + 0.04 * square) * r) * runout * throwScale
       const ax = blend ? px + dx * drag : ox + nx * reach + slide * axisX * 0.32
       const ay = blend ? py + dy * drag : oy + ny * reach + slide * axisY * 0.32
       let qx = x[id],
         qy = y[id],
         score = Infinity
-      const spread = (blend ? r * 0.8 : 2.7 + 0.32 * r) * throwScale
+      const spread = (blend ? r * 0.8 : collecting ? 1.4 + (0.05 + 0.03 * square) * r : 2.7 + 0.32 * r) * throwScale
       for (let k = 0; k < 5; k++) {
         const out = blend ? 0 : spread * runout * random() * random()
-        const side = spread * (random() - 0.5) * (k === 0 ? 0.18 : 1.27)
+        const side = spread * (1 - 0.95 * square) * (random() - 0.5) * (k === 0 ? 0.18 : 1.27)
         const sx = blend ? spread * (random() - 0.5) : nx * out - ny * side
         const sy = blend ? spread * (random() - 0.5) : ny * out + nx * side
         // Reflect overshoot at the frame instead of losing grains off glass.
@@ -508,7 +520,7 @@ export function applyContact(
     }
   } else if (s.tool === 'palm' && s.velocity !== undefined) {
     rollBlade(prev, s, (a, b) => {
-      bed.push(b.x, b.y, b.r, b.x - a.x, b.y - a.y, s.tool, b.pressure, false, b.velocity, b.angle)
+      bed.push(b.x, b.y, b.r, b.x - a.x, b.y - a.y, s.tool, b.pressure, false, b.velocity, b.angle, s.gather)
     })
   } else {
     bed.push(s.x, s.y, s.r, s.x - prev.x, s.y - prev.y, s.tool, s.pressure, false, s.velocity)

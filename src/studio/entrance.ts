@@ -1,6 +1,6 @@
 import { schedule } from '../lightbox/changer.ts'
 import { gestures } from '../lightbox/gesture.ts'
-import { applyContact, grains } from '../lightbox/grains.ts'
+import { applyContact, bareSeed, grains } from '../lightbox/grains.ts'
 import { drawHand, prepareHand, type HandOptions } from '../lightbox/handwork.ts'
 import { mineral } from '../lightbox/mineral.ts'
 import type { Guidance } from '../lightbox/photo.ts'
@@ -13,7 +13,7 @@ type Bed = ReturnType<typeof grains>
 type Reading = {
   fit: number; detail: number; continuity: number; kept: number; burst: number; duration: number
 }
-export type SceneHand = Pick<HandOptions, 'contrast' | 'seconds' | 'regions' | 'marks'> & {
+export type SceneHand = Pick<HandOptions, 'contrast' | 'seconds' | 'regions' | 'marks' | 'before'> & {
   entrance: Entrance
   subject?: Subject
 }
@@ -79,10 +79,8 @@ function anchor(before: Float32Array, target: Float32Array) {
       cy = y
     }
   }
-  const subject = { x: (cx + 0.5) * size / width * 100, y: (cy + 0.5) * size / height * 100, radius: 12 }
-  const mask = Uint8Array.from(target, (_, i) =>
+  return Uint8Array.from(target, (_, i) =>
     Number(Math.hypot(i % cols - cx, Math.floor(i / cols) - cy) * size <= radius))
-  return { subject, mask, common }
 }
 
 function play(bed: Bed, hand: Stroke[]) {
@@ -93,7 +91,7 @@ function play(bed: Bed, hand: Stroke[]) {
 // Use the same contacts and natural sleeve clock as the film. Before the
 // first new pour the active population counts only original grains.
 function measure(bed: Bed, before: Float32Array, target: Float32Array, mask: Uint8Array,
-  route: Route, final?: Float32Array) {
+  route: Route, final: Float32Array) {
   bed.reset()
   const start = bed.count
   const { samples } = gestures(route.hand)
@@ -116,10 +114,6 @@ function measure(bed: Bed, before: Float32Array, target: Float32Array, mask: Uin
     history.push(frame)
   }
   const kept = bed.count / start
-  if (!final) {
-    for (; i < samples.length; i++) applyContact(bed, samples[i], samples[i - 1])
-    final = plate(bed)
-  }
   return { ...route, fit: overlap(final, target), detail: overlap(final, target, mask),
     kept, continuity, burst, duration: end }
 }
@@ -127,57 +121,46 @@ function measure(bed: Bed, before: Float32Array, target: Float32Array, mask: Uin
 // The worker owns one continuous tray. Rehearse on a reusable private copy
 // of the settled scene, then advance the real tray only by the winning marks.
 export function planEntrance(pixels: Uint8ClampedArray, options: SceneHand, guidance: Guidance | undefined, bed: Bed): Route {
-  const drawing = prepareHand(pixels, options, guidance)
   const { entrance, subject } = options
+  // A cleared patch has to be drawn again even when its source pixels
+  // are unchanged. Only an uninterrupted bed can use the alignment.
+  const cleared = entrance === 'clear' || entrance === 'isolate'
+  const drawing = prepareHand(pixels, cleared ? { ...options, before: undefined } : options, guidance)
   if (entrance !== 'auto' || !bed.count) {
     const previous = entrance === 'isolate' ? clearTray(subject ?? { x: 50, y: 50, radius: 15 }) : []
-    const { strokes } = drawHand(drawing, { ...options, previous, clear: entrance === 'clear', preserve: true }, bed)
+    const { strokes } = drawHand(drawing, { ...options, previous, clear: entrance === 'clear' }, bed)
     return { entrance: entrance === 'auto' ? 'carry' : entrance, hand: previous.concat(strokes) }
   }
+  // An entirely white card asks for bare glass, including at the rim.
+  if (!options.marks?.length && drawing.luma.every(t => t === 1)) {
+    const hand = clearTray(undefined, 110, 6)
+    play(bed, hand)
+    return { entrance: 'clear', hand }
+  }
 
+  // For a local edit the unaltered surroundings are part of the drawing.
+  // Only consider reworking the whole field when a substantial area changes.
+  const { changed } = drawing
+  if (!changed || changed.reduce((n, v) => n + v, 0) < changed.length / 6) {
+    return { entrance: 'carry', hand: drawHand(drawing, options, bed).strokes }
+  }
+
+  // A clean redraw gives the comparison its target, never its strokes.
+  // Both candidates must carry the actual grains into the new drawing.
+  const full = { ...drawing, prior: undefined, changed: undefined }
+  const reference = grains(width, height, bareSeed())
+  drawHand(full, options, reference)
+  const target = plate(reference)
   const trial = grains(width, height, bed.settledSeed())
   const before = plate(trial)
-  function draw(previous: Stroke[]) {
+  const mask = anchor(before, target)
+  const readings = []
+  for (const route of [drawing, full]) {
     trial.reset()
-    const { strokes } = drawHand(drawing, { ...options, previous, preserve: true }, trial)
-    return previous.concat(strokes)
+    const { strokes: hand } = drawHand(route, options, trial)
+    if (hand.length) readings.push(measure(trial, before, target, mask, { entrance: 'carry', hand }, plate(trial)))
   }
-  // A clean redraw establishes what this picture can look like in sand
-  // at this time budget, including any hand-drawn finishing marks.
-  const clear = draw(clearTray(undefined, 110, 6))
-  const target = plate(trial)
-  const { mask, subject: patch, common } = anchor(before, target)
-  const readings = [measure(trial, before, target, mask, { entrance: 'clear', hand: clear }, target)]
-  const carry = draw([])
-  if (carry.length) {
-    readings.push(measure(trial, before, target, mask, { entrance: 'carry', hand: carry }, plate(trial)))
-    // Open a wider path along the same early sweeps. Its altered footprint
-    // must pass the same final-image and protected-detail tests.
-    const firstPour = carry.findIndex(s => s.action === 'pour')
-    const broad = carry.map((s, i) => (firstPour < 0 || i < firstPour) && s.action === 'lift' && s.radius < 110
-      ? { ...s, radius: Math.min(110, s.radius * 1.5) } : s)
-    if (broad.some((s, i) => s !== carry[i]))
-      readings.push(measure(trial, before, target, mask, { entrance: 'carry', hand: broad }))
-  }
-  if (common) {
-    trial.reset()
-    const useful = clearTray(patch).filter(stroke => {
-      const n = trial.count
-      play(trial, [stroke])
-      return n - trial.count >= bed.count * 0.002
-    })
-    if (useful.length) {
-      // Reuse a legible drawing when trying a different entrance. If the
-      // old setting spoiled the image, replan from the isolated patch.
-      if (readings.some(r => r.entrance === 'carry' && legible(r))) {
-        const hand = useful.concat(carry)
-        readings.push(measure(trial, before, target, mask, { entrance: 'isolate', hand }))
-      } else {
-        const hand = draw(useful)
-        readings.push(measure(trial, before, target, mask, { entrance: 'isolate', hand }, plate(trial)))
-      }
-    }
-  }
+  if (!readings.length) return { entrance: 'carry', hand: [] }
   const winner = chooseEntrance(readings)
   play(bed, winner.hand)
   return { entrance: winner.entrance, hand: winner.hand }

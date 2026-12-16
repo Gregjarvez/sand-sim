@@ -1,3 +1,5 @@
+import { findOpening } from './opening.ts'
+
 export type FitTier = 'strong' | 'good' | 'fair' | 'tricky'
 
 export type PhotoFit = {
@@ -11,19 +13,16 @@ export type PhotoFit = {
   version?: number
 }
 
-export const fitVersion = 2
+export const fitVersion = 3
 
 const trayAspect = 1360 / 924
 const clamp = (value: number, min = 0, max = 1) => Math.max(min, Math.min(max, value))
 const tierFor = (score: number): FitTier =>
   score >= 74 ? 'strong' : score >= 56 ? 'good' : score >= 38 ? 'fair' : 'tricky'
 
-// Score how well a picture survives the trip to backlit sand. The converter
-// keeps brightness, not colour: bright areas stay clear glass, dark areas fill
-// with an even pour. A dark subject on a light ground reads best. Detail inside
-// deep shadow is lost, and shapes that differ from their surroundings only in
-// colour blend into one tone. Pure pixel math, so it runs instantly on library
-// import and search thumbnails.
+// Score both ways of making a picture on backlit glass. Dark lines can be
+// poured on bare glass and lights can be carved out of a bed of sand.
+// Differences in hue alone disappear in the conversion.
 export function assessSandFit(
   pixels: Uint8ClampedArray,
   w: number,
@@ -105,8 +104,6 @@ export function assessSandFit(
   // line is drawn in it.
   const lightGround = ground >= 0.66 && p50 >= 0.6
   const ink = lightGround ? clamp((ground - p01 - 0.2) / 0.4) : 0
-  // A near-black ground: the whole tray is poured and the light lifted out.
-  const blackGround = ground <= 0.07 && p50 <= 0.25
 
   // Separate coherent shapes (blurred gradient) from fine grain/clutter noise.
   const blur = (src: Float32Array) => {
@@ -144,8 +141,6 @@ export function assessSandFit(
   // Strong edges with a lit side. An edge between two shadows vanishes in a
   // deep pour.
   let visibleEdgeCount = 0
-  // Thin bright lines: pixels much lighter than their blurred surroundings.
-  let ridgeCount = 0
   let lowerBright = 0
   let lowerDark = 0
   const lowerStart = Math.floor(h * 0.55)
@@ -167,7 +162,6 @@ export function assessSandFit(
         if (Math.max(smooth[i + 1], smooth[i - 1], smooth[i + w], smooth[i - w]) > 0.45) visibleEdgeCount++
       }
       microNoiseSum += Math.abs(luma[i] - smooth[i])
-      if (luma[i] - smooth[i] > 0.08 && luma[i] > 0.2) ridgeCount++
       if (y >= lowerStart) {
         if (luma[i] >= 0.72) lowerBright++
         if (luma[i] <= 0.32) lowerDark++
@@ -181,16 +175,25 @@ export function assessSandFit(
   const cleanRatio = macroEdgeSum / (microNoiseSum + 1e-4)
   const colourRatio = colourEdgeSum / (macroEdgeSum + 1e-4)
 
-  // 1. Contrast & dynamic range (0..32). On a light ground the darkest ink
-  // sets the contrast, however little of it there is.
-  const spread = Math.max(p95 - p05, lightGround ? ground - p01 : 0)
+  // Look for the same enclosed pool the robot can open. A thin bright
+  // drawing can also read well, provided it has enough connected edges to
+  // survive a cut. Isolated pinpricks and noisy black skies rarely do.
+  const pool = !lightGround && brightShare >= 0.08 && !!findOpening(luma, w, h)
+  const lightLines = ground < 0.35 && darkShare > 0.5 && brightShare >= 0.025 &&
+    visibleEdgeShare >= 0.032 && cleanRatio >= 2 && percentile(0.99) - ground > 0.5
+  const carved = pool || lightLines
+  const light = carved ? percentile(0.99) - ground : 0
+
+  // 1. Contrast & dynamic range (0..32). Sparse lines may occupy less
+  // than five percent of the frame in either direction.
+  const spread = Math.max(p95 - p05, lightGround ? ground - p01 : light)
   const spreadFactor = clamp((spread - 0.18) / 0.62)
-  const stdFactor = lightGround ? Math.max(ink, clamp((std - 0.1) / 0.2)) : clamp((std - 0.1) / 0.2)
+  const stdFactor = Math.max(ink, clamp((light - 0.2) / 0.4), clamp((std - 0.1) / 0.2))
   const contrastPoints = 32 * (0.65 * spreadFactor + 0.35 * stdFactor)
 
   // 2. Glowing glass & sand anchor balance (0..28).
-  const hasLight = lightGround ? 1 : clamp(litShare / 0.3) * clamp((0.97 - brightShare) / 0.2)
-  const hasDark = lightGround ? ink : clamp(darkShare / 0.14) * clamp((0.97 - darkShare) / 0.2)
+  const hasLight = lightGround ? 1 : clamp(litShare / (carved ? 0.08 : 0.3)) * clamp((0.97 - brightShare) / 0.2)
+  const hasDark = lightGround ? ink : clamp(darkShare / 0.14) * (carved ? 1 : clamp((0.97 - darkShare) / 0.2))
   const balancePoints = 28 * (0.5 * hasLight + 0.5 * hasDark)
 
   // 3. Visible structure vs. high-frequency clutter (0..28)
@@ -230,40 +233,34 @@ export function assessSandFit(
   const framingPoints = 12 * Math.max(aspectFactor, 0.78 * marginClean)
 
   // Penalties for what the test conversions showed comes out blank or muddy.
-  // Mostly dark: the pour covers everything and little light gets through.
-  const darkPenalty = 34 * clamp((0.32 - litShare) / 0.26)
-  // Light lines on black come out as faint scratches in a full pour.
-  const ridgeShare = ridgeCount / inner
-  const lightLines = blackGround && litShare < 0.32 && ridgeShare >= 0.015 && ridgeShare >= 0.5 * litShare
+  const darkPenalty = carved ? 0 : 34 * clamp((0.32 - litShare) / 0.26)
   // The subject is set apart by hue, which sand cannot show.
   const colourOnly = !lightGround && colourRatio >= 1.1 && visibleEdgeShare < 0.08
-  const penalty = darkPenalty + (lightLines ? 8 : 0) + (colourOnly ? 20 : 0)
+  const penalty = darkPenalty + (colourOnly ? 20 : 0)
 
   const score = Math.round(clamp(contrastPoints + balancePoints + clarityPoints + framingPoints - penalty, 0, 100))
 
   const faint = lightGround && ink < 0.35
   const tooFlat = !lightGround && (spread < 0.36 || std < 0.13)
   const tooBusy = microNoise > 0.082 || (strongEdgeShare > 0.34 && cleanRatio < 1.55)
-  const tooDark = litShare < 0.2
+  const tooDark = !carved && litShare < 0.2
   const tooBright = !lightGround && mean > 0.84 && darkShare < 0.08
   const tightCrop = ratioError > 0.42 && marginNoise > 0.038
 
   const tier = tooBusy && score >= 56 ? 'fair' : tierFor(score)
-  const problem = lightLines
-    ? 'Light lines on black'
-    : tooDark
-      ? 'Too dark'
-      : colourOnly
-        ? 'Colour only'
-        : tooBusy
-          ? 'Busy detail'
-          : faint
-            ? 'Faint lines'
-            : tooFlat
-              ? 'Flat light'
-              : tooBright
-                ? 'Washed out'
-                : ''
+  const problem = tooDark
+    ? 'Too dark'
+    : colourOnly
+      ? 'Colour only'
+      : tooBusy
+        ? 'Busy detail'
+        : faint
+          ? 'Faint lines'
+          : tooFlat
+            ? 'Flat light'
+            : tooBright
+              ? 'Washed out'
+              : ''
   const label =
     tier === 'strong'
       ? 'Strong fit'
@@ -272,7 +269,8 @@ export function assessSandFit(
         : problem || (tier === 'fair' ? 'Fair fit' : 'Flat light')
 
   const reasons: string[] = []
-  if (lightLines) reasons.push('Light lines on black')
+  if (pool) reasons.push('Light framed by shadow')
+  else if (lightLines) reasons.push('Light lines on a dark ground')
   else if (tooDark) reasons.push('Mostly dark')
   if (colourOnly) reasons.push('Subject differs only in colour')
   if (lightGround && !faint) reasons.push('Dark lines on a light ground')
@@ -293,9 +291,10 @@ export function assessSandFit(
   const lowerPixels = Math.max(1, (h - 1 - lowerStart) * (w - 2))
   const lowerRich = lowerBright / lowerPixels > 0.08 && lowerDark / lowerPixels > 0.18
   let suggestion = 'Fine quartz · Relief 0'
-  if (lightLines) suggestion = 'Invert it: dark lines on white read best'
-  else if (colourOnly) suggestion = 'Sand shows light and dark, not colour, so the subject blends in'
-  else if (tooDark) suggestion = 'Dark areas fill with an even pour. Pick a dark subject on a light ground'
+  if (colourOnly) suggestion = 'Sand shows light and dark, not colour, so the subject blends in'
+  else if (tooDark) suggestion = 'Try a closer crop or a wider highlight to carve into the shadow'
+  else if (pool) suggestion = 'Sweep the light open and keep a dark rim'
+  else if (lightLines) suggestion = 'Carve the bright lines through a dark layer of sand'
   else if (faint) suggestion = 'Boost Contrast · Volcanic basalt'
   else if (lightGround) suggestion = 'Fine quartz · Relief 0'
   else if (tooFlat) suggestion = 'Boost Contrast · Volcanic basalt'

@@ -129,6 +129,12 @@ For each link decide what survives this change, what gives way and what visibly 
   picture needs a visible change at thumbnail size, even if only one area moves. A director's note
   cannot make up for a missing picture. Save the small detail that settles the meaning for the reveal.
 
+PLAN THE SAND. A sweep opens a pool of light and leaves a bank of shadow beside it. Use both shapes.
+Try a bright subject carved into a broad shadow, a small dark detail inside an opening, or a face left
+standing while the other half of the picture changes. Vary the placement. Let a bank become part of the
+next drawing. Specify those connected masses of light and shade in the illustration prompts so the robot
+can read where to push. Save tiny dark marks for the detail that makes the subject recognisable.
+
 For a requested transformation, imagine the destination on its own first. Use the connecting feature the
 user names. Let the old subject's signature go while the link is still visible. Check the reveal in isolation.
 Unless asked for a hybrid or a lasting motif, finish the change completely, including the old centre and
@@ -165,7 +171,7 @@ and expressive detail in order. On later cards name the surviving mark, what rec
 replacement takes shape and the last visible accent. Vary broad sweeps with precise work.
 Keep any new accents faithful to this picture.
 Use entrance carry for transformations. Reserve clear for an intentional chapter break, isolate for a
-user-chosen circular area and auto for an open choice. The opening has entrance null. Hold the finished
+user-chosen circular area and auto to rehearse how to move the existing sand. The opening has entrance null. Hold the finished
 image for 1–12 whole seconds or leave hold null. Give a discovery time to register before its answer.
 Keep titles to 48 characters. Put the premise, emotional tension, recurring features and style in the brief.
 
@@ -218,17 +224,18 @@ until it appears in the target. Never restore a vanished feature with finishing 
 Carry transforms the existing bed in place. Clear removes all sand for a new chapter. Isolate
 clears around a circular subject on the previous tray before redrawing. Use the card's subject
 if supplied, otherwise 50,50,15. Favour carry for a transformation. For Auto or an omitted entrance,
-the engine rehearses the entrances and decides. Give one short note naming the visible change,
+the engine rehearses how to reshape the sand on the tray. Give one short note naming the visible change,
 without promising an entrance.
 
-sceneSeconds is the drawing budget at natural speed. The arm clears obsolete sand, lays broad tones,
-carves silhouettes, then adds fine detail. Use artist.contrast (50–160, normally 110) to separate
+sceneSeconds is the drawing budget at natural speed. The arm rolls existing sand into new shadows,
+lays only the missing ground and carves the light with a blade and a fingertip. Leave space for the
+bank beside each opening. Keep deposits sparse inside the light. Use artist.contrast (50–160, normally 110) to separate
 the important shapes. Put a few artist.regions on the edges and details that make this picture read,
 especially where one shape takes over from another. A region gives detail priority. It cannot protect
 a patch or schedule a reveal. Use order natural, radius 3–50, and null material throughout. The shared
 photo fields detail, texture, relief and passes can stay at 60, 40, 30 and 2. Only marks are appended
 at the end. Prefer marks=[] unless a precise finishing accent visible in the target is worth emphasising.
-Keep the earlier scene's style. Let a puzzling shape register and give a payoff time to settle.
+Cut bright marks with the stylus. Keep the earlier scene's style. Let a puzzling shape register and give a payoff time to settle.
 Choose a 1–12 second hold when the card leaves it open.
 
 Story cut selects camera angles from the simulated tool path. Leave shots=[] or use only angle Keep

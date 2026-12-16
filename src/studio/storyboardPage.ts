@@ -563,7 +563,7 @@ export function storyboard(lightbox: Lightbox) {
     const way = scene.entrance ?? 'auto'
     get<HTMLSelectElement>('scene-entrance').value = way
     get('scene-entrance-note').textContent = !i ? 'The film opens on bare glass.' : {
-      auto: 'Auto compares real sand movements and picks the strongest change that keeps the shared shape and the new picture clear.',
+      auto: 'Auto rehearses how to move the sand, keeping shared shapes in place as the next picture appears.',
       carry: 'The last picture is reshaped into this one.',
       isolate: 'Everything is cleared except one part of the last picture.',
       clear: 'The tray is swept empty first, like a new chapter.',

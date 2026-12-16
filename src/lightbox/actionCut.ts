@@ -111,7 +111,13 @@ export function actionCut(
     const begin = firstContact + event.end
     const finish = exchanges[i + 1] ? firstContact + exchanges[i + 1].start : path.lastContact
     const last = cuts.at(-1)
-    const best = passage(path, begin, finish, rate, last ? last.to + 2.3 / rate : firstContact, focus, variation)
+    const earliest = last ? last.to + 2.3 / rate : firstContact
+    // A long opening sweep and tiny outlines can share a nozzle. Give
+    // the sweep a chance at a full close-up before scoring the finer work.
+    const opening = i === 0 && event.to.grip === 'stream' && event.to.r === 0
+    const next = opening && path.samples.find(s => s.start && s.t > event.end)
+    const sweep = next && passage(path, begin, Math.min(finish, firstContact + next.t), rate, earliest, focus, variation)
+    const best = sweep || passage(path, begin, finish, rate, earliest, focus, variation)
     if (best) cuts.push({ insert: detail(tool), from: best.from, to: best.to, tool })
   }
   if (path.scout) {

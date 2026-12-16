@@ -5,6 +5,7 @@ import { aim, inFrame, visorInFrame } from '../src/lightbox/camera.ts'
 import { schedule } from '../src/lightbox/changer.ts'
 import { appendScene } from '../src/lightbox/composition.ts'
 import { crescent } from '../src/lightbox/crescent.ts'
+import { threeTools } from './fixtures/three-tools.ts'
 import { wheelOffset } from '../src/lightbox/dispenser.ts'
 import { framing } from '../src/lightbox/framing.ts'
 import { fallTime, gestures } from '../src/lightbox/gesture.ts'
@@ -27,8 +28,33 @@ function scene(draw, head) {
   return { clock, path, film }
 }
 
-test('Crescent cuts on the lock, stream, suction and fine nozzle with room for Mica', () => {
-  const { clock, film, path } = scene(crescent, 'sleeve')
+test('the crescent is one unbroken pour with no tool trip or camera cut across the arc', () => {
+  for (const head of ['sleeve', 'wheel']) {
+    const { clock, path, film } = scene(crescent, head)
+    assert.ok(path.samples.every(s => s.attachment === 'precision' && s.action === 'pour'))
+    assert.equal(clock.toolPlan.exchanges.length, 2)
+    const moon = path.samples.slice(0, path.samples.findIndex((s, i) => i && s.start))
+    assert.ok(moon.every(s => s.grip === 'stream'))
+    const first = moon.find(s => s.touch > 0), last = moon.findLast(s => s.touch > 0)
+    assert.ok(last.heading - first.heading < -Math.PI)
+    assert.ok(moon.every(s => Math.hypot(s.x - 666, s.y - 420) > s.r + 100))
+    for (const orientation of ['portrait', 'landscape']) {
+      const take = film(orientation)
+      const shot = take.shots.find(s => s.start * clock.duration <= clock.firstContact + first.t &&
+        s.end * clock.duration >= clock.firstContact + last.t)
+      assert.ok(shot && shot.name === 'Detail')
+    }
+  }
+})
+
+test('Crescent preserves both five-point outlines from the original three-tool drawing', () => {
+  const stars = crescent().slice(1)
+  assert.deepEqual(stars.map(s => s.points), threeTools().slice(-2).map(s => s.points))
+  assert.ok(stars[1].radius < stars[0].radius)
+})
+
+test('The three-tool study cuts on the lock, stream, suction and fine nozzle with room for Mica', () => {
+  const { clock, film, path } = scene(threeTools, 'sleeve')
   const take = film('landscape')
   const inserts = take.shots.filter(s => s.insert)
   assert.deepEqual(inserts.map(s => s.insert), [
@@ -56,7 +82,7 @@ test('Crescent cuts on the lock, stream, suction and fine nozzle with room for M
 
 test('at 60 fps, portraits keep both eyes in frame and work shots protect the outlet and falling grains', () => {
   const camera = new PerspectiveCamera()
-  for (const draw of [crescent, bloom, valley]) for (const head of ['sleeve', 'wheel']) {
+  for (const draw of [crescent, threeTools, bloom, valley]) for (const head of ['sleeve', 'wheel']) {
     const { film, clock, path } = scene(draw, head)
     const scout = scoutPerformance(path, clock)
     const wheel = head === 'wheel'
@@ -96,7 +122,7 @@ test('at 60 fps, portraits keep both eyes in frame and work shots protect the ou
 })
 
 test('a scene hold keeps the whole drawing between tool passes', () => {
-  const { clock, film } = scene(() => appendScene(crescent(), bloom()), 'sleeve')
+  const { clock, film } = scene(() => appendScene(threeTools(), bloom()), 'sleeve')
   const take = film('landscape')
   const change = clock.toolPlan.exchanges.find(e => e.from?.parkedAt !== undefined)
   const parked = clock.firstContact + change.from.parkedAt
@@ -106,7 +132,7 @@ test('a scene hold keeps the whole drawing between tool passes', () => {
 })
 
 test('automatic generation keeps performance and lighting while explicit Studio edits can replace angles', () => {
-  const { film, clock } = scene(crescent, 'sleeve')
+  const { film, clock } = scene(threeTools, 'sleeve')
   const take = film('portrait')
   const edit = { angle: 'Side', at: 0, seconds: 2, motion: 'arc', speed: 'slow', zoom: 150, light: 'keep' }
   const answer = automaticStory({

@@ -445,6 +445,46 @@ test('a save that fails says so and goes through when the server is back', async
   await expect(page.locator('#board-title')).toHaveValue('Kept')
 })
 
+test('a storyboard reveal has the same light and banks as a full replay of its marks', async ({ page }) => {
+  await page.route('**/blank', route => route.fulfill({ contentType: 'text/html', body: '' }))
+  await page.goto('/blank')
+  const same = await page.evaluate(async () => {
+    const src = '/src/lightbox/'
+    const { riverProof, sand, width, height }: typeof import('../src/lightbox/sand.ts') = await import(src + 'sand.ts')
+    const { artist }: typeof import('../src/lightbox/artist.ts') = await import(src + 'artist.ts')
+    const { warmLight }: typeof import('../src/lightbox/backlight.ts') = await import(src + 'backlight.ts')
+    const { grains, bareSeed, applyContact }: typeof import('../src/lightbox/grains.ts') = await import(src + 'grains.ts')
+    const { gestures }: typeof import('../src/lightbox/gesture.ts') = await import(src + 'gesture.ts')
+    const source = grains(width, height, bareSeed())
+    const played = sand(bareSeed()), proof = riverProof()
+    const read = (canvas: HTMLCanvasElement) => canvas.getContext('2d')!.getImageData(0, 0, width, height).data
+    try {
+      const result: boolean[] = []
+      for (const mark of [
+        artist('cast', [[180, 250], [740, 475], [1030, 210]], 127),
+        artist('gather', [[250, 180], [650, 470], [920, 200]], 108, { skew: -0.5, pressure: 1 }),
+        artist('carve', [[865, 140], [975, 300]], 15, { pressure: 1 }),
+      ]) {
+        const samples = gestures([mark]).samples
+        for (const [i, step] of samples.entries()) {
+          applyContact(source, step, samples[i - 1] ?? step)
+          applyContact(played, step, samples[i - 1] ?? step)
+        }
+        const { coverage, loads } = source
+        const planned = read(proof.render(structuredClone({ coverage, loads })))
+        played.paint('river', warmLight, 0)
+        const actual = read(played.canvas)
+        result.push(actual.every((v, i) => planned[i] === v))
+      }
+      return result
+    } finally {
+      played.dispose()
+      proof.dispose()
+    }
+  })
+  expect(same).toEqual([true, true, true])
+})
+
 test('rehearsal automatically checks the simulated tray and refers only flagged scenes', async ({ page }) => {
   await page.route('**/api/studio/jev/status', route => route.fulfill({ json: { automatic: true } }))
   const frames: string[] = []

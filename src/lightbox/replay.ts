@@ -1,5 +1,5 @@
 import { revealCamera } from './revealCamera.ts'
-import { sandChange, type SandChange } from './sandChange.ts'
+import { readScan, sandChange, scanKey, type SandChange } from './sandChange.ts'
 import { storyRhythm, type Rhythm } from './rhythm.ts'
 import { sceneTimes } from './composition.ts'
 import { fullBowls } from './reservoir.ts'
@@ -69,7 +69,7 @@ export type FilmSettings = {
   glow?: GlowSettings
 }
 
-// Only stored alongside the exact strokes in the editor's large-film record.
+// Cache the measurements alongside their strokes in either storage backend.
 // Bump the version if the grain scan or the scheduling rules change.
 export type Rehearsal = { key: string; changes: SandChange }
 type Preview = { rhythm?: Rhythm; acting?: Acting; inspect?: boolean; lift?: number; drawing?: boolean; fixed?: View }
@@ -248,14 +248,14 @@ export async function replay(
     take = undefined
   }
   function rehearsalKey() {
-    return JSON.stringify([1, bare, motion.samples.length, film.firstContact, film.duration,
+    return JSON.stringify([2, bare, scanKey(strokes, motion.samples, film),
       settings.head, settings.material, settings.cue, settings.glow?.source, settings.story?.subject])
   }
   function reset(next: Stroke[], edit: Edit = 'replace', emptyGlass = bare, rehearsal?: Rehearsal) {
     bare = emptyGlass
     strokes = next
     plan(edit)
-    if (rehearsal?.key === rehearsalKey()) changes = rehearsal.changes
+    if (bare && rehearsal?.key === rehearsalKey()) changes = readScan(rehearsal.changes, film.duration)
   }
   function configure(next: FilmSettings) {
     const old = settings
@@ -557,7 +557,7 @@ export async function replay(
       return pivot
     },
     rehearsalFor(saved: Stroke[]): Rehearsal | undefined {
-      if (saved === strokes && changes) return { key: rehearsalKey(), changes }
+      if (bare && saved === strokes && changes && film.duration > 60) return { key: rehearsalKey(), changes }
     },
     get rhythm() {
       return rhythm

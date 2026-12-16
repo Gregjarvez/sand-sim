@@ -74,3 +74,28 @@ test('a pinned entrance bypasses automatic comparison and uses the selected circ
     assert.deepEqual(replay.settledSeed(), bed.settledSeed())
   }
 })
+
+test('Auto rehearses a large change without replacing the bed with its clean reference', () => {
+  const picture = right => {
+    const pixels = blank()
+    const start = right ? 370 : 60
+    for (let y = 90; y < 360; y++) {
+      for (let x = start; x < start + 200; x++) {
+        const i = 4 * (aiCols * y + x)
+        pixels.fill(20, i, i + 3)
+      }
+    }
+    return pixels
+  }
+  const planner = tray(), replay = tray()
+  const before = picture(false)
+  const first = planEntrance(before, options, undefined, planner)
+  const original = planner.count
+  const next = planEntrance(picture(true), { ...options, before }, undefined, planner)
+  assert.ok(original > 0 && planner.count >= original)
+  assert.equal(next.entrance, 'carry')
+  assert.ok(next.hand.some(s => s.expression?.gather))
+  assert.ok(next.hand.every(s => s.action !== 'lift'))
+  play(replay, first.hand.concat(next.hand))
+  assert.deepEqual(replay.settledSeed(), planner.settledSeed())
+})

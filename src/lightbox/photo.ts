@@ -8,6 +8,7 @@ import { gestures } from './gesture.ts'
 import { artist } from './artist.ts'
 import { applyContact, grains, bareSeed } from './grains.ts'
 import { layerOrder, mineral, pigment } from './mineral.ts'
+import { findOpening, openLight, photoGround } from './opening.ts'
 import { revealZones } from './reveal.ts'
 import { height, width, randomSource, type Stroke, type Point } from './sand.ts'
 import type { Material } from './film.ts'
@@ -35,7 +36,7 @@ export type PhotoOptions = {
 const clamp = (v: number) => Math.max(0, Math.min(1, v))
 
 // The AI maps are registered to the fitted image at two glass pixels per
-// sample. Classic keeps its original four-pixel grid and stroke sequence.
+// sample. Classic works on a four-pixel grid.
 export function interpret(pixels: Uint8ClampedArray, options: PhotoOptions, guidance?: Guidance, tray?: ReturnType<typeof grains>) {
   const shift = guidance ? 1 : 2
   const scale = 1 << shift
@@ -200,6 +201,10 @@ export function interpret(pixels: Uint8ClampedArray, options: PhotoOptions, guid
     const extra = guidance ? [400, 520, 610, 830, 480][pass] : pass === 3 ? 880 : 400
     return Math.round(120 + options.detail * extra)
   }
+  // Leave room for the banks pushed out by the next tool. A single
+  // pass still needs its full dose. With refinements, approach the
+  // requested depth from below as the nozzle narrows.
+  const dose = [0.6, 0.67, 0.86, 0.95, 1]
   const refinements = Array.from({ length: options.passes }, (_, i) => i + 1)
   // Walk neighbouring patches of similar required flow. Keep following
   // the same heading until a contour turns or the correction changes sign.
@@ -225,7 +230,7 @@ export function interpret(pixels: Uint8ClampedArray, options: PhotoOptions, guid
       if (zones && zone !== undefined) {
         const centre = Math.min(rows - 1, y + (step >> 1)) * cols + Math.min(cols - 1, x + (step >> 1))
         if (zones.mask[centre] !== zone) {
-          // Refinements may lift what this zone's pours spilled next door.
+          // Refinements may move what this zone's pours spilled next door.
           if (!pass || !((margins![centre] >> zone) & 1)) continue
           spill = true
         }
@@ -343,9 +348,10 @@ export function interpret(pixels: Uint8ClampedArray, options: PhotoOptions, guid
         at = next
       }
       const tap = points.length === 1
-      const radius = size * (lift ? 0.72 : pass === 0 ? 1.23 : 1.04)
+      const radius = size * (lift ? 0.72 : pass ? 1.04 : options.passes ? 0.96 : 1.23)
       const mean = total / points.length
-      const pressure = lift ? (tap ? mean : 1 - (1 - mean) ** 0.12) : (mean * size) / (4.2 * radius)
+      const load = options.passes ? Math.max(dose[pass], 1 - 0.17 * Math.max(0, options.passes - pass)) : 1
+      const pressure = lift ? (tap ? mean : 1 - (1 - mean) ** 0.12) : (mean * size * load) / (4.2 * radius)
       const stroke: Stroke = {
         action: lift ? 'lift' : 'pour',
         tool: 'finger',
@@ -354,9 +360,10 @@ export function interpret(pixels: Uint8ClampedArray, options: PhotoOptions, guid
         points,
       }
       if (tint?.cells[i] && !lift) stroke.material = tint.material
-      // Short carving visits between the base pours keep to one tool.
-      if (lift && !before) {
-        clearWith(stroke, size)
+      if (lift) {
+        // Shape the first feature with the same blade for the whole
+        // visit. Later passes have a choice of finer tools.
+        clearWith(stroke, size, mean, !!before)
         // Start transformations with broad connected sweeps through excess
         // sand. The next measurement sees their banks before adding detail.
         if ((tray || options.previous?.length) && pass === 0 && stroke.tool === 'palm') {
@@ -390,7 +397,7 @@ export function interpret(pixels: Uint8ClampedArray, options: PhotoOptions, guid
     const limit = (pass: number) => Math.max(1, Math.round(budget(pass) * share))
     const base = layer(0, limit(0), undefined, zone)
     const first = limit(1)
-    let earlyLifts = 0
+    let earlyCuts = 0
     if (directed) {
       // Time actual moves, including taps and travel. Shape the first feature
       // promptly, then allow longer sweeps to avoid constant rack changes.
@@ -400,20 +407,20 @@ export function interpret(pixels: Uint8ClampedArray, options: PhotoOptions, guid
       const perVisit = Math.round(first / 30)
       let from = 0
       for (let i = 1; i < starts.length; i++) {
-        if (starts[i].t - starts[from].t < (earlyLifts ? 22 : 4)) continue
+        if (starts[i].t - starts[from].t < (earlyCuts ? 22 : 4)) continue
         if (starts.at(-1)!.t - starts[i].t < 6) break
         const before = measured.slice()
         apply(base.slice(from, i), false)
-        const lifts = layer(1, perVisit, before, zone)
-        if (lifts.length) apply(lifts, false)
-        earlyLifts += lifts.length
+        const cuts = layer(1, perVisit, before, zone)
+        if (cuts.length) apply(cuts, false)
+        earlyCuts += cuts.length
         from = i
-        if (earlyLifts >= first / 4) break
+        if (earlyCuts >= first / 4) break
       }
       apply(base.slice(from))
     } else apply(base)
     for (const pass of refinements)
-      apply(layer(pass, pass === 1 ? first - earlyLifts : limit(pass), undefined, zone))
+      apply(layer(pass, pass === 1 ? first - earlyCuts : limit(pass), undefined, zone))
     // Each stage finishes its own fine detail, so a late reveal stays last.
     if (contours) {
       apply(layer(4, limit(4), undefined, zone))
@@ -439,6 +446,16 @@ export function interpret(pixels: Uint8ClampedArray, options: PhotoOptions, guid
       count[zones!.mask[v * cols + u]]++
     }
     return count.indexOf(Math.max(...count))
+  }
+  // Make the first light with the palm. Measure the resulting bank before
+  // any detail pass so its grains count toward the finished photograph.
+  // Respect existing work, directed regions and the order of coloured pours.
+  if (!bed.count && options.passes > 0 && !matchPaths && !accent && !options.regions?.length) {
+    const pool = findOpening(luma, cols, rows)
+    if (pool) {
+      const wash = photoGround(pool, target, cols)
+      if (wash.length) apply([...wash, openLight(pool)], false)
+    }
   }
   if (zones) zones.shares.forEach((share, zone) => share > 0 && stage(zone, share))
   else stage()
@@ -535,11 +552,11 @@ function reach(mask: Uint8Array, radius: number, cols: number, rows: number) {
   return out
 }
 
-// Clear light the way a sand artist would. A sweep blade opens broad
-// areas and a stylus scratches fine lines through the sand. Suction keeps
-// mid-width paths and single taps, which would otherwise push a ring.
-export function clearWith(stroke: Stroke, size: number) {
-  if (stroke.points.length < 3 || (size < 16 && size !== 4)) return stroke
+// Work connected paths with the side of the hand or a fingertip. A
+// solitary tap would push a ring. At the middle scale a deep correction
+// can also leave two banks too large for the fine pass to redistribute.
+export function clearWith(stroke: Stroke, size: number, fraction = 0, early = false) {
+  if (!early && (stroke.points.length === 1 || (size === 8 && fraction > 0.5))) return stroke
   delete stroke.action
   if (size >= 16) stroke.tool = 'palm'
   else stroke.tip = 'stylus'

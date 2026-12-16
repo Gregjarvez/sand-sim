@@ -183,7 +183,7 @@ export function applyEdits(current: Board, edits: BoardEdit[]) {
 // finished film can take new ones without being drawn again.
 export function filmKey(board: Board, method: string, length = defaultSceneLength) {
   const directed = method === 'director'
-  return JSON.stringify(['carved', length, method, directed ? board.idea : '', board.scenes.map((s, i) => [
+  return JSON.stringify(['gather', length, method, directed ? board.idea : '', board.scenes.map((s, i) => [
     s.picture, s.x, s.y, s.zoom, i ? s.entrance ?? 'auto' : '',
     i && s.entrance === 'isolate' ? s.subject : null, directed ? [s.prompt, s.direction ?? ''] : null,
   ])])

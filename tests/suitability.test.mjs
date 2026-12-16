@@ -82,7 +82,7 @@ test('dark line art on white scores as a strong fit, not washed out', () => {
   assert.ok(fit.reasons.includes('Dark lines on a light ground'))
 })
 
-test('the same line art in white on black is flagged and scored low', () => {
+test('the same line art in white on black is a strong candidate for carving', () => {
   const w = 150, h = 102
   const pixels = makeImage(w, h, (x, y) =>
     ringLine(x, y, 75, 50, 30) || ringLine(x, y, 64, 44, 4) || ringLine(x, y, 86, 44, 4) || (y === 62 && x > 68 && x < 82)
@@ -90,9 +90,20 @@ test('the same line art in white on black is flagged and scored low', () => {
       : 0.02,
   )
   const fit = assessSandFit(pixels, w, h)
-  assert.equal(isGoodFit(fit), false)
-  assert.ok(fit.score < 38, `expected < 38, got ${fit.score}`)
-  assert.equal(fit.label, 'Light lines on black')
+  assert.equal(fit.tier, 'strong', `got ${fit.label} · ${fit.score}`)
+  assert.ok(fit.reasons.includes('Light lines on a dark ground'))
+  assert.match(fit.suggestion, /carve/i)
+})
+
+test('a broad moon earns a sweep while isolated or scattered lights on black stay low', () => {
+  const w = 150, h = 102
+  const score = (lit) => assessSandFit(makeImage(w, h, (x, y) => lit(x, y) ? 0.98 : 0.02), w, h)
+  const moon = score((x, y) => Math.hypot(x - 65, y - 48) < 25)
+  assert.equal(moon.tier, 'strong')
+  assert.ok(moon.reasons.includes('Light framed by shadow'))
+  assert.match(moon.suggestion, /rim/i)
+  assert.equal(isGoodFit(score((x, y) => Math.hypot(x - 65, y - 48) < 6)), false)
+  assert.equal(isGoodFit(score((x, y) => x % 5 === 0 && y % 5 === 0)), false)
 })
 
 test('pale sketch lines on white are flagged as faint', () => {
@@ -124,6 +135,7 @@ test('scores from an earlier formula are stale', () => {
   const fresh = assessSandFit(makeImage(40, 30, (x) => x / 40), 40, 30)
   assert.equal(fresh.version, fitVersion)
   assert.equal(isStaleFit(fresh), false)
+  assert.equal(isStaleFit({ ...fresh, version: fitVersion - 1 }), true)
   assert.equal(isStaleFit({ ...fresh, version: undefined }), true)
   assert.equal(isStaleFit(undefined), true)
 })

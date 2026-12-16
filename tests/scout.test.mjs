@@ -160,11 +160,11 @@ test('the telescoping mount absorbs repeated nozzle hops without changing the to
 
 test('a rack swap gets a single look through release and lock, including the refill detour', async () => {
   const { planTravel } = await import('../src/lightbox/scout.ts')
-  const { crescent } = await import('../src/lightbox/crescent.ts')
+  const { threeTools } = await import('./fixtures/three-tools.ts')
   const { gestures } = await import('../src/lightbox/gesture.ts')
   const { schedule } = await import('../src/lightbox/changer.ts')
   const { pourHeight } = await import('../src/lightbox/pivot.ts')
-  const { samples } = gestures(crescent())
+  const { samples } = gestures(threeTools())
   const tools = schedule(samples, 'sleeve', pourHeight)
   const reaches = planTravel(samples, 0, tools)
   for (const event of tools.exchanges.filter(e => e.from && e.to)) {

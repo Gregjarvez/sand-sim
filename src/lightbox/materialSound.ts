@@ -1,3 +1,4 @@
+import { bladeThickness, rollBlade } from '../engine/blade.ts'
 import { resonance } from '../audio/grains.ts'
 import { sampleRate } from '../audio/track.ts'
 import { flight } from './quill.ts'
@@ -61,17 +62,59 @@ export function materialSound(score: FilmScore, scale: number) {
         const w = 1 - (((x + 0.5) * cell - p.x) ** 2 + ((y + 0.5) * cell - p.y) ** 2) / radius ** 2
         if (w <= 0) continue
         const k = y * columns + x
-        depth += w * bed[k]
+        depth += w * Math.min(1, bed[k])
         weight += w
-        bed[k] = Math.min(1, Math.max(0, bed[k] + w * change))
+        bed[k] = Math.min(Math.max(1, bed[k]), Math.max(0, bed[k] + w * change))
       }
     }
     return weight ? depth / weight : Number(!score.bare)
   }
 
+  // For a rolling blade, carry the depth proxy to the leading face.
+  // Drag should follow the pile across bare glass and the next contact
+  // should hear the ridge. Keep a second list so one step cannot push
+  // a patch twice. Only perceived cover saturates at one layer.
+  const banks: number[] = []
+  function gather(s: Contact, previous?: Contact) {
+    let volume = 0, area = 0
+    rollBlade(previous ?? s, s, (a, b) => {
+      const u = Math.cos(b.angle ?? 0), v = Math.sin(b.angle ?? 0)
+      const dx = b.x - a.x, dy = b.y - a.y
+      const slide = dx * u + dy * v
+      const side = Math.sign(dy * u - dx * v)
+      const pad = Math.max(cell, b.r * bladeThickness), half = Math.max(0, b.r - pad)
+      const reach = side * (pad + cell * 0.6)
+      const left = Math.max(0, Math.floor((b.x - pad - Math.abs(u) * half) / cell))
+      const top = Math.max(0, Math.floor((b.y - pad - Math.abs(v) * half) / cell))
+      const right = Math.min(columns, Math.ceil((b.x + pad + Math.abs(u) * half) / cell))
+      const bottom = Math.min(rows, Math.ceil((b.y + pad + Math.abs(v) * half) / cell))
+      for (let y = top; y < bottom; y++) for (let x = left; x < right; x++) {
+        const px = (x + 0.5) * cell - b.x, py = (y + 0.5) * cell - b.y
+        const along = Math.max(-half, Math.min(half, px * u + py * v))
+        const d = ((px - along * u) ** 2 + (py - along * v) ** 2) / pad ** 2
+        if (d >= 1) continue
+        const k = y * columns + x
+        area++
+        if (!bed[k]) continue
+        volume += bed[k]
+        if (!side) continue
+        const amount = bed[k] * b.pressure * Math.min(1, 4.6 * (1 - d))
+        bed[k] -= amount
+        const offset = along + 0.32 * slide
+        const tx = Math.max(0, Math.min(columns - 1, Math.floor((b.x + u * offset - v * reach) / cell)))
+        const ty = Math.max(0, Math.min(rows - 1, Math.floor((b.y + v * offset + u * reach) / cell)))
+        banks.push(ty * columns + tx, amount)
+      }
+      for (let j = 0; j < banks.length; j += 2) bed[banks[j]] += banks[j + 1]
+      banks.length = 0
+    })
+    return area ? Math.min(1, volume / area) : 0
+  }
+
   // Scale clearing by distance so closely spaced samples don't strip the
   // bed faster. A blending brush redistributes grains within its footprint.
   function sweep(s: Contact, previous?: Contact) {
+    if (s.gather) return gather(s, previous)
     const strength = s.tool === 'blend' ? 0 : s.pressure * (s.tool === 'finger' ? 0.8 : 0.45)
     function pass(p: { x: number; y: number; r: number }, from?: { x: number; y: number }) {
       const travel = from ? Math.hypot(p.x - from.x, p.y - from.y) / Math.max(cell, p.r) : 1

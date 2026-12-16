@@ -4,6 +4,8 @@ import test from 'node:test'
 import { traceContours } from '../src/lightbox/contours.ts'
 import { schedule, toolFor } from '../src/lightbox/changer.ts'
 import { gestures } from '../src/lightbox/gesture.ts'
+import { applyContact, bareSeed, grains } from '../src/lightbox/grains.ts'
+import { width, height } from '../src/lightbox/sand.ts'
 import { pourHeight } from '../src/lightbox/pivot.ts'
 import { aiCols, aiRows, clearWith, cols, rows, interpret } from '../src/lightbox/photo.ts'
 
@@ -38,6 +40,21 @@ test('blank glass stays empty and malformed pixel grids are rejected', () => {
     0,
   )
   assert.throws(() => interpret(new Uint8ClampedArray(), options), /Invalid image size/)
+})
+
+test('a framed photograph opens the light on the measured bed before the normal detail passes', () => {
+  const moon = image((x, y) => Math.hypot(x - 145, y - 109) < 72 ? 255 : 28)
+  const plan = interpret(moon, { ...options, reveal: false })
+  const opening = plan.strokes.findIndex(stroke => stroke.expression?.gather)
+  assert.ok(opening > 0 && opening <= 7)
+  assert.ok(plan.strokes.slice(0, opening).every(stroke => stroke.action === 'pour'))
+  assert.equal(plan.errors.length, options.passes + 1)
+  assert.ok(plan.errors.at(-1) < 0.05)
+  assert.ok(plan.errors.at(-1) < plan.errors[0])
+  for (const skip of [{ passes: 0 }, { palette: 'natural' }, { previous: plan.strokes.slice(0, 2) }]) {
+    const result = interpret(moon, { ...options, passes: 1, ...skip })
+    assert.ok(!result.strokes.some(stroke => stroke.expression?.gather))
+  }
 })
 
 test('raised details stay on a textured foreground bank, away from matching sky silhouettes', () => {
@@ -116,7 +133,7 @@ test('the Director carves the early subject before finishing the wide pours', ()
   const plan = interpret(pixels, directed, maps)
   const { samples } = gestures(plan.strokes)
   const { exchanges } = schedule(samples, 'sleeve', pourHeight)
-  assert.deepEqual(exchanges.slice(0, 3).map(e => e.to.attachment), ['diffuser', 'suction', 'diffuser'])
+  assert.deepEqual(exchanges.slice(0, 3).map(e => e.to.attachment), ['diffuser', 'blade', 'diffuser'])
   assert.ok(exchanges[1].end < 15, 'includes the initial pickup and tool change')
   assert.ok(exchanges[0].to.x > 680 && exchanges[1].to.x > 680)
   assert.ok(samples.some(s => s.attachment === 'diffuser' && s.x < 680 && s.t > exchanges[1].end))
@@ -128,7 +145,7 @@ test('the Director carves the early subject before finishing the wide pours', ()
   assert.ok(automatic.strokes[0].points[0][0] < 680)
   const local = interpret(pixels, { ...settings, reveal: false }, maps)
   const lastWide = local.strokes.findLastIndex(s => toolFor(s) === 'diffuser')
-  assert.ok(local.strokes.findIndex(s => s.action === 'lift') > lastWide)
+  assert.ok(local.strokes.findIndex(s => s.action !== 'pour') > lastWide)
   const broad = interpret(pixels, { ...directed, passes: 0 }, maps)
   assert.ok(broad.strokes.every(s => toolFor(s) === 'diffuser'))
 })
@@ -284,11 +301,12 @@ test('a region can pin a sand for mixed palettes and mono ignores it', () => {
 })
 
 
-test('light is cleared with a blade, a stylus and suction rather than suction alone', () => {
+test('photo corrections push connected highlights and reserve suction for difficult local corrections', () => {
   const line = [[10, 10], [20, 10], [30, 10]]
   assert.equal(toolFor(clearWith({ action: 'lift', tool: 'finger', radius: 12, points: line }, 16)), 'blade')
   assert.equal(toolFor(clearWith({ action: 'lift', tool: 'finger', radius: 3, points: line }, 4)), 'stylus')
-  assert.equal(toolFor(clearWith({ action: 'lift', tool: 'finger', radius: 6, points: line }, 8)), 'suction')
+  assert.equal(toolFor(clearWith({ action: 'lift', tool: 'finger', radius: 6, points: line }, 8)), 'stylus')
+  assert.equal(toolFor(clearWith({ action: 'lift', tool: 'finger', radius: 6, points: line }, 8, 0.7)), 'suction')
   // A single tap would push a ring, so it stays with suction.
   assert.equal(toolFor(clearWith({ action: 'lift', tool: 'finger', radius: 12, points: [[10, 10]] }, 16)), 'suction')
 
@@ -310,8 +328,17 @@ test('light is cleared with a blade, a stylus and suction rather than suction al
   for (let i = 1; i < samples.length; i++)
     if (!samples[i].start) time[samples[i].attachment] = (time[samples[i].attachment] ?? 0) + samples[i].t - samples[i - 1].t
   const total = Object.values(time).reduce((a, b) => a + b)
-  for (const tool of ['blade', 'suction']) assert.ok(time[tool] > 0.05 * total, tool)
-  assert.ok(time.stylus > 0, 'stylus')
-  assert.ok(time.suction < 0.42 * total)
+  assert.ok(time.blade > 0 && time.stylus > 0)
+  assert.ok(time.blade + time.stylus > 1.5 * time.suction)
+  assert.ok(time.suction < 0.18 * total)
+  const bed = grains(width, height, bareSeed())
+  let poured = 0, lifted = 0
+  for (const [i, s] of samples.entries()) {
+    const before = bed.count
+    applyContact(bed, s, samples[i - 1] ?? s)
+    if (s.action === 'pour') poured += bed.count - before
+    if (s.action === 'lift') lifted += before - bed.count
+  }
+  assert.ok(lifted < 0.08 * poured, lifted + ' of ' + poured)
   assert.ok(plan.errors.at(-1) < plan.errors[0] * 0.75)
 })

@@ -1,8 +1,11 @@
 import { storyboard } from '../studio/storyboardPage.ts'
 import { keepOpen, readOpen } from '../studio/compositions.ts'
 import { sequenceEditor } from '../studio/sequenceEditor.ts'
-import { artist, techniqueWidths, type TechniqueName } from './artist.ts'
+import { flourish, gestureWidths, guideStroke, type GestureName } from './flourish.ts'
 import { appendScene, compose, compositionId, compositionTitle, finishScene } from './composition.ts'
+import { nightWatch, nightWatchTitle } from './nightWatch.ts'
+import { lotus, lotusTitle } from './lotus.ts'
+import { breaker, breakerTitle } from './breaker.ts'
 import { performanceScenes, performanceTitle } from './performance.ts'
 import { sceneEditor } from './sceneEditor.ts'
 import { backlight, diffuser, warmLight } from './backlight.ts'
@@ -358,7 +361,7 @@ try {
       delete saved[0].story
     }
     strokes = saved
-    if (kept?.overflow && bare) rehearsal = data.rehearsal
+    if (bare) rehearsal = data.rehearsal
     restored = true
   }
 } catch {
@@ -790,6 +793,9 @@ function refresh() {
   toggle('valley', study === 'valley' && !inking)
   toggle('crescent', study === 'crescent' && !inking)
   const title = compositionTitle(strokes)
+  toggle('night-watch', title === nightWatchTitle && !inking)
+  toggle('lotus', title === lotusTitle && !inking)
+  toggle('breaker', title === breakerTitle && !inking)
   toggle('performance', title === performanceTitle && !inking)
   toggle('bare', bare && !study && !title)
   const layered = bare && !!strokes.length
@@ -871,7 +877,7 @@ function save() {
   const edit = story.markers || story.attention || story.variation || story.subject ? story : undefined
   const marks = (recipe || edit) && strokes.length
     ? [{ ...strokes[0], recipe, story: edit }, ...strokes.slice(1)] : strokes
-  const data = bare || (!strokes.length && edit) ? { bare, study, strokes, story: edit } : marks
+  const data = bare || (!strokes.length && edit) ? { bare, study, strokes, story: edit, rehearsal: art.rehearsalFor(strokes) } : marks
   const done = () => { get('status').textContent = 'Drawing saved on this device.' }
   try {
     localStorage.setItem(storage, JSON.stringify(data))
@@ -879,8 +885,7 @@ function save() {
   } catch {
     // Keep the compact measurements with their source in one transaction.
     // No grain snapshots or rendered frames go into the drawing.
-    const record = bare ? { ...data, rehearsal: art.rehearsalFor(strokes) } : data
-    void keepOpen(record).then(() => {
+    void keepOpen(data).then(() => {
       if (turn !== saves) return
       localStorage.setItem(storage, '{"overflow":true}')
       done()
@@ -953,6 +958,9 @@ function startComposition(marks: Stroke[], plans?: Answer['shots'][], track?: St
     }
   }
 }
+button('breaker').onclick = () => startComposition(compose(breakerTitle, [{ title: 'White water', strokes: breaker() }]))
+button('night-watch').onclick = () => startComposition(compose(nightWatchTitle, nightWatch()))
+button('lotus').onclick = () => startComposition(compose(lotusTitle, [{ title: 'Reflections', strokes: lotus() }]))
 button('performance').onclick = () => startComposition(compose(performanceTitle, performanceScenes()))
 button('finish-scene').onclick = () => {
   if (!bare || !strokes.length || pointer !== undefined) return
@@ -1452,19 +1460,33 @@ button('lift').onclick = () => {
   animate(start)
 }
 
+const hints: Partial<Record<GestureName, string>> = {
+  fan: 'Pull through sand from root to tip. On release the stylus fans out five separate highlights.',
+  ripples: 'Draw down through the sand. The stylus works across your path, alternating sides.',
+  frond: 'Trace a stem from base to tip. The nozzle pours paired leaves along the curve.',
+  whip: 'Trace a curve from tip to tip. Lift to see the stream widen and taper.',
+  cast: 'Sweep across bare glass. The diffuser throws streaks that fade as the arm speeds up.',
+  beads: 'Draw a trail of drops. A wider stream spaces the drops farther apart.',
+  gather: 'Push a pile forward with the flat of the blade. Turn where you want the sand to settle.',
+  curl: 'Draw through sand to bank a ridge. Reverse the direction to move the ridge to the other side.',
+  pluck: 'Pull from the thick end of a highlight to its point. Try several quick strokes of different lengths.',
+}
+let drawingGesture: GestureName | undefined
 const gesture = select('gesture')
-for (const name of Object.keys(techniqueWidths) as TechniqueName[]) {
+for (const name of Object.keys(gestureWidths) as GestureName[]) {
   const option = new Option(name[0].toUpperCase() + name.slice(1), name)
-  option.dataset.pour = String(artist(name, [], 1).action === 'pour')
+  const mark = guideStroke(name, [], 1)
+  option.dataset.pour = String(mark.action === 'pour')
+  if (mark.grip) option.dataset.grip = mark.grip
   gesture.add(option)
 }
 gesture.onchange = () => {
-  const kind = gesture.value as TechniqueName
+  const kind = gesture.value as GestureName
   if (kind) {
-    const mark = artist(kind, [], 1)
+    const mark = guideStroke(kind, [], 1)
     select('contact').value = mark.action ?? mark.tool
     tip = mark.tip ?? 'stylus'
-    input('size').valueAsNumber = techniqueWidths[kind]
+    input('size').valueAsNumber = gestureWidths[kind]
     input('pressure').valueAsNumber = Math.max(...mark.expression!.pressure!) * 100
     input('clump').checked = false
   }
@@ -1485,8 +1507,12 @@ function showTool(preset?: Recipe) {
   const action = select('contact').value
   get('force-label').textContent = action === 'pour' ? 'Flow' : action === 'lift' ? 'Pickup' : 'Pressure'
   get('pour-material-field').hidden = action !== 'pour'
-  get('clump-option').hidden = action !== 'pour'
-  get('nozzle-control').hidden = action !== 'pour' || input('clump').checked
+  const fixedNozzle = !!gesture.selectedOptions[0]?.dataset.grip
+  const hint = hints[gesture.value as GestureName]
+  get('gesture-hint').hidden = !hint
+  get('gesture-hint').textContent = hint ?? ''
+  get('clump-option').hidden = action !== 'pour' || fixedNozzle
+  get('nozzle-control').hidden = action !== 'pour' || fixedNozzle || input('clump').checked
   select('nozzle').value = toolFor({ tool: 'finger', action: 'pour', radius: input('size').valueAsNumber / 2 })
   get('brushes').hidden = action !== 'finger'
   get('pressure-control').hidden = action === 'blend' && !gesture.value
@@ -1557,7 +1583,8 @@ if (!recipe && lastStroke?.tip) {
   input('clump').checked = !!lastStroke.clump
   select('contact').value = lastStroke.action ?? lastStroke.tool
   input('size').valueAsNumber = lastStroke.radius * 2
-  input('pressure').valueAsNumber = (lastStroke.pressure ?? 1) * 100
+  const profile = lastStroke.expression?.pressure
+  input('pressure').valueAsNumber = (profile?.length ? Math.max(...profile) : lastStroke.pressure ?? 1) * 100
 } else if (bare) {
   select('contact').value = 'pour'
   input('size').value = '82'
@@ -1580,6 +1607,10 @@ function showGuide(image?: HTMLImageElement) {
 let original: HTMLImageElement | undefined
 let planner: Worker | undefined
 const method = select('image-mode')
+// During a sequence of photo transformations the last fitted picture
+// distinguishes a feature to keep from a feature still to be drawn.
+// Undo and redo restore the stroke array. No photo data goes into the film.
+const performed = new WeakMap<Stroke[], Uint8ClampedArray>()
 const palette = select('image-palette')
 const provider = select('image-provider')
 const models = modelPicker()
@@ -1683,7 +1714,7 @@ function showAnalysis(maps: Guidance, along = axis() === 'along') {
 // What the selected method does, and who it talks to.
 function describeMethod() {
   const director = method.value === 'director'
-  const ai = method.value !== 'classic'
+  const performing = method.value === 'performance'
   button('append-image').hidden = director || !bare || !strokes.length
   const continuing = !button('append-image').hidden
   convert.textContent = director ? 'Generate drawing & story' : continuing ? 'Replace drawing' : 'Create drawing'
@@ -1693,9 +1724,11 @@ function describeMethod() {
   get('image-method').textContent =
     (director
       ? 'Sends the photo, your direction and scene settings to ' + provider.selectedOptions[0].text + ' to plan the drawing and camera.'
-      : ai
-        ? 'Finds the subject and contours on this device.'
-        : 'Matches light and shade on this device.') + (continuing
+      : performing
+        ? 'Works on this device. The arm spreads the Stage sand, carves light and rolls the grains into new shapes.'
+        : method.value === 'ai'
+          ? 'Finds the subject and contours on this device.'
+          : 'Matches light and shade on this device.') + (continuing
         ? ' Transform keeps the film and reshapes its sand. Replace starts over. You can undo either choice.'
         : ' Replaces the drawing in one undoable step.')
 }
@@ -1705,10 +1738,13 @@ function prepareImage() {
   guidance = undefined
   analysis.hidden = true
   const director = method.value === 'director'
+  const performing = method.value === 'performance'
+  get('image-performance').hidden = !performing
+  get('image-sands').hidden = performing
   palette.querySelector<HTMLOptionElement>('[value=auto]')!.disabled = !director
-  if (!director && palette.value === 'auto') palette.value = 'mono'
+  if (!director && !performing && palette.value === 'auto') palette.value = 'mono'
   get('image-director').hidden = !director
-  get('image-manual').hidden = director
+  get('image-manual').hidden = director || performing
   describeMethod()
   fitPhoto(source, axis())
   upright(source, shownSource)
@@ -1723,9 +1759,9 @@ function photoAspect() {
 // upright to a turned grid, then laid on the glass with its top to the left.
 function fitPhoto(target: HTMLCanvasElement, lie: Axis) {
   if (!original) return
-  const ai = method.value !== 'classic'
-  const wGrid = ai ? aiCols : cols
-  const hGrid = ai ? aiRows : rows
+  const classic = method.value === 'classic'
+  const wGrid = classic ? cols : aiCols
+  const hGrid = classic ? rows : aiRows
   const along = lie === 'along'
   const upright = along ? document.createElement('canvas') : target
   const boxW = along ? hGrid : wGrid,
@@ -1814,6 +1850,7 @@ method.onchange = () => {
   changed()
 }
 palette.onchange = changed
+select('image-pace').onchange = changed
 select('image-passes').onchange = changed
 input('image-reveal').onchange = changed
 // Highlight the photo open in Photo to sand, or else the tracing guide.
@@ -1961,7 +1998,9 @@ function createDrawing(proposal?: Answer, plan?: PhotoPlan, seen: Axis = plan?.a
     texture: setting('texture'),
     relief: setting('relief'),
   }
-  const ai = method.value !== 'classic'
+  const performing = method.value === 'performance' && !proposal
+  const ai = method.value !== 'classic' && !performing
+  const methodName = performing ? 'Sand performance' : proposal?.artist ? 'AI Director' : ai ? 'Local AI' : 'Classic'
   // A plan that lays the drawing on the other axis is drawn from the photo
   // fitted that way. The axis itself changes with the rest of the plan.
   const lie = (edits?.changes['drawing-axis'] as Axis | undefined) ?? axis()
@@ -1969,15 +2008,18 @@ function createDrawing(proposal?: Answer, plan?: PhotoPlan, seen: Axis = plan?.a
   if (fitted !== source) fitPhoto(fitted, lie)
   const maps = fitted === source ? guidance : undefined
   const pixels = fitted.getContext('2d')!.getImageData(0, 0, fitted.width, fitted.height).data
+  const frame = performing ? pixels.slice() : undefined
   if (fitted !== source) fitted.width = 0
   const worker = new Worker(new URL('./photo.worker.ts', import.meta.url), { type: 'module' })
   planner = worker
   busyPhoto(true)
-  report.textContent = ai && !guidance ? 'Finding the subject and contours…' : 'Testing pours and lifts…'
+  report.textContent = performing ? 'Rehearsing the sweeps and cuts…'
+    : ai && !guidance ? 'Finding the subject and contours…' : 'Testing pours and carving…'
   worker.onerror = () => {
     if (planner !== worker) return
     cancelPlan()
-    report.textContent = 'Could not plan the drawing. Try fewer passes.'
+    report.textContent = performing ? 'Could not plan the performance. Try a shorter scene.'
+      : 'Could not plan the drawing. Try fewer passes.'
   }
   worker.onmessage = ({ data }: MessageEvent<PhotoReply>) => {
     if (planner !== worker) return
@@ -1993,7 +2035,7 @@ function createDrawing(proposal?: Answer, plan?: PhotoPlan, seen: Axis = plan?.a
           return library.saveFit(photo.id, refined)
         })
       }
-      report.textContent = 'Testing pours and lifts along the contours…'
+      report.textContent = 'Testing pours and carving along the contours…'
       return
     }
     cancelPlan()
@@ -2021,12 +2063,13 @@ function createDrawing(proposal?: Answer, plan?: PhotoPlan, seen: Axis = plan?.a
       story: append ? { ...edit, subject: data.subject, attention: undefined } : { attention: ai && guidance ? attentionMap(guidance) : undefined, subject: data.subject },
     })
     photoDrawing = strokes
+    if (frame) performed.set(strokes, frame)
     showSand()
     const applied = proposal?.shots.length && applyDirection(proposal)
     const made = original && photoRecords.get(original)
     if (made) {
       const output = {
-        method: proposal?.artist ? 'AI Director' : ai ? 'Local AI' : 'Classic',
+        method: methodName,
         strokes: strokes.length,
         seconds: art.duration,
         thumbnail: sandPreview(shownResult),
@@ -2054,16 +2097,22 @@ function createDrawing(proposal?: Answer, plan?: PhotoPlan, seen: Axis = plan?.a
       : scene.photoPalette === 'duo' ? 'Duotone' : materials[options.material] + (accent ? ' + ' + materials[accent] : '')
     report.textContent =
       (append ? 'Added scene ' + art.scenes.length + ' · ' : '') +
-      (proposal?.artist ? 'AI Director · ' : ai ? 'Local AI · ' : 'Classic · ') +
+      methodName + ' · ' +
       sands + ' · ' +
       strokes.length.toLocaleString() +
       ' strokes · ' +
-      Math.ceil(art.duration / 60) +
-      ' min at natural speed. Press Replay to watch.' +
+      (performing ? formatTime(art.duration) : Math.ceil(art.duration / 60) + ' min') +
+      ' at natural speed. Press Replay to watch.' +
       (proposal?.shots.length ? (applied ? ' Story edits applied.' : ' No matching camera interval.') : '')
     get('image-tools').scrollIntoView({ block: 'nearest' })
   }
-  worker.postMessage({ pixels, options, ai, guidance: maps }, [pixels.buffer])
+  if (performing) {
+    const hand = {
+      seconds: Number(select('image-pace').value), contrast: 1.1,
+      previous: options.previous, before: append ? performed.get(current) : undefined,
+    }
+    worker.postMessage({ pixels, hand, single: true, ai: false }, [pixels.buffer])
+  } else worker.postMessage({ pixels, options, ai, guidance: maps }, [pixels.buffer])
 }
 function applyDirection(answer: Answer) {
   if (!strokes.length || select('camera').disabled) return false
@@ -2309,7 +2358,7 @@ function studioScene() {
   return {
     controls: panel(elbow, chosenFormat()),
     tools,
-    photoPalette: palette.value as PhotoPalette,
+    photoPalette: (method.value === 'performance' ? 'mono' : palette.value) as PhotoPalette,
     // Whether the user picked the Look sand by hand this session.
     userChoseSand: sandChosen,
     // Grain colours, so the director can choose sands by appearance.
@@ -2595,6 +2644,16 @@ canvas.addEventListener(
   },
   { passive: false },
 )
+// Profiles depend on the far tip of the completed path. Trace a
+// thin, stable guide while dragging, then replay the full stroke on lift.
+function previewMark() {
+  const last = strokes.at(-1)!
+  const preview = last.expression?.aperture || last.expression?.pitch
+    ? [...strokes.slice(0, -1), { ...last, radius: Math.min(4, last.radius), pressure: 0.5, expression: undefined }]
+    : strokes
+  art.reset(preview, 'drag')
+  draw(1, true)
+}
 canvas.onpointerdown = (e) => {
   if (e.button !== 0 || pointer !== undefined || grip) return
   if (e.altKey && !inking) {
@@ -2629,7 +2688,8 @@ canvas.onpointerdown = (e) => {
   const action = bare && (choice === 'pour' || choice === 'lift') ? choice : undefined
   const tool = action ? 'finger' : (choice as Stroke['tool'])
   const mineral = select('pour-material').value as Material | ''
-  const preset = gesture.value ? artist(gesture.value as TechniqueName, [p], input('size').valueAsNumber / 2) : undefined
+  drawingGesture = gesture.value as GestureName || undefined
+  const preset = drawingGesture ? guideStroke(drawingGesture, [p], input('size').valueAsNumber / 2) : undefined
   if (preset) {
     const profile = preset.expression!.pressure!
     const gain = input('pressure').valueAsNumber / (100 * Math.max(...profile))
@@ -2650,8 +2710,7 @@ canvas.onpointerdown = (e) => {
       radius: input('size').valueAsNumber / 2,
     },
   ]
-  art.reset(strokes, 'drag')
-  draw(1, true)
+  previewMark()
   stop()
 }
 canvas.onpointermove = (e) => {
@@ -2668,8 +2727,7 @@ canvas.onpointermove = (e) => {
     p[1] = Math.max(margin, Math.min(height - margin, p[1]))
     if (Math.hypot(prev[0] - p[0], prev[1] - p[1]) >= 2) list.push(p)
   }
-  art.reset(strokes, 'drag')
-  draw(1, true)
+  previewMark()
 }
 canvas.onlostpointercapture = (e) => {
   if (grip?.id === e.pointerId) {
@@ -2679,6 +2737,11 @@ canvas.onlostpointercapture = (e) => {
   if (pointer === e.pointerId) {
     pointer = undefined
     fixed = undefined
+    if (drawingGesture) {
+      const group = flourish(drawingGesture, strokes.at(-1)!)
+      strokes = [...strokes.slice(0, -1), ...group]
+      drawingGesture = undefined
+    }
     save()
     // Gesture pressure and braking depend on the complete length. Replay
     // the finished path once to replace the incremental pointer preview.
@@ -3181,6 +3244,9 @@ button('ink-done').onclick = () => button('ink').click()
 for (const name of examples) paintThumb(document.querySelector(`[data-thumb=${name}]`)!, pattern({ ...firstDrawing, pattern: name }), false)
 paintThumb(document.querySelector('[data-thumb=valley]')!, valley(), true)
 paintThumb(document.querySelector('[data-thumb=crescent]')!, crescent(), true)
+paintThumb(document.querySelector('[data-thumb=night-watch]')!, nightWatch()[0].strokes, true)
+paintThumb(document.querySelector('[data-thumb=lotus]')!, lotus(), true)
+paintThumb(document.querySelector('[data-thumb=breaker]')!, breaker(), true)
 paintThumb(document.querySelector('[data-thumb=performance]')!, performanceScenes()[0].strokes, true)
 const autoplay = !restored && !reducedMotion.matches
 art.configure(settings())

@@ -498,10 +498,12 @@ test('Drawings searches Pixabay line art and cartoons with their own suggestions
   const bank = page.locator('#source-bank')
   await expect(style.locator('[data-style="photo"]')).toHaveAttribute('aria-pressed', 'true')
   await expect(page.locator('#source-presets')).toContainText('Wildlife')
+  await expect(page.locator('#source-presets')).toContainText('Moonlight')
 
   await style.locator('[data-style="art"]').click()
   await expect(style.locator('[data-style="art"]')).toHaveAttribute('aria-pressed', 'true')
   await expect(page.locator('#source-presets')).toContainText('Colouring pages')
+  await expect(page.locator('#source-presets')).toContainText('Night scenes')
   await expect(page.locator('#source-presets')).not.toContainText('Wildlife')
   await expect(bank).toBeDisabled()
   await expect(bank).toHaveValue('pixabay')
@@ -520,6 +522,60 @@ test('Drawings searches Pixabay line art and cartoons with their own suggestions
   await expect.poll(() => bodies.length).toBe(3)
   expect(bodies[2]).toMatchObject({ query: 'cat line art', bank: 'all', style: 'photo' })
   await expect(bank).toBeEnabled()
+})
+
+test('Sand performance rehearses a single photo locally and reshapes it on the next picture', async ({ page }) => {
+  test.setTimeout(60000)
+  const requests: string[] = []
+  page.on('request', request => {
+    if (/\.onnx$|\/api\/studio$/.test(request.url())) requests.push(request.url())
+  })
+  await page.goto('/?physics=2d')
+  const upload = async (r: number) => {
+    const png = await page.evaluate(r => {
+      const canvas = document.createElement('canvas')
+      canvas.width = 680
+      canvas.height = 462
+      const c = canvas.getContext('2d')!
+      c.fillStyle = '#232323'
+      c.fillRect(0, 0, 680, 462)
+      c.fillStyle = '#f7f7f7'
+      c.beginPath()
+      c.ellipse(280, 211, r, Math.min(r, 159), 0, 0, 2 * Math.PI)
+      c.fill()
+      return canvas.toDataURL().split(',')[1]
+    }, r)
+    await tab(page, 'photo')
+    const picker = page.waitForEvent('filechooser')
+    await page.locator('#choose-image').click()
+    await (await picker).setFiles({ name: 'light-' + r + '.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') })
+    await expect(page.locator('#image-name')).toContainText('light-' + r)
+  }
+  await upload(203)
+  await page.locator('#image-mode').selectOption('performance')
+  await expect(page.locator('#image-pace')).toHaveValue('90')
+  await expect(page.locator('#image-palette')).toBeHidden()
+  await expect(page.locator('#image-manual')).toBeHidden()
+  await page.locator('#image-pace').selectOption('60')
+  await page.locator('#convert-image').click()
+  const report = page.locator('#image-report')
+  await expect(report).toContainText('Sand performance ·', { timeout: 20000 })
+  const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem('sand-lightbox.2')!).strokes)
+  const first = await saved()
+  expect(first.at(-1).expression.gather).toBe(true)
+  await page.locator('#append-image').click()
+  await expect(report).toContainText('already matches', { timeout: 15000 })
+  await page.locator('#close-image').click()
+  await upload(100)
+  await page.locator('#append-image').click()
+  await expect(report).toContainText('Added scene 2 · Sand performance', { timeout: 20000 })
+  const both = await saved()
+  expect(both.slice(first.length).map((s: { tool: string }) => s.tool)).toEqual(['blend', 'palm'])
+  expect(both.some((s: { action: string }) => s.action === 'lift')).toBe(false)
+  expect(requests).toEqual([])
+  await tab(page, 'draw')
+  await page.locator('#undo').click()
+  expect(await saved()).toEqual(first)
 })
 
 test('a second photo develops the existing tray and leaves the first scene undoable', async ({ page }) => {

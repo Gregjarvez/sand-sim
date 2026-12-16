@@ -1,27 +1,22 @@
 import { statSync } from 'node:fs'
 import { expect, test, type Page } from '@playwright/test'
+import { supplyForFilm } from '../src/lightbox/deposition.ts'
+import { lightboxAudio } from '../src/lightbox/foley.ts'
+import { gestures } from '../src/lightbox/gesture.ts'
+import { timeline } from '../src/lightbox/prelude.ts'
+import type { Stroke } from '../src/lightbox/sand.ts'
 import { exportFilm, exportLoudness, exportSound, tab } from './lightbox-ui.ts'
 
+const line: Stroke = { tool: 'finger', radius: 20, points: [[40, 670], [862, 670]] }
+
 async function loadDrawing(page: Page, flat = false) {
-  await page.addInitScript(() => {
+  await page.addInitScript(stroke => {
     // These pixel regions belong to the flat overhead plate.
     if (!localStorage.getItem('sand-lightbox.film.1'))
       localStorage.setItem('sand-lightbox.film.1', JSON.stringify({ camera: 'flat' }))
     if (!localStorage.getItem('sand-lightbox.2'))
-      localStorage.setItem(
-        'sand-lightbox.2',
-        JSON.stringify([
-          {
-            tool: 'finger',
-            radius: 20,
-            points: [
-              [40, 670],
-              [862, 670],
-            ],
-          },
-        ]),
-      )
-  })
+      localStorage.setItem('sand-lightbox.2', JSON.stringify([stroke]))
+  }, line)
   await page.goto('/' + (flat ? '?physics=2d' : ''))
   await expect(page.locator('#solver')).toContainText(flat ? '2D' : '3D')
 }
@@ -462,9 +457,20 @@ test('the editor encodes the measured pour, drawing contacts and final hold into
   expect(result.duration).toBeCloseTo(11.35, 1)
   expect(result.bare).toBeGreaterThan(result.poured + 75)
   expect(result.drawn).toBeGreaterThan(result.poured + 75)
-  expect(result.pickup).toBeGreaterThan(0.002)
-  expect(result.pour).toBeGreaterThan(0.002)
-  expect(result.pour).toBeLessThan(0.004)
+  // Compare the decoded left channel with an independent render of the
+  // natural score at the requested Master gain. The pickup, falling sand
+  // and contact have different levels in the current mix.
+  const score = timeline(gestures([line]), true).score('basalt', supplyForFilm().prelude)
+  const pcm = lightboxAudio(score, 11.35, 2048, 0.17).getChannelData(0)
+  function expected(a: number, b: number) {
+    const band = pcm.subarray(a * 48000, b * 48000)
+    return Math.sqrt(band.reduce((n, v) => n + v * v, 0) / band.length)
+  }
+  expect(Math.abs(result.pickup / expected(0.85, 1.1) - 1)).toBeLessThan(0.05)
+  expect(Math.abs(result.pour / expected(2.2, 5.2) - 1)).toBeLessThan(0.05)
+  expect(Math.abs(result.stroke / expected(8.15, 8.55) - 1)).toBeLessThan(0.05)
+  expect(result.pickup).toBeGreaterThan(0.0005)
+  expect(result.pour).toBeGreaterThan(result.pickup)
   expect(result.stroke).toBeGreaterThan(0.0006)
   expect(result.stroke).toBeLessThan(result.pour)
   // The 17% export should be about half the default level after decoding.

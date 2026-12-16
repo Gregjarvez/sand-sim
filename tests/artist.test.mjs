@@ -82,3 +82,22 @@ test('blade rotation limits physical speed on tight corners', () => {
     close(b.velocity, Math.hypot(b.x - a.x, b.y - a.y) / (b.t - a.t))
   }
 })
+
+test('a whip opens by distance, accelerates through the turn and closes before coming to rest', () => {
+  const mark = artist('whip', line, 50)
+  const { samples } = gestures([mark])
+  const at = x => samples.find(s => s.x === x)
+  assert.equal(samples[0].touch, 0)
+  close(at(550).r, 50)
+  assert.ok(at(300).r < 15 && at(800).r < 15)
+  assert.ok(at(800).velocity > 2 * at(300).velocity)
+  const dry = samples.find(s => s.x > 550 && s.touch === 0)
+  assert.ok(dry.velocity > 600 && dry.x < 880)
+  close(dry.dose, samples.at(-1).dose)
+  assert.deepEqual(samples, gestures([JSON.parse(JSON.stringify(mark))]).samples)
+  const sparse = gestures([artist('whip', [line[0], line.at(-1)], 50)]).samples
+  samples.forEach((s, i) => {
+    close(s.r, sparse[i].r)
+    close(s.t, sparse[i].t)
+  })
+})

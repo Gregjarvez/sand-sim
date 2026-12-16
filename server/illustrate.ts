@@ -35,6 +35,7 @@ export async function illustrate({ question, image, pictureModel = 'nano-banana-
   const { name } = pictureModels[pictureModel]
   const prompt = [
     'Produce one full-bleed landscape illustration of a single instant with bold silhouettes, clear greyscale values and luminous negative space.',
+    'Where the composition allows, place a broad connected shadow beside an opening of light. Use both to shape the subject and save small contrasting marks for the focal detail.',
     'Preserve any deliberate ambiguity or impossible scale. Leave suggestive shapes incomplete where described.',
     'No sand texture, tray, drawing tools, text, panels or borders.',
     image && 'Edit the previous illustration in place. Keep the style and the identity of returning characters. ' +

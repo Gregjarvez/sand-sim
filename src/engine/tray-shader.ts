@@ -40,6 +40,7 @@ struct Step {
   tool: u32, // 0 free fall, 1 finger, 2 palm, 3 blend
   angle: f32,
   momentum: f32, // negative for legacy circular contacts
+  gather: u32,
 }
 @group(0) @binding(0) var<uniform> step: Step;
 @group(0) @binding(1) var<storage, read_write> pos: array<vec4f>;
@@ -195,10 +196,14 @@ fn press(k: u32, x: vec3f, r: f32, path: vec2f, radius: f32) -> vec3f {
   let lift = smoothstep(0.0, clamp(pad * 0.33, 1.0, 16.0), -min(edge.x, edge.y));
   let grip = smoothstep(0.0, 0.65, penetration) * min(under.x, under.y) * (1.0 - cushion) * (1.0 - lift);
   var side = d / max(0.0001, distance);
+  let gather = blade && step.gather != 0u;
   if (blade) {
     let axis = vec2f(cos(step.angle), sin(step.angle));
     let normalTravel = travel - axis * dot(axis, travel);
-    let bias = d + 0.75 * normalTravel;
+    // The pitched edge keeps the bow on the leading side. At the
+    // rounded corners grains remain free to run out to either side.
+    let onFace = abs(dot(x.xy - step.b, axis)) < step.rb - pad;
+    let bias = select(d + 0.75 * normalTravel, normalTravel, gather && onFace && length(normalTravel) > 0.0001);
     side = bias / max(0.0001, length(bias));
   }
   // Tangential slip and a bow of grains travelling with the leading edge.
@@ -217,7 +222,7 @@ fn press(k: u32, x: vec3f, r: f32, path: vec2f, radius: f32) -> vec3f {
   // Reflect excess pad displacement at the frame. Simply clamping the
   // projection would pin an entire palmful to a single column of glass.
   let span = SIZE - 2.0 * r;
-  let shear = unit(k ^ step.salt, 4363u) - 0.5;
+  let shear = (unit(k ^ step.salt, 4363u) - 0.5) * select(1.0, 0.2, gather);
   let xy = x.xy + out * push + tangent * shear * bank * 3.4 * grip;
   let reflected = r + span - abs(abs(xy - r) - span);
   // As in Kare's levelling board, let grains rolling off a crowded

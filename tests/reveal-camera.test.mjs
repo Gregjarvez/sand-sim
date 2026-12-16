@@ -10,8 +10,9 @@ import { defaults, pivotPath, pourHeight } from '../src/lightbox/pivot.ts'
 import { timeline } from '../src/lightbox/prelude.ts'
 import { revealCamera } from '../src/lightbox/revealCamera.ts'
 import { storyRhythm } from '../src/lightbox/rhythm.ts'
-import { sandChange } from '../src/lightbox/sandChange.ts'
+import { readScan, sandChange, scanKey } from '../src/lightbox/sandChange.ts'
 import { storyTime } from '../src/lightbox/storyTime.ts'
+import { threeTools } from './fixtures/three-tools.ts'
 
 function rehearse(strokes, bare = true, subject) {
   const motion = gestures(strokes)
@@ -25,12 +26,12 @@ function rehearse(strokes, bare = true, subject) {
     const rhythm = storyRhythm(scan, arm, clock, take.shots)
     const time = storyTime(take.shots, clock.duration, true, rhythm.pace)
     const camera = revealCamera(take, arm, clock, rhythm, orientation)
-    return { take, time, camera, reveals: rhythm.reveals, scenes }
+    return { take, time, camera, reveals: rhythm.reveals, scenes, clock, samples: motion.samples, scan }
   }
 }
 
-test('silhouette opens onto the whole crescent, then the stars get the real fine nozzle insert', () => {
-  const film = rehearse(crescent())
+test('the three-tool crescent opens onto the whole silhouette, then the stars get the real fine nozzle insert', () => {
+  const film = rehearse(threeTools())
   for (const orientation of ['landscape', 'portrait']) {
     const { take, time, camera, reveals: [cue] } = film(orientation)
     const open = time.screenAt(cue.outline)
@@ -51,6 +52,35 @@ test('silhouette opens onto the whole crescent, then the stars get the real fine
     assert.deepEqual(camera(1), take(1))
     assert.deepEqual(camera(midway), view)
   }
+})
+
+test('the single sweep opens onto the stars in time for the second outline and preserves the reaction', () => {
+  const film = rehearse(crescent())
+  for (const orientation of ['landscape', 'portrait']) {
+    const { take, time, camera, reveals: [cue], clock, samples } = film(orientation)
+    const [moon, star, glint] = samples.filter(s => s.start).map(s => (s.t + clock.firstContact) / clock.duration)
+    const smile = take.shots.find(s => s.insert === 'Mica smiles')
+    assert.ok(moon < cue.outline && cue.outline < star)
+    assert.ok(glint < cue.detail)
+    assert.deepEqual(camera(cue.outline), take(cue.outline))
+    assert.notDeepEqual(camera(star), take(star))
+    assert.deepEqual(camera(glint), take(1))
+    assert.ok(camera.outlines[0].to <= time.screenAt(smile.start))
+    assert.deepEqual(camera(smile.start), take(smile.start))
+    assert.deepEqual(camera(1), take(1))
+  }
+})
+
+test('a restored light scan keeps the reveal cues and rejects damaged measurements or changed strokes', () => {
+  const drawing = crescent()
+  const { scan, clock, samples } = rehearse(drawing)()
+  const saved = JSON.parse(JSON.stringify(scan))
+  assert.deepEqual(readScan(saved, clock.duration), scan)
+  assert.equal(readScan({ ...saved, reveals: undefined }, clock.duration), undefined)
+  assert.equal(readScan({ ...saved, amount: saved.amount.slice(1) }, clock.duration), undefined)
+  const key = scanKey(drawing, samples, clock)
+  drawing[0].points[2][0]++
+  assert.notEqual(scanKey(drawing, samples, clock), key)
 })
 
 test('camera overrides win and a manual inspection pause does not advance the reveal', () => {

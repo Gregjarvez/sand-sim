@@ -1,9 +1,18 @@
 import { expect, test, type Page } from '@playwright/test'
+import { threeTools } from './fixtures/three-tools.ts'
 
-async function openReview(page: Page, film: string) {
+// Blind review samples distinct shots and reveals. The single sweep
+// has fewer cuts than the saved study with two cartridge changes.
+const crescentFrames = 9
+
+async function openReview(page: Page, film: 'performance' | 'crescent' | 'saved-crescent') {
+  if (film === 'saved-crescent') await page.addInitScript(strokes => {
+    localStorage.setItem('sand-lightbox.2', JSON.stringify({ bare: true, study: 'crescent', strokes }))
+    localStorage.setItem('sand-lightbox.film.1', JSON.stringify({ camera: 'story', mechanism: 'pivot', machine: true }))
+  }, threeTools())
   await page.goto('/?physics=2d')
   await expect(page.locator('body.art main:not([inert])')).toBeVisible({ timeout: 15000 })
-  await page.locator('#' + film).click()
+  if (film !== 'saved-crescent') await page.locator('#' + film).click()
   await page.locator('#film-review').click()
   await expect(page.locator('#timeline-seek')).toBeVisible({ timeout: 60000 })
 }
@@ -53,6 +62,14 @@ test('scene checks use only the chosen frame and refer a flagged scene on reques
 })
 
 test('blind readings omit context and guesses, reuse samples and keep local playback independent', async ({ page }) => {
+  await checkBlindReadings(page, 'crescent', crescentFrames)
+})
+
+test('blind readings still cover twelve frames of a saved three-tool crescent', async ({ page }) => {
+  await checkBlindReadings(page, 'saved-crescent', 12)
+})
+
+async function checkBlindReadings(page: Page, film: 'crescent' | 'saved-crescent', frames: number) {
   let count = 0
   await page.route('**/api/studio/jev', async route => {
     const request = route.request().postDataJSON()
@@ -62,7 +79,7 @@ test('blind readings omit context and guesses, reuse samples and keep local play
     expect(request.subjects).toEqual(['A crescent moon with two stars', 'A crescent moon without stars'])
     await route.fulfill({ json: { kind: 'blind', choice: 3, probabilities: [0.01, 0, 0, 0.98, 0.01] } })
   })
-  await openReview(page, 'crescent')
+  await openReview(page, film)
   const before = await page.locator('#position').inputValue()
   await page.locator('#timeline-scene-tab').click()
   await page.locator('#vision-required').fill('Private scene notes')
@@ -71,10 +88,11 @@ test('blind readings omit context and guesses, reuse samples and keep local play
   await page.locator('#vision-frame').click()
   await expect(page.locator('#vision-detail')).toContainText('Your pickRobot portrait')
   await expect(page.locator('#vision-summary')).toHaveText('Intended subject matched · 1 / 1')
+  await expect(page.locator('#vision-sample')).toHaveText(`Sample ${frames} frames`)
   await page.locator('#vision-sample').click()
   await expect(page.locator('#vision-cancel')).toBeHidden({ timeout: 20000 })
-  await expect(page.locator('#vision-results button')).toHaveCount(12)
-  expect(count).toBe(12)
+  await expect(page.locator('#vision-results button')).toHaveCount(frames)
+  expect(count).toBe(frames)
   await expect(page.locator('#vision-results button[aria-pressed=true]')).toContainText('Mismatch')
   await expect(page.locator('#vision-detail')).toContainText('IntendedRobot portrait')
   await page.setViewportSize({ width: 390, height: 844 })
@@ -85,7 +103,7 @@ test('blind readings omit context and guesses, reuse samples and keep local play
   await expect(page.locator('#timeline-moments')).toBeVisible()
   await page.locator('#timeline-close').click()
   await expect(page.locator('#position')).toHaveValue(before)
-})
+}
 
 test('a failed or cancelled run leaves the local review usable', async ({ page }) => {
   let release: () => void = () => {}
@@ -127,13 +145,14 @@ test('opening review runs Jev without moving the playhead, and reuses the readin
   })
   await openReview(page, 'crescent')
   const start = await page.locator('#timeline-clock').innerText()
-  await expect(page.locator('#timeline-auto-status')).toContainText('13 checks', { timeout: 15000 })
+  const checks = `${1 + crescentFrames} checks`
+  await expect(page.locator('#timeline-auto-status')).toContainText(checks, { timeout: 15000 })
   expect(calls.filter(k => k === 'scene')).toHaveLength(1)
-  expect(calls.filter(k => k === 'blind').length).toBeGreaterThan(1)
+  expect(calls.filter(k => k === 'blind')).toHaveLength(crescentFrames)
   await expect(page.locator('#timeline-clock')).toHaveText(start)
   await expect(page.locator('#timeline-local-tab')).toHaveAttribute('aria-pressed', 'true')
   await page.locator('#timeline-blind-tab').click()
-  await expect(page.locator('#vision-results button')).toHaveCount(12)
+  await expect(page.locator('#vision-results button')).toHaveCount(crescentFrames)
   await expect(page.locator('#vision-timing')).toContainText('before reveal')
   await page.locator('#vision-timing button').click()
   await expect(page.locator('#vision-detail')).toContainText('two stars')
@@ -144,7 +163,7 @@ test('opening review runs Jev without moving the playhead, and reuses the readin
   await page.locator('#timeline-close').click()
   await page.locator('#film-review').click()
   await expect(page.locator('#timeline-seek')).toBeVisible({ timeout: 40000 })
-  await expect(page.locator('#timeline-auto-status')).toContainText('13 checks', { timeout: 40000 })
+  await expect(page.locator('#timeline-auto-status')).toContainText(checks, { timeout: 40000 })
   await expect(page.locator('#timeline-auto-stop')).toBeHidden()
   expect(calls).toHaveLength(before)
 })

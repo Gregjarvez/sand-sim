@@ -43,12 +43,8 @@ export type SearchPreset = {
   brief: string
 }
 
-// Subjects that read at phone size and earn shares and saves on TikTok, Reels
-// and Shorts. Sand keeps brightness, not colour, so each query leans towards a
-// dark subject on a light ground: white backgrounds, fog, backlit silhouettes
-// and close crops. Test conversions showed dark low-key photos, small subjects
-// in wide scenes and a small moon on black come out nearly blank. Each brief
-// holds back a payoff for the reveal.
+// Include both dark subjects on bare glass and light cut through sand.
+// A clear subject and a large enough highlight matter at phone size.
 export const sourcePresets: SearchPreset[] = [
   {
     id: 'pets',
@@ -58,6 +54,24 @@ export const sourcePresets: SearchPreset[] = [
     note: 'Dog faces on a light ground, the broadest audience on short video',
     brief:
       'Calm, relaxing pace. Build the head and ear silhouette first, then the fur. Leave the eyes for the final pass with a slow close-up reveal.',
+  },
+  {
+    id: 'moonlight',
+    label: 'Moonlight',
+    bank: 'all',
+    query: 'full moon silhouette',
+    note: 'Look for a large moon behind a tree or a roofline',
+    brief:
+      'Spread a dark sky first. Turn the palm to open the moon around the silhouette, keeping the displaced sand along its rim. Finish with the smallest branch or window.',
+  },
+  {
+    id: 'cave',
+    label: 'Cave mouth',
+    bank: 'all',
+    query: 'cave entrance',
+    note: 'A bright opening framed by deep rock shadows',
+    brief:
+      'Begin in shadow. Push a pool of light open, leaving an uneven lip of rock and saving a distant figure or reflection for the final cut.',
   },
   {
     id: 'cute',
@@ -136,15 +150,13 @@ export const sourcePresets: SearchPreset[] = [
     label: 'Portraits',
     bank: 'all',
     query: 'high key portrait',
-    note: 'Bright, light-ground faces. Low-key portraits come out nearly blank. Use public-domain or licensed faces',
+    note: 'Faces with clear shadows and catchlights. Use public-domain or licensed faces',
     brief:
       'Shape the hair and the outline of the face, then the shadows. Leave the eyes and the catch light for last.',
   },
 ]
 
-// Line art and cartoons on white read best of all in sand: little sand to
-// pour, and every dark line is drawn in it. Searched among Pixabay
-// illustrations and vectors.
+// Pixabay illustrations and vectors.
 export const drawingPresets: SearchPreset[] = [
   {
     id: 'colouring',
@@ -152,9 +164,29 @@ export const drawingPresets: SearchPreset[] = [
     bank: 'pixabay',
     style: 'art',
     query: 'coloring page animal',
-    note: 'Clean black outlines on white, the strongest fit for sand',
+    note: 'Clean black outlines to draw on bare glass',
     brief:
       'Relaxing pace. Trace the outline in one flowing pass so the animal reads early, then the inner lines. Save the eyes for a slow close-up.',
+  },
+  {
+    id: 'night',
+    label: 'Night scenes',
+    bank: 'pixabay',
+    style: 'art',
+    query: 'moon landscape',
+    note: 'Moonlit hills and reflections to carve through a dark sky',
+    brief:
+      'Gather the night sky into the hills. Carve the moon and its broken reflection, then cut the brightest stars with separate tapered strokes.',
+  },
+  {
+    id: 'paper-cut',
+    label: 'Paper cuts',
+    bank: 'pixabay',
+    style: 'art',
+    query: 'paper cut landscape',
+    note: 'Layered silhouettes with clean spaces between them',
+    brief:
+      'Start with the near silhouette and open the lighter spaces around it. Roll the displaced grains into the next ridge. Save a fine cut for the farthest layer.',
   },
   {
     id: 'line-art',
@@ -206,7 +238,7 @@ const seasons: Season[] = [
     months: [11],
     label: 'Snowy cabins',
     query: 'snowy cabin',
-    note: 'Snowy cabins and pines for the holidays. Night scenes come out too dark',
+    note: 'Snowy cabins and pines with glowing windows',
     brief: 'Cosy winter pacing. Lay the snow and the trees first, then the cabin, and finish on its window and chimney.',
   },
   {

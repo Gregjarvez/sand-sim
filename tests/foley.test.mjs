@@ -1,4 +1,5 @@
 import { schedule } from '../src/lightbox/changer.ts'
+import { artist } from '../src/lightbox/artist.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { pivotPath } from '../src/lightbox/pivot.ts'
@@ -453,6 +454,25 @@ test('bare glass gives a short, quiet tick and no brush noise during a stationar
   assert.equal(rms(range(track, start + 0.06, score.duration)), 0)
   assert.deepEqual(track, play({ ...score, material: 'basalt' }))
   assert.deepEqual(play(score, score.duration, 2048), track.subarray(0, -2048))
+})
+
+test('a gathered ridge can be heard at the new edge and leaves the old patch quiet', () => {
+  // Move a short band right. Compare with the same movement when the
+  // band was laid beyond the blade's reach.
+  function drag(pourX, sampleX) {
+    const score = { ...film([
+      artist('pour', [[pourX, 408], [pourX, 490]], 42, { pressure: 1 }),
+      artist('gather', [[162, 450], [880, 450]], 97, { pressure: 1 }),
+      artist('carve', [[sampleX, 390], [sampleX, 510]], 12),
+    ]), bare: true }
+    const t = score.firstContact + score.samples.findLast(s => s.start).t
+    const drawing = filmTracks(score, score.duration).drawing.pcm
+    return range(drawing, t + 0.032, score.firstContact + score.samples.at(-1).t - 0.01)
+  }
+  const ridge = drag(320, 908), glass = drag(1150, 908)
+  assert.ok(rms(ridge) > 1.3 * rms(glass))
+  assert.ok(brightness(ridge) < brightness(glass))
+  assert.ok(Math.abs(rms(drag(320, 320)) / rms(drag(1150, 320)) - 1) < 0.05)
 })
 
 test('the same glide changes with local sand cover, including passes that expose the pane', () => {

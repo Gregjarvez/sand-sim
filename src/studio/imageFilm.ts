@@ -1,13 +1,10 @@
 import { rehearsalChecks } from './autoReview.ts'
 import { extendEdges } from '../lightbox/edges.ts'
 import { aiCols, aiRows } from '../lightbox/photo.ts'
-import type { PhotoReply } from '../lightbox/photo.worker.ts'
-import type { planEntrance, SceneHand } from './entrance.ts'
-import { sand, type Stroke } from '../lightbox/sand.ts'
+import type { PhotoReply, Rehearsed } from '../lightbox/photo.worker.ts'
+import type { SceneHand } from './entrance.ts'
+import { riverProof, type Stroke } from '../lightbox/sand.ts'
 import { finishScene } from '../lightbox/composition.ts'
-import { applyContact, bareSeed } from '../lightbox/grains.ts'
-import { gestures } from '../lightbox/gesture.ts'
-import { warmLight } from '../lightbox/backlight.ts'
 import { requestStudio, thumbnail } from './client.ts'
 import { drawMarks, performanceNotes } from './direction.ts'
 import { validBeats } from '../lightbox/acting.ts'
@@ -77,29 +74,18 @@ function contactSheet(frames: Frame[], i: number, tray?: HTMLCanvasElement) {
   return thumbnail(sheet)
 }
 
-// Draw on a separate bed, so the open film stays untouched until it is replaced.
-async function rehearse(bed: ReturnType<typeof sand>, marks: Stroke[], signal: AbortSignal) {
-  const samples = gestures(marks).samples
-  let last = performance.now()
-  for (const [i, sample] of samples.entries()) {
-    applyContact(bed, sample, samples[i - 1] ?? sample)
-    if (performance.now() - last > 18) {
-      await new Promise(resolve => setTimeout(resolve, 0))
-      signal.throwIfAborted()
-      last = performance.now()
-    }
-  }
-  bed.paint('river', warmLight, 0)
+// Keep a small copy of the reveal. The next frame reuses the same lamp.
+function reveal(canvas: HTMLCanvasElement) {
   const still = document.createElement('canvas')
   still.width = 680
   still.height = 462
-  still.getContext('2d')!.drawImage(bed.canvas, 0, 0, 680, 462)
+  still.getContext('2d')!.drawImage(canvas, 0, 0, 680, 462)
   return still
 }
 
 export async function planFilm(title: string, frames: Frame[], job: Rehearsal, signal: AbortSignal) {
   const worker = new Worker(new URL('../lightbox/photo.worker.ts', import.meta.url), { type: 'module' })
-  const bed = sand(bareSeed())
+  const proof = riverProof()
   const ai = job.method !== 'classic'
   let strokes: Stroke[] = []
   const shots: SceneDirection['shots'][] = []
@@ -150,7 +136,7 @@ export async function planFilm(title: string, frames: Frame[], job: Rehearsal, s
         marks: plan ? job.directions.get(index)?.marks : undefined,
         regions: artist?.regions, contrast: (artist?.contrast ?? 110) / 100, seconds: job.length,
       }
-      const { entrance, hand: batch } = await new Promise<ReturnType<typeof planEntrance>>((resolve, reject) => {
+      const { entrance, hand: batch, surface } = await new Promise<Rehearsed>((resolve, reject) => {
         signal.onabort = () => reject(signal.reason)
         worker.onerror = () => reject(Error('Photo planner failed. Try Classic.'))
         worker.onmessage = ({ data }: MessageEvent<PhotoReply>) => {
@@ -166,8 +152,8 @@ export async function planFilm(title: string, frames: Frame[], job: Rehearsal, s
       const hold = frame.hold ?? holds[index]
       strokes = finishScene(strokes.concat(batch), frame.title || 'Scene ' + (index + 1), hold, strokes.length + batch.length - 1, title,
         frame.prompt.trim() ? { required: frame.prompt.trim() } : undefined)
-      tray = await rehearse(bed, batch, signal)
       signal.throwIfAborted()
+      tray = reveal(proof.render(surface))
       previous = plan && { transition: entrance, hold, note: plan.note, shots: plan.shots }
       const review = await check?.(index, tray, frame.prompt.trim() || frame.title)
       signal.throwIfAborted()
@@ -178,6 +164,6 @@ export async function planFilm(title: string, frames: Frame[], job: Rehearsal, s
   } finally {
     signal.onabort = null
     worker.terminate()
-    bed.dispose()
+    proof.dispose()
   }
 }

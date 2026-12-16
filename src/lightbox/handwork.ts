@@ -1,390 +1,26 @@
+import { bladeThickness } from '../engine/blade.ts'
 import { tones } from './tone.ts'
 import { gestures } from './gesture.ts'
 import { applyContact, type grains } from './grains.ts'
 import { artist } from './artist.ts'
+import { curve } from './curve.ts'
+import { details, order } from './details.ts'
+import { readLight, whipSilhouettes } from './ribbons.ts'
+import { blur, cols, count, depthOf, even, flood, isolines, lengthOf, limbs, pieces, rows, span, tidy } from './shapeField.ts'
+import { bankSpill, transfers } from './transfer.ts'
+import { closeLight, findOpening, findOpenings, islandOf, layGround, openLight, skimBank, veil } from './opening.ts'
 import { traceContours } from './contours.ts'
 import { height, width, type Point, type Stroke } from './sand.ts'
 import type { Guidance } from './photo.ts'
 import type { Region } from '../studio/contract.ts'
 import { emphasis } from '../studio/direction.ts'
+import { clearTray } from '../studio/continuity.ts'
 
-// Draw a picture the way a sand artist does: throw the tone, lay a bed or
-// two where something dark will stand, then carve the subject out of it.
-// The shapes are what the hand leaves standing. They are never filled in.
+export { blur, depthOf } from './shapeField.ts'
 
-const cols = width / 2, rows = height / 2, count = cols * rows
-const far = 1e9
-
-// Squared Euclidean distance to the nearest zero of the mask (Felzenszwalb).
-// The rim of the tray counts as inside, so a mark can run off the glass.
-const f = new Float64Array(Math.max(cols, rows)), z = new Float64Array(f.length + 1), v = new Int32Array(f.length)
-function pass(data: Float64Array, start: number, stride: number, n: number) {
-  let k = 0
-  for (let q = 0; q < n; q++) f[q] = data[start + q * stride]
-  v[0] = 0
-  z[0] = -far
-  z[1] = far
-  for (let q = 1; q < n; q++) {
-    let s
-    do {
-      const p = v[k]
-      s = (f[q] + q * q - f[p] - p * p) / (2 * q - 2 * p)
-    } while (s <= z[k] && --k > -1)
-    k++
-    v[k] = q
-    z[k] = s
-    z[k + 1] = far
-  }
-  k = 0
-  for (let q = 0; q < n; q++) {
-    while (z[k + 1] < q) k++
-    data[start + q * stride] = (q - v[k]) ** 2 + f[v[k]]
-  }
-}
-export function depthOf(mask: Uint8Array) {
-  const d = Float64Array.from(mask, m => m ? 1e7 : 0)
-  for (let x = 0; x < cols; x++) pass(d, x, cols, rows)
-  for (let y = 0; y < rows; y++) pass(d, y * cols, 1, cols)
-  return Float32Array.from(d, Math.sqrt)
-}
-
-export function blur(src: Float32Array, radius: number, times = 2) {
-  let a = src
-  for (let t = 0; t < times; t++) {
-    const b = new Float32Array(count), c = new Float32Array(count)
-    for (let y = 0; y < rows; y++) {
-      let sum = 0
-      const at = (x: number) => a[y * cols + Math.max(0, Math.min(cols - 1, x))]
-      for (let x = -radius; x <= radius; x++) sum += at(x)
-      for (let x = 0; x < cols; x++) {
-        b[y * cols + x] = sum / (2 * radius + 1)
-        sum += at(x + radius + 1) - at(x - radius)
-      }
-    }
-    for (let x = 0; x < cols; x++) {
-      let sum = 0
-      const at = (y: number) => b[Math.max(0, Math.min(rows - 1, y)) * cols + x]
-      for (let y = -radius; y <= radius; y++) sum += at(y)
-      for (let y = 0; y < rows; y++) {
-        c[y * cols + x] = sum / (2 * radius + 1)
-        sum += at(y + radius + 1) - at(y - radius)
-      }
-    }
-    a = c
-  }
-  return a
-}
-
-// Marching squares. Lines end at the rim of the tray or close on themselves.
-type Ring = { points: [number, number][]; closed: boolean; shell: number; radii?: number[] }
-function isolines(field: Float32Array, level: number, shell: number): Ring[] {
-  // Each crossing sits on a grid edge: 2k to the right of node k, 2k+1 below it.
-  const links = new Map<number, number[]>()
-  const join = (a: number, b: number) => {
-    for (const [p, q] of [[a, b], [b, a]]) {
-      const list = links.get(p)
-      if (list) list.push(q)
-      else links.set(p, [q])
-    }
-  }
-  for (let y = 0; y < rows - 1; y++) for (let x = 0; x < cols - 1; x++) {
-    const k = y * cols + x
-    const a = field[k] >= level, b = field[k + 1] >= level, c = field[k + cols + 1] >= level, d = field[k + cols] >= level
-    if (a === b && b === c && c === d) continue
-    const top = 2 * k, right = 2 * (k + 1) + 1, bottom = 2 * (k + cols), left = 2 * k + 1
-    const cut: number[] = []
-    if (a !== b) cut.push(top)
-    if (b !== c) cut.push(right)
-    if (c !== d) cut.push(bottom)
-    if (d !== a) cut.push(left)
-    if (cut.length === 2) join(cut[0], cut[1])
-    else if (a) {
-      join(top, right)
-      join(bottom, left)
-    } else {
-      join(top, left)
-      join(right, bottom)
-    }
-  }
-  const place = (e: number): [number, number] => {
-    const k = e >> 1, x = k % cols, y = Math.floor(k / cols)
-    const n = e & 1 ? k + cols : k + 1
-    const u = (level - field[k]) / (field[n] - field[k])
-    return e & 1 ? [x, y + u] : [x + u, y]
-  }
-  const rings: Ring[] = []
-  const used = new Set<number>()
-  function follow(start: number) {
-    const points = [start]
-    used.add(start)
-    for (let at = start; ;) {
-      const next = links.get(at)!.find(e => !used.has(e))
-      if (next === undefined) return points
-      used.add(next)
-      points.push(next)
-      at = next
-    }
-  }
-  for (const [e, n] of links) if (n.length === 1 && !used.has(e)) rings.push({ points: follow(e).map(place), closed: false, shell })
-  for (const e of links.keys()) if (!used.has(e)) rings.push({ points: follow(e).map(place), closed: true, shell })
-  return rings
-}
-
-// Shapes up to this half-width take one stroke along their middle.
-const limb = 8
-// Wider ones get an edge, then turns that open up as the hand works in.
-// Depth below the edge and half-width of each turn, in samples.
-const shells: { depth: number; radius: number }[] = []
-for (let depth = 0, radius = 2.6; depth < 400; radius = Math.min(26, radius * 1.9)) {
-  depth += radius * (shells.length ? 0.72 : 0.92)
-  shells.push({ depth, radius })
-  depth += radius * 0.72
-}
-
-// The side of the hand gathers up the loose bed, from the edge of a shape
-// out to the open ground.
-const brushes = [{ depth: 5, radius: 5.5 }, { depth: 17, radius: 13 }, { depth: 43, radius: 27 }, ...Array.from({ length: 10 }, (_, i) => ({ depth: 82 + 44 * i, radius: 32 }))]
-
-// Thin a shape to its middle line (Zhang and Suen).
-function thin(mask: Uint8Array) {
-  const s = Uint8Array.from(mask)
-  for (let i = 0; i < cols; i++) s[i] = s[count - 1 - i] = 0
-  for (let y = 0; y < rows; y++) s[y * cols] = s[(y + 1) * cols - 1] = 0
-  const ring = [-cols, 1 - cols, 1, cols + 1, cols, cols - 1, -1, -cols - 1]
-  let live: number[] = []
-  for (let i = 0; i < count; i++) if (s[i]) live.push(i)
-  for (let changed = true; changed;) {
-    changed = false
-    for (const phase of [0, 1]) {
-      const gone: number[] = []
-      for (const i of live) {
-        let n = 0, turns = 0
-        for (let k = 0; k < 8; k++) {
-          const p = s[i + ring[k]]
-          n += p
-          if (!p && s[i + ring[(k + 1) % 8]]) turns++
-        }
-        if (n < 2 || n > 6 || turns !== 1) continue
-        const [up, , right, , down, , back] = ring.map(k => s[i + k])
-        if (phase ? up * right * back || up * down * back : up * right * down || right * down * back) continue
-        gone.push(i)
-      }
-      for (const i of gone) s[i] = 0
-      if (gone.length) {
-        changed = true
-        live = live.filter(i => s[i])
-      }
-    }
-  }
-  return live
-}
-
-// Follow the middle lines, going straight on wherever limbs meet.
-function limbs(mask: Uint8Array, depth: Float32Array, widest: number): Ring[] {
-  const line = thin(mask)
-  const left = new Set(line)
-  const around = [-cols, 1 - cols, 1, cols + 1, cols, cols - 1, -1, -cols - 1]
-  const ends = line.filter(i => around.filter(k => left.has(i + k)).length === 1)
-  const out: Ring[] = []
-  function walk(start: number, dx = 0, dy = 0) {
-    const path: number[] = []
-    for (let at = start; ;) {
-      let best = -9, next = -1
-      for (const k of around) {
-        const n = at + k
-        if (!left.has(n)) continue
-        const u = (n % cols) - (at % cols), v = Math.floor(n / cols) - Math.floor(at / cols)
-        const score = (u * dx + v * dy) / Math.hypot(u, v)
-        if (score > best) {
-          best = score
-          next = n
-        }
-      }
-      if (next < 0) return path
-      left.delete(next)
-      // Remember the heading over a few samples, not one diagonal step.
-      dx = 0.7 * dx + 0.3 * ((next % cols) - (at % cols))
-      dy = 0.7 * dy + 0.3 * (Math.floor(next / cols) - Math.floor(at / cols))
-      path.push(next)
-      at = next
-    }
-  }
-  for (const start of [...ends, ...line]) {
-    if (!left.delete(start)) continue
-    const ahead = walk(start)
-    const back = ends.includes(start) ? [] : walk(start)
-    const path = [...back.reverse(), start, ...ahead]
-    const points = path.map(i => [i % cols, Math.floor(i / cols)] as [number, number])
-    const radii = path.map(i => Math.min(widest, depth[i] + 0.5))
-    const top = Math.max(...radii)
-    // A spur into the corner of a wider limb adds nothing to its outline.
-    if (path.length < top * 0.9 && path.length > 1 && out.length) continue
-    out.push({ points, closed: false, shell: 0, radii })
-  }
-  return out
-}
-
-type Path = { points: [number, number, number][]; length: number }
-const span = (p: ArrayLike<number>, q: ArrayLike<number>) => Math.hypot(p[0] - q[0], p[1] - q[1])
-const lengthOf = (points: [number, number, ...unknown[]][]) =>
-  points.reduce((sum, p, i) => sum + (i ? span(points[i - 1] as number[], p as number[]) : 0), 0)
-
-// Draw a shape as a hand would: along its edge, then inwards in one
-// unbroken movement, lifting only where the sand has nowhere to go.
-export function wind(mask: Uint8Array, shortest: number, turns = shells): Path[] {
-  const slimmest = limb
-  const depth = depthOf(mask)
-  // Split broad bodies from the limbs that leave them.
-  const core = depthOf(Uint8Array.from(depth, d => Number(d <= slimmest)))
-  const body = Uint8Array.from(mask, (m, i) => Number(m && core[i] <= slimmest + 1.5))
-  const rings: Ring[] = []
-  if (body.some(Boolean)) {
-    const inner = depthOf(body)
-    const field = blur(inner, 1, 1)
-    const deepest = field.reduce((a, b) => Math.max(a, b), 0)
-    let last = 0
-    for (const [k, { depth: level }] of turns.entries()) {
-      if (level > deepest) break
-      rings.push(...isolines(field, level, k))
-      last = k
-    }
-    // Close the seam down the middle that the turns leave open.
-    const seam = new Uint8Array(count)
-    for (let k = 0; k <= last; k++) {
-      const { depth: from, radius } = turns[k], next = turns[k + 1]
-      const beyond = Uint8Array.from(inner, (d, i) => Number(body[i] && d > from + radius * 0.8))
-      // Only pockets too shallow to hold the next turn.
-      const deep = flood(beyond, i => inner[i] >= next.depth)
-      for (let i = 0; i < count; i++) if (beyond[i] && !deep[i]) seam[i] = 1
-    }
-    const inside = depthOf(seam)
-    rings.push(...limbs(seam, inside.map(d => d + 1.5), 26).map(r => ({ ...r, shell: 1 })))
-  }
-  const slim = tidy(Uint8Array.from(mask, (m, i) => Number(m && !body[i])), 6)
-  rings.push(...limbs(slim, depth, slimmest + 1))
-  const left = new Set(rings.map(ring => even(ring)))
-  const paths: Path[] = []
-  const clear = (p: number[], q: number[]) => {
-    const n = Math.ceil(span(p, q))
-    for (let i = 1; i < n; i++) {
-      const x = Math.round(p[0] + (q[0] - p[0]) * i / n), y = Math.round(p[1] + (q[1] - p[1]) * i / n)
-      if (!mask[y * cols + x]) return false
-    }
-    return true
-  }
-  const outer = [...left].sort((a, b) => a.shell - b.shell || b.points.length - a.points.length)
-  for (const first of outer) {
-    if (!left.has(first)) continue
-    const points: [number, number, number][] = []
-    let ring: Ring | undefined = first, entry = 0, back = false
-    while (ring) {
-      left.delete(ring)
-      let turn = ring.points
-      if (ring.closed) turn = [...turn.slice(entry), ...turn.slice(0, entry + 1)]
-      else if (back) turn = turn.slice().reverse()
-      const radii = ring.radii
-      const r = radii ? Math.max(...radii) : turns[ring.shell].radius
-      const width = radii && back ? radii.slice().reverse() : radii
-      for (const [i, [x, y]] of turn.entries()) points.push([x, y, width ? width[i] : r])
-      const end = points.at(-1)!
-      let best = Infinity, next: Ring | undefined
-      for (const other of left) {
-        const room = 1.8 * (r + (other.radii ? Math.max(...other.radii) : turns[other.shell].radius)) + 4
-        const step = other.closed ? 1 : other.points.length - 1
-        for (let i = 0; i < other.points.length; i += Math.max(1, step)) {
-          const d = span(end, other.points[i]) + 3 * Math.abs(other.shell - ring.shell)
-          if (d < best && d < room && clear(end, other.points[i])) {
-            best = d
-            next = other
-            entry = other.closed ? i : 0
-            back = !other.closed && i > 0
-          }
-        }
-      }
-      ring = next
-    }
-    const length = lengthOf(points)
-    if (length >= shortest) paths.push({ points, length })
-  }
-  return paths
-}
-
-// Space a traced line evenly and take out the staircase of the grid.
-function even(ring: Ring): Ring {
-  const { closed, radii } = ring
-  const n = ring.points.length
-  let out = ring.points.map(([x, y], i) => [x, y, radii?.[i] ?? 0])
-  if (n > 4) for (let t = 0; t < (radii ? 8 : 6 + 6 * ring.shell); t++) out = out.map((p, i) => {
-    if (!closed && (!i || i === n - 1)) return p
-    const a = out[(i + n - 1) % n], b = out[(i + 1) % n]
-    return p.map((v, k) => (a[k] + 2 * v + b[k]) / 4)
-  })
-  const kept = [out[0]]
-  for (const p of out) if (span(kept.at(-1)!, p) >= 2.4) kept.push(p)
-  return { ...ring, points: kept.map(([x, y]) => [x, y]), radii: radii && kept.map(p => p[2]) }
-}
-
-// The parts of a line that pass the test, bridging short gaps, smoothed.
-function pieces(line: [number, number][], test: (p: [number, number]) => boolean) {
-  const out: [number, number][][] = []
-  let run: [number, number][] = [], gap = 0
-  const close = () => {
-    run.splice(run.length - gap)
-    if (run.length > 24) out.push(even({ points: run, closed: false, shell: 0 }).points)
-    run = []
-    gap = 0
-  }
-  for (const p of line) {
-    const good = test(p)
-    if (!good && !run.length) continue
-    run.push(p)
-    gap = good ? 0 : gap + 1
-    if (gap > 10) close()
-  }
-  close()
-  return out
-}
-
-// Every sample connected to one that passes the test.
-function flood(mask: Uint8Array, test: (i: number) => boolean) {
-  const out = new Uint8Array(count)
-  const queue: number[] = []
-  for (let i = 0; i < count; i++) if (mask[i] && test(i)) {
-    out[i] = 1
-    queue.push(i)
-  }
-  for (const k of queue) {
-    const x = k % cols
-    for (const n of [x ? k - 1 : -1, x < cols - 1 ? k + 1 : -1, k - cols, k + cols])
-      if (n >= 0 && n < count && mask[n] && !out[n]) {
-        out[n] = 1
-        queue.push(n)
-      }
-  }
-  return out
-}
-
-// Keep whole shapes only. Specks would cost a tap each and read as noise.
-function tidy(mask: Uint8Array, least: number, worth?: Float32Array) {
-  const seen = new Uint8Array(count), out = new Uint8Array(count)
-  for (let s = 0; s < count; s++) {
-    if (!mask[s] || seen[s]) continue
-    const queue = [s]
-    seen[s] = 1
-    let value = 0
-    for (let j = 0; j < queue.length; j++) {
-      const k = queue[j], x = k % cols
-      value += worth ? worth[k] : 1
-      for (const n of [x ? k - 1 : -1, x < cols - 1 ? k + 1 : -1, k - cols, k + cols])
-        if (n >= 0 && n < count && mask[n] && !seen[n]) {
-          seen[n] = 1
-          queue.push(n)
-        }
-    }
-    if (value >= least) for (const k of queue) out[k] = 1
-  }
-  return out
-}
+// Pour simple tapered shapes directly onto glass. For shaded pictures,
+// throw the tone, lay a bed where something dark will stand, then carve
+// the subject out of it.
 
 // seconds is how long the scene may take to draw, tool changes included.
 // The hand never moves faster to fit it. Less time means fewer marks.
@@ -399,8 +35,8 @@ export type HandOptions = {
   marks?: Stroke[]
   // Strokes played on the tray before this scene.
   previous?: Stroke[]
-  // A planned entrance already decided which parts should stay.
-  preserve?: boolean
+  // Last fitted picture, when advancing through a storyboard.
+  before?: Uint8ClampedArray
   // Start on clean glass.
   clear?: boolean
 }
@@ -413,8 +49,7 @@ export function handwork(pixels: Uint8ClampedArray, options: HandOptions, guidan
   return drawHand(prepareHand(pixels, options, guidance), options, bed)
 }
 
-// Only the residual strokes depend on the entrance. Share the expensive
-// tone and contour analysis across alternate routes into the same scene.
+// Compute tone and contours once for the different routes into a scene.
 export function prepareHand(pixels: Uint8ClampedArray, options: HandOptions, guidance?: Guidance) {
   const { luma } = tones(pixels, cols, rows)
   const focus = guidance?.focus ?? new Float32Array(count).fill(0.5)
@@ -454,22 +89,15 @@ export function prepareHand(pixels: Uint8ClampedArray, options: HandOptions, gui
   const cover = blur(open, 12)
   const haze = tint.map((v, i) => cover[i] > 0.04 ? v / cover[i] : 0.3)
   const film = Float32Array.from(level, (l, i) => l < 3 ? Math.max(depths[l], 0.8 * haze[i]) : depths[l])
-  const loosely = (test: (i: number) => boolean, radius: number) =>
-    Uint8Array.from(blur(Float32Array.from(level, (_, i) => Number(test(i))), radius), v => Number(v > 0.5))
-  const beds = [
-    { mask: loosely(i => level[i] >= 3 || leafy[i] > 0.2, 2), depth: 2, margin: 20, least: 45, share: 0.18 },
-    { mask: loosely(i => level[i] >= 4, 3), depth: 3.3, margin: 8, least: 90, share: 0.08 },
-  ]
-  const importance = (least: number) => Float32Array.from(attention, v => (0.4 + 2.4 * v) / least)
   const lines = guidance && traceContours(guidance, luma, 1, 0.6)
   const dense = blur(Float32Array.from(level, l => depths[l]), 4, 1)
-  const dark = tidy(Uint8Array.from(level, l => Number(l >= 3)), 1, importance(30))
-  const ring = isolines(blur(depthOf(Uint8Array.from(dark, v => 1 - v)), 1, 1), 3.6, 0)
-  return { attention, contour, focus, level, haze, film, beds, importance, lines, dense, ring }
+  const prior = options.before && tones(options.before, cols, rows).luma
+  const changed = prior && tidy(Uint8Array.from(prior, (a, i) => Number(Math.abs(a - luma[i]) > 0.09)), 6)
+  return { luma, focus, contour, attention, leafy, level, haze, film, lines, dense, prior, changed }
 }
 
 export function drawHand(drawing: ReturnType<typeof prepareHand>, options: HandOptions, bed: Bed) {
-  const { attention, contour, focus, level, haze, film, beds, importance, lines, dense, ring } = drawing
+  const { luma, focus, contour, attention, level, haze, film, lines, dense } = drawing
   const strokes: Stroke[] = []
   const sandAt = new Float32Array(count)
   function measure() {
@@ -479,6 +107,7 @@ export function drawHand(drawing: ReturnType<typeof prepareHand>, options: HandO
     sandAt.set(blur(sandAt, 1, 1))
   }
   function apply(batch: Stroke[]) {
+    if (!batch.length) return
     play(batch)
     strokes.push(...batch)
     measure()
@@ -488,16 +117,88 @@ export function drawHand(drawing: ReturnType<typeof prepareHand>, options: HandO
     for (let i = 0; i < samples.length; i++) applyContact(bed, samples[i], samples[i - 1] ?? samples[i])
   }
   if (options.previous?.length) play(options.previous)
-  const everywhere = () => sweeps(new Uint8Array(count).fill(1), 34)
   measure()
-  if (options.clear) apply(everywhere())
-  let carried = sandAt.reduce((sum, v) => sum + Number(v > 1), 0) > count / 100
-  const shape = (path: Path): Pick<Stroke, 'points' | 'radius'> => {
-    const radius = Math.max(...path.points.map(p => p[2])) * 2
-    return { radius, points: path.points.map(([x, y, r]) => [(x + 0.5) * 2, (y + 0.5) * 2, r * 2 / radius]) }
+  if (options.clear) apply(clearTray())
+  function finish() {
+    // Keep the director's highlight path and pressure. Here a bright
+    // mark parts the sand. Only an explicit entrance empties the tray.
+    if (options.marks?.length) apply(options.marks.map(mark => ({
+      ...mark, material: undefined, action: mark.action === 'lift' ? undefined : mark.action,
+    })))
+    return { strokes }
+  }
+  if (!bed.count) {
+    const direct = whipSilhouettes(luma.map(v => 0.5 + (v - 0.5) * options.contrast), options.seconds)
+    if (direct) {
+      apply(direct)
+      return finish()
+    }
+  }
+  const carried = bed.count > 0 && !options.clear
+  // Use the pictures to tell an intentional hold from a missing
+  // feature. Use the actual grains to decide how to make the change.
+  const prior = carried ? drawing.prior : undefined
+  const changed = carried ? drawing.changed : undefined
+  if (changed && !changed.some(Boolean)) return finish()
+  const distanceToEdit = changed && depthOf(Uint8Array.from(changed, v => 1 - v))
+  const active = (i: number) => !distanceToEdit || distanceToEdit[i] < 46
+  const pools = options.seconds >= 28 ? findOpenings(luma, cols, rows) : []
+  if (pools.length && pools[0].share < 0.085 && pools.reduce((sum, p) => sum + p.share, 0) < 0.12 &&
+      luma.reduce((sum, t) => sum + Number(t < 0.45), 0) < count * 0.65) pools.length = 0
+  const views = pools.slice(0, Math.min(8, Math.ceil(options.seconds / 8))).map(pool => ({
+    pool, inside: 0, kept: 0, settled: 0, stale: 0, edited: false,
+  }))
+  const opening = views[0]?.pool
+  const rim = new Uint8Array(count)
+  if (opening) {
+    // A shadow between two openings may be part of both banks.
+    // Count what is already on the glass in each light separately.
+    for (let i = 0; i < count; i++) {
+      const x = 2 * (i % cols) + 1, y = 2 * Math.floor(i / cols) + 1
+      rim[i] = 1
+      for (const view of views) {
+        const { pool } = view
+        const dx = x - pool.x, dy = y - pool.y
+        if (Math.hypot(dx, dy) > pool.reach(Math.atan2(dy, dx)) - 18) continue
+        rim[i] = 0
+        view.inside++
+        if (!changed || changed[i]) view.edited = true
+        if (sandAt[i] > 0.65) {
+          if (level[i] >= 3 && (!prior || Math.abs(prior[i] - luma[i]) < 0.09)) {
+            view.kept++
+            if (!active(i)) view.settled++
+          } else if (level[i] < 2) view.stale++
+        }
+        break
+      }
+    }
   }
   const cellOf = (x: number, y: number) =>
     Math.min(rows - 1, Math.max(0, Math.floor(y / 2))) * cols + Math.min(cols - 1, Math.max(0, Math.floor(x / 2)))
+  // A graded night sky can range from charcoal to black. Count only
+  // midtones between that ground and the highlights as ambiguous.
+  let darkArea = 0, greyArea = 0
+  for (const t of luma) {
+    if (t < 0.4) darkArea++
+    if (t > 0.35 && t < 0.8) greyArea++
+  }
+  const contrasting = darkArea > count * 0.55 && greyArea < count * 0.1
+  const arcs = contrasting ? readLight(luma, opening ? rim : undefined, options.seconds, active) : undefined
+  if (!opening && !carried && arcs?.marks.length) {
+    const accents = details(arcs.remaining, cols, true, active)
+    if (accents.marks.length < options.seconds * 3 && !arcs.remaining.some((lit, i) => lit && !accents.handled[i])) {
+      const ground = veil((x, y, row) => {
+        const value = luma[cellOf(x, y)]
+        return 0.35 - 0.45 * (value > 0.7 ? 0.14 : value) + 0.04 * Math.sin(x / 320 + y / 280 + row / 4)
+      })
+      const direct = [...ground, ...arcs.marks, ...order(accents.marks)]
+      if (gestures(direct).duration <= options.seconds) {
+        apply(direct)
+        return finish()
+      }
+    }
+  }
+  const importance = (least: number) => Float32Array.from(attention, v => (0.4 + 2.4 * v) / least)
   // Spend the hand's time where it changes the picture most. What one
   // stage leaves over goes to the next.
   let time = 0, allowance = 0
@@ -506,7 +207,9 @@ export function drawHand(drawing: ReturnType<typeof prepareHand>, options: HandO
     const ranked = list.map(stroke => {
       let value = 0
       for (const [j, [x, y, w = 1]] of stroke.points.entries()) {
-        const i = cellOf(x, y), d = j ? span(stroke.points[j - 1] as number[], [x, y]) : stroke.radius * w
+        const i = cellOf(x, y)
+        if (!active(i)) continue
+        const d = j ? span(stroke.points[j - 1] as number[], [x, y]) : stroke.radius * w
         value += d * stroke.radius * w * Math.min(1.5, Math.max(0, need(i))) * (0.6 + 3 * attention[i])
       }
       const cost = 0.3 + gestures([stroke]).samples.at(-1)!.t
@@ -520,41 +223,126 @@ export function drawHand(drawing: ReturnType<typeof prepareHand>, options: HandO
     }
     return kept
   }
-  // Brush sand away with the side of the hand and leave a film of it. Each
-  // grain is brushed about six times as the hand goes over it.
-  const brush = (stroke: Stroke): Stroke => {
-    let left = 0, there = 0
-    for (const [x, y] of stroke.points) {
-      const i = cellOf(x, y)
-      left += Math.min(film[i], 1)
-      there += Math.max(0.1, sandAt[i])
-    }
-    return { ...stroke, pressure: Math.max(0.12, Math.min(1, 1 - Math.min(1, left / there) ** (1 / 5.5))) }
-  }
-  // 0. Where the last picture no longer belongs, wipe the whole patch away
-  // in one movement instead of rubbing out its outline.
-  if (carried) {
-    const stale = Uint8Array.from(level, (l, i) => Number(sandAt[i] > (l <= 2 ? Math.max(1.35, depths[l] + 0.7) : l === 3 ? 2.9 : 99)))
-    const stuck = depthOf(stale), alone = depthOf(Uint8Array.from(level, l => Number(l < 3)))
-    const seed = depthOf(Uint8Array.from(stale, (s, i) => Number(!s || stuck[i] <= 5.5 && alone[i] <= 9)))
-    const near = depthOf(tidy(Uint8Array.from(stale, (s, i) => Number(!(s && seed[i] < 9))), 0))
-    const old = sandAt.reduce((sum, v) => sum + Number(v > 1.35), 0)
-    const lost = stale.reduce((sum, v) => sum + v, 0)
-    // A new place starts on clean glass.
-    if (!options.preserve && lost > 0.5 * old) {
-      apply(everywhere())
-      carried = false
-    } else apply(order(sweeps(tidy(Uint8Array.from(near, d => Number(d < 7)), 260)).map(brush)))
-  }
   // A bare tray has everything still to draw.
   const seconds = options.seconds * hands * (carried ? 1 : 1.6)
-  // 1. Throw the open tone in broad handfuls.
-  apply(throws(haze, sandAt))
+  const dark = tidy(Uint8Array.from(level, (l, i) => Number(!rim[i] && l >= 3)), 1, importance(30))
+  const pinches = details(dark, cols, false, i => active(i) && sandAt[i] < 0.25)
+  const leafy = drawing.leafy.slice()
+  if (pinches.marks.length) {
+    // Withhold the whole deposit, including its soft fringe, until the
+    // edge work is over. Otherwise it would land twice.
+    const near = blur(Float32Array.from(pinches.handled), 6)
+    for (let i = 0; i < count; i++) {
+      if (pinches.handled[i]) dark[i] = 0
+      if (near[i]) leafy[i] = 0
+    }
+  }
+  const air = depthOf(Uint8Array.from(dark, v => 1 - v))
+  const room = opening ? depthOf(Uint8Array.from(rim, (v, i) => Number(!v && !dark[i]))) : air
+  const area = dark.reduce((sum, m) => sum + m, 0) / count
+  function soften(local = false) {
+    // Interlocking shapes need a bed again. Work over the changed
+    // features first, before the blade makes the new edges.
+    const mixing = blur(Float32Array.from(sandAt, (v, i) =>
+      Number(active(i) && !rim[i] && Math.abs(v - film[i]) > 0.72)), 28, 1)
+    // A narrow, very dark line beside a new shadow may carry many
+    // grains. Only mix across it if the surrounding area is also filled.
+    const supply = blur(local ? sandAt.map(v => Math.min(2, v)) : sandAt, 24, 1)
+    const fill = local && changed && blur(Float32Array.from(sandAt, (v, i) =>
+      Number(changed[i] && dark[i] && v < 0.4)), 24, 1)
+    const patch = tidy(Uint8Array.from(mixing, (m, i) =>
+      Number(!rim[i] && active(i) && supply[i] > (local ? 0.55 : 0.4) && m > 0.31 && (!fill || fill[i] > 0.12))), 400)
+    if (!patch.some(Boolean)) return
+    const loose = hatch(patch, 44, 60, 40, 40, 700)
+    apply(loose.slice(0, 6).map(line =>
+      artist('smudge', curve(line), 94, { pressure: 0.78, speed: 1.35 })))
+  }
+  // 1. Carry the old picture forward. A newly opened pool can take
+  // the previous subject with it, but only when no feature inside the
+  // pool is meant to stay. Roll local changes into nearby shadows.
+  let swept = false
+  if (opening) {
+    let outside = 0, covered = 0, closing = 0
+    for (let i = 0; i < count; i++) {
+      if (!rim[i]) continue
+      outside++
+      if (sandAt[i] > 0.35) covered++
+      else if (prior && prior[i] > 0.65 && luma[i] < 0.4) closing++
+    }
+    const shrink = closing > 0.045 * count
+    const turns = views.map(view => ({ ...view, keep: islandOf(view.pool, dark, cols) }))
+      .filter(({ inside, kept, settled, stale, keep, edited }) => {
+        if (!carried) return true
+        if (!edited && !(shrink && views.length === 1)) return false
+        if (!keep && kept >= 0.005 * inside) return false
+        // A shared figure well outside the edit still has a soft edge
+        // and small marks. A full turn could shave those off.
+        if (!shrink && settled > Math.max(0.005 * inside, 0.2 * kept)) return false
+        return stale > 0.012 * inside || shrink || covered < 0.3 * outside
+      })
+    if (turns.length || shrink) {
+      const sample = (field: Float32Array) => (x: number, y: number) => field[cellOf(x, y)]
+      const shade = sample(luma)
+      const old = shrink && prior && views.length === 1 && findOpening(prior, cols, rows)
+      if (old) apply([closeLight(old, opening)])
+      // A wide brush may have filled the whole shadow in one visit.
+      // Only top it up if patches of bare glass still show through.
+      const supply = carried && (shrink || covered < 0.45 * outside) ? blur(sandAt, 20, 1) : undefined
+      let missing = 0
+      if (supply) for (let i = 0; i < count; i++)
+        if (rim[i] && active(i) && luma[i] < 0.48 && supply[i] < 0.36) missing++
+      const frame = !carried || missing > 0.025 * outside
+      const keep = turns.find(turn => turn.pool === opening)?.keep
+      const ground = frame ? layGround(opening, shade, keep, supply && sample(supply)) : []
+      if (prior && turns.some(view => view.keep)) soften()
+      const cuts = turns.map(({ pool, keep }) => openLight(pool, keep))
+      if (frame && views.length === 1) cuts.push(...skimBank(opening, shade))
+      apply([...ground, ...cuts])
+      swept = true
+    }
+  }
+  if (carried && !swept) {
+    // Banking only the outer part of a changing figure can leave its
+    // old eyes inside the new shadow. Fill those cuts before moving
+    // the surplus. A disappearing figure can go straight to the bank.
+    if (opening && changed?.some((v, i) => v && dark[i])) soften(true)
+    let clear = air
+    let held: Float32Array | undefined
+    if (changed && opening) {
+      // The realised silhouette may stand a few grains proud of the
+      // source. Leave the existing fringe intact outside this edit.
+      const clearance = depthOf(Uint8Array.from(sandAt, (v, i) => Number(rim[i] || v < 0.24 || active(i))))
+      held = depthOf(Uint8Array.from(sandAt, (v, i) =>
+        Number(rim[i] || v < 0.24 || active(i) && (changed[i] || !dark[i]))))
+      clear = air.map((d, i) => Math.max(0, Math.min(d, clearance[i] - 6)))
+      for (let i = 0; i < count; i++) room[i] = Math.min(room[i], clear[i])
+    }
+    const moved = transfers({ sand: sandAt, film, rim, cols, active, changed, pools: views.map(view => view.pool), clear, held })
+    apply(moved)
+    if (prior && !moved.length && !opening) soften()
+  }
+  // A broad ground can be opened in the light areas. On an isolated
+  // silhouette keep the sand within the reach of the blade instead.
+  const ground = Float32Array.from(haze, (v, i) => {
+    if (!active(i) || pinches.handled[i]) return 0
+    if (area < 0.17 || carried) return v
+    const d = air[i]
+    const dose = d ? Math.max(0, 1.08 - 0.036 * d) : level[i] === 4 ? 1.88 : 1.36
+    return Math.max(dose, v)
+  })
+  const undercoat = blur(ground, 8, 1)
+  if (!opening) apply(throws(undercoat, sandAt))
   time = gestures(strokes).samples.at(-1)?.t ?? 0
-  allowance = Math.min(time, 0.3 * seconds)
+  allowance = Math.min(time, 0.25 * seconds)
   // 2. Lay a bed wherever something dark will stand, well past its outline,
   // so nothing can be recognised in it yet. A second handful goes over the
   // deepest shadows.
+  const loosely = (test: (i: number) => boolean, radius: number) =>
+    Uint8Array.from(blur(Float32Array.from(level, (_, i) => Number(!rim[i] && !pinches.handled[i] && test(i))), radius), v => Number(v > 0.5))
+  const beds = [
+    { mask: loosely(i => level[i] >= 3 || leafy[i] > 0.2, 2), depth: 1.85, margin: 17, least: 45, share: 0.18 },
+    { mask: loosely(i => level[i] >= 4, 3), depth: 2.8, margin: 8, least: 90, share: 0.08 },
+  ]
   for (const { mask, depth, margin, least, share } of beds) {
     // Judge a shape by the sand inside it and not by the edge a finger has
     // run along, nor by thin spots, which are part of the look.
@@ -562,49 +350,156 @@ export function drawHand(drawing: ReturnType<typeof prepareHand>, options: HandO
     const short = (i: number) => inside[i] < 0.5 * depth * part[i]
     // Read whole shapes. One that was only grazed is left standing, but a
     // figure that has changed is laid and carved afresh.
-    const missing = blur(Float32Array.from(mask, (m, i) => Number(m && short(i))), 8), whole = blur(Float32Array.from(mask), 8)
+    const missing = blur(Float32Array.from(mask, (m, i) => Number(m && active(i) && short(i))), 8), whole = blur(Float32Array.from(mask), 8)
     const todo = tidy(Uint8Array.from(mask, (m, i) => Number(m && missing[i] > (attention[i] > 0.4 ? 0.25 : 0.5) * whole[i])), 1, importance(least))
     if (!todo.some(Boolean)) continue
     // What already stands in the picture keeps its detail.
     const done = depthOf(Uint8Array.from(mask, (m, i) => Number(!(carried && m && !todo[i]))))
     const near = depthOf(Uint8Array.from(todo, v => 1 - v))
-    const patch = Uint8Array.from(blur(Float32Array.from(near, (d, i) => Number(d < margin && done[i] > 4)), 7), v => Number(v > 0.45))
-    apply(order(choose(hatch(patch, 24, 23, 0, carried ? 30 : cols, 1400).map((points): Stroke => {
+    const patch = Uint8Array.from(blur(Float32Array.from(near, (d, i) => Number(!rim[i] && d < margin && done[i] > 4)), 7), v => Number(v > 0.45))
+    apply(order(choose(hatch(patch, 24, 23, 0, 32, 1400).map((points): Stroke => {
       const need = points.map(([x, y]) => Math.max(0, depth - sandAt[cellOf(x, y)]))
       return { action: 'pour', grip: 'throw', tool: 'finger', radius: 48, speed: 1.9, points,
         pressure: Math.max(0.1, Math.min(1, need.reduce((sum, v) => sum + v, 0) / points.length / 6.2)) }
     }), share, i => depth - sandAt[i])))
   }
-  // 3. Carve. One finger goes round each shape and frees its edge. Then the
-  // side of the hand gathers the bed up behind it, leaving a film of sand,
-  // until the picture is what was left standing.
+  // 3. Bank each loose layer against the nearest silhouette. Cut the
+  // remaining lights with a fingertip once the broad passes are done.
   const over = () => {
     const spill = blur(sandAt, 2, 1)
     return (i: number) => spill[i] - film[i]
   }
-  const laid = over()
-  const edges = ring.flatMap(({ points, closed }) => pieces(closed ? [...points, points[0]] : points, ([x, y]) => {
-    const i = Math.round(y) * cols + Math.round(x)
-    return laid(i) > 0.4 && attention[i] > 0.25
-  }))
-  apply(order(choose(edges.map(points => artist('carve', points.map(([x, y]) => [2 * x + 1, 2 * y + 1]), 7, { speed: 1.5, pressure: 1 })),
-    0.14, () => 1.5)))
-  for (const [share, least] of [[0.3, 50], [0.06, 30]]) {
-    const extra = over()
-    const loose = blur(Float32Array.from(level, (l, i) => Number(l <= 2 && extra(i) > (l === 2 ? 0.8 : 0.5))), 4)
-    const spare = Uint8Array.from(level, (l, i) => Number(l <= 2 && loose[i] > 0.2))
-    // A sliver beside an edge that is already clean is not worth a gesture.
-    const room = depthOf(spare)
-    const mask = tidy(flood(spare, i => room[i] > (carried ? 6 : 3.5)), 1, importance(least))
-    apply(order(choose(wind(mask, 4, brushes).map(path => brush({ action: 'lift', tool: 'finger', speed: 1.7, ...shape(path) })),
-      share, i => extra(i) * 1.4)))
+  // Work from the loose bed into the silhouette. With the blade tilted,
+  // the excess travels along the front face to the trailing corner.
+  const lights = Uint8Array.from(level, (l, i) => Number(l < 2 && !rim[i]))
+  if (opening) {
+    // The pool itself is finished, including its dark edge. Independent
+    // lights in the bank (stars, foam, reflections) still need carving.
+    const sky = Uint8Array.from(luma, v => Number(v > 0.8))
+    for (let i = 0; i < count; i++) if (rim[i] && sky[i]) lights[i] = 1
   }
+  if (arcs?.marks.length) {
+    apply(arcs.marks)
+    for (let i = 0; i < count; i++) if (arcs.handled[i]) lights[i] = 0
+  }
+  const cutsInBed = details(lights, cols, true, active)
+  for (let i = 0; i < count; i++) if (cutsInBed.handled[i]) lights[i] = 0
+  const distance = depthOf(lights)
+  const broad = flood(lights, i => distance[i] >= 25)
+  const pockets = Uint8Array.from(lights, (v, i) => Number(cutsInBed.handled[i] || v && !broad[i]))
+  const gap = blur(air, 2, 1)
+  const at = (x: number, y: number) => cellOf(x * 2 + 1, y * 2 + 1)
+  for (const [offset, share] of [[39, 0.16], [17, 0.16], [8, 0.1]]) {
+    const extra = over()
+    const field = blur(Float32Array.from(level, (l, i) =>
+      l < 3 && !rim[i] && !pockets[i] && active(i) ? Math.max(0, extra(i)) : 0), Math.round(offset * 0.65), 1)
+    const banks: Stroke[] = []
+    for (const ring of isolines(gap, offset)) {
+      if (ring.points.length < 4 * offset) continue
+      const enough = ([x, y]: [number, number]) => field[at(x, y)] > (offset > 15 ? 0.08 : 0.18)
+        && room[at(x, y)] > offset * 0.4
+      const complete = ring.closed && ring.points.filter(enough).length > 0.23 * ring.points.length
+        && (!prior || ring.points.every(([x, y]) => active(at(x, y))))
+        && (!opening || ring.points.every(([x, y]) => room[at(x, y)] > 2))
+      const cuts = complete ? [ring.points] : pieces(ring.points, enough)
+      for (const cut of cuts) {
+        if (lengthOf(cut) < 2 * offset) continue
+        const line = even({ points: cut, closed: complete }, 18).points
+        if (line.length < 4) continue
+        let side = 0
+        for (let j = 1; j < line.length; j++) {
+          const [x, y] = line[j], [a, b] = line[j - 1]
+          side += air[at(x + (y - b), y - (x - a))] - air[at(x - (y - b), y + (x - a))]
+        }
+        if (side < 0) line.reverse()
+        // Run on over the opening so the last grains can leave the
+        // blade onto the bank. Lifting at the seam leaves a dark hook.
+        if (complete) {
+          let n = 0
+          for (let i = 0; i < line.length; i++)
+            if (field[at(...line[i])] < field[at(...line[n])]) n = i
+          line.push(...line.splice(0, n))
+          line.push(...line.slice(0, Math.ceil(offset * 1.4)))
+        }
+        const skew = 0.83
+        const size = 2 * offset / (bladeThickness + (1 - bladeThickness) * Math.cos(skew))
+        const pressure = line.map(([x, y]) => {
+          const i = at(x, y)
+          const ratio = field[i] / (field[i] + film[i] + 0.001)
+          return level[i] === 0 ? 1 : Math.min(0.54, 0.6 * ratio ** 1.4)
+        })
+        // Fit the tip to the actual bend rather than assuming a straight bank.
+        const path: Point[] = line.map(([x, y], j) => {
+          const [a, b] = line[Math.max(0, j - 1)], [c, d] = line[Math.min(line.length - 1, j + 1)]
+          const angle = Math.atan2(d - b, c - a) + Math.PI / 2 + skew
+          const dx = Math.cos(angle) * (1 - bladeThickness), dy = Math.sin(angle) * (1 - bladeThickness)
+          let lo = 0, hi = size * 0.7
+          for (let m = 0; m < 7; m++) {
+            const r = (lo + hi) / 2
+            let distance = Infinity
+            for (let step = -3; step <= 3; step++) {
+              const t = step * r / 3
+              distance = Math.min(distance, room[at(x + t * dx, y + t * dy)])
+            }
+            if (distance > r * bladeThickness - 0.3) lo = r
+            else hi = r
+          }
+          return [2 * x + 1, 2 * y + 1, 2 * lo / size]
+        })
+        banks.push(artist('gather', path, size, { pressure, skew, speed: 1.6 }))
+      }
+    }
+    apply(choose(banks, share, i => field[i]))
+  }
+  const crumbs = bankSpill(sandAt, distance, cols, i => !!broad[i] && !level[i] && active(i))
+  apply(choose(crumbs, 0.04, () => 1))
+  // Follow the centre of narrow negative shapes. Trace what the
+  // illustration asks for, not the outline of each residual pile.
+  const extra = over()
+  const debris = Float32Array.from(sandAt, (v, i) =>
+    broad[i] && !level[i] && distance[i] > 3 && active(i) ? Math.min(3, v) : 0)
+  const near = blur(debris, 8, 1), wide = blur(debris, 20, 1)
+  const paths = cutsInBed.marks
+  for (const limb of limbs(lights, distance, 38)) {
+    const { points, radii } = even(limb)
+    let path: Point[] = [], radius = 0
+    const end = () => {
+      const mid = path[Math.floor(path.length / 2)]
+      const enclosed = pockets[cellOf(mid[0], mid[1])]
+      // Enter a crease at its wide end and turn the fingertip into the
+      // narrow seam. Pulling out leaves a hoop in the open part.
+      if (!enclosed && path[0][2]! < path.at(-1)![2]!) path.reverse()
+      const tapers = path.at(-1)![2]! < Math.min(30, 0.77 * radius)
+      if (radius > 3 && (enclosed || tapers || radius < 22) &&
+          (path.length >= 3 || enclosed && radius > 5)) {
+        for (const p of path) p[2] = p[2]! / radius
+        paths.push(artist('carve', path, radius, {
+          pressure: enclosed ? 1 : [0.42, 0.98, 1, 1, 1], speed: 1.55,
+        }))
+      }
+      path = []
+      radius = 0
+    }
+    for (const [j, [x, y]] of points.entries()) {
+      const i = at(x, y)
+      const need = distance[i] < 6 ? extra(i) : distance[i] < 14 ? near[i] : wide[i]
+      if (!active(i) || !pockets[i] && (distance[i] > 36 || need < 0.052 || level[i] > 0)) {
+        if (path.length) end()
+        continue
+      }
+      const r = 2 * Math.max(0.5, Math.min(distance[i] + 0.5, radii![j]))
+      path.push([2 * x + 1, 2 * y + 1, r])
+      radius = Math.max(radius, r)
+    }
+    if (path.length) end()
+  }
+  apply(order(choose(paths, 0.08, i => rim[i] ? sandAt[i] : Math.max(extra(i), near[i], wide[i]))))
   // 4. With the finger still down, cut the lights into the dark shapes.
   const runs = (list: Stroke[], test: (i: number) => boolean) => list.flatMap(({ points }) => {
     const out: Stroke[] = []
     let run: Point[] = []
     const close = () => {
-      const ring = even({ points: run.map(([x, y]) => [x, y]), closed: false, shell: 0 })
+      const ring = even({ points: run.map(([x, y]) => [x, y]), closed: false })
       if (lengthOf(ring.points) > 26) out.push({ tool: 'finger', radius: 3,
         points: ring.points.map(([x, y], i, all) => [x, y, i && i < all.length - 1 ? 1 : 0.6]) })
       run = []
@@ -616,21 +511,18 @@ export function drawHand(drawing: ReturnType<typeof prepareHand>, options: HandO
     if (run.length) close()
     return out
   })
-  if (lines) apply(order(choose(runs(lines.light, i => dense[i] > 1.6 && contour[i] > 0.2)
+  if (lines) apply(order(choose(runs(lines.light, i => active(i) && !rim[i] && dense[i] > 1.6 && contour[i] > 0.2)
     .map(line => artist('carve', line.points, 3.4, { speed: 1.4, pressure: 1 })), 0.1, i => 4 * contour[i] * (0.3 + focus[i]))))
-  // 5. Pinch in the few dark lines too thin to leave standing.
+  // 5. Pinch in small isolated details and the few dark lines too
+  // thin to leave standing.
+  apply(order(choose(pinches.marks, 0.06, i => depths[level[i]] - sandAt[i])))
   if (lines) {
-    const ink = runs(lines.dark, i => sandAt[i] < 0.8 && level[i] >= 2 && contour[i] > 0.3 && focus[i] > 0.35)
+    const ink = runs(lines.dark, i => active(i) && !rim[i] && sandAt[i] < 0.8 && level[i] >= 2 && contour[i] > 0.3 && focus[i] > 0.35)
     apply(order(choose(ink.map(line => ({ ...line, action: 'pour', grip: 'stream', pressure: 0.75, speed: 1.4 })),
       0.06, i => 4 * contour[i] * focus[i])))
   }
-  if (options.marks?.length) apply(options.marks.map(mark => ({ ...mark, material: undefined })))
-  return { strokes }
+  return finish()
 }
-
-// Clear a patch with the side of the hand.
-const sweeps = (mask: Uint8Array, radius = 19) => hatch(mask, radius, radius * 1.36, 1.2 * radius + 14)
-  .map((points): Stroke => ({ action: 'lift', tool: 'finger', radius: radius * 2, pressure: 1, speed: 1.6, points }))
 
 // Cover each patch back and forth without lifting.
 function hatch(mask: Uint8Array, radius: number, gap: number, least: number, bridge = 30, reach = Infinity): Point[][] {
@@ -692,9 +584,9 @@ function hatch(mask: Uint8Array, radius: number, gap: number, least: number, bri
 // tone below it, and a throw ends where the picture stays clear.
 function throws(haze: Float32Array, sandAt: Float32Array): Stroke[] {
   const out: Stroke[] = []
-  const radius = 84, gap = 80, step = 34
+  const radius = 116, gap = 96, step = 34
   // The arm swings from the shoulder, so every row shares one shallow arc.
-  const arc = (x: number) => 30 * Math.sin(Math.PI * x / width) - 22 * x / width
+  const arc = (x: number) => 32 * Math.sin(Math.PI * x / width) - 16
   for (let row = 0, y = gap / 3; y < height + gap / 2; y += gap, row++) {
     const samples: number[] = []
     for (let x = step / 2; x < width; x += step) {
@@ -714,12 +606,12 @@ function throws(haze: Float32Array, sandAt: Float32Array): Stroke[] {
         for (let j = from; j < to; j++) points.push([j * step + step / 2, y + arc(j * step)])
         if (from === 0) points[0][0] = 0
         if (to === samples.length) points.at(-1)![0] = width
-        const pressure = samples.slice(from, to).map(s => Math.min(1, s * 0.31))
+        const pressure = samples.slice(from, to).map(s => Math.min(1, s * gap / (radius * 4.2)))
         if (row % 2) {
           points.reverse()
           pressure.reverse()
         }
-        out.push({ ...artist('dust', points, radius, { pressure, speed: 1.9 }), grip: 'throw' })
+        out.push(artist('dust', points, radius, { pressure, speed: 1.9 }))
       }
       from = to
     }
@@ -747,27 +639,4 @@ export function split(luma: Float32Array): [number, number] {
     }
   }
   return [low, high]
-}
-
-// Visit marks nearest first, entering each from its closer end.
-function order(left: Stroke[]) {
-  const out: Stroke[] = []
-  let [x, y] = [0, 0]
-  while (left.length) {
-    let best = Infinity, index = 0, back = false
-    for (const [j, s] of left.entries()) for (const side of [0, 1]) {
-      const [u, w] = s.points[side ? s.points.length - 1 : 0]
-      const cost = Math.hypot(u - x, w - y) - s.radius * 3
-      if (cost < best) {
-        best = cost
-        index = j
-        back = !!side
-      }
-    }
-    const s = left.splice(index, 1)[0]
-    if (back) s.points.reverse()
-    out.push(s)
-    ;[x, y] = s.points.at(-1)!
-  }
-  return out
 }
