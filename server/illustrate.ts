@@ -35,7 +35,7 @@ export async function illustrate({ question, image, pictureModel = 'nano-banana-
   const { name } = pictureModels[pictureModel]
   const prompt = [
     'Produce one full-bleed landscape illustration with bold silhouettes, clear greyscale values and luminous negative space. Preserve any deliberate ambiguity or impossible scale. Leave suggestive shapes incomplete where described. No sand texture, tray, drawing tools, text, panels or borders.',
-    image ? 'Edit the previous illustration. Keep the style and recurring character features. Match retained outlines and gaps exactly in position, size and orientation, even when their meaning changes. Remove superseded details.' : '',
+    image ? 'Edit the previous illustration to match the new composition below. Keep the style and the identity of returning characters. Align only the features explicitly retained for this step. Fully redraw replaced areas, including any old outlines, shadows and highlights within them. The new description takes priority over the reference.' : '',
     question,
   ].join(' ')
   const endpoint = image ? edit : create

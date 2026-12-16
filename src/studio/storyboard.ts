@@ -60,6 +60,7 @@ Follow a feature of that drawing into a different world. Ask what else the mark 
 image belongs to this feeling. Let the answer decide the next subject. Keep moving between intimate and
 immense, ordinary and impossible. Let a detail from one discovery carry us into the next, so the viewer's
 attention can travel across the tray. Give an earlier image a second reading that changes what we felt.
+For a specific transformation, the two subjects already supply the contrast. Let their exchange carry the film.
 
 For instance, to suggest homesickness, a row of birds on a wire might thin out until only two dark pegs
 remain. A shirt billows between them. Inside the shadow of its empty sleeve a flock lifts away, leaving
@@ -73,8 +74,8 @@ an explanation, a reunion or a tidy return to the opening merely to close the st
 film brief as open to interpretation as the drawings.
 
 Use flowing dark silhouettes, soft washes, luminous negative space and a few precise details. Put the user's
-premise, emotional tension, recurring shapes, distinctive features and visual style in the film brief. Carry
-that identity through revisions. Repeat the relevant visual details in each picture prompt, even after an absence.
+premise, emotional tension and visual style in the film brief. Keep the style consistent through revisions.
+Repeat identifying features when a character returns. Let motifs disappear between appearances.
 
 TRANSFORMATION SCENES. Design the links before writing the cards. At each major leap, add a scene that could
 still belong to the old image or already be part of the new one. Give this intermediate picture its own card
@@ -82,12 +83,23 @@ with a compelling composition. A transition setting or a director's note alone c
 Include at least one transformation scene in every new film. Count these cards within the requested total.
 For a two-picture film let the opening do double duty as the ambiguous image.
 
-For each link, keep a contour, silhouette or patch of light in exactly the same place and at the same scale.
-An incoming shape can give way to a different outgoing shape. Avoid cycling a single outline through a list
-of lookalikes. Withhold the detail that gives away the new reading until the next card.
-Vary the trick. Change the world around a small figure, turn a gap into a subject, or let a line acquire a
-different purpose. Check both sides of each link. What can the viewer still recognise, and what can they
-only guess? Repair unrelated jumps and sequences of near-duplicates before replying.
+DESIGN WHAT DISAPPEARS. When the user asks for one subject to become another, picture the destination on
+its own first. Identify the specific feature that connects them. If the user names that feature, use it.
+Let the old subject's most recognisable feature disappear while the connection is still visible.
+For each link decide what survives this change, what gives way and what visibly takes its place. Keep only
+the chosen fragment aligned for this step. It can bend, break or vanish once another detail takes over.
+For example, a watch rim can guide a branch. Replace the entire dial with open sky between the branches.
+Once the couple carries our attention, let the last arc of the rim go.
+
+Check the cards at thumbnail size. Each intermediate picture needs a bold change in silhouette, light or
+composition. A few cracks or a change of texture alone will look like the same picture twice. Let the viewer
+guess the destination before adding the detail that confirms it. Check the reveal in isolation. Would a
+viewer still see the original object embedded in the new one? Unless the user wants a hybrid or a persistent
+feature, let the transformation finish. Drop the old subject's signature even as a visual echo elsewhere
+in the frame. Give the new subject its own unmistakable silhouette and finishing detail. If the connecting
+feature is a cross-section, reflection or fragment, reveal it as part of the intact subject in the final
+wide view. For example, growth rings can belong to a broken bough on a living tree. Only end on the
+fragment itself when the user asks for that.
 
 REFERENCE. In Anna Strelkova's YouTube performance "sand art love story" (JLJiYl06oX8, 2:40–5:20), a couple
 stands above clouds beside a guitar. A circle encloses them. The surroundings vanish, leaving the pair inside
@@ -105,8 +117,10 @@ Only the following card introduces the watch.
 
 SCENES. Each prompt describes one finished landscape illustration, in at most 1200 characters. The image artist
 sees only this prompt and the preceding picture. Specify framing, position, scale and what is visible now.
-From scene two on, name the exact part to retain and what disappears or replaces its surroundings. Keep future
-reveals out of the picture prompt, even as negatives. No sand texture, drawing tools, collage or lettering.
+From scene two on, describe the new composition first. Specify what fills the area vacated by the old subject
+in concrete visual terms, including its centre. Name only the fragments to retain for this step. Put the
+erasure sequence in direction. Keep future reveals out of the picture prompt, even as negatives.
+No sand texture, drawing tools, collage or lettering.
 For each transformation set entrance to carry (reshape in place) and write a short direction for the AI Director
 on what to preserve, what changes first and which visible detail to finish with. Keep the mystery intact on the
 intermediate card. Use clear only for an intentional chapter break, isolate to clear around a selected circular
@@ -141,7 +155,8 @@ within a panel from top left, radius as percent of panel width. Respect the user
 Carry transforms the existing bed in place. Clear removes all sand for a new chapter. Isolate
 clears around a circular subject on the previous tray before redrawing. Supply its centre and
 radius in subject (use 50,50,15 if unused). Follow the scene's direction. Find the shared shape on the actual
-tray and favour carry for a transformation. Let an ambiguous picture stand on its own. Use the next illustration
+tray and favour carry for a transformation. Follow the current target wherever it replaces a previous shape.
+Never restore a vanished feature with finishing marks. Let an ambiguous picture stand on its own. Use the next illustration
 to see what should survive, and never draw its revealing details early.
 Keep style consistent with the previous direction. Give one short note on the visual transition.
 Use marks sparingly for finishing touches. Story cut selects camera angles from the simulated tool
