@@ -1,5 +1,9 @@
 import { defineConfig } from '@playwright/test'
 
+// Give each worktree its own port to run suites side by side.
+const port = Number(process.env.SAND_STUDIO_TEST_PORT) || 5193
+const url = `http://127.0.0.1:${port}`
+
 export default defineConfig({
   testDir: 'tests',
   testMatch: '*.spec.ts',
@@ -7,14 +11,14 @@ export default defineConfig({
   workers: 1,
   outputDir: 'test-results/browser',
   use: {
-    baseURL: 'http://127.0.0.1:5193',
+    baseURL: url,
     channel: 'chrome',
     reducedMotion: 'reduce',
     viewport: { width: 1280, height: 820 },
   },
   webServer: {
-    command: 'npm run dev -- --port 5193 --strictPort',
-    url: 'http://127.0.0.1:5193',
+    command: `npm run dev -- --port ${port} --strictPort`,
+    url,
     // Tests use an isolated library and mock automatic Jev checks explicitly.
     env: { SAND_STUDIO_LIBRARY: 'test-results/library', SAND_STUDIO_JEV_AUTO: 'off' },
   },
