@@ -1,4 +1,7 @@
-import { createElement, type IconNode, ImagePlus, RefreshCw, SlidersHorizontal, Sparkles, Upload, X } from 'lucide'
+import { Plus, RefreshCw, SlidersHorizontal, Sparkles, Upload, X } from 'lucide'
+import { diagram } from '../ui/diagrams.ts'
+import { icon, iconButton } from '../ui/icons.ts'
+export { iconButton }
 import { fitFrame } from './imageFilm.ts'
 import { card, entrances, isTidy, moveScene, outdated, removeScene, sticky, type Board, type Note, type Scene } from './board.ts'
 
@@ -19,24 +22,6 @@ type Host = {
   // What each scene is waiting for, and its sand in the last film.
   working: (id: string) => string | undefined
   sand: (id: string) => { image: string; note: string } | undefined
-}
-
-export function icon(node: IconNode) {
-  const svg = createElement(node)
-  svg.setAttribute('aria-hidden', 'true')
-  return svg
-}
-export function iconButton(node: IconNode, label: string, className = 'icon', text = '') {
-  const button = document.createElement('button')
-  button.type = 'button'
-  button.className = className
-  if (text) button.append(icon(node), text)
-  else {
-    button.append(icon(node))
-    button.setAttribute('aria-label', label)
-  }
-  button.title = label
-  return button
 }
 
 const clampZoom = (k: number) => Math.max(0.15, Math.min(2, k))
@@ -217,12 +202,12 @@ export function boardCanvas(host: Host) {
     const prompt = document.createElement('textarea')
     prompt.rows = 4
     prompt.maxLength = 1200
-    prompt.placeholder = 'Describe the picture…'
+    prompt.placeholder = 'Describe the image…'
     const foot = document.createElement('footer')
     const state = document.createElement('small')
-    const redo = iconButton(RefreshCw, 'Make this picture again from the description', 'link', 'Redo')
+    const redo = iconButton(RefreshCw, 'Create this image again (paid, fal.ai)', 'link', 'Redo')
     redo.onclick = () => host.create(id)
-    const swap = iconButton(Upload, 'Use a picture from this computer', 'link', 'Replace')
+    const swap = iconButton(Upload, 'Use your own image', 'link', 'Replace')
     swap.onclick = () => host.upload(id)
     foot.append(state, redo, swap)
     element.append(head, picture, prompt, foot)
@@ -276,14 +261,15 @@ export function boardCanvas(host: Host) {
       element.classList.toggle('selected', host.selected() === id)
       number.textContent = String(i + 1)
       title.setAttribute('aria-label', 'Scene ' + (i + 1) + ' title')
-      prompt.setAttribute('aria-label', 'Scene ' + (i + 1) + ' picture description')
+      prompt.setAttribute('aria-label', 'Scene ' + (i + 1) + ' image description')
       if (title.value !== scene.title) title.value = scene.title
       if (prompt.value !== scene.prompt) prompt.value = scene.prompt
       const busy = host.working(id)
       const sand = host.sand(id)
       element.classList.toggle('working', !!busy)
       const old = outdated(scene)
-      state.textContent = busy ?? (old ? 'Description changed' : scene.hold ? 'Holds ' + scene.hold + 's' : '')
+      state.textContent = busy ?? (old ? 'Outdated' : scene.hold ? 'Hold ' + scene.hold + ' s' : '')
+      state.title = old && !busy ? 'The description changed after this image was made' : ''
       state.classList.toggle('attention', old && !busy)
       foot.hidden = !scene.image && !busy
       redo.hidden = !scene.image || !!busy || !scene.prompt.trim()
@@ -293,9 +279,9 @@ export function boardCanvas(host: Host) {
       painted = key
       if (scene.image) picture.replaceChildren(fitFrame(scene, 600, 408))
       else {
-        const make = iconButton(Sparkles, 'Make this picture from the description', 'bordered', 'Create picture')
+        const make = iconButton(Sparkles, 'Create from the description (paid, fal.ai)', 'bordered', 'Create image')
         make.onclick = () => host.create(id)
-        const upload = iconButton(ImagePlus, 'Use a picture from this computer', 'link', 'or use my own')
+        const upload = iconButton(Upload, 'Use your own image', 'link', 'Upload')
         upload.onclick = () => host.upload(id)
         const empty = document.createElement('div')
         empty.className = 'missing'
@@ -308,7 +294,7 @@ export function boardCanvas(host: Host) {
         still.className = 'in-sand'
         still.src = sand.image
         still.alt = 'Scene ' + (i + 1) + ' in sand'
-        still.title = 'How the engine drew it · ' + sand.note
+        still.title = 'Sand preview · ' + sand.note
         still.draggable = false
         picture.append(still)
       }
@@ -374,15 +360,16 @@ export function boardCanvas(host: Host) {
       const kind = b.entrance ?? 'auto'
       const way = document.createElement('button')
       way.className = 'way'
-      way.textContent = kind === 'auto' ? '→' : { carry: 'Carry', isolate: 'Keep part', clear: 'Clear' }[kind]
-      way.title = 'How scene ' + (i + 2) + ' arrives: ' + entrances[kind]
+      way.innerHTML = diagram(kind)
+      if (kind !== 'auto') way.append(entrances[kind])
+      way.title = 'Transition to scene ' + (i + 2) + ': ' + entrances[kind]
       way.setAttribute('aria-label', way.title)
       way.onclick = () => host.settings(b.id, true)
       const add = document.createElement('button')
       add.className = 'add'
-      add.textContent = '+'
-      add.title = 'Add a scene here'
-      add.setAttribute('aria-label', 'Add a scene after scene ' + (i + 1))
+      add.append(icon(Plus))
+      add.title = 'Insert scene'
+      add.setAttribute('aria-label', 'Insert scene after scene ' + (i + 1))
       add.onclick = () => host.insert(i + 1)
       joint.append(way, add)
       list.push(joint)

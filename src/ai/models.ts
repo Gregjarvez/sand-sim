@@ -7,7 +7,7 @@ const field = (name: string) => document.getElementById('image-' + name) as HTML
 
 // One provider and model serve the AI Director and the storyboard. These menus sit in the Photo tab.
 export const modelFields = `
-<div class="ai-pick" title="Used by AI Director and the storyboard. Model access depends on your CLI account.">
+<div class="ai-pick" title="Shared with the storyboard. Models depend on your CLI account.">
   <select id="image-provider" aria-label="AI provider">
     <option value="codex">Codex CLI</option><option value="claude">Claude Code CLI</option>
   </select>
@@ -23,6 +23,13 @@ export const chosenModel = () => ({
   provider: field('provider').value as Provider,
   model: field('model').value || undefined,
 })
+
+// Say who receives a request, beside the button that sends it.
+export const providerName = () => field('provider').value === 'claude' ? 'Claude' : 'Codex'
+export function onProvider(show: (name: string) => void) {
+  field('provider').addEventListener('change', () => show(providerName()))
+  show(providerName())
+}
 
 // The Model menu follows the AI provider. Each provider remembers its own
 // choice on this device; "CLI default" leaves the choice to the CLI.

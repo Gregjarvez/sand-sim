@@ -1,4 +1,5 @@
-import { rehearsalChecks } from '../ai/autoReview.ts'
+import { ImagePlus, Sparkles, X } from 'lucide'
+import { automaticJev, rehearsalChecks } from '../ai/autoReview.ts'
 import { examples } from './sequenceExamples.ts'
 import { requestStudio } from '../ai/client.ts'
 import { compileSequence, sequencePlan, type SequencePlan } from '../ai/sequence.ts'
@@ -7,34 +8,36 @@ import { applyContact, bareSeed } from '../sand/grains.ts'
 import { gestures } from '../tools/gesture.ts'
 import { sand, type Stroke } from '../sand/sand.ts'
 import { warmLight } from '../sand/backlight.ts'
-import { chosenModel, modelPair } from '../ai/models.ts'
+import { chosenModel, modelPair, onProvider } from '../ai/models.ts'
+import { choice } from '../ui/choice.ts'
+import { icon, relabel } from '../ui/icons.ts'
 
 export const sequencePanel = `
   <div id="ai-artist">
     <fieldset id="artist-fields">
-      <div class="field"><label for="artist-example">AI examples</label>
-        <select id="artist-example"><option value="">Preview locally…</option></select>
+      <textarea id="artist-idea" rows="3" maxlength="1200" aria-label="Idea" placeholder="A drop of water becomes a string, then a bird…"></textarea>
+      <div class="row">
+        <button class="bordered" id="artist-upload" title="Add up to 4 images"></button>
+        <button class="bordered" id="artist-clear" title="Remove images" aria-label="Remove images" hidden></button>
+        <input type="file" id="artist-files" accept="image/*" multiple hidden>
+        <div class="spacer"></div>
+        <select id="artist-example" aria-label="Example"><option value="">Load an example…</option></select>
       </div>
-      <p class="note">Describe a transformation or give the artist up to four images to connect.</p>
+      <img id="artist-sheet" alt="Reference images in scene order" hidden>
       <div class="field"><label for="artist-style">Approach</label>
         <select id="artist-style"><option>Conceptual</option><option>Abstract</option></select>
       </div>
-      <textarea id="artist-idea" rows="3" maxlength="1200" aria-label="Composition idea" placeholder="A drop of water becomes a vibrating string, then a bird taking flight…"></textarea>
-      <div class="row">
-        <button class="link" id="artist-upload">Add references</button>
-        <button class="link" id="artist-clear" hidden>Clear</button>
-        <input type="file" id="artist-files" accept="image/*" multiple hidden>
-      </div>
-      <img id="artist-sheet" alt="Reference images in scene order" hidden>
       ${modelPair}
-      <p class="note">Generate sends your idea and the reference sheet to the selected provider. When enabled, Jev checks each sand preview and the Director reviews flags.</p>
-      <button id="artist-generate" class="primary">Generate composition</button>
+      <button id="artist-generate" class="primary"></button>
+      <p class="note"><span id="artist-sends"></span><span id="artist-jev" hidden> Jev sends each sand preview to TypeSafe, which may use credits.</span></p>
     </fieldset>
-    <button class="wide" id="artist-cancel" hidden>Cancel</button>
+    <button class="wide bordered" id="artist-cancel" hidden>Cancel</button>
     <p id="artist-status" role="status" class="note"></p>
     <div id="artist-preview"></div>
-    <button class="primary" id="artist-apply" hidden>Save and draw</button>
-    <p class="note" id="artist-warning" hidden>Saves to your compositions and draws it on the lightbox, in 16:9 with the pivot arm. Undo restores your last drawing.</p>
+    <div id="artist-foot" hidden>
+      <p class="note" id="artist-warning">Opens in 16:9 with the pivot arm. Undo restores your drawing.</p>
+      <button class="primary" id="artist-apply">Save and open</button>
+    </div>
   </div>`
 
 async function sheet(files: File[]) {
@@ -108,12 +111,18 @@ export function sequenceEditor(apply: (marks: Stroke[], title: string, still?: H
   const status = get<HTMLElement>('status')
   const example = get<HTMLSelectElement>('example')
   examples.forEach((plan, index) => example.add(new Option(plan.title, String(index))))
+  relabel(get('upload'), ImagePlus, 'References')
+  get('clear').append(icon(X))
+  relabel(get('generate'), Sparkles, 'Generate')
+  choice(style)
+  onProvider(name => { get('sends').textContent = 'Sends your idea and references to ' + name + '.' })
+  void automaticJev(AbortSignal.timeout(3000)).then(on => { get('jev').hidden = !on })
   let count = 0
   let pending: AbortController | undefined
   let proposal: { strokes: Stroke[]; title: string } | undefined
   function clear() {
     proposal = undefined
-    get('warning').hidden = get('apply').hidden = true
+    get('foot').hidden = true
     get('preview').replaceChildren()
     status.textContent = ''
   }
@@ -124,7 +133,7 @@ export function sequenceEditor(apply: (marks: Stroke[], title: string, still?: H
     count = 0
     image.removeAttribute('src')
     image.hidden = get('clear').hidden = true
-    get('upload').textContent = 'Add references'
+    relabel(get('upload'), ImagePlus, 'References')
   }
   get('clear').onclick = clearReferences
   files.onchange = async () => {
@@ -133,7 +142,7 @@ export function sequenceEditor(apply: (marks: Stroke[], title: string, still?: H
     if (!selected.length) return
     clearReferences()
     if (selected.length > 4) {
-      status.textContent = 'Choose up to four images.'
+      status.textContent = 'Choose up to 4 images.'
       return
     }
     fields.disabled = true
@@ -141,9 +150,9 @@ export function sequenceEditor(apply: (marks: Stroke[], title: string, still?: H
       image.src = await sheet(selected)
       count = selected.length
       image.hidden = get('clear').hidden = false
-      get('upload').textContent = 'Replace references'
+      relabel(get('upload'), ImagePlus, 'References · ' + count)
     } catch {
-      status.textContent = 'Could not read a reference. Try a JPEG or PNG.'
+      status.textContent = 'Could not read an image. Try a JPEG or PNG.'
     } finally {
       fields.disabled = false
     }
@@ -156,7 +165,7 @@ export function sequenceEditor(apply: (marks: Stroke[], title: string, still?: H
   get('generate').onclick = () => void rehearse()
   async function rehearse(sample?: SequencePlan) {
     if (!sample && !idea.value.trim() && !count) {
-      status.textContent = 'Enter an idea or add references first.'
+      status.textContent = 'Add an idea or references first.'
       idea.focus()
       return
     }
@@ -165,7 +174,7 @@ export function sequenceEditor(apply: (marks: Stroke[], title: string, still?: H
     const { signal } = pending
     fields.disabled = true
     get('cancel').hidden = false
-    status.textContent = sample ? 'Preparing the example…' : 'Finding a shared shape and planning the gestures…'
+    status.textContent = sample ? 'Loading example…' : 'Planning…'
     try {
       const answer = sample ?? await requestStudio({
         intent: 'compose', ...chosenModel(),
@@ -175,8 +184,8 @@ export function sequenceEditor(apply: (marks: Stroke[], title: string, still?: H
           count ? count + ' reference images in reading order.' : '', idea.value.trim()].join(' '),
       }, signal)
       const result = sequencePlan.safeParse(answer)
-      if (!result.success) throw Error('Invalid composition. Try a shorter idea.')
-      status.textContent = 'Simulating the scene transitions…'
+      if (!result.success) throw Error('That plan did not work. Try a shorter idea.')
+      status.textContent = 'Simulating the sand…'
       const strokes = compileSequence(result.data)
       const check = sample ? undefined : await rehearsalChecks(signal, (index, stage) => {
         status.textContent = stage + ' · Scene ' + (index + 1)
@@ -186,10 +195,10 @@ export function sequenceEditor(apply: (marks: Stroke[], title: string, still?: H
       proposal = { strokes, title: result.data.title }
       status.textContent = result.data.title + ' · ' + result.data.scenes.length + ' scenes · ' + strokes.length + ' gestures'
       get('preview').replaceChildren(cards)
-      get('warning').hidden = get('apply').hidden = false
+      get('foot').hidden = false
       status.scrollIntoView({ block: 'nearest' })
     } catch (error) {
-      status.textContent = signal.aborted ? 'Cancelled. Your film is unchanged.' : (error as Error).message
+      status.textContent = signal.aborted ? 'Cancelled' : (error as Error).message
     } finally {
       pending = undefined
       fields.disabled = false

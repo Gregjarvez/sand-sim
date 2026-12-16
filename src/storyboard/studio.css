@@ -63,8 +63,9 @@
   display: block;
   width: 100%;
   border-radius: 8px;
-  margin: 10px 0 6px;
 }
-#artist-preview figure { margin: 14px 0; font-size: 12px; }
-#artist-preview figcaption { margin-top: 4px; line-height: 1.45; color: var(--soft); }
-#artist-status:empty { display: none; }
+#artist-preview { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+#artist-preview:empty, #artist-status:empty { display: none; }
+#artist-preview figure { margin: 0; font-size: 12px; }
+#artist-preview canvas { margin-bottom: 6px; }
+#artist-preview figcaption { margin-top: 2px; line-height: 1.45; color: var(--soft); }

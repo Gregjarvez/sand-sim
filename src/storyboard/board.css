@@ -248,7 +248,10 @@
 }
 #storyboard .joint .way { color: var(--soft); background: var(--bg); border: 1px solid var(--line-strong); border-radius: 99px; }
 #storyboard .joint .way:hover { color: var(--accent-text); border-color: var(--accent); }
-#storyboard .joint .add { width: 24px; padding: 0; font-size: 15px; color: var(--accent-ink); background: var(--accent); border-radius: 99px; opacity: 0; }
+#storyboard .joint .way { gap: 5px; }
+.joint .way .diagram { width: 16px; height: 16px; }
+.joint .add svg { width: 14px; height: 14px; stroke-width: 2.4; }
+#storyboard .joint .add { width: 24px; padding: 0; color: var(--accent-ink); background: var(--accent); border-radius: 99px; opacity: 0; }
 .joint:is(:hover, :focus-within) .add { opacity: 1; }
 .joint.end { width: 4px; height: 120px; margin-top: -60px; border-radius: 4px; pointer-events: none; }
 .joint.end.over { background: var(--accent); }
@@ -358,10 +361,29 @@
 #storyboard .danger { color: var(--danger); }
 
 /* Stylised strokes */
-#strokes-dialog #ai-artist { padding: 0 20px 20px; }
-#strokes-dialog .note { margin-top: 8px; font-size: 12px; line-height: 1.5; color: var(--muted); }
-#strokes-dialog textarea { margin: 10px 0; }
-#strokes-dialog .primary { width: 100%; min-height: 36px; margin-top: 10px; }
+#strokes-dialog { width: min(600px, 94vw); }
+#strokes-dialog #ai-artist { display: grid; gap: 12px; padding: 0 20px 16px; }
+#artist-fields { display: grid; gap: 12px; }
+#strokes-dialog .field { min-height: 32px; margin: 0; }
+#strokes-dialog .note { margin: 0; font-size: 12px; line-height: 1.5; color: var(--muted); }
+#strokes-dialog .row { gap: 8px; }
+#strokes-dialog .bordered svg, #strokes-dialog .primary svg { width: 15px; height: 15px; }
+#strokes-dialog #artist-clear { width: 34px; min-height: 34px; padding: 0; }
+#strokes-dialog #artist-generate { width: 100%; min-height: 36px; }
+/* Saving stays in reach however many scenes the preview holds. */
+#artist-foot {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0 -20px -16px;
+  padding: 12px 20px;
+  background: var(--panel);
+  border-top: 1px solid var(--line);
+}
+#artist-foot .note { flex: 1; }
+#artist-foot .primary { flex: none; min-height: 36px; }
 
 @media (max-width: 1000px) {
   #board-tools button { padding: 0 7px; }

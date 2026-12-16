@@ -34,7 +34,7 @@ type Stored = Omit<Document, 'scenes'> & { scenes: Omit<Scene, 'image'>[] }
 
 // The Node server keeps the library as files and serves the pictures.
 const root = '/api/compositions'
-export const unreachable = 'The library did not answer. Check that Sand Studio is still running.'
+export const unreachable = 'The library is not answering. Check that npm run dev is still running.'
 async function call(path: string, method = 'GET', body?: string | Blob) {
   const response = await fetch(root + path, {
     method, body,
