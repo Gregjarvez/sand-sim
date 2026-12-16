@@ -145,15 +145,15 @@ test('Mica corrects the approach in air and stays in frame as the petals acceler
 test('Mica and the hopper have separate silhouettes in automatic close-ups on both heads', async () => {
   const { pattern, firstDrawing } = await import('../src/lightbox/patterns.ts')
   const { aim, inFrame, visorInFrame } = await import('../src/lightbox/camera.ts')
-  const { hopperReach } = await import('../src/lightbox/dispenser.ts')
+  const { hopperAt } = await import('../src/lightbox/hopper.ts')
   const { PerspectiveCamera } = await import('three')
   const camera = new PerspectiveCamera()
-  for (const head of ['sleeve', 'wheel']) {
+  for (const elbow of ['right', 'left']) for (const head of ['sleeve', 'wheel']) {
     const motion = gestures(pattern(firstDrawing))
     const rack = schedule(motion.samples, head, pourHeight)
     const clock = timeline(motion, false, true, 1, rack)
-    const path = pivotPath(motion.samples, clock, { head, scout: true, elbow: 'right', clearance: 14 })
-    const take = framing(path, clock, 'story', 'right', 'still', clock.duration)
+    const path = pivotPath(motion.samples, clock, { head, scout: true, elbow, clearance: 14 })
+    const take = framing(path, clock, 'story', elbow, 'still', clock.duration)
     const scout = scoutPerformance(path, clock)
     const portraits = take.shots.filter(s => s.name === 'Mica')
     assert.equal(portraits.length, 2)
@@ -162,11 +162,9 @@ test('Mica and the hopper have separate silhouettes in automatic close-ups on bo
         const t = shot.start + (shot.end - shot.start) * i / 30
         const p = path.pose(t * clock.duration)
         aim(camera, take(t))
-        const wheel = head === 'wheel'
         p.scout = scout.at(t * clock.duration)
         const face = visorInFrame(camera, p)
-        const x = p.x + (wheel ? hopperReach : -hopperReach)
-        const y = p.y + (wheel ? 0 : 17)
+        const { x, y } = hopperAt(p, head)
         const z = p.z - Math.min(20, p.z + p.compression) + 232
         for (let j = 0; j < 24; j++) {
           const a = j * Math.PI / 12
