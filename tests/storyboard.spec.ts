@@ -439,3 +439,70 @@ test('a save that fails says so and goes through when the server is back', async
   await page.reload()
   await expect(page.locator('#board-title')).toHaveValue('Kept')
 })
+
+test('rehearsal automatically checks the simulated tray and refers only flagged scenes', async ({ page }) => {
+  await page.route('**/api/studio/jev/status', route => route.fulfill({ json: { automatic: true } }))
+  const frames: string[] = []
+  const reviews: string[] = []
+  await page.route('**/api/studio/jev', async route => {
+    const q = route.request().postDataJSON()
+    expect(q.kind).toBe('scene')
+    expect(q.required).toBe(frames.length ? 'A sign pointing left' : 'A sign pointing right')
+    frames.push(q.image)
+    return route.fulfill({ json: { kind: 'scene', subject: frames.length === 1 ? 0.91 : 0.35 } })
+  })
+  await page.route('**/api/studio', route => {
+    const q = route.request().postDataJSON()
+    expect(q.attachment).toBe('review')
+    expect(q.frameOnly).toBe(true)
+    reviews.push(q.image)
+    return route.fulfill({ json: { message: 'Check the left edge.' } })
+  })
+  const originals = await open(page, 2)
+  await page.getByLabel('Scene 1 picture description').fill('A sign pointing right')
+  await page.getByLabel('Scene 2 picture description').fill('A sign pointing left')
+  await next(page).click()
+  await expect(page.locator('#storyboard')).toBeHidden({ timeout: 45000 })
+  expect(frames).toHaveLength(2)
+  expect(frames[0]).not.toBe(frames[1])
+  expect(frames.some(frame => originals.includes(frame))).toBe(false)
+  expect(reviews).toEqual([frames[1]])
+  await page.locator('#scenes-board').click()
+  await expect(page.locator('.in-sand').first()).toHaveAttribute('title', /Jev passed/)
+  await expect(page.locator('.in-sand').last()).toHaveAttribute('title', /Jev flagged.*Check the left edge/)
+  await next(page).click()
+  await expect(page.locator('#storyboard')).toBeHidden()
+  expect(frames).toHaveLength(2)
+})
+
+test('a Jev outage leaves the rehearsal usable and does not send frames to the Director', async ({ page }) => {
+  await page.route('**/api/studio/jev/status', route => route.fulfill({ json: { automatic: true } }))
+  let calls = 0, reviews = 0
+  await page.route('**/api/studio/jev', route => {
+    calls++
+    return route.fulfill({ status: 502, json: { error: 'Jev unavailable' } })
+  })
+  await page.route('**/api/studio', route => { reviews++; return route.abort() })
+  await open(page, 2)
+  await next(page).click()
+  await expect(page.locator('#storyboard')).toBeHidden({ timeout: 45000 })
+  await expect(page.locator('#scene-list button')).toHaveCount(2)
+  expect(calls).toBe(1)
+  expect(reviews).toBe(0)
+})
+
+test('a missing Director leaves the Jev flag visible and the rest of rehearsal continues', async ({ page }) => {
+  await page.route('**/api/studio/jev/status', route => route.fulfill({ json: { automatic: true } }))
+  let count = 0
+  await page.route('**/api/studio/jev', route => {
+    expect(route.request().postDataJSON().required).toBe('A clearly recognisable subject in sand')
+    return route.fulfill({ json: { kind: 'scene', subject: ++count === 1 ? 0.1 : 0.9 } })
+  })
+  await page.route('**/api/studio', route => route.fulfill({ status: 502, json: { error: 'Offline' } }))
+  await open(page, 2)
+  await next(page).click()
+  await expect(page.locator('#storyboard')).toBeHidden({ timeout: 45000 })
+  await page.locator('#scenes-board').click()
+  await expect(page.locator('.in-sand').first()).toHaveAttribute('title', /Jev flagged.*Second opinion unavailable/)
+  await expect(page.locator('.in-sand').last()).toHaveAttribute('title', /Jev passed/)
+})

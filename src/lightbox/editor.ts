@@ -16,6 +16,7 @@ import { validBeats } from './acting.ts'
 import { storyTime, type StoryTime } from './storyTime.ts'
 import { storyEditor } from './storyEditor.ts'
 import { generationScene } from '../studio/generation.ts'
+import { sceneDescription, type SceneTarget } from '../studio/vision.ts'
 import type { Box } from '../studio/timeline.ts'
 import { reviewTimeline } from './filmReview.ts'
 import { checks, contactSheet, manifest, moments, proposalLines, type Film, type Frame } from '../studio/review.ts'
@@ -2155,7 +2156,19 @@ button('film-review').onclick = async () => {
   const { format, film, measure } = reviewSource()
   button('film-review').disabled = true
   try {
-    const time = await reviewTimeline({ film, format, measure, setup: settings(), strokes, timing, art, playhead })
+    const targets: SceneTarget[] = art.scenes.map(({ title, reveal, from, brief }) => ({
+      title, time: screenTime(reveal), revealStart: screenTime(from), required: sceneDescription(brief?.required ?? title), unwanted: brief?.unwanted ?? '',
+    }))
+    if (!targets.length) {
+      const title = drawingTitle()
+      targets.push({
+        title, time: Math.max(0, film.runtime - 0.05), revealStart: film.reveal,
+        required: study === 'crescent' ? 'A crescent moon with two stars' : sceneDescription(recipe || study ? title : ''),
+        unwanted: 'A drawing tool covering the artwork',
+        outline: study === 'crescent' ? 'A crescent moon without stars' : undefined,
+      })
+    }
+    const time = await reviewTimeline({ film, targets, format, measure, setup: settings(), strokes, timing, art, playhead })
     if (time !== undefined) seekScreen(time)
   } finally {
     button('film-review').disabled = false

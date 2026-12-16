@@ -1,3 +1,6 @@
+import { blindTimes, type SceneTarget } from '../studio/vision.ts'
+import { automaticJev } from '../studio/autoReview.ts'
+import { visionReview } from './visionReview.ts'
 import type { Film } from '../studio/review.ts'
 import { contrast, diagnose, difference, luma, reviewPlan, type Finding, type Measurement } from '../studio/timeline.ts'
 import { crop, formats, type Format } from './delivery.ts'
@@ -9,6 +12,7 @@ import './filmReview.css'
 type Player = Awaited<ReturnType<typeof replay>>
 type Source = {
   film: Film
+  targets: SceneTarget[]
   format: Format
   setup: FilmSettings
   strokes: Stroke[]
@@ -22,7 +26,7 @@ const get = <T extends HTMLElement = HTMLElement>(id: string) => document.getEle
 const sec = (t: number) => t.toFixed(2) + 's'
 
 // Use a private replay so scanning, scrubbing and looping never move the editor.
-export async function reviewTimeline({ film, format, setup, strokes, timing, art, playhead, measure }: Source) {
+export async function reviewTimeline({ film, targets, format, setup, strokes, timing, art, playhead, measure }: Source) {
   const dialog = document.getElementById('review-timeline') as HTMLDialogElement
   const status = get('status'), workspace = get('workspace')
   const movie = get<HTMLCanvasElement>('movie'), ctx = movie.getContext('2d')!
@@ -44,8 +48,10 @@ export async function reviewTimeline({ film, format, setup, strokes, timing, art
   })
   get('close').addEventListener('click', () => dialog.close(), { signal })
   workspace.hidden = true
+  get('auto-status').textContent = ''
   status.textContent = 'Preparing frames…'
   dialog.showModal()
+  const automatic = automaticJev(signal)
   try {
     player = await replay(source, 0, art.backend)
     if (signal.aborted) return
@@ -63,7 +69,18 @@ export async function reviewTimeline({ film, format, setup, strokes, timing, art
     const width = thumb.width = Math.round(movie.width * 0.3), height = thumb.height = Math.round(movie.height * 0.3)
     const c = thumb.getContext('2d', { willReadFrequently: true })!
     const keyframes = new Set(Array.from({ length: 12 }, (_, i) => (i + 0.5) * film.runtime / 12))
-    const frames = [...new Set([...plan.times, ...keyframes])].sort((a, b) => a - b)
+    // Encode the clean delivery frames during the existing forward scan.
+    // Background checks never touch playback, the playhead or measurements.
+    const images = new Map<number, string>()
+    const scan = await automatic
+    const cues = new Set(scan ? [...blindTimes(film, targets), ...targets.filter(t => t.required.trim()).map(t => t.time)] : [])
+    const jpeg = () => {
+      for (const quality of [0.9, 0.8, 0.65]) {
+        const image = movie.toDataURL('image/jpeg', quality)
+        if (image.length <= 900000) return image
+      }
+    }
+    const frames = [...new Set([...plan.times, ...keyframes, ...cues])].sort((a, b) => a - b)
     const checks = new Set(plan.times)
     const thumbs = get('thumbs')
     thumbs.replaceChildren()
@@ -75,6 +92,10 @@ export async function reviewTimeline({ film, format, setup, strokes, timing, art
     for (const [i, t] of frames.entries()) {
       if (signal.aborted || !dialog.open) return
       render(t)
+      if (cues.has(t)) {
+        const image = jpeg()
+        if (image) images.set(t, image)
+      }
       c.drawImage(movie, 0, 0, width, height)
       if (keyframes.has(t)) {
         const cell = document.createElement('canvas')
@@ -122,6 +143,7 @@ export async function reviewTimeline({ film, format, setup, strokes, timing, art
         ctx.lineWidth = 3
         ctx.strokeRect(movie.width * x, movie.height * y, movie.width * (right - x), movie.height * (bottom - y))
       }
+      vision.sync()
       seek.value = String(time)
       get('cursor').style.left = pos(time)
       get('clock').textContent = sec(time) + ' / ' + sec(film.runtime)
@@ -222,17 +244,32 @@ export async function reviewTimeline({ film, format, setup, strokes, timing, art
       jump = time
       dialog.close()
     })
+    const vision = visionReview(film, targets, signal, {
+      current: () => time,
+      move,
+      capture(t) {
+        outline = false
+        areaButton.setAttribute('aria-pressed', 'false')
+        areaButton.textContent = 'Show measured area'
+        move(t)
+        // Capture the delivery crop without measurement overlays or editor labels.
+        const image = jpeg()
+        if (!image) throw Error('This frame is too large for review.')
+        return image
+      },
+    })
     seek.max = String(film.runtime)
     seek.addEventListener('input', () => move(seek.valueAsNumber), { signal })
     dialog.addEventListener('keydown', e => {
+      if (e.target instanceof HTMLElement && e.target.closest('#timeline-vision, #timeline-tabs')) return
       if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') move(time + (e.key === 'ArrowLeft' ? -1 : 1) * (e.shiftKey ? 1 : 1 / 30))
       else if (e.key === 'Home' || e.key === 'End') move(e.key === 'Home' ? 0 : film.runtime)
-      else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      else if (vision.local() && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
         const direction = e.key === 'ArrowDown' ? 1 : -1
         const at = active ? rows.indexOf(active) : direction === 1 ? -1 : 0
         inspect(rows[(at + direction + rows.length) % rows.length])
       }
-      else if (e.key === 'l' && active) play(true)
+      else if (vision.local() && e.key === 'l' && active) play(true)
       else if (e.key === ' ' && !(e.target instanceof HTMLButtonElement)) play()
       else return
       e.preventDefault()
@@ -241,6 +278,7 @@ export async function reviewTimeline({ film, format, setup, strokes, timing, art
     paint(playhead)
     workspace.hidden = false
     seek.focus()
+    if (scan) vision.scan(images)
     await closed
     return jump
   } catch (error) {
@@ -249,6 +287,6 @@ export async function reviewTimeline({ film, format, setup, strokes, timing, art
   } finally {
     player?.dispose()
     source.width = movie.width = 0
-    for (const id of ['thumbs', 'pins', 'moments', 'evidence']) get(id).replaceChildren()
+    for (const id of ['thumbs', 'pins', 'moments', 'evidence', 'vision']) get(id).replaceChildren()
   }
 }

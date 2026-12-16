@@ -32,6 +32,14 @@ test('the local AI examples preview without a request, apply as one edit and res
 })
 
 test('prompt, reference sheet, invalid replies and cancellation leave the open film intact until apply', async ({ page }) => {
+  const previews: string[] = []
+  await page.route('**/api/studio/jev/status', route => route.fulfill({ json: { automatic: true } }))
+  await page.route('**/api/studio/jev', route => {
+    const q = route.request().postDataJSON()
+    expect(q.kind).toBe('scene')
+    previews.push(q.required)
+    return route.fulfill({ json: { kind: 'scene', subject: 0.92 } })
+  })
   const jobs: {question: string, attachment: string, image?: string, intent: string}[] = []
   await page.route('**/api/studio', async route => {
     jobs.push(route.request().postDataJSON())
@@ -58,6 +66,8 @@ test('prompt, reference sheet, invalid replies and cancellation leave the open f
   await expect(page.locator('#artist-sheet')).toBeVisible()
   await generate.click()
   await expect(page.locator('#artist-apply')).toBeVisible({ timeout: 15000 })
+  expect(previews).toEqual(examples[0].scenes.map(s => s.meaning))
+  await expect(page.locator('#artist-preview figcaption').first()).toContainText('Jev passed')
   expect(jobs[1].intent).toBe('compose')
   expect(jobs[1].attachment).toBe('photo')
   expect(jobs[1].image).toMatch(/^data:image\/jpeg;base64,/)

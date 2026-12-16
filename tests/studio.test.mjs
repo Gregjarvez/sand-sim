@@ -332,6 +332,23 @@ test('camera inserts keep existing acting beats at their original times without 
   }), [10, 40, 80])
 })
 
+test('a single-frame second opinion can only return a short message', async () => {
+  const frame = { ...request, provider: 'codex', attachment: 'review', frameOnly: true,
+    scene: JSON.stringify({ review: { required: 'Owl' } }) }
+  assert.ok(brief.safeParse(frame).success)
+  assert.ok(!brief.safeParse({ ...frame, intent: 'generate', attachment: 'photo' }).success)
+  const model = cliModel('codex', async (_, args, directory, input) => {
+    assert.match(input, /single rendered sand drawing/)
+    assert.match(input, /Owl/)
+    assert.doesNotMatch(input, /contact sheet/)
+    const schema = JSON.parse(await readFile(directory + '/answer.json'))
+    assert.deepEqual(Object.keys(schema.properties), ['message'])
+    await writeFile(directory + '/result.json', JSON.stringify({ message: 'I see an owl.' }))
+    return ''
+  })
+  assert.deepEqual(await consult(frame, new AbortController().signal, model), { message: 'I see an owl.' })
+})
+
 test('a review asks for a verdict on the rushes and can never replace the drawing', async () => {
   const verdict = { ...reply, verdict: 'revise', notes: [{ frame: 3, note: 'Mica is too small.' }],
     artist: { palette: 'mono', detail: 50, contrast: 100, texture: 50, relief: 0, passes: 1, regions: [] },

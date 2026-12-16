@@ -184,7 +184,7 @@ export function storyboard(lightbox: Lightbox) {
       : step === 'open' ? 'Open film' : film ? 'Draw again in sand' : 'Draw in sand'
     button.title = step === 'create' ? 'Uses ' + pictureModels[pictureModel(artist.value)].name + ' on your paid fal.ai account'
       : step === 'open' ? 'Put this film on the table on the lightbox'
-        : ready ? 'Feed the pictures to the sand engine and save the film' : 'Add at least two scenes with pictures'
+        : ready ? 'Draw and save the film. When configured, Jev checks rendered scenes and sends flags to the Director.' : 'Add at least two scenes with pictures'
     button.disabled = !!job || step === 'draw' && !ready
     artist.disabled = !!job
     const older = get('board-open-film')
@@ -358,9 +358,9 @@ export function storyboard(lightbox: Lightbox) {
     for (const scene of scenes) working.set(scene.id, 'Waiting…')
     const plan = await planFilm(snapshot.title, scenes, {
       method: method.value as Rehearsal['method'], brief: snapshot.idea, directions, length: seconds,
-      progress(i) {
-        working.set(scenes[i].id, 'Planning the sand…')
-        say('Planning the sand for scene ' + (i + 1) + ' of ' + scenes.length + '…')
+      progress(i, stage = 'Planning the sand') {
+        working.set(scenes[i].id, stage + '…')
+        say(stage + ' · Scene ' + (i + 1) + ' of ' + scenes.length + '…')
         render()
       },
       reveal(i, canvas, note) {
@@ -391,7 +391,7 @@ export function storyboard(lightbox: Lightbox) {
   function openFilm() {
     if (!film || !id) return
     const { holds } = film
-    const parts = current() ? board.scenes.map((s, i) => ({ title: s.title || 'Scene ' + (i + 1), hold: s.hold ?? holds?.[i] ?? 3 })) : []
+    const parts = current() ? board.scenes.map((s, i) => ({ prompt: s.prompt, title: s.title || 'Scene ' + (i + 1), hold: s.hold ?? holds?.[i] ?? 3 })) : []
     const strokes = labelFilm(film.strokes, id, board.title, parts)
     leave()
     lightbox.draw({ ...film, strokes })
@@ -553,6 +553,9 @@ export function storyboard(lightbox: Lightbox) {
     if (!scene) return
     const i = board.scenes.indexOf(scene)
     const before = board.scenes[i - 1]
+    const review = get('scene-rehearsal')
+    review.textContent = sand[scene.id]?.note ?? ''
+    review.hidden = !review.textContent || working.has(scene.id)
     get('scene-heading').textContent = 'Scene ' + (i + 1) + ' of ' + board.scenes.length
     get('scene-earlier').disabled = !i
     get('scene-later').disabled = i === board.scenes.length - 1

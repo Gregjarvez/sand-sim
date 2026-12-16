@@ -1,3 +1,4 @@
+import { rehearsalChecks } from './autoReview.ts'
 import { extendEdges } from '../lightbox/edges.ts'
 import { aiCols, aiRows } from '../lightbox/photo.ts'
 import type { PhotoReply } from '../lightbox/photo.worker.ts'
@@ -57,7 +58,7 @@ export type Rehearsal = {
   // Seconds the arm may spend on each scene.
   length: number
   directions: Map<number, { key: string; plan: SceneDirection; marks: Stroke[] }>
-  progress: (index: number) => void
+  progress: (index: number, stage?: string) => void
   // The finished sand of each scene, once its strokes are planned.
   reveal: (index: number, sand: HTMLCanvasElement, note: string) => void
 }
@@ -107,6 +108,7 @@ export async function planFilm(title: string, frames: Frame[], job: Rehearsal, s
   let tray: HTMLCanvasElement | undefined
   let previous: Pick<SceneDirection, 'hold' | 'transition' | 'note' | 'shots'> | undefined
   try {
+    const check = await rehearsalChecks(signal, job.progress)
     for (const [index, frame] of frames.entries()) {
       signal.throwIfAborted()
       job.progress(index)
@@ -162,11 +164,14 @@ export async function planFilm(title: string, frames: Frame[], job: Rehearsal, s
       if (!batch.length) throw Error('No new marks for scene ' + (index + 1) + '. Try a different image or crop.')
       holds.push(plan?.hold ?? 3)
       const hold = frame.hold ?? holds[index]
-      strokes = finishScene(strokes.concat(batch), frame.title || 'Scene ' + (index + 1), hold, strokes.length + batch.length - 1, title)
+      strokes = finishScene(strokes.concat(batch), frame.title || 'Scene ' + (index + 1), hold, strokes.length + batch.length - 1, title,
+        frame.prompt.trim() ? { required: frame.prompt.trim() } : undefined)
       tray = await rehearse(bed, batch, signal)
       signal.throwIfAborted()
       previous = plan && { transition: entrance, hold, note: plan.note, shots: plan.shots }
-      const note = [index ? entrance : 'Opening', hold + 's hold', plan?.note].filter(Boolean).join(' · ')
+      const review = await check?.(index, tray, frame.prompt.trim() || frame.title)
+      signal.throwIfAborted()
+      const note = [index ? entrance : 'Opening', hold + 's hold', plan?.note, review].filter(Boolean).join(' · ')
       job.reveal(index, tray, note)
     }
     return { strokes, shots, holds }
