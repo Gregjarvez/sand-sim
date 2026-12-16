@@ -264,6 +264,8 @@ Light passes through the full column of sand above each point on the glass. The 
 
 If hardware WebGPU is unavailable, Lightbox opens in **2D**. You can also [open the 2D version](http://127.0.0.1:5180/?physics=2d) to compare. It uses planar grain motion for drawing and approximates banks with local crowding. WebGL 2 accelerates the backlighting when available, with a Canvas fallback. Both modes use the same saved strokes and starting pour. The resulting marks can differ. Export keeps the active simulation.
 
+Sand poured while drawing leaves the nozzle at the speed of the arm. It lands under the moving outlet, then slides and skips along the glass until friction stops it. [throw.ts](src/lightbox/throw.ts) works back from each mark to the throw that ends there, so the finished drawing stays where it was planned.
+
 The replay planner keeps contacts separate from the travel between them. It times each stroke, the lift at its end and the reach to the next mark. The pivot arm solves for its two joint angles directly from the tip position. The visible rake teeth and the three simultaneous sand contacts share one spacing and heading. Falling grains keep the travel of the spout they left, so they land under it. The pane lights the underside of the machine, more brightly as the sand is cleared.
 
 ## Working in parallel

@@ -1,10 +1,10 @@
 import { warmLight, type Backlight } from './backlight.ts'
 import { evenLight, type GlowField } from './localLight.ts'
-import { applyContact, bareSeed, rollTime } from './grains.ts'
+import { applyContact, bareSeed, runTime } from './grains.ts'
+import { landings } from './throw.ts'
 import { clusters, type Clump } from './clumps.ts'
 import { createTray } from '../engine/tray.ts'
-import { flight } from './quill.ts'
-import { fallTime, type gestures } from './gesture.ts'
+import type { gestures } from './gesture.ts'
 import { supplyForFilm, transforms, type PourFrame } from './deposition.ts'
 import type { Material } from './film.ts'
 import { bloom, height, sand, width } from './sand.ts'
@@ -34,7 +34,8 @@ export function flatBed(bare = false): Bed {
   const bed = sand(bare ? bareSeed() : seed)
   const clumps = clusters()
   let samples: Samples = []
-  const arrives = (s: Samples[number]) => s.t + (s.guided ? flight : s.action === 'pour' ? fallTime : 0)
+  let landed: ReturnType<typeof landings> = []
+  const arrives = (i: number) => landed[i]?.at ?? samples[i].t
   let previousTime = -Infinity
   let count = 0
   return {
@@ -56,6 +57,7 @@ export function flatBed(bare = false): Bed {
         edit === 'drag' && last && ((last.tip === 'rake' && last.start) || (last.action && !last.start))
           ? next.slice(0, -1)
           : next
+      landed = landings(samples)
       if (edit === 'replace' && count) {
         bed.reset()
         clumps.reset()
@@ -66,7 +68,7 @@ export function flatBed(bare = false): Bed {
       const last = samples[count - 1]
       // Rebuild expired rolls if a seek lands inside their motion.
       const rewinding = time < previousTime && last?.action === 'pour'
-      if (last && (arrives(last) > time || (rewinding && time < arrives(last) + rollTime))) {
+      if (last && (arrives(count - 1) > time || (rewinding && time < arrives(count - 1) + runTime))) {
         bed.reset()
         clumps.reset()
         count = 0
@@ -74,13 +76,13 @@ export function flatBed(bare = false): Bed {
       previousTime = time
       if (frame) motion(frame, field)
       bed.deposit(frame?.landed, frame && field)
-      while (count < samples.length && arrives(samples[count]) <= time) {
+      while (count < samples.length && arrives(count) <= time) {
         const s = samples[count++]
         const prev = s.start ? s : samples[count - 2]
         if (s.clump && s.action === 'pour') clumps.add(s, Math.hypot(s.x - prev.x, s.y - prev.y), count)
         else if (clumps.pieces.length) clumps.disturb(s)
-        const impact = arrives(s)
-        applyContact(bed, s, prev, time - impact < rollTime ? impact : undefined)
+        const impact = landed[count - 1]
+        applyContact(bed, s, prev, impact && time - impact.at < runTime ? impact : undefined)
       }
       bed.paint(material, backlight, time, glow)
     },
