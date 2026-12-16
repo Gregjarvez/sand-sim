@@ -511,7 +511,7 @@ test('Drawings searches Pixabay line art and cartoons with their own suggestions
   await page.locator('#source-presets button[data-preset="colouring"]').click()
   await expect.poll(() => bodies.length).toBe(1)
   expect(bodies[0]).toMatchObject({ query: 'coloring page animal', bank: 'pixabay', style: 'art' })
-  await expect(page.locator('#source-status')).toContainText('No matching drawings')
+  await expect(page.locator('#source-status')).toContainText('No drawings found')
 
   // Typed words search drawings too, and Photos brings the bank back.
   await page.locator('#source-query').fill('cat line art')
