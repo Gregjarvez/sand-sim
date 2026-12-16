@@ -1,5 +1,5 @@
 import { modelFields } from '../../ai/models.ts'
-import { lengthOptions } from '../../storyboard/storyboardPanel.ts'
+import { lengthOptions } from '../../storyboard/board.ts'
 
 export const photoPanel = `
     <section class="panel" role="tabpanel" id="panel-photo" aria-labelledby="tab-photo" hidden>
