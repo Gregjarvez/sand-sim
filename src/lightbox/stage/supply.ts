@@ -279,7 +279,7 @@ function scatter() {
       const along = (j < 158 ? 130 : length) * rand() ** 2
       const u = rand() < 0.5 ? along : length - along
       const d = 2 + 7 * rand()
-      sprinkle(x + u * Math.cos(a) + d * Math.sin(a), y + u * Math.sin(a) - d * Math.cos(a), 26 + d * 0.69)
+      sprinkle(x + u * Math.cos(a) + d * Math.sin(a), y + u * Math.sin(a) - d * Math.cos(a), 12 + d * 0.3)
     }
   }
   // Grains brushed off the near rail, where the hand leaves the tray.

@@ -33,9 +33,10 @@ import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUnifo
 import { aim, focus, type View } from './camera.ts'
 import { lens } from './focus.ts'
 import { reach, type Rig } from './machine.ts'
-import { ease, supplyOffset, type Pivot, type PivotPath } from './pivot.ts'
+import { ease, type Pivot, type PivotPath } from './pivot.ts'
+import { arrange, standModel } from './stage/layout.ts'
 import { pivotArm, type Trail } from './stage/pivot.ts'
-import { bowl, shiftDown, type Material, type Setting, type Tray } from './film.ts'
+import { shiftDown, type Material, type Setting, type Tray } from './film.ts'
 import type { TableModel } from './model.ts'
 import { height, surface, width } from './sand.ts'
 import type { Artifact } from './stage.ts'
@@ -243,10 +244,8 @@ export function createSet() {
     if (layout === pivot && location === setting) return
     location = setting
     layout = pivot
-    // The arm needs room to fold into the space between the glass
-    // and the two objects. Move the flame and its light together.
-    corner.position.set(pivot ? -104 : 0, pivot ? 192 : 0, 0)
-    supply.group.position.set(bowl.x + (pivot ? supplyOffset.x : 0), -bowl.y - (pivot ? supplyOffset.y : 0), 0)
+    arrange({ corner, supply: supply.group, foliage: props.foliage.group }, pivot)
+    if (model) standModel(model.instance, corner, pivot)
     illuminate(setting, renderer, scene, { key, fill, sun, lamp: windowLight }, pivot, room?.look)
     if (room) {
       scene.environment = room.environment
@@ -327,7 +326,10 @@ export function createSet() {
     if (swap) {
       model?.detach()
       model = typeof artifact === 'string' ? undefined : artifact.mount()
-      if (model) corner.add(model.instance)
+      if (model) {
+        standModel(model.instance, corner, shot.armLayout)
+        corner.add(model.instance)
+      }
     }
 
     const { rig, pivot } = shot

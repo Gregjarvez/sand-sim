@@ -67,20 +67,25 @@ function linen() {
       i,
       x + 8 * Math.sin(y * 0.019),
       y + 5 * fold,
-      24 + 11 * fold + 5 * Math.sin(0.043 * y) - 15 * Math.exp(-edge / 7),
+      // The hem rests on the wood.
+      Math.max(-5, 24 + 11 * fold + 5 * Math.sin(0.043 * y) - 15 * Math.exp(-edge / 7)),
     )
   }
   geometry.computeVertexNormals()
   const cloth = new Mesh(geometry, fabric)
   cloth.castShadow = cloth.receiveShadow = true
   cloth.rotation.z = -0.37
-  cloth.position.set(1440, -2065, 6)
+  // Beside the controls, clear of the robot's hand on the last knob.
+  cloth.position.set(1464, -2149, 6)
   return cloth
 }
 
 function plant() {
   const plant = new Group()
-  plant.position.set(23, 38, 0)
+  // The longest branch grows away from the elbow, which swings past here
+  // when it bends to the left.
+  plant.position.set(-47, 78, 0)
+  plant.rotation.z = (-2 * Math.PI) / 3
   contact(plant, 132)
   turn(
     plant,
