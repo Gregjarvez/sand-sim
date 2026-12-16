@@ -8,6 +8,7 @@ import { cliModel, consult } from '../server/studio.ts'
 import { applyEdits, blank, describeBoard } from '../src/studio/board.ts'
 import { brief } from '../src/studio/contract.ts'
 import { pictureModel, pictureModelIds } from '../src/studio/pictureModels.ts'
+import { boardDirections, boardReply } from '../src/studio/storyboard.ts'
 
 const signal = new AbortController().signal
 const question = 'A robin watching the sky'
@@ -38,6 +39,9 @@ test('a story alone gets the visual poem instructions and can carry a transforma
     assert.match(input, /what survives this change, what gives way and what visibly takes its place/)
     assert.match(input, /Check the reveal in isolation/)
     assert.match(input, /part of the intact subject/)
+    assert.match(input, /D8WEWfBpQU4[\s\S]*eyelid/)
+    assert.match(input, /wESbU205ehc[\s\S]*bend of the arm/)
+    assert.match(input, /9n0P6imn_80[\s\S]*laptop/)
     assert.match(input, /JLJiYl06oX8[\s\S]*pocket watch/)
     await writeFile(join(dir, 'result.json'), JSON.stringify(plan))
   })
@@ -78,6 +82,32 @@ function queue(answer) {
   return { sent, client }
 }
 
+test('the worked reply makes usable cards and saves the wing for the last illustration', async () => {
+  // Run the actual example through the same schema, card limits and picture requests as a new film.
+  const example = boardDirections.split('\n').find(line => line.startsWith('{"message":'))
+  const { edits } = boardReply.parse(JSON.parse(example))
+  const { board } = applyEdits(blank(), edits)
+  const { scenes } = JSON.parse(describeBoard(board))
+  assert.deepEqual(scenes.map(s => s.entrance), ['opening', 'carry', 'carry'])
+  assert.ok(scenes[2].hold > scenes[1].hold)
+  const cards = edits.filter(e => e.do === 'add')
+  const prompts = []
+  for (const [i, scene] of scenes.entries()) {
+    for (const key of ['title', 'prompt', 'direction', 'hold']) assert.equal(scene[key], cards[i][key])
+    const { sent, client } = queue(() => Response.json({ images: [{ url: image }] }))
+    await illustrate({ question: scene.prompt, image: i ? image : undefined }, signal, 'test-key', client)
+    const input = JSON.parse(sent[0].options.body)
+    assert.equal(input.prompt.includes(scene.direction), false)
+    assert.equal(input.prompt.includes(board.idea), false)
+    assert.ok(input.prompt.includes(scene.prompt))
+    prompts.push(input.prompt)
+  }
+  assert.match(prompts[0], /leaf/)
+  assert.match(prompts[1], /arch/)
+  assert.doesNotMatch(prompts.slice(0, 2).join(' '), /\b(wing|feather|beak)s?\b/i)
+  assert.match(prompts[2], /\bwing\b/)
+})
+
 test('every picture model creates the first scene and edits the previous picture after it', async () => {
   const seen = new Set()
   for (const pictureModel of pictureModelIds) for (const previous of [undefined, image]) {
@@ -95,8 +125,10 @@ test('every picture model creates the first scene and edits the previous picture
     assert.ok(input.prompt.includes(question))
     assert.match(input.prompt, /deliberate ambiguity/)
     assert.equal(input.prompt.includes('Align only the features explicitly retained'), !!previous)
+    assert.equal(input.prompt.includes('position, scale, angle'), !!previous)
     assert.equal(input.prompt.includes('Fully redraw replaced areas'), !!previous)
     assert.doesNotMatch(input.prompt, /pocket watch|JLJiYl06oX8|birds on a wire|broken bough/)
+    assert.doesNotMatch(input.prompt, /D8WEWfBpQU4|wESbU205ehc|9n0P6imn_80|The Dry Place/)
     assert.deepEqual(input.image_urls, previous && [previous])
     assert.equal(input.sync_mode, true)
     assert.equal(input.num_images, 1)
@@ -146,6 +178,8 @@ test('Director receives the tray contact sheet and validates structured scene pl
     assert.ok(input.includes('simulated tray') && input.includes('Scene two') && input.includes(question))
     assert.match(input, /never draw its revealing details early/)
     assert.match(input, /Never restore a vanished feature/)
+    assert.match(input, /order natural/)
+    assert.doesNotMatch(input, /held back and drawn through every pass|The Dry Place/)
     return JSON.stringify({ type: 'result', structured_output: plan })
   })
   assert.deepEqual(await consult(brief.parse(request), signal, model), plan)

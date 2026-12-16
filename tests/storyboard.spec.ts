@@ -54,7 +54,8 @@ test('plan with AI, make the pictures, draw them in sand and find the film again
     return route.fulfill({ json: calls.length === 1 ? { message: 'A sign changes its mind.', edits: [
       edit({ do: 'film', title: 'Turning', text: 'One sign, two directions.' }),
       edit({ id: 'a', title: 'East', prompt: 'A sign points right' }),
-      edit({ id: 'b', title: 'West', prompt: 'Turns left' }),
+      edit({ id: 'b', title: 'West', prompt: 'Turns left', entrance: 'carry', hold: 5,
+        direction: 'Keep the post. Clear the right side and finish with the new tip.' }),
     ] } : { image: images[calls.length - 2] } })
   })
   await page.keyboard.press('b')
@@ -76,12 +77,16 @@ test('plan with AI, make the pictures, draw them in sand and find the film again
   expect(calls[1].image).toBeUndefined()
   expect(calls[2].image).toMatch(/^data:image\/jpeg;base64,/)
   expect(calls[2].question).toBe('The same sign points left')
+  await page.getByLabel('How scene 2 arrives: Carry forward').click()
+  await expect(page.locator('#scene-direction')).toHaveValue('Keep the post. Clear the right side and finish with the new tip.')
+  await expect(page.locator('#scene-hold')).toHaveValue('5')
 
   await next(page).click()
   await expect(page.locator('#storyboard')).toBeHidden({ timeout: 45000 })
   const title = page.locator('#drawing-name')
   await expect(title).toHaveText('Turning')
   await expect(page.locator('#scene-list button')).toHaveCount(2)
+  await expect(page.getByLabel('Scene 2 hold')).toHaveValue('5')
   await expect(page.locator('#format-chip')).toContainText('16:9')
   await page.locator('#undo').click()
   await expect(title).toHaveText(initial)
