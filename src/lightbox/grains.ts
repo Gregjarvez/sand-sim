@@ -7,9 +7,13 @@ import type { Tool } from './changer.ts'
 import type { Grip } from './sand.ts'
 import type { Sweep } from '../engine/tray.ts'
 import { cell, unit, initialSand, parcelSize } from './pour.ts'
+import type { Landing } from './throw.ts'
 export type Contact = Sweep['tool']
 
-export const rollTime = 0.24
+// How long a dose from a standing outlet takes to spread and settle.
+const rollTime = 0.24
+// The longest a thrown dose stays in motion after its first grains land.
+export const runTime = 0.7
 
 export const bareSeed = () => ({ packed: new Uint32Array(), state: 74823 })
 
@@ -108,7 +112,7 @@ export function grains(width: number, height: number, seed = initialSand(width, 
   const previous = new Float32Array(Math.ceil(count / parcelSize) * 4)
   let pouring = false
   let landed = count
-  const rolling: { at: number; cx: number; cy: number; ids: number[] }[] = []
+  const rolling: (Landing & { cx: number; cy: number; ids: number[] })[] = []
   function reset() {
     rolling.length = 0
     used = active = count
@@ -196,30 +200,35 @@ export function grains(width: number, height: number, seed = initialSand(width, 
   // later edits are independent of frame rate. Move both optical depth and
   // relief for the exposure, then restore the index's exact contributions.
   function expose(time: number, paint: () => void) {
-    while (rolling.length && time - rolling[0].at >= rollTime) rolling.shift()
+    while (rolling.length && time - rolling[0].at >= runTime) rolling.shift()
     if (!rolling.length) return paint()
     function project(sign: number) {
-      for (const { at, cx, cy, ids } of rolling) {
-        const age = (time - at) / rollTime
+      for (const { at, x: hitX, y: hitY, lag, run, cx, cy, ids } of rolling) {
         for (const id of ids) {
           // Different grains lose momentum at different rates. Use a
           // stable hash so playback never consumes the drawing's RNG.
           const jitter = (Math.imul(id, 0x9e3779b1) >>> 0) / 4294967296
+          // The first bounce costs each grain part of its speed. A slower
+          // one stops sooner, so it left the moving outlet later.
+          const speed = 0.4 + 0.6 * jitter
+          const thrown = speed * speed
           // A metered dose arrives over several frames, even for a tap.
-          const delay = 0.18 * jitter
-          const remaining = 1 - (age - delay) / (0.48 + 0.34 * jitter)
+          const delay = lag ? lag * (1 - thrown) : 0.18 * rollTime * jitter
+          const age = time - at - delay
+          const remaining = 1 - age / Math.max(rollTime * (0.48 + 0.34 * jitter), run * speed)
           if (remaining <= 0) continue
-          const pull = 0.82 * remaining * remaining
           const px = x[id]
           const py = y[id]
-          if (age < delay) {
+          if (age < 0) {
             stamp(id, px, py, -sign)
             loads[bucket(px, py)] -= sign
             dirty(px, py)
             continue
           }
-          const qx = Math.max(0, Math.min(xmax, Math.round(px + (cx - px) * pull)))
-          const qy = Math.max(0, Math.min(ymax, Math.round(py + (cy - py) * pull)))
+          const pull = 0.82 * remaining * remaining
+          const slide = thrown * remaining * remaining
+          const qx = Math.max(0, Math.min(xmax, Math.round(px + (cx - px) * pull + (hitX - cx) * slide)))
+          const qy = Math.max(0, Math.min(ymax, Math.round(py + (cy - py) * pull + (hitY - cy) * slide)))
           if (qx === px && qy === py) continue
           stamp(id, px, py, -sign)
           stamp(id, qx, qy, sign)
@@ -246,7 +255,7 @@ export function grains(width: number, height: number, seed = initialSand(width, 
     distance: number,
     flow: number,
     attachment: Tool = 'diffuser',
-    impact?: number,
+    impact?: Landing,
     material?: Material,
     hand?: Hand,
   ) {
@@ -301,7 +310,7 @@ export function grains(width: number, height: number, seed = initialSand(width, 
       link(id, qx, qy)
       dirty(qx, qy)
     }
-    if (ids?.length && impact !== undefined) rolling.push({ at: impact, cx: cx * unit, cy: cy * unit, ids })
+    if (ids?.length && impact) rolling.push({ ...impact, x: impact.x * unit, y: impact.y * unit, cx: cx * unit, cy: cy * unit, ids })
   }
   // Lift contacts out first, then let them roll. A grain pushed into another
   // bucket inside the search region must never be swept twice in one step.
@@ -467,12 +476,12 @@ export function grains(width: number, height: number, seed = initialSand(width, 
 }
 
 // Playback and the photo planner must agree on both the displaced grains
-// and RNG state. Only playback supplies an impact time for animated rolls.
+// and RNG state. Only playback supplies a landing to animate the runout.
 export function applyContact(
   bed: Pick<ReturnType<typeof grains>, 'push' | 'sprinkle'>,
   s: Sample,
   prev: Sample,
-  impact?: number,
+  impact?: Landing,
 ) {
   if (s.start) prev = s
   if (s.action === 'pour') {

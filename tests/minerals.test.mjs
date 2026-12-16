@@ -9,7 +9,7 @@ const sum = values => values.reduce((total, value) => total + value, 0)
 
 test('mixed coverage follows grains through rolling, blending, lifting and reuse', () => {
   const bed = grains(128, 128, bareSeed())
-  const pour = kind => bed.sprinkle(64, 64, 14, 0, 0.55, 'precision', 0, kind)
+  const pour = kind => bed.sprinkle(64, 64, 14, 0, 0.55, 'precision', { at: 0, x: 64, y: 64, lag: 0, run: 0 }, kind)
   pour()
   const unpinned = bed.count
   pour('quartz')
@@ -54,7 +54,7 @@ test('all ten mineral layers agree with the packed close-up counts after mixing 
   const bed = grains(128, 128, bareSeed())
   const draw = () => {
     for (const kind of [...layerOrder].reverse())
-      bed.sprinkle(64, 64, 14, 0, 0.55, 'precision', 0, kind)
+      bed.sprinkle(64, 64, 14, 0, 0.55, 'precision', { at: 0, x: 64, y: 64, lag: 0, run: 0 }, kind)
     bed.push(64, 64, 25, 12, 0, 'blend')
     return layerOrder.map((_, i) => {
       const channel = i + 1
