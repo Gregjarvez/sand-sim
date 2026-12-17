@@ -26,8 +26,9 @@ export function sliceBeats(beats: Beat[] | undefined, from: number, to: number) 
     .map(b => ({ ...b, at: (b.at - 100 * from) / (to - from) }))
 }
 
+export const maxBeats = 4
 export function validBeats(value: Beat[]) {
-  return Array.isArray(value) && value.length <= 4 && value.every((b, i) =>
+  return Array.isArray(value) && value.length <= maxBeats && value.every((b, i) =>
     b && Number.isFinite(b.at) && b.at >= 0 && b.at < 100 && (!i || b.at > value[i - 1].at) &&
     Number.isFinite(b.seconds) && b.seconds >= 0.3 && b.seconds <= 4 &&
     Number.isFinite(b.pause) && b.pause >= 0 && b.pause <= 2 &&

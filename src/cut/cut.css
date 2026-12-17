@@ -1,0 +1,80 @@
+/* Shots and changes as the timeline, the shot controls and the storyboard show them. */
+:is(.dock, .kit, .sheet) .mono {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+.k-art { --kind: var(--track); }
+.k-detail { --kind: var(--accent); }
+.k-tool { --kind: var(--muted); }
+.k-mica { --kind: var(--ok); }
+.k-reveal { --kind: var(--text); }
+
+.takes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin: 10px 0 12px;
+}
+.art .take {
+  display: block;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+  text-align: left;
+  color: var(--soft);
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: 7px;
+}
+.art .take:hover { border-color: var(--line-strong); background: var(--raised); }
+.take > i {
+  display: block;
+  aspect-ratio: 16 / 9;
+  background: var(--field) center / cover no-repeat;
+}
+.take > span {
+  display: block;
+  padding: 3px 7px 4px;
+  font-size: 11px;
+}
+.art .take[aria-pressed='true'] {
+  color: var(--accent-text);
+  background: var(--raised);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.art .mix {
+  display: grid;
+  grid-template-columns: 74px minmax(0, 1fr) 30px 44px;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 26px;
+  padding: 0 4px;
+  font-size: 12px;
+  text-align: left;
+  color: var(--soft);
+}
+.mix i { height: 6px; border-radius: 3px; background: var(--kind, transparent); }
+.mix output { font-size: 11px; text-align: right; color: var(--muted); }
+.change-head { display: flex; align-items: center; justify-content: space-between; margin: 14px 0 4px; }
+.change-head h3 { margin: 0; font-size: 12.5px; font-weight: 600; color: var(--text); }
+.change {
+  display: flex;
+  align-items: center;
+}
+.art .change .go {
+  flex: 1;
+  min-width: 0;
+  min-height: 28px;
+  gap: 10px;
+  justify-content: flex-start;
+  padding: 0 4px;
+  font-size: 12px;
+  color: var(--soft);
+}
+.change .go span:last-child { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.change .mono { font-size: 11px; color: var(--muted); }
+.art .change .icon { width: 28px; min-height: 28px; padding: 0; color: var(--muted); }
+.change .icon svg { width: 13px; height: 13px; }

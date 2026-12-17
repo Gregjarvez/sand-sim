@@ -38,6 +38,14 @@ export function labelFilm(strokes: Mark[], id: string | undefined, name: string,
   return result
 }
 
+// Tells whether a cut belongs to these marks.
+export const filmPrint = (strokes: Stroke[]) =>
+  strokes.length + '.' + strokes.reduce((n, s) => n + s.points.length, 0)
+
+export const holdsOf = (strokes: Mark[]) => scenes(strokes).map(scene => scene.hold)
+export const withHolds = (strokes: Mark[], holds: number[]): Stroke[] => scenes(strokes).reduce<Stroke[]>(
+  (result, { title, end }, i) => holds[i] ? finishScene(result, title, holds[i], end) : result, strokes)
+
 export function finishScene(strokes: Mark[], title: string, hold = 3, end = strokes.length - 1, name = 'My composition', brief?: SceneBrief): Stroke[] {
   if (!strokes[end]?.points.length) return strokes
   const next = strokes.slice()

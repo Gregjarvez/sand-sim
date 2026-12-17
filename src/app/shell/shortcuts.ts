@@ -9,6 +9,13 @@ const shortcuts: [string, string][] = [
   ['Step one frame', press('←', '→')],
   ['Step one second', press('⇧', '←', '→')],
   ['Start or end', press('Home', 'End')],
+  ['Previous or next shot', press('↑', '↓')],
+  ['Cut at the playhead', press('C')],
+  ['Merge into the shot before', press('Delete')],
+  ['Cut out of the film', press('X')],
+  ['Select several shots', press('⇧') + ' click'],
+  ['Zoom the timeline', press('+', '−', '0')],
+  ['Show or hide the tracks', press('T')],
   ['Sound', press('M')],
   ['Film only', press('F')],
   ['Guides', press('G')],
@@ -33,11 +40,11 @@ export const shortcutSheet = `
 </dialog>`
 
 export function keyboardShortcuts(
-  editor: Pick<Editor, 'art' | 'settings' | 'tabs' | 'workspace' | 'playback' | 'arm' | 'pen' | 'exporter'>,
+  editor: Pick<Editor, 'art' | 'settings' | 'tabs' | 'workspace' | 'playback' | 'cut' | 'timeline' | 'arm' | 'pen' | 'exporter'>,
 ) {
   const main = mainArea()
   document.addEventListener('keydown', (event) => {
-    const { art, settings, tabs, workspace, playback, arm, pen, exporter } = editor
+    const { art, settings, tabs, workspace, playback, cut, timeline, arm, pen, exporter } = editor
     if (main.inert || event.altKey || pen.pointer !== undefined || document.querySelector('dialog[open]')) return
     if (event.target instanceof HTMLTextAreaElement) return
     const key = event.key.toLowerCase()
@@ -51,6 +58,7 @@ export function keyboardShortcuts(
     }
     if (key === 'escape') {
       if (pressed('widen')) workspace.widen(false)
+      else if (cut.picked.length) cut.pick([])
       else if (pressed('focus')) button('focus').click()
       else if (arm.inspecting) button('inspect').click()
       else if (pen.inking) {
@@ -70,6 +78,7 @@ export function keyboardShortcuts(
       if (key === 's') button('still').click()
       if (key === 'e' && !button('export').disabled) button('export').click()
       if (key === '?') get<HTMLDialogElement>('keys').showModal()
+      if (!key.startsWith('arrow')) timeline.press(key)
       const index = Number(key) - 1
       if (Number.isInteger(index) && tabNames[index]) {
         tabs.show(tabNames[index])
@@ -101,6 +110,7 @@ export function keyboardShortcuts(
       }
     }
     if (pen.inking || input('position').disabled) return
+    if ((key === 'arrowup' || key === 'arrowdown') && timeline.press(key)) return event.preventDefault()
     if (['arrowleft', 'arrowright', 'home', 'end'].includes(key)) {
       event.preventDefault()
       if (playback.timing?.retimed && key.startsWith('arrow')) {

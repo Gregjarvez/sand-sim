@@ -11,9 +11,10 @@ export function theme(light: boolean) {
 
 // How the page is laid out around the film: its theme, the film on its own
 // and the wide Inspector.
-export function workspace(editor: Pick<Editor, 'settings' | 'pen' | 'playback'>): Workspace {
+export function workspace(editor: Pick<Editor, 'settings' | 'pen' | 'playback' | 'timeline'>): Workspace {
   button('theme').onclick = () => {
     theme(!pressed('theme'))
+    editor.timeline.refresh()
     editor.settings.save()
   }
   button('focus').onclick = () => {

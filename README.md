@@ -12,7 +12,7 @@ Use a recent desktop Chrome with hardware acceleration and Node 22.13+ (or Node 
 
 ### The workspace
 
-The film fills the middle. The header names the current drawing, shows that it is saved in this browser and holds undo and redo, the shortcuts and the light or dark theme, **Storyboard** (B) and **Export**. Above the picture, the frame label (for example `9:16 · 1080 × 1920`) switches the film between vertical and landscape (O), and a chip names the grain solver. **Review** opens the finished film to check it. **Guides** (G) overlays the areas that TikTok, Reels and Shorts cover with their own buttons and captions, the 4:5 and 1:1 crops and a rule-of-thirds grid. On a landscape film it shows where YouTube's title, player controls and end screen sit, the 1:1 crop and the thirds. The guides never appear in an export. **Still** (S) saves the current frame. The transport below the picture holds play, the clock, the timeline with the camera's shots, preview speed, sound and loop.
+The film fills the middle. The header names the current drawing, shows that it is saved in this browser and holds undo and redo, the shortcuts and the light or dark theme, **Storyboard** (B) and **Export**. Above the picture, the frame label (for example `9:16 · 1080 × 1920`) switches the film between vertical and landscape (O), and a chip names the grain solver. **Review** opens the finished film to check it. **Guides** (G) overlays the areas that TikTok, Reels and Shorts cover with their own buttons and captions, the 4:5 and 1:1 crops and a rule-of-thirds grid. On a landscape film it shows where YouTube's title, player controls and end screen sit, the 1:1 crop and the thirds. The guides never appear in an export. **Still** (S) saves the current frame. The transport below the picture holds play, the clock, preview speed, sound and loop. In Story cut the [tracks](#edit-the-cut) sit under it.
 
 The Inspector on the right has five tabs, in the order a film is made. Press 1 to 5 to switch.
 
@@ -261,14 +261,27 @@ Try **Crescent** to see the cut. **Mica** opens the film, looks over at a tool c
 
 Photo focus maps can help select a passage. At time-lapse speeds the edit groups short passes into longer shots. Existing timeline edits take priority. For a photo with a known subject, choose **Push in** on the Reveal shot to finish closer on that subject.
 
-- During playback, the shot buttons jump to the next matching shot and keep playing. When paused, they preview the shot. Click a segment under the scrubber to pause at its start and open its settings.
-- Scrub inside a shot and choose **Add shot**. Drag the segment to move its starting cut, or enter its **Start** in seconds. The first shot anchors the start of the film.
+#### Edit the cut
+
+The tracks below the film show its scenes, camera shots, Mica and the sand on one clock. T shows or hides them.
+
+- Scroll to move, pinch or hold ⌘ to zoom. **Scene** fits one scene and **Film** fits everything.
+- **Cut** (C) splits the shot at the playhead. **Merge** (Delete) joins it to the shot before. **Cut out** (X) leaves it out of the film without changing the sand. Click the mark it leaves to put it back.
+- Drag the edge of a shot to move the cut. It settles on the playhead and where the tool lifts. Hold Option to place it freely. Drag the pause at the end of a scene to change its length.
+- Hold Shift or ⌘ to choose several shots and change them together.
+- **Camera** lists every change with its own undo. The picture tiles there show the same moment from each angle.
+
+A film drawn from a storyboard can also be cut on its board. Choose **Cut** beside its title for one row of shots per scene. Filter by Mica, close-ups or tool shots, thin them out, change a pause or leave out a whole scene. Both places edit the same cut. It is saved with the composition until the film is drawn again. Change the order of scenes on the **Board**, because that needs a new drawing.
+
+#### Shot settings
+
+- **Start** places the cut in seconds. The first shot anchors the start of the film.
 - Choose a shot, zoom, orbit offset, aperture and motion. A push or arc plays out over its own shot, with less travel in shots under five seconds. **Auto** under **Transition** follows the automatic camera. Choose **Artwork** with **Cut** for a fixed view of the drawing. **Cut** switches angles immediately. **Glide** moves the camera from the previous shot over the selected interval.
 - **Speed, sound, light** sets playback speed, relative volume, table colour and brightness for that shot. Choose **Auto** to follow the changing sand or **1×** to keep a shot at natural speed. Speed changes also change sound pitch. The scrubber, clock and export use the edited timing. **Start** still locates the cut in the original drawing.
 - **Mica** directs the visor for one shot. Choose a curious tilt, concentration, surprise, a smile and bounce, sleepy eyes, a double blink or a nod. **Automatic** restores Mica's usual timing. AI Director can set these too. The automatic chirps follow the opening and final stroke.
 - **Mica beats** lets you or the director sequence up to four beats in a shot. Scrub to the moment and click **Add beat**. Each beat has a start percentage within the shot, duration, gaze, ear movement, gesture, expression and optional chirp. A pause holds the drawing and camera for up to two seconds while Mica moves. The pause adds screen time and keeps the sand path intact. A beat ends by the next beat or cut. Turn Mica off to skip its pauses and sounds.
 - Try “Halfway through, pause for 0.8 seconds. Have Mica lean in, scan the drawing with one ear up and chirp inquisitively. Then look at the viewer and give a shy wiggle.” The **Robot joints** slider also controls the directed chirps.
-- **Reset shot** restores automatic framing at that time. **Delete shot** extends the previous shot. **Reset cut** clears manual edits. **New cut** explores a different automatic edit. The chosen version stays the same through replay, reload and export. Undo and redo include shot edits. Edits are saved with the current drawing in this browser.
+- **Reset shot** restores automatic framing at that time. **Reset cut** clears manual edits. **New cut** explores a different automatic edit. The chosen version stays the same through replay, reload and export. Undo and redo include shot edits. Edits are saved with the current drawing in this browser.
 
 | View | Framing |
 | --- | --- |

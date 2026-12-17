@@ -1,17 +1,23 @@
 /* The three areas: bar, film and Inspector, and the ways to rearrange them. */
 .art main {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) var(--kit);
+  grid-template: 'film kit' minmax(0, 1fr) 'dock kit' auto / minmax(0, 1fr) var(--kit);
   min-height: 0;
 }
+/* A Story film gets the whole width for its timeline. */
+.art main.editing {
+  grid-template-areas: 'film kit' 'dock dock';
+}
 .film {
+  grid-area: film;
   display: grid;
-  grid-template-rows: 42px minmax(0, 1fr) auto;
+  grid-template-rows: 42px minmax(0, 1fr);
   min-height: 0;
   min-width: 0;
   background: radial-gradient(ellipse 70% 60% at 50% 45%, var(--pool), var(--stage) 75%);
 }
 .kit {
+  grid-area: kit;
   position: relative;
   z-index: 3;
   display: grid;
@@ -59,7 +65,7 @@
   grid-template-rows: minmax(0, 1fr);
 }
 .art.film-only main {
-  grid-template-columns: minmax(0, 1fr);
+  grid-template: 'film' minmax(0, 1fr) 'dock' auto / minmax(0, 1fr);
 }
 .art.film-only .appbar,
 .art.film-only .kit {
@@ -67,12 +73,12 @@
 }
 
 @media (max-width: 760px) {
-  .art main {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(0, 1fr) clamp(220px, 40dvh, 400px);
+  .art main,
+  .art main.editing {
+    grid-template: 'film' minmax(0, 1fr) 'dock' auto 'kit' clamp(200px, 36dvh, 400px) / minmax(0, 1fr);
   }
   .film {
-    grid-template-rows: 36px minmax(0, 1fr) auto;
+    grid-template-rows: 36px minmax(0, 1fr);
   }
   .kit,
   .art.kit-wide .kit {

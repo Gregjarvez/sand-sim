@@ -1,4 +1,4 @@
-// The picture with its guides, and the transport under it.
+// The picture with its guides.
 export const filmPreview = `
   <section class="film" aria-label="Film preview">
     <div class="stagebar">
@@ -40,27 +40,6 @@ export const filmPreview = `
       <div id="ink-bar" hidden>
         <span class="dot"></span><span id="ink-text">Drawing</span>
         <button id="ink-done" class="primary" title="Finish and watch (Esc)"><i data-lucide="check"></i>Done</button>
-      </div>
-    </div>
-    <div class="film-strip">
-      <button id="rewind" title="Start (Home)" aria-label="Start"><i data-lucide="skip-back"></i></button>
-      <button id="replay" class="play" title="Play or pause (Space)" data-state="play">
-        <i data-lucide="play"></i><i data-lucide="pause"></i><i data-lucide="rotate-ccw"></i><span>Play</span>
-      </button>
-      <span id="clock"></span>
-      <div class="track">
-        <input id="position" aria-label="Film position" type="range" min="0" max="1" step=".000001" value="0">
-        <div id="shot-marks" role="group" aria-label="Story timeline"></div>
-        <button hidden id="cut" title="Skip the opening pour" aria-label="Skip the opening pour"></button>
-      </div>
-      <div class="toolgroup" role="group" aria-label="Playback">
-        <label class="speed" title="Preview speed only. Set the film’s speed in Export.">
-          <select id="speed" aria-label="Preview speed"><option value="0.25">¼×</option><option value="0.5">½×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option><option value="8">8×</option></select>
-        </label>
-        <button id="listen" title="Sound (M)" aria-label="Sound" aria-pressed="false">
-          <i data-lucide="volume-x"></i><i data-lucide="volume-2"></i>
-        </button>
-        <button id="loop" aria-pressed="false" title="Loop" aria-label="Loop"><i data-lucide="repeat-2"></i></button>
       </div>
     </div>
   </section>`
