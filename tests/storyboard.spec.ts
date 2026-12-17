@@ -157,9 +157,13 @@ test('the scene length sets how much is drawn, at natural speed with sound', asy
   await page.locator('#board-tab-film').click()
   await expect(page.locator('#board-pace')).toHaveValue('30')
   await expect(page.locator('#board-open-film')).toBeHidden()
+  const savedDrawing = page.locator('#board-saved-drawing')
+  await expect(savedDrawing).toHaveText('Saved film · Classic · 30 s per scene')
   await page.locator('#board-pace').selectOption('120')
+  await page.locator('#board-method').selectOption('local')
   await expect(next(page)).toHaveText('Draw again in sand')
   await expect(page.locator('#board-open-film')).toBeVisible()
+  await expect(savedDrawing).toHaveText('Saved film · Classic · 30 s per scene')
 })
 
 test('AI edits land on the board as one undoable step and keep the pictures', async ({ page }) => {

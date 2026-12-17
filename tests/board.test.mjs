@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
-  applyEdits, blank, describeBoard, filmKey, insertScene, isTidy, moveScene, newScene, outdated, placeNote, removeScene, tidy,
+  applyEdits, blank, describeBoard, filmKey, insertScene, isTidy, moveScene, newScene, outdated, placeNote, removeScene, savedDrawing, tidy,
 } from '../src/studio/board.ts'
 import { sceneLimit } from '../src/studio/storyboard.ts'
 import { labelFilm, scenes, compositionId, compositionTitle, finishScene } from '../src/lightbox/composition.ts'
@@ -110,6 +110,17 @@ test('only changes that reach the sand make a film out of date', () => {
   assert.notEqual(key('director'), directed)
   board.scenes[1].zoom = 120
   assert.notEqual(key(), drawn)
+})
+
+test('the saved film identifies its own engine and pace across planner versions', () => {
+  const key = filmKey(film('Day', 'Night'), 'classic', 90)
+  const previous = key.replace('"shaded"', '"gather"')
+  assert.notEqual(key, previous)
+  assert.equal(savedDrawing(previous), 'Saved film · Classic · 90 s per scene')
+  assert.equal(savedDrawing(key), savedDrawing(previous))
+  assert.equal(savedDrawing('["carved",30,"director","",[]]'), 'Saved film · AI Director · 30 s per scene')
+  assert.equal(savedDrawing('["local","",[]]'), 'Saved film · Local AI')
+  for (const invalid of [undefined, 'older', '{}', '["unknown"]']) assert.equal(savedDrawing(invalid), '')
 })
 
 test('the AI sees which pictures exist and which scene is selected', () => {

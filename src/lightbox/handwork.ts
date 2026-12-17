@@ -10,6 +10,7 @@ import { blur, cols, count, depthOf, even, flood, isolines, lengthOf, limbs, pie
 import { bankSpill, transfers } from './transfer.ts'
 import { closeLight, findOpening, findOpenings, islandOf, layGround, openLight, skimBank, veil } from './opening.ts'
 import { traceContours } from './contours.ts'
+import { hasShading, shade } from './shading.ts'
 import { height, width, type Point, type Stroke } from './sand.ts'
 import type { Guidance } from './photo.ts'
 import type { Region } from '../studio/contract.ts'
@@ -18,9 +19,8 @@ import { clearTray } from '../studio/continuity.ts'
 
 export { blur, depthOf } from './shapeField.ts'
 
-// Pour simple tapered shapes directly onto glass. For shaded pictures,
-// throw the tone, lay a bed where something dark will stand, then carve
-// the subject out of it.
+// Pour simple tapered shapes directly onto glass. Carve silhouettes out
+// of a bed, and keep continuous light and shade for detailed storyboards.
 
 // seconds is how long the scene may take to draw, tool changes included.
 // The hand never moves faster to fit it. Less time means fewer marks.
@@ -50,7 +50,8 @@ export function handwork(pixels: Uint8ClampedArray, options: HandOptions, guidan
 }
 
 // Compute tone and contours once for the different routes into a scene.
-export function prepareHand(pixels: Uint8ClampedArray, options: HandOptions, guidance?: Guidance) {
+export function prepareHand(pixels: Uint8ClampedArray, options: HandOptions, guidance?: Guidance,
+  mode: 'performance' | 'storyboard' = 'performance') {
   const { luma } = tones(pixels, cols, rows)
   const focus = guidance?.focus ?? new Float32Array(count).fill(0.5)
   const contour = guidance?.contour ?? new Float32Array(count)
@@ -61,6 +62,17 @@ export function prepareHand(pixels: Uint8ClampedArray, options: HandOptions, gui
   // Simplify the setting and keep the drawing for the subject.
   const crisp = blur(luma, 1, 1), loose = blur(luma, 4)
   const around = blur(luma, 16)
+  const prior = options.before && tones(options.before, cols, rows).luma
+  // A shaded illustration has detail on both sides of the silhouette
+  // threshold. A simpler image can also need the old shadows lifted.
+  // Leave the special white-card entrances to the storyboard.
+  const shaded = mode === 'storyboard' && (hasShading(luma, loose) ||
+    (prior && luma.some(v => v < 1) && hasShading(prior)))
+  const threshold = shaded ? 0.035 : 0.09
+  const changed = prior && tidy(Uint8Array.from(prior, (a, i) => Number(Math.abs(a - luma[i]) > threshold)), 6)
+  if (shaded) {
+    return { shaded: true as const, luma, focus, contour, wanted, crisp, loose, around, prior, changed }
+  }
   // A dark shape alone on a light ground carries the picture too, even
   // where the subject map looks past it: a tree, a lamp, a distant roof.
   const attention = blur(Float32Array.from(focus, (v, i) =>
@@ -91,13 +103,11 @@ export function prepareHand(pixels: Uint8ClampedArray, options: HandOptions, gui
   const film = Float32Array.from(level, (l, i) => l < 3 ? Math.max(depths[l], 0.8 * haze[i]) : depths[l])
   const lines = guidance && traceContours(guidance, luma, 1, 0.6)
   const dense = blur(Float32Array.from(level, l => depths[l]), 4, 1)
-  const prior = options.before && tones(options.before, cols, rows).luma
-  const changed = prior && tidy(Uint8Array.from(prior, (a, i) => Number(Math.abs(a - luma[i]) > 0.09)), 6)
-  return { luma, focus, contour, attention, leafy, level, haze, film, lines, dense, prior, changed }
+  return { shaded: false as const, luma, focus, contour, attention, leafy, level, haze, film, lines, dense, prior, changed }
 }
 
 export function drawHand(drawing: ReturnType<typeof prepareHand>, options: HandOptions, bed: Bed) {
-  const { luma, focus, contour, attention, level, haze, film, lines, dense } = drawing
+  const { luma, focus, contour } = drawing
   const strokes: Stroke[] = []
   const sandAt = new Float32Array(count)
   function measure() {
@@ -120,13 +130,21 @@ export function drawHand(drawing: ReturnType<typeof prepareHand>, options: HandO
   measure()
   if (options.clear) apply(clearTray())
   function finish() {
-    // Keep the director's highlight path and pressure. Here a bright
-    // mark parts the sand. Only an explicit entrance empties the tray.
+    // Preserve a requested lift on a shaded picture. In a sculpted
+    // silhouette the same highlight parts the sand with the fingertip.
     if (options.marks?.length) apply(options.marks.map(mark => ({
-      ...mark, material: undefined, action: mark.action === 'lift' ? undefined : mark.action,
+      ...mark, material: undefined, action: !drawing.shaded && mark.action === 'lift' ? undefined : mark.action,
     })))
     return { strokes }
   }
+  const carried = bed.count > 0 && !options.clear
+  const changed = carried ? drawing.changed : undefined
+  if (changed && !changed.some(Boolean)) return finish()
+  if (drawing.shaded) {
+    shade(drawing, options, carried, sandAt, apply)
+    return finish()
+  }
+  const { attention, level, haze, film, lines, dense } = drawing
   if (!bed.count) {
     const direct = whipSilhouettes(luma.map(v => 0.5 + (v - 0.5) * options.contrast), options.seconds)
     if (direct) {
@@ -134,12 +152,9 @@ export function drawHand(drawing: ReturnType<typeof prepareHand>, options: HandO
       return finish()
     }
   }
-  const carried = bed.count > 0 && !options.clear
   // Use the pictures to tell an intentional hold from a missing
   // feature. Use the actual grains to decide how to make the change.
   const prior = carried ? drawing.prior : undefined
-  const changed = carried ? drawing.changed : undefined
-  if (changed && !changed.some(Boolean)) return finish()
   const distanceToEdit = changed && depthOf(Uint8Array.from(changed, v => 1 - v))
   const active = (i: number) => !distanceToEdit || distanceToEdit[i] < 46
   const pools = options.seconds >= 28 ? findOpenings(luma, cols, rows) : []
