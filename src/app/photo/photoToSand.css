@@ -7,7 +7,7 @@
 }
 /* A photo that is not drawn yet has no sand beside it. */
 .kit .image-pair:has(#sand-figure[hidden]) {
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: minmax(0, 400px);
 }
 .kit .legend {
   display: flex;
