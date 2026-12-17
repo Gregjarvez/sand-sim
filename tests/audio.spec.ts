@@ -27,8 +27,8 @@ for (const monoOnly of [false, true]) {
     const result = await page.evaluate(async (mono) => {
       const src = '/src/'
       const { encode }: typeof import('../src/export/index.ts') = await import(src + 'export/index.ts')
-      const { gestures }: typeof import('../src/lightbox/gesture.ts') = await import(src + 'lightbox/gesture.ts')
-      const { lightboxAudio }: typeof import('../src/lightbox/foley.ts') = await import(src + 'lightbox/foley.ts')
+      const { gestures }: typeof import('../src/tools/gesture.ts') = await import(src + 'tools/gesture.ts')
+      const { lightboxAudio }: typeof import('../src/soundtrack/foley.ts') = await import(src + 'soundtrack/foley.ts')
       const { samples } = gestures([
         {
           tool: 'finger',

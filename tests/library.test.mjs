@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { dateGroup, formatBytes, photoBytes } from '../src/lightbox/library.ts'
+import { dateGroup, formatBytes, photoBytes } from '../src/app/photo/library.ts'
 
 test('photos are grouped by the day they were added', () => {
   const now = new Date(2026, 11, 13, 15, 30).getTime()

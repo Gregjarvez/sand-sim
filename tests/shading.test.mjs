@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { gestures } from '../src/lightbox/gesture.ts'
-import { applyContact, bareSeed, grains } from '../src/lightbox/grains.ts'
-import { height, width } from '../src/lightbox/sand.ts'
-import { cols, rows } from '../src/lightbox/shapeField.ts'
-import { planEntrance } from '../src/studio/entrance.ts'
+import { gestures } from '../src/tools/gesture.ts'
+import { applyContact, bareSeed, grains } from '../src/sand/grains.ts'
+import { height, width } from '../src/sand/sand.ts'
+import { cols, rows } from '../src/photo/shapeField.ts'
+import { planEntrance } from '../src/photo/entrance.ts'
 
 const tray = () => grains(width, height, bareSeed())
 const settings = { entrance: 'carry', contrast: 1.1, seconds: 90 }

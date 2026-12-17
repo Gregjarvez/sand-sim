@@ -1,0 +1,75 @@
+/* Camera tab: views, manual position and the editor of shots. */
+.kit .chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 12px;
+}
+.kit .chips button {
+  min-height: 28px;
+  padding: 0 12px;
+  font-size: 12px;
+  color: var(--soft);
+  border: 1px solid var(--line-strong);
+  border-radius: 99px;
+}
+.art .kit .chips button[aria-current='true'] {
+  color: var(--accent-text);
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+}
+.kit #manual-camera {
+  margin-top: 18px;
+}
+.kit .story-actions button {
+  flex: 1;
+  padding-inline: 6px;
+  font-size: 12px;
+}
+.kit .story-actions:last-child {
+  margin-top: 14px;
+}
+.kit .story-nav {
+  justify-content: space-between;
+  margin: 14px 0;
+}
+.kit .story-nav button {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+}
+.kit .keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+}
+.kit #story-source {
+  color: var(--accent-text);
+}
+.kit #pip-fields {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+.kit #beat-controls input,
+.kit #marker-start {
+  width: 176px;
+  height: 32px;
+  padding: 0 10px;
+  font: 12px var(--mono);
+  border-radius: 8px;
+  border: 1px solid var(--line-strong);
+  background: var(--field);
+  color: var(--text);
+}
+.kit .pip-performance,
+.kit .story-effects {
+  margin-top: 14px;
+  border-block: 1px solid var(--line);
+  padding-block: 12px;
+}
+.kit .pip-performance summary,
+.kit .story-effects summary {
+  cursor: pointer;
+}

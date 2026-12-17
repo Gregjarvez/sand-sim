@@ -12,7 +12,7 @@ import {
   orientationOf,
   orientations,
   pictureSize,
-} from '../src/lightbox/delivery.ts'
+} from '../src/camera/delivery.ts'
 
 test('every format is a centred crop of the picture it is cut from', () => {
   for (const orientation of Object.keys(orientations)) {

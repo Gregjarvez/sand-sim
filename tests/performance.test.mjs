@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { gestures } from '../src/lightbox/gesture.ts'
-import { applyContact, bareSeed, grains } from '../src/lightbox/grains.ts'
-import { performanceScenes } from '../src/lightbox/performance.ts'
-import { height, width } from '../src/lightbox/sand.ts'
+import { gestures } from '../src/tools/gesture.ts'
+import { applyContact, bareSeed, grains } from '../src/sand/grains.ts'
+import { performanceScenes } from '../src/drawing/examples/performance.ts'
+import { height, width } from '../src/sand/sand.ts'
 
 test('the skiff persists under the new beam and the lamp becomes an eye on the same glass', () => {
   const [water, beacon, night] = performanceScenes()

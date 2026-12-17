@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { emptyLibrary, storyboard } from './lightbox-ui.ts'
-import { examples } from '../src/studio/sequenceExamples.ts'
+import { examples } from '../src/storyboard/sequenceExamples.ts'
 
 test.beforeEach(emptyLibrary)
 
@@ -58,7 +58,7 @@ test('prompt, reference sheet, invalid replies and cancellation leave the open f
   await page.locator('#artist-idea').fill('Music in motion')
   const generate = page.locator('#artist-generate')
   await generate.click()
-  await expect(page.locator('#artist-status')).toContainText('Invalid composition')
+  await expect(page.locator('#artist-status')).toContainText('That plan did not work')
   expect(jobs[0].question).toContain('Abstract')
   expect(jobs[0].question).toContain('Music in motion')
   expect(jobs[0].attachment).toBe('none')

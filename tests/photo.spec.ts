@@ -131,7 +131,7 @@ test('blocked library storage leaves the imported image usable', async ({ page }
 })
 
 test('Photo directs one image, saves its plan and replays it offline after reload', async ({ page }) => {
-  const requests: import('../src/studio/contract.ts').Brief[] = []
+  const requests: import('../src/ai/contract.ts').Brief[] = []
   await page.route('**/api/studio', route => {
     requests.push(route.request().postDataJSON())
     return route.fulfill({ json: {
@@ -265,7 +265,7 @@ test('Claude with CLI default chooses the sand and Mica dials its light in befor
   await expect(page.locator('#material')).toHaveValue('garnet')
   await expect(page.locator('#light-hue')).toHaveValue('350')
   await expect(page.locator('#light-cue')).toHaveValue('opening')
-  await expect(page.locator('#cue-note')).toContainText('Before drawing, the arm turns')
+  await expect(page.getByRole('radio', { name: 'At start' })).toBeChecked()
 })
 
 test('an optional AI accent picks out the red detail and leaves the shadows in River sand', async ({ page }) => {
@@ -296,7 +296,7 @@ test('an optional AI accent picks out the red detail and leaves the shadows in R
 })
 
 test('the director reviews rendered rushes of its plan and its revision applies as one undoable edit', async ({ page }) => {
-  const requests: import('../src/studio/contract.ts').Brief[] = []
+  const requests: import('../src/ai/contract.ts').Brief[] = []
   const keep = { seconds: 1, motion: 'still', zoom: 100, light: 'keep', speed: 'natural', brightness: null, volume: null, orbit: null, stop: null, blend: null }
   await page.route('**/api/studio', route => {
     const request = route.request().postDataJSON()
@@ -331,7 +331,7 @@ test('the director reviews rendered rushes of its plan and its revision applies 
   expect(requests).toHaveLength(1)
   await page.locator('#review-cut').click()
   await expect(page.locator('#image-review')).toBeVisible({ timeout: 40000 })
-  await expect(page.locator('#image-report')).toContainText('The director proposes a revision')
+  await expect(page.locator('#image-report')).toContainText('A revision is proposed')
   expect(requests.map(r => r.attachment)).toEqual(['photo', 'review'])
   const review = requests[1]
   expect(review.history).toEqual([])
@@ -366,7 +366,7 @@ test('the director reviews rendered rushes of its plan and its revision applies 
   await page.locator('#review-cut').click()
   await expect(page.locator('#review-verdict')).toHaveText('Keep', { timeout: 40000 })
   await expect(page.locator('#review-actions')).toBeHidden()
-  await expect(page.locator('#image-report')).toContainText('would keep this cut')
+  await expect(page.locator('#image-report')).toContainText('Keep this film as it is')
   expect(requests).toHaveLength(3)
 })
 
@@ -511,7 +511,7 @@ test('Drawings searches Pixabay line art and cartoons with their own suggestions
   await page.locator('#source-presets button[data-preset="colouring"]').click()
   await expect.poll(() => bodies.length).toBe(1)
   expect(bodies[0]).toMatchObject({ query: 'coloring page animal', bank: 'pixabay', style: 'art' })
-  await expect(page.locator('#source-status')).toContainText('No matching drawings')
+  await expect(page.locator('#source-status')).toContainText('No drawings found')
 
   // Typed words search drawings too, and Photos brings the bank back.
   await page.locator('#source-query').fill('cat line art')

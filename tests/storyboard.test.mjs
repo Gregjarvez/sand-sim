@@ -5,10 +5,10 @@ import test from 'node:test'
 import { createFalClient } from '@fal-ai/client'
 import { illustrate } from '../server/illustrate.ts'
 import { cliModel, consult } from '../server/studio.ts'
-import { applyEdits, blank, describeBoard } from '../src/studio/board.ts'
-import { brief } from '../src/studio/contract.ts'
-import { pictureModel, pictureModelIds } from '../src/studio/pictureModels.ts'
-import { boardDirections, boardReply } from '../src/studio/storyboard.ts'
+import { applyEdits, blank, describeBoard } from '../src/storyboard/board.ts'
+import { brief } from '../src/ai/contract.ts'
+import { pictureModel, pictureModelIds } from '../src/ai/pictureModels.ts'
+import { boardDirections, boardReply } from '../src/ai/storyboard.ts'
 
 const signal = new AbortController().signal
 const question = 'A robin watching the sky'
@@ -146,11 +146,11 @@ test('boards saved with the old providers open with the matching model', () => {
 test('a missing key, a refusal and an unusable answer leave no picture to apply', async () => {
   const attempt = answer => illustrate({ question }, signal, 'test-key', queue(answer).client)
   await assert.rejects(illustrate({ question }, signal, ''), /FAL_KEY/)
-  await assert.rejects(attempt(() => Response.json({ detail: 'No' }, { status: 401 })), /did not accept FAL_KEY/)
+  await assert.rejects(attempt(() => Response.json({ detail: 'No' }, { status: 401 })), /rejected FAL_KEY/)
   await assert.rejects(attempt(() => Response.json({ detail: 'Locked' }, { status: 403 })), /balance/)
   await assert.rejects(attempt(() => Response.json({ detail: [{ loc: ['body'], msg: 'Flagged by the filter', type: 'x' }] }, { status: 422 })), /Nano Banana 3 could not.*Flagged/)
   await assert.rejects(attempt(() => Response.json({}, { status: 500 })), /\(500\)/)
-  await assert.rejects(attempt(() => Response.json({ images: [{ url: 'https://example.org/a.jpg' }] })), /no usable picture/)
+  await assert.rejects(attempt(() => Response.json({ images: [{ url: 'https://example.org/a.jpg' }] })), /returned no image/)
 })
 
 test('cancelling a picture cancels it at fal.ai', async () => {

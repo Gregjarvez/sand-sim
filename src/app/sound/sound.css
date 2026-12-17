@@ -1,0 +1,14 @@
+/* Sound tab. */
+.kit .recording .bordered {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 190px;
+  overflow: hidden;
+}
+.kit .recording .icon {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  min-height: 0;
+  padding: 0;
+}

@@ -1,9 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { bareSeed, grains } from '../src/lightbox/grains.ts'
-import { layerOrder } from '../src/lightbox/mineral.ts'
-import { gestures } from '../src/lightbox/gesture.ts'
-import { valley } from '../src/lightbox/valley.ts'
+import { bareSeed, grains } from '../src/sand/grains.ts'
+import { layerOrder } from '../src/sand/mineral.ts'
+import { gestures } from '../src/tools/gesture.ts'
+import { valley } from '../src/drawing/examples/valley.ts'
 
 const sum = values => values.reduce((total, value) => total + value, 0)
 

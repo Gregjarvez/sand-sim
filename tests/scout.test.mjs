@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { perform, reactions, scoutAt } from '../src/lightbox/scout.ts'
+import { perform, reactions, scoutAt } from '../src/robot/scout.ts'
 
 test('Scout wakes, blinks, perks up at tool clicks and bounces twice after the last mark', () => {
   const at = t => scoutAt(t, 12, [2, 6], 3)
@@ -36,7 +36,7 @@ test('directed reactions use shot-local time and return to the same automatic po
 })
 
 test('Mica can scan, lean and twitch on a held frame without modifying the automatic pose', async () => {
-  const { act, validBeats } = await import('../src/lightbox/acting.ts')
+  const { act, validBeats } = await import('../src/robot/acting.ts')
   const beat = { at: 35, pause: 1, seconds: 1, reaction: 'focus', gaze: 'scan', gesture: 'inspect', ears: 'uneven', chirp: 'curious' }
   assert.ok(validBeats([beat]))
   assert.ok(!validBeats([beat, beat]))
@@ -70,7 +70,7 @@ test('Mica spots the next stroke before moving, follows it and checks the line o
 })
 
 test('Mica banks into opposite curves and eases out of directed gestures', async () => {
-  const { act } = await import('../src/lightbox/acting.ts')
+  const { act } = await import('../src/robot/acting.ts')
   const turn = sign => scoutAt(3, 6, [], 0, {
     spindle: t => ({ x: 300 * Math.min(3, t), y: sign * 300 * Math.max(0, t - 3), z: 0, nozzle: 0 }),
     duration: 8, orbit: 0,
@@ -86,9 +86,9 @@ test('Mica banks into opposite curves and eases out of directed gestures', async
 })
 
 test('Mica turns independently of camera cuts, checks the hopper and can make directed eye contact', async () => {
-  const { planGlances } = await import('../src/lightbox/scout.ts')
-  const { visorRotation } = await import('../src/lightbox/camera.ts')
-  const { act } = await import('../src/lightbox/acting.ts')
+  const { planGlances } = await import('../src/robot/scout.ts')
+  const { visorRotation } = await import('../src/camera/camera.ts')
+  const { act } = await import('../src/robot/acting.ts')
   const { Quaternion, Vector3 } = await import('three')
   const samples = Array.from({ length: 41 }, (_, i) => ({
     t: i, x: 800 - i * 10, start: true, y: 100, attachment: i < 6 ? 'stylus' : 'rake',
@@ -115,7 +115,7 @@ test('Mica turns independently of camera cuts, checks the hopper and can make di
 })
 
 test('eyes and neck anticipate long travel and use the short arc across the back', async () => {
-  const { planTravel } = await import('../src/lightbox/scout.ts')
+  const { planTravel } = await import('../src/robot/scout.ts')
   const samples = [
     { x: 600, y: 880, t: 2 },
     { x: 650, y: 480, t: 2.5, start: true },
@@ -137,7 +137,7 @@ test('eyes and neck anticipate long travel and use the short arc across the back
 })
 
 test('the telescoping mount absorbs repeated nozzle hops without changing the tool path', async () => {
-  const { pivotPath, visorZ } = await import('../src/lightbox/pivot.ts')
+  const { pivotPath, visorZ } = await import('../src/robot/pivot.ts')
   const samples = Array.from({ length: 25 }, (_, i) => ({
     x: 500 + 10 * i, y: 400, t: i / 4, start: true, action: 'pour',
     r: 5, touch: 1, heading: 0, attachment: 'precision', tip: 'stylus',
@@ -159,11 +159,11 @@ test('the telescoping mount absorbs repeated nozzle hops without changing the to
 })
 
 test('a rack swap gets a single look through release and lock, including the refill detour', async () => {
-  const { planTravel } = await import('../src/lightbox/scout.ts')
+  const { planTravel } = await import('../src/robot/scout.ts')
   const { threeTools } = await import('./fixtures/three-tools.ts')
-  const { gestures } = await import('../src/lightbox/gesture.ts')
-  const { schedule } = await import('../src/lightbox/changer.ts')
-  const { pourHeight } = await import('../src/lightbox/pivot.ts')
+  const { gestures } = await import('../src/tools/gesture.ts')
+  const { schedule } = await import('../src/tools/changer.ts')
+  const { pourHeight } = await import('../src/robot/pivot.ts')
   const { samples } = gestures(threeTools())
   const tools = schedule(samples, 'sleeve', pourHeight)
   const reaches = planTravel(samples, 0, tools)
@@ -181,7 +181,7 @@ test('a rack swap gets a single look through release and lock, including the ref
 })
 
 test('repeated reversals leave room for small glances and do not retrigger a swivel each time', async () => {
-  const { planTravel, planGlances } = await import('../src/lightbox/scout.ts')
+  const { planTravel, planGlances } = await import('../src/robot/scout.ts')
   const samples = Array.from({ length: 90 }, (_, i) => ({
     t: i, x: i % 2 ? 300 : 810, y: 350 + i, start: true, attachment: 'precision',
   }))

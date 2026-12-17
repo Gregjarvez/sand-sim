@@ -1,6 +1,6 @@
 import { APIError, APITimeoutError, Image, TypeSafeClient, choice, noul } from '@typesafe-ai/sdk'
 import { z } from 'zod'
-import type { FrameAnswer } from '../src/studio/vision.ts'
+import type { FrameAnswer } from '../src/ai/vision.ts'
 
 const image = z.string().max(900000).regex(/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]*={0,2}$/)
 const question = z.discriminatedUnion('kind', [
@@ -53,7 +53,7 @@ export async function jev(body: unknown, signal: AbortSignal, key: string | unde
   send: (status: number, data: { error: string } | FrameAnswer) => void) {
   const q = question.safeParse(body).data
   if (!q) return send(400, { error: 'Check the frame and the description.' })
-  if (!key) return send(503, { error: 'Set TYPESAFE_API_KEY in .env.local and restart Sand Studio.' })
+  if (!key) return send(503, { error: 'Add TYPESAFE_API_KEY to .env.local and restart.' })
   try {
     const client = new TypeSafeClient({
       apiKey: key,
@@ -72,10 +72,10 @@ export async function jev(body: unknown, signal: AbortSignal, key: string | unde
     if (signal.aborted) return
     if (error instanceof APITimeoutError) return send(502, { error: 'Jev timed out. Try again.' })
     if (error instanceof APIError) {
-      if (error.status === 429) return send(429, { error: 'Jev is rate limited. Try again later.' })
-      if ([401, 403].includes(error.status)) return send(502, { error: 'Check the TypeSafe key and image access.' })
+      if (error.status === 429) return send(429, { error: 'Jev is at its limit. Try again later.' })
+      if ([401, 403].includes(error.status)) return send(502, { error: 'TypeSafe refused. Check the key and its image access.' })
       return send(502, { error: 'Jev could not read this frame. Try again later.' })
     }
-    send(502, { error: 'No valid frame reading from Jev. Try again.' })
+    send(502, { error: 'Jev gave no usable answer. Try again.' })
   }
 }
