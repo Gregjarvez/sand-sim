@@ -1,17 +1,19 @@
-import { PerspectiveCamera } from 'three'
+import { PerspectiveCamera, Ray, Vector3 } from 'three'
 import { aim, inFrame, required, views, type View } from './camera.ts'
 import type { Orientation } from './delivery.ts'
 import { wheelOffset } from './dispenser.ts'
-import { scale } from './film.ts'
+import { left, scale, top } from './film.ts'
 import { fallTime } from './gesture.ts'
 import { clamp, type PivotPath, type Spindle } from './pivot.ts'
 import { flight } from './quill.ts'
 import { width, height } from './sand.ts'
 import { working, type Work } from './actionCut.ts'
 
-type Spot = { x: number; y: number; z: number; r: number; active: boolean; hitX: number; hitY: number }
+type Spot = ReturnType<typeof sample>
 const cm = 10 * scale
 const fps = 30
+// Leave room for the full collar in front of the 62px elbow drum.
+const elbowClearance = 62 + 41
 const angles = {
   Deposit: [15, 20, 25],
   'Fine line': [20, 26, 32],
@@ -21,13 +23,22 @@ const angles = {
 }
 const outlet = (p: Spindle, wheel: boolean) => p.x + (wheel ? wheelOffset * p.nozzle : 0)
 const centre = (x: number, y: number) => ({ x: (x - width / 2) / cm, y: (height / 2 - y) / cm })
-function sample(path: PivotPath, t: number): Spot {
+function sample(path: PivotPath, t: number) {
   const wheel = path.head === 'wheel'
-  const p = path.spindle(t)
+  const p = path.pose(t)
   // The grain on the glass was released at an earlier wrist position.
   const previous = p.nozzle ? path.spindle(t - (wheel ? fallTime : flight)) : p
   const hit = previous.flow ? previous : p
-  return { x: outlet(p, wheel), y: p.y, z: p.z, r: p.r, active: working(p), hitX: outlet(hit, wheel), hitY: hit.y }
+  const x = outlet(p, wheel)
+  // Match the telescoping platform and forearm in the pivot rig. Test
+  // the actual sight line, since a joint can hide an in-frame nozzle.
+  const rise = Math.max(0, p.z + (p.extension ?? 0) - 42)
+  const wrist = new Vector3(left + p.x, -top - p.y, 142 + rise)
+  const elbow = new Vector3(left + p.ex, -top - p.ey, 142 + rise)
+  const cap = new Vector3(elbow.x, elbow.y, 232 + rise)
+  const tip = new Vector3(left + x, -top - p.y, p.z)
+  return { x, y: p.y, z: p.z, r: p.r, active: working(p), hitX: outlet(hit, wheel), hitY: hit.y,
+    wrist, elbow, cap, tip }
 }
 function target(points: Spot[]) {
   const xs = points.flatMap(p => [p.x, p.hitX]),
@@ -63,6 +74,7 @@ export function workView(
   const work = live.length ? live : points
   const z = lock ? 3.4 : pour ? (wheel ? 2.5 : 1.3) : 0.9
   const camera = new PerspectiveCamera()
+  const sight = new Ray(camera.position)
   const candidates = []
   for (const tilt of angles[kind])
     for (const azimuth of [-42, -25, -12, 12, 25, 42]) {
@@ -120,7 +132,10 @@ export function workView(
         }
         if (!lock) {
           const edge = Math.min((c > 0 ? height - p.y : -p.y) / c, (s > 0 ? width - p.x : -p.x) / s)
-          if (edge * Math.tan(pitch) < 10) blocked++
+          sight.lookAt(p.tip)
+          if (edge * Math.tan(pitch) < 10 ||
+              sight.distanceSqToSegment(p.elbow, p.cap) < elbowClearance ** 2 ||
+              sight.distanceSqToSegment(p.wrist, p.elbow) < 40 ** 2) blocked++
         }
       }
       // Projected vertical stream length vs projected area of cleared glass.

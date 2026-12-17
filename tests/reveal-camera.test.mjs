@@ -6,6 +6,7 @@ import { crescent } from '../src/lightbox/crescent.ts'
 import { framing } from '../src/lightbox/framing.ts'
 import { gestures } from '../src/lightbox/gesture.ts'
 import { bloom } from '../src/lightbox/patterns.ts'
+import { performanceScenes } from '../src/lightbox/performance.ts'
 import { defaults, pivotPath, pourHeight } from '../src/lightbox/pivot.ts'
 import { timeline } from '../src/lightbox/prelude.ts'
 import { revealCamera } from '../src/lightbox/revealCamera.ts'
@@ -110,4 +111,27 @@ test('weak evidence keeps Story intact and a parked chapter contributes no inher
   assert.equal(reveals.length, 1)
   assert.equal(reveals[0].until, scenes[0].until)
   for (const p of [scenes[0].reveal, scenes[1].from, 1]) assert.deepEqual(camera(p), take(p))
+})
+
+test('the linked performance keeps close tool work visible through the automatic reveal edit', () => {
+  const { take, time, camera } = rehearse(compose('Light', performanceScenes()))()
+  const work = take.shots.filter(s => s.name === 'Detail' && s.insert)
+  assert.ok(camera.outlines?.length)
+  assert.deepEqual(camera(1), take(1))
+  let seconds = 0, tight = 0
+  for (const shot of work) {
+    const length = time.screenAt(shot.end) - time.screenAt(shot.start)
+    seconds += length
+    for (const fraction of [0.05, 0.5, 0.95]) {
+      const p = shot.start + (shot.end - shot.start) * fraction
+      assert.deepEqual(camera(p), take(p))
+    }
+    if (camera(shot.start).distance <= 60) tight += length
+  }
+  assert.ok(seconds / time.seconds >= 0.25 && seconds / time.seconds < 0.4)
+  assert.ok(tight > 0.7 * seconds)
+  for (const s of take.shots.filter(s => (s.name === 'Reveal' && s.end < 1) || s.name === 'Mica')) {
+    const p = (s.start + s.end) / 2
+    assert.deepEqual(camera(p), take(p))
+  }
 })

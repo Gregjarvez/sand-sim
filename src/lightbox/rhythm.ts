@@ -1,3 +1,4 @@
+import { hasChapters } from './actionCut.ts'
 import { clamp, ease, mix, type Clock, type PivotPath } from './pivot.ts'
 import type { SandChange } from './sandChange.ts'
 import type { Scout } from './scout.ts'
@@ -55,6 +56,7 @@ export function storyRhythm(scan: SandChange, path: PivotPath, clock: Clock, sho
   const { duration, firstContact } = clock
   const { samples, approval } = path
   const { dt } = scan
+  const linked = hasChapters(shots)
   const amount = smooth(scan.amount, 3)
   const fresh = smooth(scan.fresh, 3)
   const cleared = smooth(scan.cleared, 3)
@@ -105,6 +107,11 @@ export function storyRhythm(scan: SandChange, path: PivotPath, clock: Clock, sho
         if (insert === 'Fine line') speed = Math.min(speed, 0.94)
         const repeat = repetition[i] * (1 - ease(t, last - 2.1, last - 0.62))
         speed = mix(speed, detail ? 0.93 : 1.95, repeat)
+        // Give a compact pass time to read even when the wrist is moving fast.
+        if (linked && detail && insert) {
+          const length = (shots[index].end - shots[index].start) * duration
+          speed = Math.min(speed, clamp(length / 1.85, 0.53, 1.35))
+        }
       }
     }
     return { speed, interest, focus, joy, jolt, ready }
