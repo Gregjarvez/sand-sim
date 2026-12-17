@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { artist } from '../src/lightbox/artist.ts'
-import { breaker } from '../src/lightbox/breaker.ts'
-import { flourish, guideStroke } from '../src/lightbox/flourish.ts'
-import { gestures } from '../src/lightbox/gesture.ts'
-import { applyContact, bareSeed, grains } from '../src/lightbox/grains.ts'
-import { lotus } from '../src/lightbox/lotus.ts'
-import { width, height } from '../src/lightbox/sand.ts'
+import { artist } from '../src/drawing/artist.ts'
+import { breaker } from '../src/drawing/examples/breaker.ts'
+import { flourish, guideStroke } from '../src/drawing/flourish.ts'
+import { gestures } from '../src/tools/gesture.ts'
+import { applyContact, bareSeed, grains } from '../src/sand/grains.ts'
+import { lotus } from '../src/drawing/examples/lotus.ts'
+import { width, height } from '../src/sand/sand.ts'
 
 const line = [[50, 100], [350, 100]]
 function play(bed, samples) {

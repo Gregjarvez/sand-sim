@@ -11,7 +11,7 @@ import {
   parseUnsplash,
   sources,
 } from '../server/sources.ts'
-import { drawingPresets, presetsFor, seasonalPreset, sourcePresets } from '../src/lightbox/sourceTypes.ts'
+import { drawingPresets, presetsFor, seasonalPreset, sourcePresets } from '../src/photo/sourceTypes.ts'
 
 test('private IPs and unsafe URLs are blocked by SSRF guards', () => {
   for (const ip of ['127.0.0.1', '10.0.0.1', '172.16.4.2', '192.168.1.5', '169.254.169.254', '::1', '::ffff:127.0.0.1', 'fc00::1', 'fe80::1'])

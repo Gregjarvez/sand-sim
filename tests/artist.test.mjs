@@ -1,13 +1,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { artist } from '../src/lightbox/artist.ts'
-import { park, schedule } from '../src/lightbox/changer.ts'
-import { gestures } from '../src/lightbox/gesture.ts'
-import { rackView } from '../src/lightbox/framing.ts'
-import { direct } from '../src/lightbox/story.ts'
-import { drive } from '../src/lightbox/machine.ts'
-import { pivotPath, pourHeight } from '../src/lightbox/pivot.ts'
-import { timeline } from '../src/lightbox/prelude.ts'
+import { artist } from '../src/drawing/artist.ts'
+import { park, schedule } from '../src/tools/changer.ts'
+import { gestures } from '../src/tools/gesture.ts'
+import { rackView } from '../src/camera/framing.ts'
+import { direct } from '../src/story/story.ts'
+import { drive } from '../src/robot/machine.ts'
+import { pivotPath, pourHeight } from '../src/robot/pivot.ts'
+import { timeline } from '../src/tools/prelude.ts'
 
 const line = [[200, 340], [220, 340], [900, 340]]
 const close = (a, b) => assert.ok(Math.abs(a - b) < 1e-6, a + ' differs from ' + b)

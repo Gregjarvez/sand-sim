@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { gestures } from '../src/lightbox/gesture.ts'
-import { applyContact, grains } from '../src/lightbox/grains.ts'
-import { sweeps } from '../src/lightbox/sweeps.ts'
+import { gestures } from '../src/tools/gesture.ts'
+import { applyContact, grains } from '../src/sand/grains.ts'
+import { sweeps } from '../src/tools/sweeps.ts'
 
 const pass = { tool: 'palm', radius: 22, points: [[45, 60], [230, 60]] }
 

@@ -10,14 +10,14 @@ for (const backend of ['WebGL2', 'Canvas']) {
     )
     await page.goto('/stage-test')
     const result = await page.evaluate(async (backend) => {
-      const path = '/src/lightbox/'
-      const { createStage, artifacts, left, top }: typeof import('../src/lightbox/stage.ts') = await import(
-        path + 'stage.ts'
+      const path = '/src/'
+      const { createStage, artifacts, left, top }: typeof import('../src/stage/stage.ts') = await import(
+        path + 'stage/stage.ts'
       )
-      const { bowl, frameWidth, frameHeight }: typeof import('../src/lightbox/film.ts') = await import(
-        path + 'film.ts'
+      const { bowl, frameWidth, frameHeight }: typeof import('../src/tools/film.ts') = await import(
+        path + 'tools/film.ts'
       )
-      const { width, height }: typeof import('../src/lightbox/sand.ts') = await import(path + 'sand.ts')
+      const { width, height }: typeof import('../src/sand/sand.ts') = await import(path + 'sand/sand.ts')
       const canvas = document.querySelector('canvas')!
       canvas.width = frameWidth
       canvas.height = frameHeight
@@ -82,7 +82,7 @@ for (const backend of ['WebGL2', 'Canvas']) {
       const newSetting = foot !== hash(0, frameHeight - 280, frameWidth, 280)
       stage.draw(c, 1, 'none', 0)
       repeatable &&= rim() === walnut && foot === hash(0, frameHeight - 280, frameWidth, 280)
-      const { bowlAt, order, fullBowls }: typeof import('../src/lightbox/reservoir.ts') = await import(path + 'reservoir.ts')
+      const { bowlAt, order, fullBowls }: typeof import('../src/tools/reservoir.ts') = await import(path + 'tools/reservoir.ts')
       const dishes = (river: number, angle = 0) => {
         stage.draw(c, 1, 'none', 0, 'river', 'morning', 'walnut', { levels: { ...fullBowls(), river }, angle })
         return order.map(k => bowlAt(k)).map(({ x, y }) => hash(left + x - 42, top + y - 42, 84, 84))

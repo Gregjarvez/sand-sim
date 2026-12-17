@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { gestures } from '../src/lightbox/gesture.ts'
-import { applyContact, bareSeed, grains } from '../src/lightbox/grains.ts'
-import { aiCols, aiRows } from '../src/lightbox/photo.ts'
-import { height, width } from '../src/lightbox/sand.ts'
-import { clearTray } from '../src/studio/continuity.ts'
-import { chooseEntrance, planEntrance } from '../src/studio/entrance.ts'
+import { gestures } from '../src/tools/gesture.ts'
+import { applyContact, bareSeed, grains } from '../src/sand/grains.ts'
+import { aiCols, aiRows } from '../src/photo/guidance.ts'
+import { height, width } from '../src/sand/sand.ts'
+import { clearTray } from '../src/photo/continuity.ts'
+import { chooseEntrance, planEntrance } from '../src/photo/entrance.ts'
 
 const tray = () => grains(width, height, bareSeed())
 const blank = () => new Uint8ClampedArray(aiCols * aiRows * 4).fill(255)

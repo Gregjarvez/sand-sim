@@ -4,9 +4,9 @@ import { EventEmitter } from 'node:events'
 import { Readable } from 'node:stream'
 import { studio } from '../server/studio.ts'
 import { jev } from '../server/jev.ts'
-import { blindTimes, commonSubjects, expectedSubject, revealReadings, sceneDescription, scenePass, subjectsFor } from '../src/studio/vision.ts'
-import { compose, labelFilm, sceneTimes } from '../src/lightbox/composition.ts'
-import { gestures } from '../src/lightbox/gesture.ts'
+import { blindTimes, commonSubjects, expectedSubject, revealReadings, sceneDescription, scenePass, subjectsFor } from '../src/ai/vision.ts'
+import { compose, labelFilm, sceneTimes } from '../src/story/composition.ts'
+import { gestures } from '../src/tools/gesture.ts'
 
 const image = 'data:image/jpeg;base64,/9j/2Q=='
 const scene = { kind: 'scene', image, required: 'A crescent with two stars', unwanted: 'A drawing tool' }

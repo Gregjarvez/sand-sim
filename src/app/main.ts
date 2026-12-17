@@ -1,0 +1,119 @@
+import { firstDrawing, pattern } from '../drawing/patterns.ts'
+import { replay } from '../replay/replay.ts'
+import './styles.css'
+import { shotList } from './camera/shots.ts'
+import { filmCamera } from './camera/view.ts'
+import { aiDirector } from './director/director.ts'
+import { drawingHistory } from './document/history.ts'
+import { drawingStore, restoreDrawing } from './document/store.ts'
+import { showTitle } from './document/title.ts'
+import { button, filmCanvas, get, mainArea, reducedMotion, say, select } from './dom.ts'
+import { compositions } from './draw/compositions.ts'
+import { exampleDrawings } from './draw/examples.ts'
+import { handTool } from './draw/handTool.ts'
+import { drawingPen } from './draw/pen.ts'
+import { filmScenes } from './draw/scenes.ts'
+import type { Drawing, Editor } from './editor.ts'
+import { filmExporter } from './export/exporter.ts'
+import { mountPage } from './page.ts'
+import { tracingGuide } from './photo/guide.ts'
+import { photoToSand } from './photo/photoToSand.ts'
+import { photoBrowser } from './photo/photos.ts'
+import { filmFrame } from './preview/frame.ts'
+import { showMode } from './preview/mode.ts'
+import { filmPlayback } from './preview/playback.ts'
+import { showSolver } from './preview/solver.ts'
+import { filmControls } from './settings/controls.ts'
+import { filmSettings, restoreSettings } from './settings/settings.ts'
+import { dialogs } from './shell/dialogs.ts'
+import { keyboardShortcuts } from './shell/shortcuts.ts'
+import { watchStatus } from './shell/status.ts'
+import { inspectorTabs } from './shell/tabs.ts'
+import { workspace } from './shell/workspace.ts'
+import { soundMixer } from './sound/mixer.ts'
+import { drawingArm } from './stage/arm.ts'
+import { showLamp, tableLight } from './stage/light.ts'
+import { tableObjects } from './stage/table.ts'
+
+// 1. The page, and the settings this browser last used.
+mountPage()
+watchStatus()
+const drawing: Drawing = { strokes: pattern(firstDrawing), recipe: firstDrawing, bare: false, story: {} }
+const editor = { drawing } as Editor
+editor.tabs = inspectorTabs(editor)
+editor.choices = restoreSettings(editor.tabs)
+showLamp(editor.choices)
+select('artifact').value = editor.choices.artifact
+editor.settings = filmSettings(editor)
+
+// 2. The player, which falls back to the 2D simulation without WebGPU.
+let ready = false
+const flat = new URLSearchParams(location.search).get('physics') === '2d'
+const art = editor.art = await replay(filmCanvas(), 0, flat ? '2d' : 'auto', (error) => {
+  say(ready
+    ? 'WebGPU stopped. Your drawing has been restored in 2D.'
+    : 'WebGPU is unavailable. Using the 2D simulation.')
+  get('solver').dataset.reason = error.message
+  if (ready) {
+    showSolver(art)
+    editor.playback.draw(editor.playback.position, !!editor.guide.image && !editor.playback.playing)
+  }
+})
+showSolver(art)
+art.configure(editor.settings.read())
+const { restored, rehearsal } = await restoreDrawing(drawing, (strokes) => editor.history.replace({ strokes }))
+
+// 3. The features. Each one owns its controls and its part of the editor.
+editor.store = drawingStore(editor)
+editor.history = drawingHistory(editor)
+editor.controls = filmControls(editor)
+editor.playback = filmPlayback(editor)
+editor.sound = soundMixer(editor)
+editor.workspace = workspace(editor)
+editor.shots = shotList(editor)
+editor.scenes = filmScenes(editor)
+editor.arm = drawingArm(editor)
+editor.pen = drawingPen(editor)
+editor.tool = handTool(editor)
+editor.table = tableObjects(editor)
+editor.light = tableLight(editor)
+editor.camera = filmCamera(editor)
+editor.frame = filmFrame(editor)
+editor.guide = tracingGuide(editor)
+editor.photo = photoToSand(editor)
+editor.photos = photoBrowser(editor)
+editor.director = aiDirector(editor)
+editor.exporter = filmExporter(editor)
+const examples = exampleDrawings(editor)
+compositions(editor)
+keyboardShortcuts(editor)
+dialogs(editor)
+
+editor.refresh = () => {
+  editor.history.refresh()
+  editor.playback.refresh()
+  editor.director.refresh()
+  examples.refresh()
+  editor.photo.refresh()
+  editor.scenes.refresh()
+  editor.arm.refresh()
+  editor.tool.refresh()
+  editor.pen.refresh()
+  showMode(editor)
+  showTitle(editor)
+}
+
+// 4. The first picture. A first visit plays the example drawing.
+editor.tool.show(drawing.recipe)
+examples.paint()
+const autoplay = !restored && !reducedMotion.matches
+art.configure(editor.settings.read())
+art.reset(drawing.strokes, 'replace', drawing.bare, rehearsal)
+editor.playback.draw(autoplay ? 0 : editor.camera.preview())
+editor.playback.stop()
+editor.refresh()
+ready = true
+mainArea().inert = false
+// The storyboard opens once the page can take input.
+button('storyboard-open').disabled = false
+if (autoplay) editor.playback.play()

@@ -1,0 +1,334 @@
+/* Photo library. Library and finder share one tile. */
+.kit .views {
+  display: grid;
+  width: 100%;
+}
+.kit .views span {
+  font: 10.5px var(--mono);
+  color: var(--muted);
+}
+.kit .views span:empty {
+  display: none;
+}
+#panel-photo:has(#image-tools:not([hidden])) #photo-browse {
+  display: none;
+}
+.kit .filters {
+  display: flex;
+  gap: 2px;
+  margin-top: 14px;
+}
+.art .kit .filters button {
+  min-height: 26px;
+  padding: 0 10px;
+  font-size: 12px;
+  color: var(--muted);
+  border-radius: 99px;
+}
+.art .kit .filters button[aria-pressed='true'] {
+  color: var(--text);
+  background: var(--raised);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+.kit .tiles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px 10px;
+  margin-top: 14px;
+}
+.kit .tiles:empty {
+  display: none;
+}
+.kit #photo-list {
+  display: contents;
+}
+
+/* Empty library, and the add tile once there are photos */
+.kit .dropzone {
+  grid-column: 1 / -1;
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 30px 18px 22px;
+  text-align: center;
+  border: 1.5px dashed var(--line-strong);
+  border-radius: 14px;
+  transition:
+    border-color 0.15s,
+    background 0.15s;
+}
+.kit .dropzone > svg {
+  width: 24px;
+  height: 24px;
+  margin-bottom: 4px;
+  color: var(--accent);
+}
+.kit .dropzone strong {
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.kit .dropzone > span {
+  max-width: 240px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+.kit .dropzone .primary {
+  min-height: 34px;
+  margin-top: 10px;
+  padding: 0 16px;
+  font-weight: 600;
+}
+.kit .dropzone.over,
+.kit .dropzone.compact:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.kit .dropzone.compact {
+  grid-column: auto;
+  align-self: start;
+  align-content: center;
+  aspect-ratio: 4 / 3;
+  gap: 4px;
+  padding: 0;
+  border-radius: 10px;
+}
+.kit .dropzone.compact > svg {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+}
+.kit .dropzone.compact > span,
+.kit .dropzone.compact .link {
+  display: none;
+}
+.kit .dropzone.compact strong {
+  font-size: 12px;
+  font-weight: 560;
+  color: var(--soft);
+}
+.art .kit .dropzone.compact #choose-image {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  padding: 0;
+  font-size: 0;
+  color: transparent;
+  background: none;
+  border-radius: inherit;
+}
+.kit .tile {
+  position: relative;
+  min-width: 0;
+}
+.art .kit .tile .open {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  justify-content: stretch;
+  justify-items: stretch;
+  gap: 7px;
+  width: 100%;
+  padding: 0;
+  text-align: left;
+  background: none;
+  border-radius: 10px;
+}
+.kit .tile .pictures {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  border-radius: 10px;
+  background: var(--field);
+}
+.kit .tile .pictures img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  /* Transparent drawings are drawn on white, so they are shown on white. */
+  background: #fff;
+  transition: filter 0.15s;
+}
+.kit .tile .open:hover .pictures img {
+  filter: brightness(1.08);
+}
+.kit .tile[aria-current='true'] .pictures {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.kit .tile .pictures .drawn {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  width: 38%;
+  height: auto;
+  aspect-ratio: 4 / 3;
+  border-radius: 6px;
+  box-shadow:
+    0 0 0 2px var(--panel),
+    0 2px 8px var(--shadow);
+}
+.kit .badge,
+.kit .tile .now {
+  position: absolute;
+  left: 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 7px 0 6px;
+  font-size: 10.5px;
+  font-style: normal;
+  font-weight: 560;
+  line-height: 18px;
+  white-space: nowrap;
+  border-radius: 99px;
+}
+.kit .badge {
+  --tone: #a9a49b;
+  top: 6px;
+  color: #f4f1ea;
+  background: #121110c4;
+  backdrop-filter: blur(6px);
+}
+.kit .badge::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--tone);
+}
+.kit .badge:not([class*='fit-'])::before {
+  display: none;
+}
+.kit .badge.fit-strong {
+  --tone: #8fd0a6;
+}
+.kit .badge.fit-good {
+  --tone: #f2b56a;
+}
+.kit .badge.fit-tricky {
+  --tone: #ff9e86;
+}
+.kit .tile .now {
+  bottom: 6px;
+  padding: 0 7px;
+  font-weight: 620;
+  color: var(--accent-ink);
+  background: var(--accent);
+}
+.kit .tile .info {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  padding: 0 2px;
+}
+.kit .tile strong {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 12.5px;
+  font-weight: 560;
+  color: var(--text);
+}
+.kit .tile .meta {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 11px;
+  font-weight: 450;
+  color: var(--muted);
+}
+.kit .tile .meta svg {
+  width: 11px;
+  height: 11px;
+  margin-left: 5px;
+  vertical-align: -1px;
+  color: var(--accent-text);
+}
+.kit .source-card .meta {
+  margin-top: 2px;
+  padding: 0 2px;
+}
+.kit .source-card .meta a {
+  color: inherit;
+  text-decoration: none;
+}
+.kit .source-card .meta a:hover {
+  color: var(--text);
+  text-decoration: underline;
+}
+.kit .source-card .meta svg {
+  margin-left: 3px;
+  color: inherit;
+}
+.kit .tile .tools {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: flex;
+  gap: 4px;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.kit .tile:is(:hover, :focus-within) .tools, .kit .source-card.saved .tools {
+  opacity: 1;
+}
+.art .kit .tile .tools button {
+  width: 28px;
+  height: 28px;
+  min-height: 0;
+  padding: 0;
+  color: #f4f1ea;
+  background: #121110c4;
+  backdrop-filter: blur(6px);
+  border-radius: 8px;
+}
+.art .kit .tile .tools button:hover {
+  color: #fff;
+  background: #121110;
+}
+.art .kit .tile .tools .remove:hover {
+  color: #ff9e86;
+}
+.kit .tile .tools svg {
+  width: 14px;
+  height: 14px;
+}
+.kit .storage {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+  margin-top: 20px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.kit .storage[hidden] {
+  display: none;
+}
+.kit .storage .safe {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11.5px;
+  color: var(--ok);
+}
+.kit .storage .safe svg {
+  width: 12px;
+  height: 12px;
+}
+.kit #library-status:empty {
+  display: none;
+}
+
+@media (hover: none) {
+  .kit .tile .tools {
+    opacity: 1;
+  }
+}

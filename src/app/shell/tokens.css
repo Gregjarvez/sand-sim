@@ -1,0 +1,73 @@
+/* Colours and sizes, dark first. Light only changes what differs. */
+:root {
+  color-scheme: dark;
+  --panel: #19191c;
+  --back: #111113;
+  --line: #303033;
+  --text: #f2f1ef;
+  --soft: #b8b8bf;
+  --muted: #919199;
+  --hot: #fac379;
+  --track: #3b3b40;
+}
+.art {
+  color-scheme: dark;
+  --bg: #0b0b0c;
+  --panel: #141415;
+  --raised: #1b1b1d;
+  --field: #1f1f22;
+  --line: #262628;
+  --line-strong: #353538;
+  --text: #f3f1ed;
+  --soft: #c4c1bb;
+  --muted: #8f8c87;
+  --accent: #f2b56a;
+  --accent-ink: #2a1905;
+  --accent-text: #f5c283;
+  --accent-soft: #f2b56a1a;
+  --accent-line: #f2b56a66;
+  --ok: #8fd0a6;
+  --warn: #f0a35e;
+  --danger: #ff9e86;
+  --stage: #070707;
+  --pool: #2b1f15;
+  --shadow: #000a;
+  --hover: #ffffff0d;
+  --toast: #232325f5;
+  --back: var(--bg);
+  --hot: var(--accent);
+  --track: #3a3a3e;
+  --mono: Plex, ui-monospace, monospace;
+  --kit: clamp(352px, 30vw, 480px);
+  --kit-wide: max(var(--kit), min(880px, 100vw - 280px));
+}
+.art[data-look='light'] {
+  color-scheme: light;
+  --bg: #f3f1ec;
+  --panel: #fbfaf7;
+  --raised: #ffffff;
+  --field: #ffffff;
+  --line: #e6e2da;
+  --line-strong: #d5d0c6;
+  --text: #1c1b19;
+  --soft: #45423d;
+  --muted: #77736b;
+  --accent: #eda95b;
+  --accent-ink: #2a1905;
+  --accent-text: #8c5413;
+  --accent-soft: #eda95b24;
+  --accent-line: #c98a3f88;
+  --ok: #2f8a55;
+  --danger: #b4442b;
+  --stage: #e6e3dd;
+  --pool: #f7f4ee;
+  --shadow: #2a201433;
+  --hover: #1c1b190b;
+  --track: #cfcac0;
+}
+
+@media (max-width: 1180px) {
+  .art {
+    --kit: 328px;
+  }
+}

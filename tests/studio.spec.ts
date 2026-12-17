@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import type { Brief } from '../src/studio/contract.ts'
+import type { Brief } from '../src/ai/contract.ts'
 import { emptyLibrary, loadLines, storyboard } from './lightbox-ui.ts'
 
 test.beforeEach(emptyLibrary)

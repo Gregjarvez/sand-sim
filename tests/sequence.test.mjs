@@ -3,11 +3,11 @@ import test from 'node:test'
 import { join } from 'node:path'
 import { writeFile } from 'node:fs/promises'
 import { cliModel, consult } from '../server/studio.ts'
-import { brief } from '../src/studio/contract.ts'
-import { compileSequence, sequencePlan } from '../src/studio/sequence.ts'
-import { compositionTitle, scenes } from '../src/lightbox/composition.ts'
-import { gestures } from '../src/lightbox/gesture.ts'
-import { width, height } from '../src/lightbox/sand.ts'
+import { brief } from '../src/ai/contract.ts'
+import { compileSequence, sequencePlan } from '../src/ai/sequence.ts'
+import { compositionTitle, scenes } from '../src/story/composition.ts'
+import { gestures } from '../src/tools/gesture.ts'
+import { width, height } from '../src/sand/sand.ts'
 
 const line = { gesture: 'pour', width: 20, copies: 2, rotate: 30, grow: 2, points: [{x: 4,y: 50},{x: 96,y: 50}] }
 const part = { title: 'Rain', meaning: 'A drop falls.', hold: 3, transition: 'continue', marks: [line, { ...line, gesture: 'carve' }] }

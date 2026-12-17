@@ -1,18 +1,18 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { PerspectiveCamera, Vector3 } from 'three'
-import { aim, inFrame } from '../src/lightbox/camera.ts'
-import { hopperReach } from '../src/lightbox/dispenser.ts'
-import { left, top } from '../src/lightbox/film.ts'
-import { framing } from '../src/lightbox/framing.ts'
-import { gestures } from '../src/lightbox/gesture.ts'
-import { firstDrawing, pattern } from '../src/lightbox/patterns.ts'
-import { pivotPath, pourHeight, visorZ } from '../src/lightbox/pivot.ts'
-import { release, spoutAt, stream, streamDuration, timeline } from '../src/lightbox/prelude.ts'
-import { schedule } from '../src/lightbox/changer.ts'
-import { direct } from '../src/lightbox/story.ts'
-import { directShots } from '../src/studio/direction.ts'
-import { valley } from '../src/lightbox/valley.ts'
+import { aim, inFrame } from '../src/camera/camera.ts'
+import { left, top } from '../src/tools/film.ts'
+import { framing } from '../src/camera/framing.ts'
+import { gestures } from '../src/tools/gesture.ts'
+import { firstDrawing, pattern } from '../src/drawing/patterns.ts'
+import { pivotPath, pourHeight, visorZ } from '../src/robot/pivot.ts'
+import { release, spoutAt, stream, streamDuration, timeline } from '../src/tools/prelude.ts'
+import { schedule } from '../src/tools/changer.ts'
+import { direct } from '../src/story/story.ts'
+import { directShots } from '../src/ai/direction.ts'
+import { valley } from '../src/drawing/examples/valley.ts'
+import { hopperAt } from '../src/robot/hopper.ts'
 
 const tap = { tool: 'finger', radius: 7, points: [[1320, 850]] }
 const corners = [
@@ -134,7 +134,8 @@ test('explicit shots protect the head, elbow and final marks across drawings, ca
         visible(p.x, p.y, 0)
         const close = mode === 'story' && shot?.name === 'Detail'
         visible(p.x, p.y, p.z + (close ? 70 : 200))
-        if (!close) visible(p.x + (head === 'wheel' ? hopperReach : -hopperReach), p.y + (head === 'wheel' ? 0 : 17), p.z + 246)
+        const hopper = hopperAt(p, head)
+        if (!close) visible(hopper.x, hopper.y, p.z + 246)
         if (at.shots[0].name === 'Arm' && f < at.shots[0].end) visible(p.ex, p.ey, 250)
       }
       aim(camera, at(1))

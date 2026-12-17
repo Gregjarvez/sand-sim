@@ -1,0 +1,212 @@
+/* The export dialog and the saved renders. */
+.art .formats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0 20px;
+  border: 0;
+}
+.art .formats legend,
+.art #export-dialog section .field > label,
+.art #export-dialog section .field > span {
+  font-size: 12.5px;
+  color: var(--soft);
+}
+.art .formats legend {
+  padding: 0;
+  margin-bottom: 8px;
+  font-size: 11px;
+  font-weight: 620;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.art .format-option {
+  position: relative;
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  margin: 0;
+  padding: 12px 12px 11px;
+  color: var(--soft);
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  cursor: pointer;
+}
+.art .format-option input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  margin: 0;
+  cursor: pointer;
+}
+.art .format-option:has(input:checked) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  box-shadow: 0 0 0 1px var(--accent-line);
+}
+.art .format-option:has(input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.art .format-option:has(input:disabled) {
+  opacity: 0.55;
+  cursor: default;
+}
+.art .ratio-shape {
+  height: 32px;
+  width: calc(32px * var(--w) / var(--h));
+  border: 1.5px solid currentColor;
+  border-radius: 4px;
+  opacity: 0.8;
+}
+.art .format-option:has(input:checked) .ratio-shape {
+  color: var(--accent-text);
+}
+.art .format-option strong {
+  display: block;
+  font-size: 12.5px;
+  color: var(--text);
+}
+.art .format-option small {
+  display: block;
+  margin-top: 1px;
+  font: 10.5px var(--mono);
+  color: var(--muted);
+}
+.art .format-option em {
+  display: block;
+  margin-top: 6px;
+  font-size: 11px;
+  font-style: normal;
+  line-height: 1.35;
+  color: var(--muted);
+}
+.art #export-dialog section {
+  padding: 8px 20px 0;
+}
+.art #export-dialog .note {
+  margin-top: 10px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.art .summary {
+  margin-top: 12px;
+  padding: 10px 12px;
+  font: 11.5px/1.5 var(--mono);
+  color: var(--soft);
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.art #export-progress {
+  padding: 14px 20px 0;
+}
+.art progress {
+  appearance: none;
+  display: block;
+  width: 100%;
+  height: 6px;
+  border: 0;
+  border-radius: 99px;
+  overflow: hidden;
+  background: var(--track);
+}
+.art progress::-webkit-progress-bar {
+  background: var(--track);
+}
+.art progress::-webkit-progress-value {
+  background: var(--accent);
+  border-radius: 99px;
+  transition: width 0.2s;
+}
+.art #export-progress p {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 8px;
+  font: 11.5px var(--mono);
+  color: var(--soft);
+}
+.art #export-error {
+  margin: 12px 20px 0;
+  font-size: 12px;
+  color: var(--danger);
+}
+.art #export-error:empty {
+  display: none;
+}
+.art #renders {
+  padding-top: 16px;
+}
+.art .renders-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.art .renders-head h3 {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 620;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.art .renders-head .spacer {
+  flex: 1 0 0;
+}
+#renders-usage {
+  font: 10.5px var(--mono);
+  color: var(--muted);
+}
+#renders-list {
+  display: grid;
+  gap: 2px;
+  max-height: 168px;
+  margin: 8px 0 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+#renders-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 4px 4px 4px 10px;
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+#renders-list .name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 11px var(--mono);
+  color: var(--soft);
+}
+#renders-list small {
+  flex: none;
+  font: 10.5px var(--mono);
+  color: var(--muted);
+}
+.art #renders-list .delete:hover,
+.art #renders-clear:hover {
+  color: var(--danger);
+}
+
+@media (max-width: 760px) {
+  .art .formats {
+    grid-template-columns: 1fr;
+  }
+  .art .format-option {
+    grid-template-columns: 44px 1fr;
+    align-items: center;
+  }
+  .art .format-option em {
+    margin-top: 2px;
+  }
+}

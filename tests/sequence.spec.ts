@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { emptyLibrary, storyboard } from './lightbox-ui.ts'
-import { examples } from '../src/studio/sequenceExamples.ts'
+import { examples } from '../src/storyboard/sequenceExamples.ts'
 
 test.beforeEach(emptyLibrary)
 

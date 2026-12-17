@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { checks } from '../src/studio/review.ts'
-import { contrast, diagnose, difference, luma, reviewPlan } from '../src/studio/timeline.ts'
+import { checks } from '../src/ai/review.ts'
+import { contrast, diagnose, difference, luma, reviewPlan } from '../src/review/timeline.ts'
 
 const film = {
   runtime: 10, firstSand: 1.2, reveal: 8,
