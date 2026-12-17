@@ -208,7 +208,7 @@ function rollBank(source: Patch, pool: Opening, air: Float32Array, rim: Uint8Arr
       if (available < 0.4 * 65) continue
       const pressure = Array.from({ length: 41 }, (_, i) => {
         const d = begin + i * (last - begin) / 40
-        if (d < skim) return 0.26 + 0.18 * (d - begin) / (skim - begin)
+        if (d < skim) return 0.36 + 0.2 * (d - begin) / (skim - begin)
         if (d < near) return 1
         return 0.6 - 0.34 * (d - near) / (last - near)
       })

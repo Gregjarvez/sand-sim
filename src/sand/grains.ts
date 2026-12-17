@@ -581,7 +581,9 @@ export function grains(width: number, height: number, seed = initialSand(width, 
           uy = ty / unit - cy
         const trapped = !blend && (blade && !felt
           ? Math.abs(ux * axisX + uy * axisY) < r && Math.abs(uy * axisX - ux * axisY) < pad : radial(ux, uy) < 1)
-        const cost = loads[bucket(tx, ty)] + out * 2.1 + (trapped ? 1000 : 0)
+        // Under a tuft there is less room for sand than in the gap beside it.
+        const crowd = brush ? loads[bucket(tx, ty)] * (1 + 0.1 * tuft(ux * axisX + uy * axisY)) : loads[bucket(tx, ty)]
+        const cost = crowd + out * 2.1 + (trapped ? 1000 : 0)
         if (cost < score) {
           score = cost
           qx = tx
