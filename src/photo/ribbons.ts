@@ -52,8 +52,8 @@ function ribbons(mask: Uint8Array, area: number, seconds: number, light: boolean
     const path: Point[] = points.map(([x, y], i) => [2 * x + 1, 2 * y + 1, radii[i] / peak])
     if (light) {
       // Test the footprint of the physical blade, including its travel limit.
-      const radius = Math.min(bladeReach, bladeFor(2 * peak, skew))
-      marks.push(artist('gather', path, radius, { pressure: 1, skew, speed: 1.58 }))
+      const radius = Math.min(bladeReach, bladeFor(2 * peak, skew, false))
+      marks.push(artist('gather', path, radius, { pressure: 1, skew, lip: false, speed: 1.58 }))
     } else {
       const aperture = radii.map((_, i) => Number(i > 0 && i < radii.length - 2))
       marks.push(artist('whip', path, 2 * peak, { aperture }))
@@ -66,7 +66,7 @@ function ribbons(mask: Uint8Array, area: number, seconds: number, light: boolean
   const footprint = new Uint8Array(count)
   for (const s of motion.samples) {
     if (!s.touch) continue
-    const x = (s.x - 1) / 2, y = (s.y - 1) / 2, r = (light ? bladeSwath(s.r, skew) : s.r) / 2
+    const x = (s.x - 1) / 2, y = (s.y - 1) / 2, r = (light ? bladeSwath(s.r, skew, false) : s.r) / 2
     for (let row = Math.max(0, Math.ceil(y - r)); row <= Math.min(rows - 1, y + r); row++) {
       const half = Math.sqrt(Math.max(0, r * r - (row - y) ** 2))
       footprint.fill(1, row * cols + Math.max(0, Math.ceil(x - half)), row * cols + Math.min(cols, Math.floor(x + half) + 1))

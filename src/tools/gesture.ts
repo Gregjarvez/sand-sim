@@ -286,23 +286,19 @@ export function gestures(strokes: Stroke[]) {
         : Math.atan2(b.y - a.y, b.x - a.x) + (expression?.skew ?? 0)
       const turn = across ? Math.PI : 2 * Math.PI
       point.heading = i === start ? angle : angle + turn * Math.round((a.heading - angle) / turn)
-      if (across && !expression && i > start) {
-        // The wrist of a plain mark comes round over a short way, so the
-        // tool trails a sharp bend. It slows down to stay under two turns
-        // a second. The mark on the glass does not depend on the speed.
-        const reach = dist(a, point) / Math.max(8, 0.35 * point.r)
+      if ((tool === 'blend' || (across && !expression)) && i > start) {
+        // A soft brush or a plain rake trails the path. The wrist comes
+        // round a bend in a short way, at no more than two turns a second,
+        // and the arm never has to wait for it.
+        const reach = Math.min(dist(a, point) / Math.max(8, 0.35 * point.r), 4 * Math.PI * Math.max(0, point.t + wristDelay - a.t))
         point.heading = a.heading + Math.max(-reach, Math.min(reach, point.heading - a.heading))
-        point.t += wristDelay
-        const wait = Math.max(0, Math.abs(point.heading - a.heading) / (4 * Math.PI) - (point.t - a.t))
-        point.t += wait
-        wristDelay += wait
       }
       if (expression) point.angle = point.heading + Math.PI / 2
       if (expression) {
         // Limit the spindle to one full turn per second. A tight corner
         // slows the reach, and that slower contact also drives the sand.
         point.t += wristDelay
-        if (across && i > start) {
+        if (across && tool !== 'blend' && i > start) {
           const rotation = Math.abs(point.heading - a.heading) / (2 * Math.PI)
           const wait = Math.max(0, a.t + rotation - point.t)
           point.t += wait

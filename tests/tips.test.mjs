@@ -1,6 +1,9 @@
 // What each tool does to the sand, against what the real one would do.
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { artist } from '../src/drawing/artist.ts'
+import { openLight } from '../src/drawing/opening.ts'
+import { pattern } from '../src/drawing/patterns.ts'
 import { bladeEdge, bristleDepth, feltEdge, wedge } from '../src/engine/blade.ts'
 import { applyContact, bareSeed, grainHeight, grains, repose } from '../src/sand/grains.ts'
 import { height, width } from '../src/sand/sand.ts'
@@ -13,13 +16,15 @@ import { film, robot } from './fixtures/scene.mjs'
 const tau = 2 * Math.PI
 const line = [[320, 460], [1000, 460]]
 // An even bed with this many grains on every pixel.
-function layer(per) {
-  let state = 5
+function layer(per, seed = 5, inside = () => true) {
+  let state = seed
   const random = () => (state = (Math.imul(state, 1664525) + 1013904223) >>> 0) / 4294967296
-  const packed = new Uint32Array(Math.round(width * height * per))
-  for (let i = 0; i < packed.length; i++)
-    packed[i] = Math.floor(random() * ((width - 1) * 16 - 1)) | Math.floor(random() * ((height - 1) * 16 - 1)) << 16
-  return grains(width, height, { packed, state: 99 })
+  const packed = []
+  for (let i = 0; i < Math.round(width * height * per); i++) {
+    const x = Math.floor(random() * ((width - 1) * 16 - 1)), y = Math.floor(random() * ((height - 1) * 16 - 1))
+    if (inside(x / 16, y / 16)) packed.push(x | y << 16)
+  }
+  return grains(width, height, { packed: new Uint32Array(packed), state: 99 })
 }
 function play(bed, ...strokes) {
   const { samples } = gestures(strokes)
@@ -157,7 +162,7 @@ test('the tines of a rake keep their grooves through a turn', () => {
   }
 })
 
-test('a brush thins nothing away, draws soft streaks and does not drag the bed sideways', () => {
+test('a brush thins nothing away, leaves a faint grain and does not drag the bed sideways', () => {
   const bed = layer(2), count = bed.count, before = bed.coverage.slice()
   play(bed, { tool: 'blend', radius: 60, pressure: 0.6, points: line, expression: {} })
   assert.equal(bed.count, count)
@@ -168,9 +173,106 @@ test('a brush thins nothing away, draws soft streaks and does not drag the bed s
     return Math.sqrt(list.reduce((a, b) => a + (b - mean) ** 2, 0) / list.length) / mean
   }
   assert.ok(Math.min(...rows) > 0.8, 'a blade would reach the glass')
-  assert.ok(spread(rows) > 1.6 * spread(across(flat, 408, 512)), 'tufts leave streaks')
+  const grain = spread(rows) / spread(across(flat, 408, 512))
+  assert.ok(grain < 1.6, 'the tufts must not draw grooves ' + grain)
   const middle = list => list.reduce((a, v, i) => a + v * i, 0) / list.reduce((a, b) => a + b)
   assert.ok(Math.abs(middle(across(bed, 380, 540)) - middle(across(flat, 380, 540))) < 1, 'no drift')
+})
+
+// How far a hard edge spreads, from a tenth to eight tenths of the bed. The
+// widths are those of the round brush that the planners were tuned with.
+test('smudge and feather soften an edge as widely as ever', () => {
+  const widths = { smudge: [[145, 178], [154, 367]], feather: [[104, 105], [141, 256]] }
+  for (const [kind, passes] of Object.entries(widths)) for (const [k, [along, over]] of passes.entries()) {
+    const sums = [0, 0], seeds = [5, 77, 991]
+    for (const seed of seeds) {
+      const bed = layer(1.6, seed, (x, y) => x > 136 && x < 1224 && y > 277 && y < 647)
+      const strokes = [artist(kind, [[190, 277], [544, 277]], 60),
+        ...[816, 952, 1088].map(x => artist(kind, [[x, 388], [x, 111]], 45))]
+      play(bed, ...Array(k ? 3 : 1).fill(strokes).flat())
+      const edge = (x0, x1) => {
+        const rows = across(bed, 40, 520, x0, x1)
+        const soft = rows.map((_, i) => {
+          const near = rows.slice(Math.max(0, i - 6), i + 7)
+          return near.reduce((a, b) => a + b) / near.length
+        })
+        const to = v => soft.findIndex(q => q > v * 1.6)
+        return to(0.8) - to(0.1)
+      }
+      sums[0] += edge(272, 476) / seeds.length
+      for (const x of [816, 952, 1088]) sums[1] += edge(x - 27, x + 27) / 3 / seeds.length
+    }
+    for (const [i, old] of [along, over].entries())
+      assert.ok(Math.abs(sums[i] / old - 1) < 0.2, `${kind} ${k ? 'three times' : 'once'}: ${sums[i]} for ${old}`)
+  }
+})
+
+// The rim of cleared glass round a centre, and how much it strays from a
+// smooth line.
+function roughness(bed, x, y, from, to) {
+  const turns = Array.from({ length: 720 }, (_, i) => i * tau / 720)
+  const rim = turns.map(a => {
+    let d = from
+    for (; d < to; d += 0.5) {
+      const u = Math.round(x + d * Math.cos(a)), v = Math.round(y + d * Math.sin(a))
+      if (depth(bed, u - 1, v - 1, u + 2, v + 2) > 0.8) break
+    }
+    return d
+  })
+  return Math.sqrt(rim.reduce((sum, d, i) => {
+    let mean = 0
+    for (let j = -9; j <= 9; j++) mean += rim[(i + j + 720) % 720] / 19
+    return sum + (d - mean) ** 2
+  }, 0) / 720)
+}
+
+test('a curl keeps a smooth rim and no scratches where it tapers', () => {
+  const ring = Array.from({ length: 61 }, (_, i) => [680 + 185 * Math.cos(i * tau / 60), 460 + 185 * Math.sin(i * tau / 60)])
+  const bed = play(layer(1.2), artist('curl', ring, 76))
+  const rough = roughness(bed, 680, 460, 190, 300)
+  assert.ok(rough < 1.5, 'rim ' + rough)
+  let left = 0, n = 0
+  for (let r = 165; r <= 205; r += 5) for (const [from, to] of [[0.06, 0.2], [0.8, 0.94]])
+    for (let a = from * tau; a < to * tau; a += 2 / r, n++)
+      left += bed.coverage[Math.round(460 + r * Math.sin(a)) * width + Math.round(680 + r * Math.cos(a))] / 256
+  assert.ok(left / n < 0.06, 'sand left in the taper ' + left / n)
+})
+
+test('an opening has a smooth rim', () => {
+  for (const reach of [() => 300, a => 300 + 50 * Math.cos(2 * a)]) {
+    const rough = roughness(play(layer(1.2), openLight({ x: 680, y: 460, radius: 300, reach })), 680, 460, 120, 420)
+    assert.ok(rough < 0.8, 'rim ' + rough)
+  }
+})
+
+test('the thin lip is for straight passes, and the felt edge takes curves and tapers', () => {
+  const lip = (kind, points, options) => artist(kind, points, 80, options).expression.lip
+  assert.equal(lip('sweep', [[200, 300], [700, 500]]), true)
+  assert.equal(lip('gather', [[200, 300], [450, 300], [700, 300]]), true)
+  assert.equal(lip('gather', [[200, 300], [450, 360], [700, 300]]), false)
+  assert.equal(lip('gather', [[200, 300, 0.4], [700, 300, 1]]), false)
+  assert.equal(lip('curl', [[200, 300], [700, 300]]), false)
+  assert.equal(lip('gather', [[200, 300], [700, 300]], { lip: false }), false)
+  assert.equal(lip('gather', []), false)
+})
+
+test('comb lines stay open in deep sand', () => {
+  const stroke = artist('comb', [[400, 300], [640, 420], [760, 640]], 14)
+  const bed = play(layer(9), stroke)
+  const { samples } = gestures([stroke])
+  const line = samples.slice(Math.round(samples.length * 0.25), Math.round(samples.length * 0.75))
+  const open = line.filter(({ x, y }) => depth(bed, Math.round(x) - 1, Math.round(y) - 1, Math.round(x) + 2, Math.round(y) + 2) < 1.5)
+  assert.ok(open.length > 0.95 * line.length, `${open.length} of ${line.length}`)
+})
+
+test('no tip makes the arm wait at a corner of a pattern', () => {
+  const seconds = { bloom: [13.27, 13.27, 13.27], river: [52.62, 51.92, 52.2], paris: [75.32, 75.55, 77.13] }
+  for (const [name, list] of Object.entries(seconds)) for (const [i, [tip, wide]] of [['stylus', 14], ['ball', 28], ['rake', 22]].entries()) {
+    const { duration, samples } = gestures(pattern({ pattern: name, tip, width: wide, pressure: 1 }))
+    assert.ok(Math.abs(duration - list[i]) < 0.02, `${name} with a ${tip}: ${duration}`)
+    if (tip === 'rake') for (const [k, s] of samples.entries()) if (!s.start)
+      assert.ok(Math.abs(s.heading - samples[k - 1].heading) <= 4 * Math.PI * (s.t - samples[k - 1].t) + 1e-6, 'the wrist spins too fast')
+  }
 })
 
 test('suction takes sand inside its rim only, and the jar holds all of it', () => {

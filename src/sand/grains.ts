@@ -459,7 +459,7 @@ export function grains(width: number, height: number, seed = initialSand(width, 
           if (fraction < 1) {
             if (lift) chance = pressure * Math.min(1, 2.4 * (1 - fraction))
             else if (blend) {
-              const o = brush ? odds * tuft(s) : odds
+              const o = brush ? odds * (0.92 + 0.3 * tuft(s)) : odds
               chance = o / (1 + o)
               if (touches < 1) chance = 1 - (1 - chance) ** touches
             } else {
@@ -498,10 +498,11 @@ export function grains(width: number, height: number, seed = initialSand(width, 
         }
       }
     if (!moved) return
-    const drag = distance ? Math.min(1, (r * 0.22) / distance) : 0
+    // Bristles bend and spring back, so a tuft flicks its grains on
+    // further than the short way that it rubs them along the glass.
+    const drag = distance ? brush ? r * 0.42 * touches / distance : Math.min(1, (r * 0.22) / distance) : 0
     const held = (px: number, py: number) => {
       const u = px - cx, v = py - cy
-      if (!blade || felt) return radial(u, v) < rim
       const s = u * axisX + v * axisY, n = v * axisX - u * axisY
       if (Math.abs(s) > r) return false
       // Sand rolls back onto neither the tool nor the glass just behind it.
@@ -551,26 +552,16 @@ export function grains(width: number, height: number, seed = initialSand(width, 
       const reach = pad + 0.25 + random() * (0.65 + (0.046 + 0.04 * square) * r) * runout * throwScale
       const ax = blend ? px + dx * drag : ox + nx * reach + slide * axisX * 0.32
       const ay = blend ? py + dy * drag : oy + ny * reach + slide * axisY * 0.32
-      const deep = blend ? Math.min(1, loads[bucket(x[id], y[id])] / (2.5 * cell * cell)) : 0
       let qx = x[id],
         qy = y[id],
         score = Infinity
-      const spread = (blend ? r * 0.8 : collecting ? 1.4 + (0.05 + 0.03 * square) * r : 2.7 + 0.32 * r) * throwScale
+      const spread = (blend ? r * 0.85 : collecting ? 1.4 + (0.05 + 0.03 * square) * r : 2.7 + 0.32 * r) * throwScale
       for (let k = 0; k < 5; k++) {
         const out = blend ? 0 : spread * runout * random() * random()
         const side = spread * (1 - 0.95 * square) * (random() - 0.5) * (k === 0 ? 0.18 : 1.27)
-        let sx: number, sy: number
-        if (brush) {
-          // Bristles flick the grains of a thin layer along the pass, and few
-          // reach another tuft. A ridge parts around them to both sides.
-          const flick = spread * (random() - 0.5)
-          const stray = 1.8 * spread * (random() - 0.5) * Math.max(deep, random() * random() * 0.55)
-          sx = axisY * flick + axisX * stray
-          sy = -axisX * flick + axisY * stray
-        } else {
-          sx = blend ? spread * (random() - 0.5) : nx * out - ny * side
-          sy = blend ? spread * (random() - 0.5) : ny * out + nx * side
-        }
+        // Bristles flick their grains every way, which softens an edge.
+        const sx = blend ? spread * (random() - 0.5) : nx * out - ny * side
+        const sy = blend ? spread * (random() - 0.5) : ny * out + nx * side
         // Reflect overshoot at the frame instead of losing grains off glass.
         const mx = Math.abs(Math.round((ax + sx) * unit)),
           my = Math.abs(Math.round((ay + sy) * unit))
@@ -581,18 +572,22 @@ export function grains(width: number, height: number, seed = initialSand(width, 
           uy = ty / unit - cy
         const trapped = !blend && (blade && !felt
           ? Math.abs(ux * axisX + uy * axisY) < r && Math.abs(uy * axisX - ux * axisY) < pad : radial(ux, uy) < 1)
-        // Under a tuft there is less room for sand than in the gap beside it.
-        const crowd = brush ? loads[bucket(tx, ty)] * (1 + 0.1 * tuft(ux * axisX + uy * axisY)) : loads[bucket(tx, ty)]
-        const cost = crowd + out * 2.1 + (trapped ? 1000 : 0)
+        const cost = loads[bucket(tx, ty)] + out * 2.1 + (trapped ? 1000 : 0)
         if (cost < score) {
           score = cost
           qx = tx
           qy = ty
         }
       }
-      const rest = roll(qx, qy, blend ? undefined : held)
-      link(id, rest.x, rest.y)
-      dirty(rest.x, rest.y)
+      // Loose sand slumps off the pile in front of a lip. A finer tip or the
+      // felt packs what it pushes, so a narrow groove in deep sand stays open.
+      if (blade && !felt) {
+        const rest = roll(qx, qy, held)
+        qx = rest.x
+        qy = rest.y
+      }
+      link(id, qx, qy)
+      dirty(qx, qy)
     }
   }
   // Branch a settled, single-sand storyboard tray without replaying the film.

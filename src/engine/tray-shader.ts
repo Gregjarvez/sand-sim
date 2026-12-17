@@ -200,7 +200,7 @@ fn press(k: u32, x: vec3f, r: f32, path: vec2f, radius: f32) -> vec3f {
       let s = dot(at, axis);
       fan = length(vec2f(s / (pad + r), dot(at, vec2f(-axis.y, axis.x)) / (bristles + r)));
       if (fan >= 1.0) { return x; }
-      firm = min(2.0, pad / bristles) * (0.3 + 0.8 * tuft(s / 4.3) + 0.7 * tuft(s / 11.7 + 900.0));
+      firm = min(2.0, pad / bristles) * (0.82 + 0.2 * tuft(s / 4.3) + 0.17 * tuft(s / 11.7 + 900.0));
     }
     let coupling = min(1.0, (1.0 - fan * fan) * (0.18 + 0.57 * loose) * firm);
     let slide = min(speed, pad * 0.42);

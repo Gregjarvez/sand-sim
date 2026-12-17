@@ -19,13 +19,13 @@ export const bladeFor = (half: number, skew = 0, lip = true) => !lip || half / b
 // in grains for each pixel of the blade.
 export const wedge = (load: number) => Math.sqrt(2 * 0.79 / Math.tan(34 * Math.PI / 180) * Math.max(0, load))
 
-// Soft bristles splay into an oval patch, less deep than it is long.
+// Soft bristles splay into an oval patch, a little less deep than long.
 // A narrow brush is round.
-export const bristleDepth = (radius: number) => Math.max(Math.min(radius, 8), radius * 0.4)
+export const bristleDepth = (radius: number) => Math.max(Math.min(radius, 8), radius * 0.85)
 
 // Tufts part under load, so some of the sand always stays in the gaps.
-// Their places in the ferrule are fixed, which draws soft streaks of
-// uneven width along a pass. Positions are pixels along the ferrule.
+// Their places in the ferrule are fixed, which draws a faint grain of
+// uneven streaks along a pass. Positions are pixels along the ferrule.
 const lane = (i: number) => {
   const h = Math.imul(i ^ 0x2f6b, 0x5bd1e995) >>> 0
   return ((h ^ (h >>> 15)) >>> 0) / 4294967296
