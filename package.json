@@ -10,7 +10,13 @@
     "lint": "eslint src server vite.config.ts",
     "typecheck": "tsc --noEmit",
     "test": "node --experimental-strip-types --test tests/*.test.mjs",
-    "test:studio": "playwright test"
+    "test:studio": "playwright test",
+    "test:studio:storyboard": "playwright test --project=storyboard",
+    "test:studio:drawing": "playwright test --project=drawing",
+    "test:studio:camera": "playwright test --project=camera",
+    "test:studio:stage": "playwright test --project=stage",
+    "test:studio:media": "playwright test --project=media",
+    "test:studio:ai": "playwright test --project=ai"
   },
   "devDependencies": {
     "@playwright/test": "^1.66.0",

@@ -37,7 +37,7 @@ export async function storyboard(page: Page, board = true) {
 
 // Each worker has its own server and library. Start with none.
 export const library = 'test-results/library-' + (process.env.TEST_PARALLEL_INDEX ?? '0')
-export const emptyLibrary = () => rm(library, { recursive: true, force: true })
+export const emptyLibrary = () => rm(library, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 })
 
 // Choose a small photo of two bars, optionally with a red dot, in the Photo tab.
 export async function loadLines(page: Page, withAccent = false) {

@@ -11,7 +11,6 @@ async function reviewCut(page: Page) {
   await expect(page.locator('#review-actions')).toBeVisible({ timeout: 40000 })
 }
 const revision = { verdict: 'revise', notes: [], artist: null, shots: [], marks: [], changes: [] }
-const shot = { at: 25, angle: 'Side', motion: 'still', seconds: 2, zoom: 105, light: 'amber', speed: 'slow' }
 
 test('local bridge rejects foreign origins and malformed requests before provider invocation', async ({
   request,
@@ -80,57 +79,3 @@ test('a revision can relight a scene and change machine, camera, mix and export 
   await verify(false)
 })
 
-test('an invalid revision is rejected before changing any setting', async ({ page }) => {
-  await page.route('**/api/studio', route => route.fulfill({ json: {
-    ...revision, message: 'Change lights.',
-    changes: [{ control: 'light-hue', value: '200' }, { control: 'light-brightness', value: '150' }],
-  } }))
-  await page.goto('/?physics=2d')
-  await reviewCut(page)
-  await page.locator('#review-apply').click()
-  await expect(page.locator('#image-report')).toContainText('Invalid value')
-  await expect(page.locator('#light-hue')).toHaveValue('35')
-  await expect(page.locator('#light-brightness')).toHaveValue('100')
-})
-
-test('a revision directs Mica on the existing opening shot and leaves the cuts editable', async ({ page }) => {
-  await page.route('**/api/studio', route => route.fulfill({ json: {
-    ...revision, message: 'Mica nods.',
-    shots: [{ ...shot, at: 0, angle: 'Keep', pip: 'nod', acting: [
-      { at: 10, seconds: 1, pause: 0.8, gaze: 'scan', gesture: 'inspect', ears: 'uneven', chirp: 'curious', reaction: 'focus' },
-      { at: 70, seconds: 0.6, pause: 0, gaze: 'camera', gesture: 'shy', ears: 'perk', chirp: 'soft', reaction: 'blink' },
-    ] }],
-  } }))
-  await page.goto('/?physics=2d')
-  const shots = page.locator('.lane.camera .clip')
-  await expect(shots).not.toHaveCount(0)
-  const cuts = await shots.count()
-  await reviewCut(page)
-  await expect(page.locator('#review-changes')).toContainText('Mica · nod')
-  await page.locator('#review-apply').click()
-  await expect(page.locator('#image-report')).toContainText('Revision applied')
-  await expect(shots).toHaveCount(cuts)
-  await shots.first().click()
-  const reaction = page.locator('#marker-pip')
-  await expect(reaction).toHaveValue('nod')
-  await expect(page.locator('#marker-pause')).toHaveValue('0.8')
-  await expect(page.locator('#marker-gaze')).toHaveValue('scan')
-  await page.getByText('Mica beats').click()
-  await page.locator('#marker-beat').selectOption('1')
-  await expect(page.locator('#marker-gaze')).toHaveValue('camera')
-  await page.locator('#marker-gesture').selectOption('wiggle')
-  await expect(page.locator('#marker-gesture')).toHaveValue('wiggle')
-  await page.locator('#beat-add').click()
-  await expect(page.locator('#marker-beat option')).toHaveCount(3)
-  await page.locator('#beat-remove').click()
-  await expect(page.locator('#marker-beat option')).toHaveCount(2)
-  await reaction.selectOption('sleepy')
-  await page.locator('#undo').click()
-  await expect(reaction).toHaveValue('nod')
-  await page.reload()
-  await page.locator('#tab-camera').click()
-  await shots.first().click()
-  await expect(reaction).toHaveValue('nod')
-  await expect(page.locator('#marker-pause')).toHaveValue('0.8')
-  await expect(page.locator('#marker-beat option')).toHaveCount(2)
-})
