@@ -18,6 +18,48 @@ export type SceneHand = Pick<HandOptions, 'contrast' | 'seconds' | 'regions' | '
   subject?: Subject
 }
 type Route = { entrance: Exclude<Entrance, 'auto'>; hand: Stroke[] }
+export type RevisedHand = Pick<SceneHand, 'contrast' | 'regions' | 'marks'>
+
+// Both readings of a scene start with precisely the same grains, fitted
+// pictures and local analysis. Until selected, a redraw has its own tray.
+export function storyboardTray() {
+  let bed = grains(width, height, bareSeed())
+  let before: Uint8ClampedArray | undefined
+  let revision: Bed | undefined
+  let pending: {
+    seed: ReturnType<Bed['settledSeed']>
+    pixels: Uint8ClampedArray
+    options: SceneHand
+    guidance?: Guidance
+  } | undefined
+  function draw(tray: Bed, pixels: Uint8ClampedArray, options: SceneHand, guidance?: Guidance) {
+    const route = planEntrance(pixels, options, guidance, tray)
+    return { ...route, surface: { coverage: tray.coverage, loads: tray.loads } }
+  }
+  return {
+    advance(pixels: Uint8ClampedArray, hand: SceneHand, guidance?: Guidance, review = false) {
+      const options = { ...hand, before }
+      pending = review ? { seed: bed.settledSeed(), pixels, options, guidance } : undefined
+      revision = undefined
+      const result = draw(bed, pixels, options, guidance)
+      before = pixels
+      return result
+    },
+    redraw(changes: RevisedHand) {
+      if (!pending) throw Error('No scene awaiting a redraw.')
+      const { seed, pixels, options, guidance } = pending
+      pending = undefined
+      const trial = grains(width, height, seed)
+      const result = draw(trial, pixels, { ...options, ...changes }, guidance)
+      revision = trial
+      return result
+    },
+    select(redrawn: boolean) {
+      if (redrawn && revision) bed = revision
+      pending = revision = undefined
+    },
+  }
+}
 
 // First protect the finished image and the weakest instant of the shared
 // shape. Only reward a stronger gesture among similarly gentle entrances.

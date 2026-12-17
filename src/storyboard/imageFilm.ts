@@ -1,7 +1,7 @@
 import { rehearsalChecks } from '../ai/autoReview.ts'
 import { extendEdges } from '../photo/edges.ts'
 import { aiCols, aiRows } from '../photo/guidance.ts'
-import type { PhotoReply, Rehearsed } from '../photo/photo.worker.ts'
+import type { PhotoReply, Rehearsed, SceneRequest } from '../photo/photo.worker.ts'
 import type { SceneHand } from '../photo/entrance.ts'
 import { riverProof, type Stroke } from '../sand/sand.ts'
 import { finishScene } from '../story/composition.ts'
@@ -9,6 +9,7 @@ import { requestStudio, thumbnail } from '../ai/client.ts'
 import { drawMarks, performanceNotes } from '../ai/direction.ts'
 import { validBeats } from '../robot/acting.ts'
 import { chosenModel } from '../ui/modelMenus.ts'
+import { storyboardRevision } from '../ai/repair.ts'
 import { sceneDirection, type SceneDirection } from '../ai/storyboard.ts'
 import type { Entrance, Subject } from '../photo/continuity.ts'
 
@@ -52,6 +53,8 @@ export function fitFrame(frame: Frame, w = aiCols, h = aiRows) {
 export type Rehearsal = {
   method: 'classic' | 'local' | 'director'
   brief: string
+  // An explicit recheck must never replace a saved film with a partial review.
+  recheck?: boolean
   // Seconds the arm may spend on each scene.
   length: number
   directions: Map<number, { key: string; plan: SceneDirection; marks: Stroke[] }>
@@ -87,6 +90,25 @@ export async function planFilm(title: string, frames: Frame[], job: Rehearsal, s
   const worker = new Worker(new URL('../photo/photo.worker.ts', import.meta.url), { type: 'module' })
   const proof = riverProof()
   const ai = job.method !== 'classic'
+  const model = chosenModel()
+  async function rehearse(request: SceneRequest) {
+    signal.throwIfAborted()
+    try {
+      const { entrance, hand, surface } = await new Promise<Rehearsed>((resolve, reject) => {
+        signal.onabort = () => reject(signal.reason)
+        worker.onerror = () => reject(Error('Photo planner failed. Try Classic.'))
+        worker.onmessage = ({ data }: MessageEvent<PhotoReply>) => {
+          if ('error' in data) reject(Error(data.error))
+          else if ('hand' in data) resolve(data)
+        }
+        worker.postMessage(request, 'pixels' in request ? [request.pixels.buffer] : [])
+      })
+      signal.throwIfAborted()
+      return { entrance, hand, tray: reveal(proof.render(surface)) }
+    } finally {
+      signal.onabort = null
+    }
+  }
   let strokes: Stroke[] = []
   const shots: SceneDirection['shots'][] = []
   // The pause each scene gets when its card leaves the hold on Auto.
@@ -94,7 +116,9 @@ export async function planFilm(title: string, frames: Frame[], job: Rehearsal, s
   let tray: HTMLCanvasElement | undefined
   let previous: Pick<SceneDirection, 'hold' | 'transition' | 'note' | 'shots'> | undefined
   try {
-    const check = await rehearsalChecks(chosenModel, signal, job.progress)
+    const check = await rehearsalChecks(model, signal, job.progress)
+    signal.throwIfAborted()
+    if (job.recheck && !check) throw Error('Jev is unavailable. Your saved film is unchanged.')
     for (const [index, frame] of frames.entries()) {
       signal.throwIfAborted()
       job.progress(index)
@@ -103,7 +127,7 @@ export async function planFilm(title: string, frames: Frame[], job: Rehearsal, s
       if (job.method === 'director') {
         const { entrance, hold, direction, prompt, subject } = frame
         const context = {
-          ...chosenModel(), image: contactSheet(frames, index, tray),
+          ...model, image: contactSheet(frames, index, tray),
           question: job.brief.trim() || 'Direct this film.',
           scene: JSON.stringify({
             title, sequence: frames.map(f => f.title), scene: index + 1,
@@ -136,28 +160,39 @@ export async function planFilm(title: string, frames: Frame[], job: Rehearsal, s
         marks: plan ? job.directions.get(index)?.marks : undefined,
         regions: artist?.regions, contrast: (artist?.contrast ?? 110) / 100, seconds: job.length,
       }
-      const { entrance, hand: batch, surface } = await new Promise<Rehearsed>((resolve, reject) => {
-        signal.onabort = () => reject(signal.reason)
-        worker.onerror = () => reject(Error('Photo planner failed. Try Classic.'))
-        worker.onmessage = ({ data }: MessageEvent<PhotoReply>) => {
-          if ('guidance' in data) return
-          if ('error' in data) reject(Error(data.error))
-          else if ('hand' in data) resolve(data)
-        }
-        worker.postMessage({ pixels, ai, hand }, [pixels.buffer])
+      const first = await rehearse({ pixels, ai, hand, review: !!check })
+      if (!first.hand.length) throw Error('No new marks for scene ' + (index + 1) + '. Try a different image or crop.')
+      const review = await check?.(index, first, frame.prompt.trim() || frame.title, {
+        kind: 'storyboard', target: plan ? source : undefined,
+        drawing: {
+          contrast: artist?.contrast ?? 110,
+          regions: artist?.regions.map(({ x, y, radius }) => ({ x, y, radius })) ?? [],
+          marks: plan?.marks.map(({ tool, width, pressure, points }) => ({ tool, width, pressure, points })) ?? [],
+          ...(plan && { direction: frame.direction, entrance: first.entrance, note: plan.note }),
+        },
+        async redraw(revision) {
+          const { contrast, regions, marks } = storyboardRevision.parse(revision)
+          const result = await rehearse({ redraw: {
+            contrast: contrast / 100, marks: drawMarks(marks, true),
+            regions: regions.map(region => ({ ...region, label: 'Focus', order: 'natural' })),
+          } })
+          if (!result.hand.length) throw Error('No marks in the redraw.')
+          return result
+        },
       })
-      signal.onabort = null
-      if (!batch.length) throw Error('No new marks for scene ' + (index + 1) + '. Try a different image or crop.')
+      signal.throwIfAborted()
+      if (job.recheck && review?.incomplete)
+        throw Error('Could not finish checking scene ' + (index + 1) + '. Your saved film is unchanged.')
+      const chosen = review?.winner ?? first
+      if (check) worker.postMessage({ redrawn: chosen !== first })
+      const { entrance, hand: batch } = chosen
       holds.push(plan?.hold ?? 3)
       const hold = frame.hold ?? holds[index]
       strokes = finishScene(strokes.concat(batch), frame.title || 'Scene ' + (index + 1), hold, strokes.length + batch.length - 1, title,
         frame.prompt.trim() ? { required: frame.prompt.trim() } : undefined)
-      signal.throwIfAborted()
-      tray = reveal(proof.render(surface))
+      tray = chosen.tray
       previous = plan && { transition: entrance, hold, note: plan.note, shots: plan.shots }
-      const review = await check?.(index, tray, frame.prompt.trim() || frame.title)
-      signal.throwIfAborted()
-      const note = [index ? entrance : 'Opening', hold + 's hold', plan?.note, review].filter(Boolean).join(' · ')
+      const note = [index ? entrance : 'Opening', hold + 's hold', plan?.note, review?.note].filter(Boolean).join(' · ')
       job.reveal(index, tray, note)
     }
     return { strokes, shots, holds }

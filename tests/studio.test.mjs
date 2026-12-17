@@ -352,6 +352,34 @@ test('a single-frame second opinion can only return a short message', async () =
   assert.deepEqual(await consult(frame, new AbortController().signal, model), { message: 'I see an owl.' })
 })
 
+test('rehearsal revisions are limited to the drawing controls for the requested scene', async () => {
+  const { repairs } = await import('../src/ai/repair.ts')
+  const frame = { ...request, provider: 'codex', attachment: 'review', frameOnly: true, repair: 'storyboard',
+    scene: JSON.stringify({ review: { required: 'Owl', subjectScore: 0.24 } }) }
+  assert.ok(brief.safeParse(frame).success)
+  assert.ok(!brief.safeParse({ ...frame, frameOnly: undefined }).success)
+  assert.ok(!brief.safeParse({ ...frame, intent: 'direct', attachment: 'photo', frameOnly: undefined }).success)
+  const mark = { gesture: 'carve', width: 24, points: [{ x: 30, y: 40 }, { x: 45, y: 52 }], copies: 1, rotate: 0, grow: 0 }
+  const board = { contrast: 134, regions: [{ x: 40, y: 50, radius: 6 }], marks: [] }
+  for (const [repair, revision] of [['storyboard', board], ['composition', { marks: [mark, mark] }]]) {
+    const result = { message: 'The beak merges with the chest.', revision }
+    const model = cliModel('codex', async (_, args, directory, input) => {
+      assert.match(input, /same incoming sand/)
+      assert.match(input, /Owl/)
+      assert.match(input, repair === 'storyboard' ? /contrast 50–160/ : /shared light motif/)
+      const schema = JSON.parse(await readFile(directory + '/answer.json'))
+      assert.deepEqual(Object.keys(schema.properties), ['message', 'revision'])
+      await writeFile(directory + '/result.json', JSON.stringify(result))
+      return ''
+    })
+    assert.deepEqual(await consult({ ...frame, repair }, new AbortController().signal, model), result)
+    const schema = repairs[repair]
+    assert.ok(schema.safeParse({ ...result, revision: null }).success)
+    for (const change of [{ hold: 12 }, { shots: [] }, { motif: {} }, { marks: [], contrast: 200 }])
+      assert.ok(!schema.safeParse({ ...result, revision: { ...revision, ...change } }).success)
+  }
+})
+
 test('a review asks for a verdict on the rushes and can never replace the drawing', async () => {
   const verdict = { ...reply, verdict: 'revise', notes: [{ frame: 3, note: 'Mica is too small.' }],
     artist: { palette: 'mono', detail: 50, contrast: 100, texture: 50, relief: 0, passes: 1, regions: [] },

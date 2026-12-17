@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { readdir } from 'node:fs/promises'
+import { readFile, readdir } from 'node:fs/promises'
 import { emptyLibrary, library, storyboard } from './lightbox-ui.ts'
 
 test.beforeEach(emptyLibrary)
@@ -159,6 +159,8 @@ test('the scene length sets how much is drawn, at natural speed with sound', asy
   await expect(page.locator('#board-open-film')).toBeHidden()
   const savedDrawing = page.locator('#board-saved-drawing')
   await expect(savedDrawing).toHaveText('Saved film · Classic · 30 s per scene')
+  await expect(page.locator('#board-jev')).toBeHidden()
+  await expect(page.locator('#board-recheck')).toBeHidden()
   await page.locator('#board-pace').selectOption('120')
   await page.locator('#board-method').selectOption('local')
   await expect(next(page)).toHaveText('Draw again')
@@ -354,9 +356,24 @@ test('the single draft of earlier versions moves into the library', async ({ pag
 
 test('the AI Director sees continuity, respects the cards and resumes after an error', async ({ page }) => {
   await open(page, 2)
+  const previews: string[] = []
+  const corrections: string[] = []
+  await page.route('**/api/studio/jev/status', route => route.fulfill({ json: { automatic: true } }))
+  await page.route('**/api/studio/jev', route => {
+    previews.push(route.request().postDataJSON().image)
+    return route.fulfill({ json: { kind: 'scene', subject: previews.length === 1 ? 0.26 : 0.94 } })
+  })
   const calls: { image: string; scene: string; intent: string }[] = []
   await page.route('**/api/studio', route => {
-    calls.push(route.request().postDataJSON())
+    const q = route.request().postDataJSON()
+    if (q.repair) {
+      const { review } = JSON.parse(q.scene)
+      expect(review.sheet).toContain('Left: fitted target')
+      expect(review.drawing).toMatchObject({ regions: [{ x: 50, y: 45, radius: 10 }], note: 'Finish the sign last.' })
+      corrections.push(q.image)
+      return route.fulfill({ json: signRepair })
+    }
+    calls.push(q)
     if (calls.length === 2) return route.fulfill({ status: 502, json: { error: 'Try again' } })
     return route.fulfill({ json: {
       artist: { detail: 45, contrast: 110, texture: 40, relief: 0, passes: 1, regions: [
@@ -381,6 +398,29 @@ test('the AI Director sees continuity, respects the cards and resumes after an e
   expect(calls.map(c => c.intent)).toEqual(['direct', 'direct', 'direct'])
   expect(calls[2]).toEqual(calls[1])
   expect(calls[1].image).not.toEqual(calls[0].image)
+  expect(previews).toHaveLength(3)
+  expect(corrections).toHaveLength(1)
+  // The second scene's top-right panel must carry the accepted sand.
+  const closest = await page.evaluate(async ({ sheet, previews, comparison }) => {
+    async function panel(url: string, x: number, y: number, w: number, h: number) {
+      const image = new Image()
+      image.src = url
+      await image.decode()
+      const canvas = document.createElement('canvas')
+      canvas.width = 96
+      canvas.height = 65
+      const ctx = canvas.getContext('2d')!
+      ctx.drawImage(image, x, y, w, h, 0, 0, canvas.width, canvas.height)
+      return ctx.getImageData(0, 0, canvas.width, canvas.height).data
+    }
+    const candidates = await Promise.all(previews.slice(0, 2).map(url => panel(url, 0, 0, 680, 462)))
+    const nearest = (frame: Uint8ClampedArray) => {
+      const [first, second] = candidates.map(p => p.reduce((sum, n, i) => sum + Math.abs(n - frame[i]), 0))
+      return first < second ? 0 : 1
+    }
+    return [nearest(await panel(comparison, 384, 0, 384, 261)), nearest(await panel(sheet, 384, 0, 384, 261))]
+  }, { sheet: calls[1].image, previews, comparison: corrections[0] })
+  expect(closest).toEqual([0, 1])
   expect(JSON.parse(calls[1].scene)).toMatchObject({ direction: 'Reveal the sign last', previous: { hold: 4 }, entrance: 'clear' })
   await expect(page.getByLabel('Scene 1 hold')).toHaveValue('4')
   await expect(page.getByLabel('Scene 2 hold')).toHaveValue('6')
@@ -522,6 +562,180 @@ test('rehearsal automatically checks the simulated tray and refers only flagged 
   await next(page).click()
   await expect(page.locator('#storyboard')).toBeHidden()
   expect(frames).toHaveLength(2)
+})
+
+const signRepair = {
+  message: 'The tip blends into the background.',
+  revision: { contrast: 125, regions: [{ x: 84, y: 43, radius: 10 }], marks: [
+    { tool: 'precision', width: 28, pressure: 92, points: [{ x: 83, y: 34 }, { x: 95, y: 50 }, { x: 83, y: 66 }] },
+  ] },
+}
+
+test('Local AI sends only sand previews for correction and skips a duplicate Jev reading for identical sand', async ({ page }) => {
+  await page.route('**/api/studio/jev/status', route => route.fulfill({ json: { automatic: true } }))
+  const frames: string[] = []
+  const referrals: string[] = []
+  await page.route('**/api/studio/jev', route => {
+    frames.push(route.request().postDataJSON().image)
+    return route.fulfill({ json: { kind: 'scene', subject: frames.length < 3 ? 0.35 : 0.9 } })
+  })
+  await page.route('**/api/studio', route => {
+    const q = route.request().postDataJSON()
+    expect(q.repair).toBe('storyboard')
+    expect(JSON.parse(q.scene).review.sheet).toBe('One rendered sand drawing')
+    referrals.push(q.image)
+    return route.fulfill({ json: referrals.length === 1
+      ? { message: 'Keep the existing detail.', revision: { contrast: 110, regions: [], marks: [] } } : signRepair })
+  })
+  const sources = await open(page, 2)
+  await page.locator('#board-tab-film').click()
+  await page.locator('#board-method').selectOption('local')
+  await next(page).click()
+  await expect(page.locator('#storyboard')).toBeHidden({ timeout: 45000 })
+  expect(frames).toHaveLength(3)
+  expect(frames.some(image => sources.includes(image))).toBe(false)
+  expect(referrals).toEqual(frames.slice(0, 2))
+  await page.locator('#scenes-board').click()
+  await expect(page.locator('.in-sand').first()).toHaveAttribute('title', /Drawing unchanged/)
+  await expect(page.locator('.in-sand').last()).toHaveAttribute('title', /Jev passed · 35% → 90%/)
+})
+
+test('rehearsal saves the better sand for each scene and its replay matches the chosen Jev frames', async ({ page }) => {
+  await page.route('**/api/studio/jev/status', route => route.fulfill({ json: { automatic: true } }))
+  const frames: { required: string; image: string }[] = []
+  const feedback: string[] = []
+  await page.route('**/api/studio/jev', route => {
+    frames.push(route.request().postDataJSON())
+    return route.fulfill({ json: { kind: 'scene', subject: [0.29, 0.95, 0.42, 0.23][frames.length - 1] } })
+  })
+  await page.route('**/api/studio', route => {
+    const q = route.request().postDataJSON()
+    expect(q).toMatchObject({ attachment: 'review', frameOnly: true, repair: 'storyboard', history: [] })
+    expect(JSON.parse(q.scene).review.drawing).toEqual({ contrast: 110, regions: [], marks: [] })
+    feedback.push(q.image)
+    return route.fulfill({ json: signRepair })
+  })
+  await open(page, 2)
+  await page.getByLabel('Scene 1 image description').fill('East')
+  await page.getByLabel('Scene 2 image description').fill('West')
+  await next(page).click()
+  await expect(page.locator('#storyboard')).toBeHidden({ timeout: 45000 })
+  expect(frames.map(f => f.required)).toEqual(['East', 'East', 'West', 'West'])
+  expect(new Set(frames.map(f => f.image)).size).toBe(4)
+  expect(feedback).toEqual([frames[0].image, frames[2].image])
+  const replay = await page.evaluate(async images => {
+    const src = '/src/'
+    const { readFilm, listCompositions }: typeof import('../src/storyboard/compositions.ts') = await import(src + 'storyboard/compositions.ts')
+    const { thumbnail }: typeof import('../src/ai/client.ts') = await import(src + 'ai/client.ts')
+    const { poster }: typeof import('../src/storyboard/pictures.ts') = await import(src + 'storyboard/pictures.ts')
+    const { scenes }: typeof import('../src/story/composition.ts') = await import(src + 'story/composition.ts')
+    const { sand }: typeof import('../src/sand/sand.ts') = await import(src + 'sand/sand.ts')
+    const { warmLight }: typeof import('../src/sand/backlight.ts') = await import(src + 'sand/backlight.ts')
+    const { bareSeed, applyContact }: typeof import('../src/sand/grains.ts') = await import(src + 'sand/grains.ts')
+    const { gestures }: typeof import('../src/tools/gesture.ts') = await import(src + 'tools/gesture.ts')
+    const film = (await readFilm((await listCompositions())[0].id))!
+    const bed = sand(bareSeed())
+    const canvas = document.createElement('canvas')
+    canvas.width = 680
+    canvas.height = 462
+    let start = 0
+    try {
+      return scenes(film.strokes).map(({ end }, i) => {
+        const { samples } = gestures(film.strokes.slice(start, end + 1))
+        start = end + 1
+        samples.forEach((s, j) => applyContact(bed, s, samples[j - 1]))
+        bed.paint('river', warmLight, 0)
+        canvas.getContext('2d')!.drawImage(bed.canvas, 0, 0, canvas.width, canvas.height)
+        return { frame: images.indexOf(thumbnail(canvas)), poster: Object.values(film.sand!)[i].image === poster(canvas) }
+      })
+    } finally {
+      bed.dispose()
+    }
+  }, frames.map(f => f.image))
+  expect(replay).toEqual([{ frame: 1, poster: true }, { frame: 2, poster: true }])
+  await page.locator('#scenes-board').click()
+  await expect(page.locator('.in-sand').first()).toHaveAttribute('title', /Jev passed · 29% → 95% · Redrawn/)
+  await expect(page.locator('.in-sand').last()).toHaveAttribute('title', /Jev flagged · 42% · Kept original \(redraw 23%\)/)
+  await page.locator('#board-tab-film').click()
+  await expect(page.locator('#board-jev')).toContainText('may redraw a scene once')
+  await page.locator('#board-recheck').click()
+  await expect(page.locator('#storyboard')).toBeHidden({ timeout: 45000 })
+  expect(frames).toHaveLength(4)
+  expect(feedback).toHaveLength(2)
+})
+
+test('an outage during an explicit recheck leaves the previously saved film intact', async ({ page }) => {
+  let enabled = false
+  await page.route('**/api/studio/jev/status', route => route.fulfill({ json: { automatic: enabled } }))
+  let reads = 0
+  await page.route('**/api/studio/jev', route => ++reads === 1
+    ? route.fulfill({ json: { kind: 'scene', subject: 0.9 } })
+    : route.fulfill({ status: 502, json: { error: 'Unavailable' } }))
+  await open(page, 2)
+  await next(page).click()
+  await expect(page.locator('#storyboard')).toBeHidden({ timeout: 45000 })
+  const path = library + '/' + (await readdir(library))[0] + '/film.json'
+  const before = await readFile(path, 'utf8')
+  enabled = true
+  await page.reload()
+  await page.locator('#scenes-board').click()
+  await page.locator('#board-tab-film').click()
+  await page.locator('#board-recheck').click()
+  await expect(page.locator('#board-status')).toContainText('Your saved film is unchanged.', { timeout: 45000 })
+  expect(reads).toBe(2)
+  expect(await readFile(path, 'utf8')).toEqual(before)
+  await expect(page.locator('.in-sand').first()).not.toHaveAttribute('title', /Jev/)
+  await expect(next(page)).toHaveText('Open film')
+})
+
+test('cancelling a recheck discards the trial and retry reuses successful readings and advice', async ({ page }) => {
+  await page.route('**/api/studio/jev/status', route => route.fulfill({ json: { automatic: true } }))
+  const frames: string[] = []
+  let reviews = 0
+  await page.route('**/api/studio/jev', async route => {
+    frames.push(route.request().postDataJSON().image)
+    if (frames.length === 2) {
+      await page.locator('#board-cancel').click()
+      return route.abort()
+    }
+    return route.fulfill({ json: { kind: 'scene', subject: frames.length === 1 ? 0.21 : 0.92 } })
+  })
+  await page.route('**/api/studio', route => {
+    reviews++
+    return route.fulfill({ json: signRepair })
+  })
+  await open(page, 2)
+  await next(page).click()
+  await expect(page.locator('#board-status')).toContainText('Cancelled', { timeout: 30000 })
+  await expect(page.locator('.in-sand')).toHaveCount(0)
+  await expect(next(page)).toHaveText('Draw in sand')
+  await next(page).click()
+  await expect(page.locator('#storyboard')).toBeHidden({ timeout: 45000 })
+  expect(reviews).toBe(1)
+  expect(frames).toHaveLength(4)
+  expect(frames[1]).toEqual(frames[2])
+})
+
+test('an invalid revision or missing recheck keeps the first hand and later scenes still draw', async ({ page }) => {
+  await page.route('**/api/studio/jev/status', route => route.fulfill({ json: { automatic: true } }))
+  let reads = 0, reviews = 0
+  await page.route('**/api/studio/jev', route => {
+    if (++reads === 3) return route.fulfill({ status: 502, json: { error: 'Timed out' } })
+    return route.fulfill({ json: { kind: 'scene', subject: 0.24 } })
+  })
+  await page.route('**/api/studio', route => route.fulfill({ json: ++reviews === 1
+    ? { ...signRepair, revision: { ...signRepair.revision, hold: 9 } } : signRepair }))
+  await open(page, 3)
+  await next(page).click()
+  await expect(page.locator('#storyboard')).toBeHidden({ timeout: 45000 })
+  expect(reads).toBe(3)
+  expect(reviews).toBe(2)
+  await expect(page.getByLabel('Scene 1 hold')).toHaveValue('3')
+  await page.locator('#scenes-board').click()
+  const notes = page.locator('.in-sand')
+  await expect(notes.nth(0)).toHaveAttribute('title', /Kept original, redraw unavailable/)
+  await expect(notes.nth(1)).toHaveAttribute('title', /Kept original, recheck unavailable/)
+  await expect(notes.nth(2)).toHaveAttribute('title', /Jev unavailable/)
 })
 
 test('a Jev outage leaves the rehearsal usable and does not send frames to the Director', async ({ page }) => {
