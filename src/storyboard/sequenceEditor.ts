@@ -8,7 +8,7 @@ import { applyContact, bareSeed } from '../sand/grains.ts'
 import { gestures } from '../tools/gesture.ts'
 import { sand, type Stroke } from '../sand/sand.ts'
 import { warmLight } from '../sand/backlight.ts'
-import { chosenModel, modelPair, onProvider } from '../ai/models.ts'
+import { chosenModel, modelPair, onProvider } from '../ui/modelMenus.ts'
 import { choice } from '../ui/choice.ts'
 import { icon, relabel } from '../ui/icons.ts'
 
@@ -187,7 +187,7 @@ export function sequenceEditor(apply: (marks: Stroke[], title: string, still?: H
       if (!result.success) throw Error('That plan did not work. Try a shorter idea.')
       status.textContent = 'Simulating the sand…'
       const strokes = compileSequence(result.data)
-      const check = sample ? undefined : await rehearsalChecks(signal, (index, stage) => {
+      const check = sample ? undefined : await rehearsalChecks(chosenModel, signal, (index, stage) => {
         status.textContent = stage + ' · Scene ' + (index + 1)
       })
       const cards = await previewScenes(strokes, signal, result.data.scenes.map(s => s.meaning), check)

@@ -1,6 +1,7 @@
+import { studioModels } from '../../ai/client.ts'
 import type { Answer } from '../../ai/contract.ts'
 import { keepPip, respectPalette } from '../../ai/direction.ts'
-import { modelPicker } from '../../ai/models.ts'
+import { modelPicker } from '../../ui/modelMenus.ts'
 import type { Axis } from '../../camera/camera.ts'
 import type { Guidance } from '../../photo/guidance.ts'
 import { cols, rows } from '../../photo/photo.ts'
@@ -25,7 +26,7 @@ export function photoToSand(
   const convert = button('convert-image'), append = button('append-image')
   const shown = get<HTMLCanvasElement>('source-image')
   const shownResult = get<HTMLCanvasElement>('sand-image')
-  const models = modelPicker()
+  const models = modelPicker(studioModels)
   // The fitted photo and its sand, in glass pixels for the planner. The
   // panel and the director see both upright, as the camera films them.
   const fitted = document.createElement('canvas')

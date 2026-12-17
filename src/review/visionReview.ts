@@ -1,7 +1,7 @@
 import { Sparkles } from 'lucide'
 import { automaticRead, directorOpinion } from '../ai/autoReview.ts'
 import { readFrame } from '../ai/client.ts'
-import { providerName } from '../ai/models.ts'
+import { chosenModel, providerName } from '../ui/modelMenus.ts'
 import { relabel } from '../ui/icons.ts'
 import type { Film } from '../ai/review.ts'
 import {
@@ -260,7 +260,7 @@ export function visionReview(film: Film, targets: SceneTarget[], signal: AbortSi
     await run(async signal => {
       status.textContent = 'Asking ' + providerName() + '…'
       const { required, unwanted } = targets[row.scene!]
-      row.opinion = await directorOpinion(player.capture(row.time), required, unwanted, signal, row.time)
+      row.opinion = await directorOpinion(chosenModel(), player.capture(row.time), required, unwanted, signal, row.time)
     })
   }
   function scan(images: Map<number, string>) {

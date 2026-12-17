@@ -1,6 +1,6 @@
 import { requestStudio } from '../../ai/client.ts'
 import type { Review } from '../../ai/contract.ts'
-import { chosenModel } from '../../ai/models.ts'
+import { chosenModel } from '../../ui/modelMenus.ts'
 import { proposalLines } from '../../ai/review.ts'
 import { sceneDescription, type SceneTarget } from '../../ai/vision.ts'
 import { reviewTimeline } from '../../review/filmReview.ts'

@@ -1,5 +1,5 @@
 import { requestStudio, thumbnail } from '../ai/client.ts'
-import { chosenModel } from '../ai/models.ts'
+import { chosenModel } from '../ui/modelMenus.ts'
 import { pictureModel } from '../ai/pictureModels.ts'
 import { sceneLimit } from '../ai/storyboard.ts'
 import { insertScene, newScene } from './board.ts'

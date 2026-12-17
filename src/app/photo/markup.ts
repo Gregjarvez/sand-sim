@@ -1,4 +1,4 @@
-import { modelFields } from '../../ai/models.ts'
+import { modelFields } from '../../ui/modelMenus.ts'
 import { lengthOptions } from '../../storyboard/board.ts'
 
 export const photoPanel = `

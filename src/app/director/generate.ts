@@ -1,7 +1,7 @@
 import { requestStudio, thumbnail } from '../../ai/client.ts'
 import { automaticStory, dialFirst, keepPip, respectPalette } from '../../ai/direction.ts'
 import { generationScene } from '../../ai/generation.ts'
-import { chosenModel } from '../../ai/models.ts'
+import { chosenModel } from '../../ui/modelMenus.ts'
 import { input, select } from '../dom.ts'
 import type { Editor } from '../editor.ts'
 import { studioScene } from './scene.ts'

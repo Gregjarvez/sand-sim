@@ -1,5 +1,5 @@
 import { requestStudio, thumbnail } from '../ai/client.ts'
-import { chosenModel, modelPair } from '../ai/models.ts'
+import { chosenModel, modelPair } from '../ui/modelMenus.ts'
 import { boardReply } from '../ai/storyboard.ts'
 import { applyEdits, describeBoard } from './board.ts'
 import type { BoardEditor, Conversation } from './boardEditor.ts'

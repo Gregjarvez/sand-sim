@@ -1,7 +1,6 @@
-import { studioModels, type ModelList } from './client.ts'
-import type { Brief } from './contract.ts'
-
-type Provider = Brief['provider']
+// The menus that pick the AI provider and its model.
+type Provider = 'codex' | 'claude'
+type Models = Record<Provider, { id: string, label: string }[]>
 const key = (provider: string) => 'sand-studio.model.' + provider
 const field = (name: string) => document.getElementById('image-' + name) as HTMLSelectElement
 
@@ -33,10 +32,10 @@ export function onProvider(show: (name: string) => void) {
 
 // The Model menu follows the AI provider. Each provider remembers its own
 // choice on this device; "CLI default" leaves the choice to the CLI.
-export function modelPicker() {
+export function modelPicker(load: () => Promise<Models | undefined>) {
   const provider = field('provider')
   const model = field('model')
-  let list: ModelList | undefined
+  let list: Models | undefined
   const pairs = [...document.querySelectorAll('[data-ai-pair]')].map(pair => [...pair.querySelectorAll('select')])
   for (const pair of pairs)
     [provider, model].forEach((source, i) => {
@@ -74,7 +73,7 @@ export function modelPicker() {
     mirror()
   })
   fill()
-  void studioModels().then((models) => {
+  void load().then((models) => {
     list = models
     fill()
   })

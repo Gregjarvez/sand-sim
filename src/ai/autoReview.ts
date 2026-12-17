@@ -1,5 +1,5 @@
 import { readFrame, requestStudio, thumbnail } from './client.ts'
-import { chosenModel } from './models.ts'
+import type { Brief } from './contract.ts'
 import { sceneDescription, scenePass, type FrameAnswer, type FrameQuestion } from './vision.ts'
 
 // The local bridge is authoritative. Static builds and offline sessions
@@ -36,9 +36,12 @@ export async function automaticRead(q: FrameQuestion, image: string, signal: Abo
   return answer
 }
 
-export async function directorOpinion(image: string, required: string, unwanted: string, signal: AbortSignal, seconds?: number) {
+// The provider and model chosen on the page, read when a request is made.
+type Model = Pick<Brief, 'provider' | 'model'>
+
+export async function directorOpinion(model: Model, image: string, required: string, unwanted: string, signal: AbortSignal, seconds?: number) {
   const reply = await requestStudio({
-    ...chosenModel(), attachment: 'review', frameOnly: true, history: [], image,
+    ...model, attachment: 'review', frameOnly: true, history: [], image,
     scene: JSON.stringify({ review: { sheet: 'One rendered frame', seconds, required, unwanted } }),
     question: 'Independently check the visible subject and unwanted details in this one frame. Give a brief second opinion in message. Propose no edits.',
   }, signal)
@@ -48,7 +51,7 @@ export async function directorOpinion(image: string, required: string, unwanted:
 
 // Each production gets its own failure state. If Jev goes offline, keep
 // drawing without waiting for a timeout on every remaining scene.
-export async function rehearsalChecks(signal: AbortSignal, progress: (index: number, stage: string) => void) {
+export async function rehearsalChecks(chosenModel: () => Model, signal: AbortSignal, progress: (index: number, stage: string) => void) {
   if (!await automaticJev(signal)) return
   let offline = false
   return async (index: number, tray: HTMLCanvasElement, description: string) => {
@@ -68,7 +71,7 @@ export async function rehearsalChecks(signal: AbortSignal, progress: (index: num
       if (previous?.model === model) return flag + previous.message
       progress(index, 'Asking the Director')
       try {
-        const message = await directorOpinion(image, required, '', signal)
+        const message = await directorOpinion(chosenModel(), image, required, '', signal)
         opinions.set(result, { model, message })
         return flag + message
       } catch {
