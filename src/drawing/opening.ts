@@ -1,4 +1,4 @@
-import { bladeSwath } from '../engine/blade.ts'
+import { bladeThickness } from '../engine/blade.ts'
 import { artist } from './artist.ts'
 import { width, height, type Point, type Stroke } from '../sand/sand.ts'
 
@@ -148,7 +148,7 @@ export function islandOf({ x, y, reach }: Opening, dark: Uint8Array, cols: numbe
 // before it can leave a second ring. No template is stamped on the bed.
 export function openLight({ x, y, radius, reach }: Opening, keep?: (angle: number) => number): Stroke {
   const blade = Math.min(115, radius * 0.48), skew = 0.48
-  const half = bladeSwath(blade, skew, false)
+  const half = blade * (bladeThickness + (1 - bladeThickness) * Math.cos(skew))
   const outer = Math.max(...Array.from({ length: 80 }, (_, i) => reach(i * tau / 80)))
   const gap = Math.max(...Array.from({ length: 80 }, (_, i) => {
     const t = i * tau / 80

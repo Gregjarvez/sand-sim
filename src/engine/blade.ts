@@ -3,21 +3,9 @@
 // A rounded felt edge folds over it for soft work. Grains ride under that one
 // too, so a light pass leaves a smooth bank instead of a scraped line.
 export const bladeReach = 140
-export const feltEdge = (radius: number) => radius * 0.28
-export const bladeEdge = (radius: number, lip = true) => lip ? Math.min(4, radius * 0.28) : feltEdge(radius)
-
-// Half the width cleared by a blade rolled away from square, and back.
-export const bladeSwath = (radius: number, skew: number, lip = true) => {
-  const edge = bladeEdge(radius, lip)
-  return edge + (radius - edge) * Math.cos(skew)
-}
-export const bladeFor = (half: number, skew = 0, lip = true) => !lip || half / bladeSwath(1, skew) < 4 / 0.28
-  ? half / bladeSwath(1, skew) : 4 + (half - 4) / Math.cos(skew)
-
-// How far a load of dry sand reaches from the face that holds it. It is a
-// wedge at 34 degrees, with its middle a third of the way out. The load is
-// in grains for each pixel of the blade.
-export const wedge = (load: number) => Math.sqrt(2 * 0.79 / Math.tan(34 * Math.PI / 180) * Math.max(0, load))
+export const bladeThickness = 0.28
+export const feltEdge = (radius: number) => radius * bladeThickness
+export const bladeEdge = (radius: number, lip = true) => lip ? Math.min(4, feltEdge(radius)) : feltEdge(radius)
 
 // Soft bristles splay into an oval patch, a little less deep than long.
 // A narrow brush is round.

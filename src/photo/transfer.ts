@@ -1,4 +1,4 @@
-import { bladeEdge, bladeFor, wedge } from '../engine/blade.ts'
+import { bladeThickness } from '../engine/blade.ts'
 import { components } from './shapeField.ts'
 import { artist } from '../drawing/artist.ts'
 import type { Opening } from '../drawing/opening.ts'
@@ -64,8 +64,8 @@ function route(source: Patch, to: Patch | { x: number; y: number }, keep: Tile[]
     const variance = to.cells.reduce((sum, p) => sum + p.missing * side(p) ** 2, 0) / to.mass
     // Equal second moment to a rectangular band of this half-width.
     const half = Math.sqrt(3 * variance + pitch ** 2 / 4)
-    const radius = bladeFor(half + 10)
-    const pad = bladeEdge(radius)
+    const radius = (half + 6) / (1 - bladeThickness)
+    const pad = radius * bladeThickness
     const start = back - pad - 12, stop = far - pad
     const point = (t: number): [number, number] => [source.x + t * u, source.y + t * v]
     const clear = () => {
@@ -89,17 +89,15 @@ function route(source: Patch, to: Patch | { x: number; y: number }, keep: Tile[]
         const f = (t - front) / (stop - front)
         return f < 0 ? Math.min(1, 0.46 - 6 * f) : 0.46 - 0.08 * f - 0.1 * f ** 3
       })
-      return [artist('gather', [point(start), point(stop)], radius, { pressure, speed: 1.65 })]
+      return [artist('gather', [point(start), point(stop)], radius, { lip: false, pressure, speed: 1.65 })]
     }
   }
   const run = right - left + 2 * pitch
   const strokes = Math.ceil(run / 126)
   const step = run / strokes
-  const radius = Math.min(90, bladeFor(step / 2 + 16))
-  const pad = bladeEdge(radius)
-  // Put the middle of the load on the target, not the face behind it.
-  const load = source.mass * pitch ** 2 / run
-  const start = back - pad - pitch, stop = distance - pad - wedge(load) / 3 - 0.055 * radius
+  const radius = Math.min(90, (step / 2 + 12) / (1 - bladeThickness))
+  const pad = radius * bladeThickness
+  const start = back - pad - pitch, stop = distance - pad - 0.055 * radius
   if (strokes > 6 || stop <= start) return
   // Reject a route if even a corner of the moving blade would graze a
   // part of the old drawing that belongs in the new one.
@@ -117,7 +115,7 @@ function route(source: Patch, to: Patch | { x: number; y: number }, keep: Tile[]
       [source.x + u * t - v * centre, source.y + v * t + u * centre]
     const from = point(start), end = point(stop)
     if (!onGlass(from) || !onGlass(end)) return
-    marks.push(artist('gather', [from, end], radius, { pressure: 1, speed: 1.38 }))
+    marks.push(artist('gather', [from, end], radius, { lip: false, pressure: 1, speed: 1.38 }))
   }
   if ('cells' in to) {
     // Turn across the end of the push and spread the ridge back into
@@ -164,7 +162,7 @@ function rollBank(source: Patch, pool: Opening, air: Float32Array, rim: Uint8Arr
     const side = (p: Tile) => Math.abs((y - p.y) * u - (x - p.x) * v)
     const path = (d: number, s = 0): [number, number] => [x - u * d - v * s, y - v * d + u * s]
     for (const radius of [110, 74, 44]) {
-      const pad = bladeEdge(radius), half = radius - pad
+      const pad = radius * bladeThickness, half = radius - pad
       const lane = source.cells.filter(p => side(p) <= half - 4 && depth(p) > 0)
       if (!lane.length) continue
       const far = Math.max(...lane.map(depth)) + pad + pitch
@@ -187,32 +185,32 @@ function rollBank(source: Patch, pool: Opening, air: Float32Array, rim: Uint8Arr
       if (!caught.length || start - end < 32) continue
       const cost = start - end + 160
       if (!supply) {
-        runs.push({ caught, cost, stroke: artist('gather', [path(start), path(end)], radius, { pressure: 1, speed: 1.48 }) })
+        runs.push({ caught, cost, stroke: artist('gather', [path(start), path(end)], radius, { lip: false, pressure: 1, speed: 1.48 }) })
         continue
       }
       // Skim the front of the bank, carry the load over the clear
       // glass and gradually let it go over the length of the shadow.
-      const skim = 0.42 * radius, begin = -skim
+      const begin = -0.32 * pad
       const from = path(begin)
       const near = Math.min(...caught.map(depth)) - pad
       const last = Math.max(...caught.map(depth)) - pad
-      if (near < 2 * skim || last - near < 60 || !onGlass(from)) continue
+      if (near < 2 * pad || last - near < 60 || !onGlass(from)) continue
       // The drawn rim can be patchy. Sample the leading face before
       // committing to a reach that would return empty.
       let available = 0
       for (let k = -6; k <= 6; k++) for (let m = -2; m <= 2; m++) {
-        const [a, b] = path(skim * m / 3, k * half / 6)
+        const [a, b] = path(pad * m / 3, k * half / 6)
         if (a >= 0 && a < width && b >= 0 && b < height)
           available += Math.min(4, supply[Math.floor(b / scale) * cols + Math.floor(a / scale)])
       }
       if (available < 0.4 * 65) continue
       const pressure = Array.from({ length: 41 }, (_, i) => {
         const d = begin + i * (last - begin) / 40
-        if (d < skim) return 0.36 + 0.2 * (d - begin) / (skim - begin)
+        if (d < pad) return 0.16 + 0.16 * (d - begin) / (pad - begin)
         if (d < near) return 1
         return 0.6 - 0.34 * (d - near) / (last - near)
       })
-      runs.push({ caught, cost, stroke: artist('gather', [from, path(last)], radius, { pressure, speed: 1.35 }) })
+      runs.push({ caught, cost, stroke: artist('gather', [from, path(last)], radius, { lip: false, pressure, speed: 1.35 }) })
     }
   }
   const marks: Stroke[] = []
@@ -330,9 +328,9 @@ export function bankSpill(sand: Float32Array, room: Float32Array, cols: number, 
         front = Math.max(front, t)
       }
       const centre = (left + right) / 2
-      const radius = bladeFor((right - left) / 2 + 8)
+      const radius = ((right - left) / 2 + 4) / (1 - bladeThickness)
       if (radius > 102) continue
-      const pad = bladeEdge(radius)
+      const pad = radius * bladeThickness
       const point = (t: number, side = 0): [number, number] =>
         [x + t * u - (centre + side) * v, y + t * v + (centre + side) * u]
       const start = back - pad - 4
@@ -355,7 +353,7 @@ export function bankSpill(sand: Float32Array, room: Float32Array, cols: number, 
       const cost = end - start + 2.8 * gap
       if (end + pad > front - 2 && gap < 5 + 0.68 * radius && cost < best) {
         best = cost
-        pick = artist('gather', [point(start), point(end + 2)], radius, { pressure: 1, speed: 1.6 })
+        pick = artist('gather', [point(start), point(end + 2)], radius, { lip: false, pressure: 1, speed: 1.6 })
       }
     }
     if (pick) marks.push(pick)

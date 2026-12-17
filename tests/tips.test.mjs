@@ -4,7 +4,7 @@ import test from 'node:test'
 import { artist } from '../src/drawing/artist.ts'
 import { openLight } from '../src/drawing/opening.ts'
 import { pattern } from '../src/drawing/patterns.ts'
-import { bladeEdge, bristleDepth, feltEdge, wedge } from '../src/engine/blade.ts'
+import { bladeEdge, bristleDepth, feltEdge } from '../src/engine/blade.ts'
 import { applyContact, bareSeed, grainHeight, grains, repose } from '../src/sand/grains.ts'
 import { height, width } from '../src/sand/sand.ts'
 import { mouthRadius, sprays } from '../src/sand/tips.ts'
@@ -12,6 +12,10 @@ import { clusters, inFlight } from '../src/tools/clumps.ts'
 import { gestures } from '../src/tools/gesture.ts'
 import { landings, pourHeight } from '../src/tools/throw.ts'
 import { film, robot } from './fixtures/scene.mjs'
+
+// How far a load of dry sand reaches from the face that holds it. It is a
+// wedge at 34 degrees. The load is in grains for each pixel of the blade.
+const wedge = load => Math.sqrt(2 * 0.79 / Math.tan(34 * Math.PI / 180) * load)
 
 const tau = 2 * Math.PI
 const line = [[320, 460], [1000, 460]]
