@@ -1,5 +1,6 @@
 import { firstDrawing, pattern } from '../drawing/patterns.ts'
 import { replay } from '../replay/replay.ts'
+import { loadScenery } from '../stage/scenery.ts'
 import './styles.css'
 import { shotList } from './camera/shots.ts'
 import { filmCamera } from './camera/view.ts'
@@ -48,6 +49,15 @@ showLamp(editor.choices)
 select('artifact').value = editor.choices.artifact
 editor.settings = filmSettings(editor)
 
+// Show the page before the player prepares its sand, which takes a moment.
+// The rooms can load meanwhile. A hidden tab paints no frames, so go on
+// without one there.
+void loadScenery()
+await new Promise<void>(resolve => {
+  requestAnimationFrame(() => setTimeout(resolve))
+  setTimeout(resolve, 60)
+})
+
 // 2. The player, which falls back to the 2D simulation without WebGPU.
 let ready = false
 const flat = new URLSearchParams(location.search).get('physics') === '2d'
@@ -63,7 +73,7 @@ const art = editor.art = await replay(filmCanvas(), 0, flat ? '2d' : 'auto', (er
 })
 showSolver(art)
 art.configure(editor.settings.read())
-const { restored, rehearsal } = await restoreDrawing(drawing, (strokes) => editor.history.replace({ strokes }))
+const { restored, rehearsals } = await restoreDrawing(drawing, (strokes) => editor.history.replace({ strokes }))
 
 // 3. The features. Each one owns its controls and its part of the editor.
 editor.store = drawingStore(editor)
@@ -107,12 +117,22 @@ editor.refresh = () => {
   showTitle(editor)
 }
 
+// The sand of a reopened film has been measured, which paces its Story cut.
+function showMeasured() {
+  const { playback, sound, store } = editor
+  playback.draw(playback.position, !!editor.guide.image && !playback.playing)
+  if (playback.playing) sound.sync(playback.playhead)
+  else playback.stop()
+  editor.refresh()
+  store.keepMeasurements(0)
+}
+
 // 4. The first picture. A first visit plays the example drawing.
 editor.tool.show(drawing.recipe)
-examples.paint()
 const autoplay = !restored && !reducedMotion.matches
 art.configure(editor.settings.read())
-art.reset(drawing.strokes, 'replace', drawing.bare, rehearsal)
+if (restored) art.reopen(drawing.strokes, drawing.bare, rehearsals, showMeasured)
+else art.reset(drawing.strokes, 'replace', drawing.bare)
 editor.playback.draw(autoplay ? 0 : editor.camera.preview())
 editor.playback.stop()
 editor.refresh()
@@ -120,4 +140,6 @@ ready = true
 mainArea().inert = false
 // The storyboard opens once the page can take input.
 button('storyboard-open').disabled = false
+setTimeout(examples.paint)
 if (autoplay) editor.playback.play()
+else if (art.measuring) say('Timing the film. Export is ready in a moment.')

@@ -5,14 +5,14 @@ import type { Stroke } from '../../sand/sand.ts'
 import { readStory, type Story } from '../../story/story.ts'
 import { button, say } from '../dom.ts'
 import type { Drawing, DrawingStore, Editor } from '../editor.ts'
-import { keepOpen, readOpen } from './overflow.ts'
+import { keepOpen, keepRehearsal, readOpen, readRehearsals } from './overflow.ts'
 
 export const drawingKey = 'sand-lightbox.2'
 // The first editor kept bare strokes. They stay available as one example.
 const earlierKey = 'sand-lightbox.1'
 
 // Bring back the last drawing. Returns whether there was one, with the sand
-// measurements saved beside it.
+// measurements kept on this device.
 export async function restoreDrawing(drawing: Drawing, replay: (strokes: Stroke[]) => void) {
   try {
     const earlier = localStorage.getItem(earlierKey)
@@ -46,12 +46,15 @@ export async function restoreDrawing(drawing: Drawing, replay: (strokes: Stroke[
         delete saved[0].story
       }
       drawing.strokes = saved
-      return { restored: true, rehearsal: drawing.bare ? data.rehearsal as Rehearsal | undefined : undefined }
+      const rehearsals = await readRehearsals().catch(() => undefined) ?? []
+      // Earlier versions kept the measurements inside the drawing.
+      if (data.rehearsal) rehearsals.push(data.rehearsal as Rehearsal)
+      return { restored: true, rehearsals }
     }
   } catch {
     say('Could not open your last drawing.')
   }
-  return { restored: false }
+  return { restored: false, rehearsals: [] }
 }
 
 // A film of several detailed pictures is larger than localStorage allows.
@@ -59,8 +62,23 @@ export async function restoreDrawing(drawing: Drawing, replay: (strokes: Stroke[
 // pointer is written last, so a reload always finds one whole drawing.
 export function drawingStore(editor: Pick<Editor, 'art' | 'drawing' | 'library' | 'refresh'>): DrawingStore {
   let saves = 0
+  let kept = ''
+  let timer = 0
+  function keepMeasurements(wait = 600) {
+    // Naming a long film takes a moment, so wait for a pause in the edits.
+    clearTimeout(timer)
+    timer = window.setTimeout(() => {
+      const rehearsal = editor.art.rehearsalFor(editor.drawing.strokes)
+      if (!rehearsal || rehearsal.key === kept) return
+      kept = rehearsal.key
+      // Without them the film is only measured again on the next visit.
+      keepRehearsal(rehearsal).catch(() => { kept = '' })
+    }, wait)
+  }
   return {
+    keepMeasurements,
     save() {
+      keepMeasurements()
       editor.refresh()
       editor.library.changed()
       const turn = ++saves
@@ -69,13 +87,12 @@ export function drawingStore(editor: Pick<Editor, 'art' | 'drawing' | 'library' 
       const marks = (recipe || edit) && strokes.length
         ? [{ ...strokes[0], recipe, story: edit }, ...strokes.slice(1)] : strokes
       const data = bare || (!strokes.length && edit)
-        ? { bare, study, strokes, story: edit, rehearsal: editor.art.rehearsalFor(strokes) } : marks
+        ? { bare, study, strokes, story: edit } : marks
       const done = () => say('Drawing saved on this device.')
       try {
         localStorage.setItem(drawingKey, JSON.stringify(data))
         done()
       } catch {
-        // Keep the compact measurements with their source in one transaction.
         // No grain snapshots or rendered frames go into the drawing.
         void keepOpen(data).then(() => {
           if (turn !== saves) return

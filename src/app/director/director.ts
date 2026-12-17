@@ -15,7 +15,8 @@ export function aiDirector(editor: Parameters<typeof filmReviews>[0]): Director 
     direct: (answer) => directStory(editor, answer),
     generate: () => generateDrawing(editor),
     refresh() {
-      button('film-review').disabled = !editor.drawing.strokes.length || editor.pen.inking || editor.photo.job.running
+      button('film-review').disabled = !editor.drawing.strokes.length || editor.pen.inking ||
+        editor.photo.job.running || editor.art.measuring
     },
   }
 }

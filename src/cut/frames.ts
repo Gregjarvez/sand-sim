@@ -75,7 +75,8 @@ export function filmFrames(source: () => FrameSource | undefined, busy: () => bo
     const key = Math.round(when * now.duration * 10) + ':' + looks(shot, name)
     const done = pictures.get(key)
     if (!done) jobs.set(key, { key, at: when, shots, index, tile: !!name, name: name === shot.name ? undefined : name })
-    if (!done && !timer) timer = window.setTimeout(step, 60)
+    // The first picture needs a second player. Let the page open first.
+    if (!done && !timer) timer = window.setTimeout(step, player ? 60 : 1500)
     return done
   }
 
@@ -102,6 +103,9 @@ export function filmFrames(source: () => FrameSource | undefined, busy: () => bo
     if (!player) {
       if (starting) return
       await start()
+      // Planning the film and filming the first picture each take a while.
+      if (!timer) timer = window.setTimeout(step)
+      return
     }
     const started = performance.now()
     while (player && film && jobs.size && performance.now() - started < 24) {

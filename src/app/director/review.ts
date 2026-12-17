@@ -35,7 +35,7 @@ function sceneTargets({ art, drawing, pen, photo, playback }: Parts, film: { run
 // Scan the whole film on this device, frame by frame.
 async function reviewFilm(editor: Parts) {
   const { art, drawing, playback, arm, pen } = editor
-  if (!drawing.strokes.length || pen.inking || editor.exporter.running || editor.photo.job.running || pen.pointer !== undefined) return
+  if (!drawing.strokes.length || art.measuring || pen.inking || editor.exporter.running || editor.photo.job.running || pen.pointer !== undefined) return
   playback.stop()
   if (arm.inspecting) {
     arm.inspect(false)

@@ -102,7 +102,7 @@ export function scanKey(strokes: Stroke[], samples: Contact[], clock: Clock) {
   // The stroke controls determine contact. The start times also account
   // for changes to the machine, refills and pauses. Bump the first field
   // when the contact model changes.
-  const input = JSON.stringify([1, clock.duration, clock.firstContact, strokes, samples.filter(s => s.start).map(s => s.t)])
+  const input = JSON.stringify([2, clock.duration, clock.firstContact, strokes, samples.filter(s => s.start).map(s => s.t)])
   let key = 2166136261
   for (let i = 0; i < input.length; i++) key = Math.imul(key ^ input.charCodeAt(i), 16777619)
   return key

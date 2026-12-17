@@ -80,7 +80,7 @@ export function filmPlayback(
     bar.value = String(empty ? 0 : timing?.retimed ? playhead / runtime() : position)
     updateRange(bar)
     get('clock').textContent = empty ? '0.0s / 0.0s' : formatTime(playhead) + ' / ' + formatTime(runtime())
-    get('runtime').textContent = 'MP4 · ' + formatTime(runtime()) + (timing ? ' · Story timing' : ' at natural speed')
+    get('runtime').textContent = art.measuring ? 'Timing the film…' : 'MP4 · ' + formatTime(runtime()) + (timing ? ' · Story timing' : ' at natural speed')
     if (editor.exporter.open) editor.exporter.summarize()
   }
 
@@ -171,7 +171,8 @@ export function filmPlayback(
     },
     refresh() {
       const empty = isEmpty()
-      for (const id of ['rewind', 'replay', 'listen', 'export']) button(id).disabled = empty
+      for (const id of ['rewind', 'replay', 'listen']) button(id).disabled = empty
+      button('export').disabled = empty || art.measuring
       bar.disabled = empty
       button('loop').disabled = !drawing.strokes.length
       button('cut').hidden = !art.lead
