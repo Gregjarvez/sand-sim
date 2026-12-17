@@ -164,7 +164,7 @@ export function storyboard(lightbox: Lightbox) {
     for (const name of ['title', 'saved', 'history', 'images', 'next'] as const) get('board-' + name).hidden = home
     dialog.querySelector<HTMLElement>('.crumb')!.hidden = home
     get('board-home-link').toggleAttribute('aria-current', home)
-    if (home) get('board-open-film').hidden = true
+    if (home) get('board-open-film').hidden = get('board-cost').hidden = true
   }
   function enter() {
     if (dialog.open) return
@@ -261,7 +261,7 @@ export function storyboard(lightbox: Lightbox) {
   async function draw(card: Card) {
     const saved = await readFilm(card.id).catch(() => undefined)
     if (!saved) {
-      homeStatus('This film could not be read.')
+      homeStatus('This film could not be opened. Draw it again from its board.')
       return
     }
     if (dialog.open) leave()

@@ -1,4 +1,6 @@
 import { sceneLimit } from '../ai/storyboard.ts'
+import { choice } from '../ui/choice.ts'
+import { diagram } from '../ui/diagrams.ts'
 import { entrances, insertScene, moveScene, newId, removeScene, type Scene } from './board.ts'
 import type { BoardEditor, SceneInspector } from './boardEditor.ts'
 import { get, input, select, textarea } from './elements.ts'
@@ -8,44 +10,43 @@ const holds = Array.from({ length: 12 }, (_, i) => `<option value="${i + 1}">${i
 
 export const scenePanel = `
       <section id="board-scene" role="tabpanel" aria-labelledby="board-tab-scene" hidden>
-        <p id="scene-none" class="note">Select a scene on the canvas.</p>
+        <p id="scene-none" class="note">No scene selected.</p>
         <div id="scene-fields">
           <div class="side-head"><h3 id="scene-heading"></h3>
             <button class="icon" id="scene-earlier" title="Move earlier (⌥←)" aria-label="Move earlier"><i data-lucide="chevron-left"></i></button>
             <button class="icon" id="scene-later" title="Move later (⌥→)" aria-label="Move later"><i data-lucide="chevron-right"></i></button>
           </div>
-          <div class="field" id="scene-entrance-field"><label for="scene-entrance">How it arrives</label><select id="scene-entrance">
+          <div class="field" id="scene-entrance-field"><label for="scene-entrance">Transition</label><select id="scene-entrance">
             ${Object.entries(entrances).map(([key, name]) => `<option value="${key}">${name}</option>`).join('')}
           </select></div>
-          <p class="note" id="scene-entrance-note"></p>
           <div id="scene-subject" hidden>
-            <canvas width="600" height="408" aria-label="The area of the previous picture that stays"></canvas>
-            <p class="note">Click the picture to place the part that stays while the rest is cleared.</p>
+            <canvas width="600" height="408" aria-label="The part of the last image that stays"></canvas>
+            <p class="note">Click the part to keep.</p>
             <div class="field slider"><label for="scene-radius">Size</label><output></output><input id="scene-radius" type="range" min="3" max="50"></div>
           </div>
-          <div class="field"><label for="scene-hold">Hold on the finished picture</label><select id="scene-hold"><option value="">Auto</option>${holds}</select></div>
+          <div class="field"><label for="scene-hold">Hold</label><select id="scene-hold"><option value="">Auto</option>${holds}</select></div>
           <details id="scene-crop">
-            <summary>Crop and line up</summary>
-            <canvas width="600" height="408" aria-label="Cropped picture"></canvas>
-            <label class="check switch" id="scene-ghost-field"><input id="scene-ghost" type="checkbox" checked><span>Overlay the previous picture</span></label>
-            ${(['zoom', 'x', 'y'] as const).map(key => `<div class="field slider"><label for="scene-${key}">${{ zoom: 'Zoom', x: 'Left to right', y: 'Top to bottom' }[key]}</label><output></output><input id="scene-${key}" type="range" min="${key === 'zoom' ? 100 : 0}" max="${key === 'zoom' ? 180 : 100}"></div>`).join('')}
+            <summary>Crop and align</summary>
+            <canvas width="600" height="408" aria-label="Cropped image"></canvas>
+            <label class="check switch" id="scene-ghost-field"><input id="scene-ghost" type="checkbox" checked><span>Show the last image over it</span></label>
+            ${(['zoom', 'x', 'y'] as const).map(key => `<div class="field slider"><label for="scene-${key}">${{ zoom: 'Zoom', x: 'Across', y: 'Down' }[key]}</label><output></output><input id="scene-${key}" type="range" min="${key === 'zoom' ? 100 : 0}" max="${key === 'zoom' ? 180 : 100}"></div>`).join('')}
           </details>
           <p class="note" id="scene-rehearsal" hidden></p>
-          <label class="stacked" for="scene-direction">Note for the AI Director</label>
+          <label class="stacked" for="scene-direction">Direction</label>
           <textarea id="scene-direction" rows="3" maxlength="500" placeholder="What to keep, or reveal last…"></textarea>
           <div class="row scene-actions">
-            <button class="bordered" id="scene-save">Save picture</button>
-            <button class="bordered" id="scene-copy">Duplicate</button>
-            <button class="bordered danger" id="scene-remove">Remove</button>
+            <button class="bordered" id="scene-save" title="Save this image"><i data-lucide="download"></i>Save</button>
+            <button class="bordered" id="scene-copy"><i data-lucide="copy"></i>Duplicate</button>
+            <button class="bordered danger" id="scene-remove"><i data-lucide="trash-2"></i>Remove</button>
           </div>
         </div>
       </section>`
 
 const entranceNotes = {
-  auto: 'Auto rehearses how to move the sand, keeping shared shapes in place as the next picture appears.',
-  carry: 'The last picture is reshaped into this one.',
-  isolate: 'Everything is cleared except one part of the last picture.',
-  clear: 'The tray is swept empty first, like a new chapter.',
+  auto: 'Keeps the shapes both scenes share and moves the rest',
+  carry: 'Reshapes the last scene into this one',
+  isolate: 'Clears everything but one part of the last scene',
+  clear: 'Sweeps the tray empty first',
 }
 type Panel = Parameters<SceneInspector['open']>[0]
 const panels: Panel[] = ['chat', 'scene', 'film']
@@ -61,6 +62,10 @@ export function sceneInspector(
   editor: Pick<BoardEditor, 'open' | 'record' | 'canvas' | 'render'>,
 ): SceneInspector {
   const { open, record } = editor
+  choice(select('scene-entrance'), {
+    layout: 'stack', tips: entranceNotes,
+    art: { auto: diagram('auto'), carry: diagram('carry'), isolate: diagram('isolate'), clear: diagram('clear') },
+  })
   const selected = () => open.board.scenes.find(s => s.id === open.selected)
 
   function openPanel(panel: Panel) {
@@ -101,7 +106,6 @@ export function sceneInspector(
     get('scene-entrance-field').hidden = !i
     const way = scene.entrance ?? 'auto'
     select('scene-entrance').value = way
-    get('scene-entrance-note').textContent = i ? entranceNotes[way] : 'The film opens on bare glass.'
     select('scene-hold').value = scene.hold?.toString() ?? ''
     get('scene-subject').hidden = !i || way !== 'isolate' || !before?.image
     if (!get('scene-subject').hidden) showSubject(scene, before)

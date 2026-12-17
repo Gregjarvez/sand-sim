@@ -1,4 +1,5 @@
 import { Copy, Pencil, Play, Trash2 } from 'lucide'
+import { onProvider } from '../ui/modelMenus.ts'
 import { iconButton } from '../ui/icons.ts'
 import { duplicateComposition, listCompositions, removeComposition, type Card } from './compositions.ts'
 import { get, textarea } from './elements.ts'
@@ -6,20 +7,20 @@ import { get, textarea } from './elements.ts'
 export const libraryPanel = `
   <section id="board-home" aria-label="Compositions">
     <form id="home-form">
-      <h2>What film shall we make?</h2>
-      <p>Tell us the story. Studio AI plans the scenes and how each picture transforms into the next.</p>
-      <textarea id="home-idea" rows="3" maxlength="2000" aria-label="Film idea" placeholder="A child grows up waiting for the same robin to return each spring."></textarea>
+      <h2>New composition</h2>
+      <textarea id="home-idea" rows="2" maxlength="2000" aria-label="Film idea" placeholder="A child waits for the same robin every spring…"></textarea>
       <div class="home-ways">
-        <button type="button" id="home-blank" class="bordered">Blank board</button>
-        <button type="button" id="home-pictures" class="bordered">Start from pictures</button>
-        <button type="button" id="home-strokes" class="bordered" title="The AI plans hand-drawn strokes around one changing shape, without pictures">Stylised strokes</button>
+        <button type="button" id="home-blank" class="bordered"><i data-lucide="plus"></i>Blank board</button>
+        <button type="button" id="home-pictures" class="bordered"><i data-lucide="image-up"></i>From images</button>
+        <button type="button" id="home-strokes" class="bordered" title="A film drawn in strokes, without images"><i data-lucide="pen-tool"></i>Stylised strokes</button>
         <div class="spacer"></div>
-        <button class="primary" id="home-start">Plan with AI</button>
+        <button class="primary" id="home-start"><i data-lucide="sparkles"></i>Plan with AI</button>
       </div>
+      <p class="note" id="home-sends"></p>
     </form>
-    <div class="home-head"><h3>Your compositions</h3><span id="home-status" role="status"></span></div>
+    <div class="home-head"><h3>Compositions</h3><span id="home-status" role="status"></span></div>
     <div id="home-list"></div>
-    <p id="home-empty" class="note">Nothing here yet. Every board and finished film is saved here as you work.</p>
+    <p id="home-empty" class="note">No compositions yet.</p>
   </section>`
 
 type Actions = {
@@ -56,7 +57,7 @@ export function compositionLibrary(actions: Actions) {
       image.src = card.poster
       image.alt = ''
       picture.append(image)
-    } else picture.textContent = card.scenes ? 'No pictures yet' : 'Empty board'
+    } else picture.textContent = card.scenes ? 'No images' : 'Empty'
     if (card.drawn && inLibrary) {
       const badge = document.createElement('em')
       badge.textContent = 'Drawn'
@@ -71,7 +72,7 @@ export function compositionLibrary(actions: Actions) {
     // opens the board to work on.
     const onBoard = inLibrary && card.kind === 'board'
     open.onclick = () => onBoard ? actions.openBoard(card.id) : void actions.draw(card)
-    open.title = onBoard ? 'Open the board' : 'Draw this film on the table'
+    open.title = onBoard ? 'Open board' : 'Open in Lightbox'
     item.append(open)
     if (inLibrary) item.append(tools(card))
     return item
@@ -80,11 +81,11 @@ export function compositionLibrary(actions: Actions) {
     const row = document.createElement('div')
     row.className = 'tools'
     if (card.drawn) {
-      const button = iconButton(Play, 'Draw “' + card.title + '” on the lightbox', 'bordered', 'Draw')
+      const button = iconButton(Play, 'Open “' + card.title + '” in Lightbox', 'bordered', 'Open film')
       button.onclick = () => void actions.draw(card)
       row.append(button)
     } else if (card.kind === 'board') {
-      const button = iconButton(Pencil, 'Open the board', 'bordered', 'Edit')
+      const button = iconButton(Pencil, 'Open board', 'bordered', 'Edit')
       button.onclick = () => actions.openBoard(card.id)
       row.append(button)
     }
@@ -92,7 +93,7 @@ export function compositionLibrary(actions: Actions) {
     copy.onclick = () => void act(() => duplicateComposition(card))
     const remove = iconButton(Trash2, 'Delete “' + card.title + '”')
     remove.onclick = () => {
-      if (confirm('Delete “' + card.title + '” with its pictures and film? The drawing on your table stays.'))
+      if (confirm('Delete “' + card.title + '” with its images and film? The drawing in Lightbox stays.'))
         void act(() => removeComposition(card.id))
     }
     row.append(copy, remove)
@@ -118,6 +119,7 @@ export function compositionLibrary(actions: Actions) {
     }
   }
 
+  onProvider(name => { get('home-sends').textContent = 'Sends your idea to ' + name + '.' })
   const form = get<HTMLFormElement>('home-form'), idea = textarea('home-idea')
   form.onsubmit = event => {
     event.preventDefault()
