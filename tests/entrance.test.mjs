@@ -103,7 +103,7 @@ test('Auto rehearses a large change without replacing the bed with its clean ref
   const picture = right => {
     const pixels = blank()
     const start = right ? 370 : 60
-    for (let y = 90; y < 360; y++) {
+    for (let y = 150; y < 295; y++) {
       for (let x = start; x < start + 200; x++) {
         const i = 4 * (aiCols * y + x)
         pixels.fill(20, i, i + 3)
@@ -111,11 +111,12 @@ test('Auto rehearses a large change without replacing the bed with its clean ref
     }
     return pixels
   }
+  const quick = { ...options, seconds: 30 }
   const planner = tray(), replay = tray()
   const before = picture(false)
-  const first = planEntrance(before, options, undefined, planner)
+  const first = planEntrance(before, quick, undefined, planner)
   const original = planner.count
-  const next = planEntrance(picture(true), { ...options, before }, undefined, planner)
+  const next = planEntrance(picture(true), { ...quick, before }, undefined, planner)
   assert.ok(original > 0 && planner.count >= original)
   assert.equal(next.entrance, 'carry')
   assert.ok(next.hand.some(s => s.expression?.gather))

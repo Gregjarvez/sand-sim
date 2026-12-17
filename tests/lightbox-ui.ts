@@ -35,8 +35,8 @@ export async function storyboard(page: Page, board = true) {
   await page.locator('#board-canvas').waitFor()
 }
 
-// The library lives on the server, so tests share it. Start with none.
-export const library = 'test-results/library'
+// Each worker has its own server and library. Start with none.
+export const library = 'test-results/library-' + (process.env.TEST_PARALLEL_INDEX ?? '0')
 export const emptyLibrary = () => rm(library, { recursive: true, force: true })
 
 // Choose a small photo of two bars, optionally with a red dot, in the Photo tab.

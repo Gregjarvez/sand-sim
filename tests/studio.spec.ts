@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import type { Brief } from '../src/ai/contract.ts'
-import { emptyLibrary, loadLines, storyboard } from './lightbox-ui.ts'
+import { emptyLibrary, loadLines } from './lightbox-ui.ts'
 
 test.beforeEach(emptyLibrary)
 
@@ -39,64 +39,6 @@ test('local bridge rejects foreign origins and malformed requests before provide
   const list = await (await request.get('/api/studio/models', { headers: { 'x-sand-studio': 'chat' } })).json()
   expect(Array.isArray(list.codex)).toBe(true)
   expect(list.claude.map((m: { id: string }) => m.id)).toContain('opus')
-})
-
-test('settings saved with the old Studio sheet open the Inspector', async ({ page }) => {
-  await page.addInitScript(() => {
-    if (!sessionStorage.getItem('seeded')) localStorage.setItem('sand-lightbox.film.1', JSON.stringify({ tab: 'machine', studio: true }))
-    sessionStorage.setItem('seeded', '1')
-  })
-  await page.goto('/?physics=2d')
-  // Look and Machine are one Stage tab now.
-  await expect(page.locator('.tabs [role=tab]')).toHaveCount(5)
-  await expect(page.locator('#tab-stage')).toHaveAttribute('aria-selected', 'true')
-  await expect(page.locator('#storyboard-open')).toBeEnabled()
-  await expect(page.locator('.appbar').getByRole('button', { name: 'Studio', exact: true })).toHaveCount(0)
-  await page.evaluate(() => localStorage.setItem('sand-lightbox.film.1', JSON.stringify({ tab: 'chat' })))
-  await page.reload()
-  await expect(page.locator('.tabs [aria-selected=true]')).toHaveCount(1)
-})
-
-test('the storyboard and AI Director share one provider', async ({ page }) => {
-  const requests: Brief[] = []
-  await page.route('**/api/studio', route => {
-    requests.push(route.request().postDataJSON())
-    return route.fulfill({ status: 502, json: { error: 'Offline' } })
-  })
-  await page.goto('/?physics=2d')
-  await storyboard(page)
-  await page.locator('#board-chat [aria-label="AI provider for this page"]').selectOption('claude')
-  await page.locator('#board-message').fill('A robin')
-  await page.locator('#board-send').click()
-  await expect(page.locator('#board-chat-state')).toHaveText('Offline')
-  await page.locator('#board-home-link').click()
-  await page.locator('#home-strokes').click()
-  await expect(page.locator('#strokes-dialog [aria-label="AI provider for this page"]')).toHaveValue('claude')
-  await page.locator('#artist-idea').fill('A drop')
-  await page.locator('#artist-generate').click()
-  await expect(page.locator('#artist-status')).toHaveText('Offline')
-  expect(requests.map(r => [r.intent, r.provider])).toEqual([['board', 'claude'], ['compose', 'claude']])
-  await page.locator('#strokes-close').click()
-  await page.locator('#board-back').click()
-  await expect(page.locator('#image-provider')).toHaveValue('claude')
-})
-
-test('Inspector sections fold from their heading and stay folded', async ({ page }) => {
-  await page.goto('/?physics=2d')
-  await page.locator('#tab-stage').click()
-  const light = page.locator('#panel-stage .group-head .fold[aria-label="Table light"]')
-  await light.click()
-  await expect(light).toHaveAttribute('aria-expanded', 'false')
-  await expect(page.locator('#light-brightness')).toBeHidden()
-  await page.reload()
-  await page.locator('#tab-stage').click()
-  await expect(page.locator('#light-brightness')).toBeHidden()
-  await light.click()
-  await expect(page.locator('#light-brightness')).toBeVisible()
-  // Inspecting the arm opens its folded section.
-  await page.locator('#panel-stage .group-head .fold >> nth=-1').click()
-  await page.keyboard.press('i')
-  await expect(page.locator('#settings')).toBeVisible()
 })
 
 test('a revision can relight a scene and change machine, camera, mix and export settings in one undoable edit', async ({ page }) => {

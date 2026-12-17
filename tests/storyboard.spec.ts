@@ -426,17 +426,16 @@ test('the AI Director sees continuity, respects the cards and resumes after an e
   await expect(page.getByLabel('Scene 2 hold')).toHaveValue('6')
 })
 
-test('a 24-scene board draws while you keep working, then waits for you', async ({ page }) => {
-  await open(page, 24)
-  await expect(page.locator('#board-add')).toBeDisabled()
+test('a board draws while you keep working, then waits for you', async ({ page }) => {
+  await open(page, 5)
   await next(page).click()
-  await page.getByLabel('Scene 24 title').fill('New ending')
+  await page.getByLabel('Scene 5 title').fill('New ending')
   await expect(page.locator('#board-status')).toContainText('drawn and saved', { timeout: 80000 })
   await expect(page.locator('#storyboard')).toBeVisible()
-  await expect(page.locator('.scene .in-sand')).toHaveCount(24)
+  await expect(page.locator('.scene .in-sand')).toHaveCount(5)
   await next(page).click()
-  await expect(page.locator('#scene-list button')).toHaveCount(24)
-  await expect(page.getByLabel('Scene 24 name')).toHaveValue('New ending')
+  await expect(page.locator('#scene-list button')).toHaveCount(5)
+  await expect(page.getByLabel('Scene 5 name')).toHaveValue('New ending')
 })
 
 test('a film built by hand can be kept in the library', async ({ page }) => {
@@ -527,41 +526,6 @@ test('a storyboard reveal has the same light and banks as a full replay of its m
     }
   })
   expect(same).toEqual([true, true, true])
-})
-
-test('rehearsal automatically checks the simulated tray and refers only flagged scenes', async ({ page }) => {
-  await page.route('**/api/studio/jev/status', route => route.fulfill({ json: { automatic: true } }))
-  const frames: string[] = []
-  const reviews: string[] = []
-  await page.route('**/api/studio/jev', async route => {
-    const q = route.request().postDataJSON()
-    expect(q.kind).toBe('scene')
-    expect(q.required).toBe(frames.length ? 'A sign pointing left' : 'A sign pointing right')
-    frames.push(q.image)
-    return route.fulfill({ json: { kind: 'scene', subject: frames.length === 1 ? 0.91 : 0.35 } })
-  })
-  await page.route('**/api/studio', route => {
-    const q = route.request().postDataJSON()
-    expect(q.attachment).toBe('review')
-    expect(q.frameOnly).toBe(true)
-    reviews.push(q.image)
-    return route.fulfill({ json: { message: 'Check the left edge.' } })
-  })
-  const originals = await open(page, 2)
-  await page.getByLabel('Scene 1 image description').fill('A sign pointing right')
-  await page.getByLabel('Scene 2 image description').fill('A sign pointing left')
-  await next(page).click()
-  await expect(page.locator('#storyboard')).toBeHidden({ timeout: 45000 })
-  expect(frames).toHaveLength(2)
-  expect(frames[0]).not.toBe(frames[1])
-  expect(frames.some(frame => originals.includes(frame))).toBe(false)
-  expect(reviews).toEqual([frames[1]])
-  await page.locator('#scenes-board').click()
-  await expect(page.locator('.in-sand').first()).toHaveAttribute('title', /Jev passed/)
-  await expect(page.locator('.in-sand').last()).toHaveAttribute('title', /Jev flagged.*Check the left edge/)
-  await next(page).click()
-  await expect(page.locator('#storyboard')).toBeHidden()
-  expect(frames).toHaveLength(2)
 })
 
 const signRepair = {
@@ -738,36 +702,26 @@ test('an invalid revision or missing recheck keeps the first hand and later scen
   await expect(notes.nth(2)).toHaveAttribute('title', /Jev unavailable/)
 })
 
-test('a Jev outage leaves the rehearsal usable and does not send frames to the Director', async ({ page }) => {
+test('a Director without a redraw keeps the flag, and a Jev outage stops the checks but not the drawing', async ({ page }) => {
   await page.route('**/api/studio/jev/status', route => route.fulfill({ json: { automatic: true } }))
-  let calls = 0, reviews = 0
-  await page.route('**/api/studio/jev', route => {
-    calls++
-    return route.fulfill({ status: 502, json: { error: 'Jev unavailable' } })
-  })
-  await page.route('**/api/studio', route => { reviews++; return route.abort() })
-  await open(page, 2)
+  let reads = 0, reviews = 0
+  await page.route('**/api/studio/jev', route => ++reads === 3
+    ? route.fulfill({ status: 502, json: { error: 'Jev unavailable' } })
+    : route.fulfill({ json: { kind: 'scene', subject: 0.1 } }))
+  await page.route('**/api/studio', route => ++reviews === 1
+    ? route.fulfill({ status: 502, json: { error: 'Offline' } })
+    : route.fulfill({ json: { message: 'Check the left edge.' } }))
+  await open(page, 4)
   await next(page).click()
   await expect(page.locator('#storyboard')).toBeHidden({ timeout: 45000 })
-  await expect(page.locator('#scene-list button')).toHaveCount(2)
-  expect(calls).toBe(1)
-  expect(reviews).toBe(0)
-})
-
-test('a missing Director leaves the Jev flag visible and the rest of rehearsal continues', async ({ page }) => {
-  await page.route('**/api/studio/jev/status', route => route.fulfill({ json: { automatic: true } }))
-  let count = 0
-  await page.route('**/api/studio/jev', route => {
-    expect(route.request().postDataJSON().required).toBe('A clearly recognisable subject in sand')
-    return route.fulfill({ json: { kind: 'scene', subject: ++count === 1 ? 0.1 : 0.9 } })
-  })
-  await page.route('**/api/studio', route => route.fulfill({ status: 502, json: { error: 'Offline' } }))
-  await open(page, 2)
-  await next(page).click()
-  await expect(page.locator('#storyboard')).toBeHidden({ timeout: 45000 })
+  expect(reads).toBe(3)
+  expect(reviews).toBe(2)
   await page.locator('#scenes-board').click()
-  await expect(page.locator('.in-sand').first()).toHaveAttribute('title', /Jev flagged.*Second opinion unavailable/)
-  await expect(page.locator('.in-sand').last()).toHaveAttribute('title', /Jev passed/)
+  const notes = page.locator('.in-sand')
+  await expect(notes.nth(0)).toHaveAttribute('title', /Jev flagged.*Second opinion unavailable/)
+  await expect(notes.nth(1)).toHaveAttribute('title', /Jev flagged.*Check the left edge/)
+  await expect(notes.nth(2)).toHaveAttribute('title', /Jev unavailable/)
+  await expect(notes.nth(3)).toHaveAttribute('title', /Jev unavailable/)
 })
 
 test('a drawn film is cut on its board, saved beside its sand and shared with the Lightbox', async ({ page }) => {

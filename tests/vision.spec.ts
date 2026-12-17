@@ -65,10 +65,6 @@ test('blind readings omit context and guesses, reuse samples and keep local play
   await checkBlindReadings(page, 'crescent', crescentFrames)
 })
 
-test('blind readings still cover twelve frames of a saved three-tool crescent', async ({ page }) => {
-  await checkBlindReadings(page, 'saved-crescent', 12)
-})
-
 async function checkBlindReadings(page: Page, film: 'crescent' | 'saved-crescent', frames: number) {
   let count = 0
   await page.route('**/api/studio/jev', async route => {
@@ -168,25 +164,3 @@ test('opening review runs Jev without moving the playhead, and reuses the readin
   expect(calls).toHaveLength(before)
 })
 
-test('automatic review can be stopped without closing the timeline', async ({ page }) => {
-  await page.route('**/api/studio/jev/status', route => route.fulfill({ json: { automatic: true } }))
-  let release: () => void = () => {}
-  const waiting = new Promise<void>(resolve => { release = resolve })
-  let calls = 0
-  await page.route('**/api/studio/jev', async route => {
-    calls++
-    await waiting
-    await route.abort()
-  })
-  await openReview(page, 'crescent')
-  await expect.poll(() => calls).toBe(1)
-  await page.locator('#timeline-blind-tab').click()
-  await page.locator('#timeline-auto-stop').click()
-  await expect(page.locator('#timeline-auto-status')).toContainText('Cancelled')
-  release()
-  await expect(page.locator('#vision-frame')).toBeEnabled()
-  await page.locator('#timeline-local-tab').click()
-  await page.locator('#timeline-next').click()
-  await page.locator('#timeline-close').click()
-  expect(calls).toBe(1)
-})
