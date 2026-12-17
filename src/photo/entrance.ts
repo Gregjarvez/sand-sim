@@ -125,7 +125,9 @@ export function planEntrance(pixels: Uint8ClampedArray, options: SceneHand, guid
   // A cleared patch has to be drawn again even when its source pixels
   // are unchanged. Only an uninterrupted bed can use the alignment.
   const cleared = entrance === 'clear' || entrance === 'isolate'
-  const drawing = prepareHand(pixels, cleared ? { ...options, before: undefined } : options, guidance)
+  // A storyboard can lift excess shading from the last scene. Simple
+  // shapes still travel on the blade with their original grains.
+  const drawing = prepareHand(pixels, cleared ? { ...options, before: undefined } : options, guidance, 'storyboard')
   if (entrance !== 'auto' || !bed.count) {
     const previous = entrance === 'isolate' ? clearTray(subject ?? { x: 50, y: 50, radius: 15 }) : []
     const { strokes } = drawHand(drawing, { ...options, previous, clear: entrance === 'clear' }, bed)

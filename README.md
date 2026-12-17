@@ -67,7 +67,7 @@ The library is a folder on this computer, `~/.sand-studio/compositions`, with on
 
 - Scroll to move around, pinch or hold ⌘ while scrolling to zoom, and press 0 or **Fit** to see everything. Drag a card to place it anywhere. Drop it on an arrow to move it there in the film. **Tidy** lines the scenes up in film order.
 - Type on a card to name a scene and describe its picture. Drop pictures on the canvas to add scenes, or on a card to replace its picture. A film needs 2–24 scenes with pictures. Large pictures are stored at up to 2048 pixels.
-- Select an arrow to choose how the next picture appears. **Auto** works around shared features and rehearses alternatives for large changes. A plain white card asks for bare glass. **Carry forward** keeps the sand on the tray even for a white card. **Clear tray** sweeps it empty. **Clear around** protects a circle during clearing. The new picture can still redraw that area, so line the pictures up first. The + on an arrow adds a scene there.
+- Select an arrow to choose how the next picture appears. **Auto** works around shared features and rehearses alternatives for large changes. A plain white card asks for bare glass. **Carry forward** reshapes the existing drawing and keeps sand on the tray even for a white card. **Clear tray** sweeps it empty. **Clear around** protects a circle during clearing. The new picture can still redraw that area, so line the pictures up first. The + on an arrow adds a scene there.
 - Double-click the canvas for a sticky note. Notes are shared with the AI and never appear in the film.
 - The **Scene** panel sets the hold, the crop and a note for the AI Director. **Crop and line up** overlays the previous picture.
 - With a card focused, ⌥← and ⌥→ move it through the film and Delete removes it. Undo and Redo cover the board, separately from the lightbox.
@@ -100,11 +100,13 @@ When a pool of light surrounds a subject, the arm lays a graded bed, rolls sand 
 
 Between scenes the planner compares the fitted pictures and measures the actual sand. It tries to keep unchanged features still, push loose sand into new shadows and brush a bank back into an opening that needs to get smaller. A large change can leave traces of the earlier picture around the edges.
 
+For a shaded illustration the arm varies the flow along each pass to keep the intermediate tones. It lifts excess sand where the picture changes, adds missing shadows and picks out fine lines and points of light. That lets a hand move across a table while the grain of the wood stays visible. Classic, Local AI and AI Director all use these strokes.
+
 With **Auto**, a local change leaves the rest of the drawing alone. When at least a sixth of the fitted picture changes, the engine rehearses two approaches on copies of the existing tray. One concentrates on the changed areas. The other reshapes the wider field. Both move sand into the new picture. A separate clean redraw helps the planner judge the final image and its shared detail. Among equally readable options that preserve the shared shape, it favours a stronger visible change within one second and discounts slow rebuilds. Explicit entrances skip the comparison. Saved films keep their strokes.
 
 **Film → Scene length** is the time the arm may spend on each scene: 30 s, 60 s, 90 s (the default), 2 min or 3 min. It never speeds the arm up. A shorter scene gets fewer marks, with the figures first, and a longer one more detail. The length is a guide: an empty tray takes about half as long again, and holds and Mica’s pauses come on top. Twelve scenes at 90 s run for 20 to 25 minutes.
 
-Renaming scenes or changing holds updates the finished film without drawing it again. Anything that changes the sand, the scene length included, offers **Draw again in sand**, and the earlier film stays available.
+The **Film** panel shows the engine and scene length used for the saved drawing. Changing the selectors sets up the next drawing. **Open film** plays the saved strokes, and **Draw again in sand** replaces them using the pictures already on the board. Renaming scenes or changing holds updates the current film without drawing it again.
 
 #### Stylised strokes
 

@@ -1,7 +1,7 @@
 import { pictureModel, pictureModels } from '../ai/pictureModels.ts'
 import { sceneLimit } from '../ai/storyboard.ts'
 import { labelFilm } from '../story/composition.ts'
-import { copyBoard, filmKey, lengthOptions } from './board.ts'
+import { copyBoard, filmKey, lengthOptions, sandEngines, savedDrawing } from './board.ts'
 import type { BoardEditor, BoardFilm } from './boardEditor.ts'
 import { saveFilm, type Film } from './compositions.ts'
 import { get, select } from './elements.ts'
@@ -13,7 +13,8 @@ export const filmPanel = `
         <label class="stacked" for="board-idea">Story and style</label>
         <textarea id="board-idea" rows="6" maxlength="2000" placeholder="The story, its recurring characters and the illustration style…"></textarea>
         <p class="note">Shared by Studio AI and the AI Director for every scene.</p>
-        <div class="field"><label for="board-method">Sand engine</label><select id="board-method"><option value="classic">Classic</option><option value="local">Local AI</option><option value="director">AI Director</option></select></div>
+        <p class="note" id="board-saved-drawing" hidden></p>
+        <div class="field"><label for="board-method">Sand engine</label><select id="board-method">${Object.entries(sandEngines).map(([id, name]) => `<option value="${id}">${name}</option>`).join('')}</select></div>
         <p class="note" id="board-method-note"></p>
         <p class="note">With automatic Jev checks, TypeSafe receives each sand preview and description. The Director reviews flagged scenes. Checks may use credits.</p>
         <div class="field"><label for="board-pace">Scene length</label><select id="board-pace">${lengthOptions}</select></div>
@@ -58,7 +59,10 @@ export function boardFilm(
     const older = get('board-open-film')
     older.hidden = !open.film || step === 'open'
     older.disabled = busy
-    older.title = 'The board has changed since this film was drawn'
+    const source = get('board-saved-drawing')
+    source.textContent = savedDrawing(open.film?.key)
+    source.hidden = !source.textContent
+    older.title = source.textContent || 'Open the previously saved film'
     get('board-add').disabled = get('board-import').disabled = scenes.length >= sceneLimit
     get('board-method-note').textContent = methodNotes[method.value] ?? ''
     const count = Math.max(1, scenes.length)
