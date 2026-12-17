@@ -386,7 +386,8 @@
   #board-home-link, #storyboard .crumb, #board-tools :is(#board-zoom-out, #board-zoom-in, #board-scale, .rule) { display: none; }
   #board-home-link[aria-current] { display: inline-flex; }
   #storyboard .board-bar .primary { min-width: 0; }
-  #storyboard #board-images { order: 1; width: 100%; margin: 4px 0 0 4px; }
+  #storyboard #board-images { order: 1; flex: 1 1 calc(100% - 200px); margin: 4px 0 0 4px; }
+  #storyboard .board-bar :is(#board-open-film, #board-next) { order: 1; margin-top: 4px; }
   #board-home { padding-top: 28px; }
 }
 @media (prefers-reduced-motion: reduce) {
