@@ -4,19 +4,35 @@ import type { Material } from '../../sand/material.ts'
 import type { Stroke } from '../../sand/sand.ts'
 import { tipWidth, type Tip } from '../../sand/tips.ts'
 import { toolFor } from '../../tools/changer.ts'
+import { choice } from '../../ui/choice.ts'
+import { diagram, gestureDiagram } from '../../ui/diagrams.ts'
 import { get, input, select, updateRange } from '../dom.ts'
 import type { Editor, HandTool } from '../editor.ts'
+import { sandSwatches } from '../stage/sandSwatches.ts'
 
-const hints: Partial<Record<GestureName, string>> = {
-  fan: 'Pull through sand from root to tip. On release the stylus fans out five separate highlights.',
-  ripples: 'Draw down through the sand. The stylus works across your path, alternating sides.',
-  frond: 'Trace a stem from base to tip. The nozzle pours paired leaves along the curve.',
-  whip: 'Trace a curve from tip to tip. Lift to see the stream widen and taper.',
-  cast: 'Sweep across bare glass. The diffuser throws streaks that fade as the arm speeds up.',
-  beads: 'Draw a trail of drops. A wider stream spaces the drops farther apart.',
-  gather: 'Push a pile forward with the flat of the blade. Turn where you want the sand to settle.',
-  curl: 'Draw through sand to bank a ridge. Reverse the direction to move the ridge to the other side.',
-  pluck: 'Pull from the thick end of a highlight to its point. Try several quick strokes of different lengths.',
+// What to draw, and what it becomes.
+const tips: Partial<Record<GestureName | '', string>> = {
+  '': 'The line you draw',
+  fan: 'Pull from root to tip: five fanned highlights',
+  ripples: 'Draw down: strokes cross the path on both sides',
+  frond: 'Trace a stem: paired leaves along it',
+  whip: 'Trace a curve tip to tip: a stream that swells and tapers',
+  cast: 'Sweep fast across bare glass: streaks that fade',
+  beads: 'Draw a trail: spaced drops. Wider means farther apart',
+  gather: 'Push a pile forward: turn where it should settle',
+  curl: 'Draw a ridge: reverse to bank the other side',
+  pluck: 'Pull from the thick end to a point',
+  dust: 'A thin haze',
+  sprinkle: 'Loose, uneven grains',
+  pour: 'A steady, solid line',
+  dab: 'One small heap',
+  sweep: 'Clear a wide path',
+  bank: 'Push sand slowly into a ridge',
+  carve: 'A clean groove',
+  feather: 'Fade an edge out',
+  smudge: 'Soften what is there',
+  comb: 'Parallel grooves',
+  flick: 'A quick mark that thins out',
 }
 
 function listGestures(menu: HTMLSelectElement) {
@@ -43,6 +59,19 @@ export function handTool(
   // The gesture of the stroke being drawn now.
   let drawingGesture: GestureName | undefined
   listGestures(gesture)
+  choice(gesture, {
+    layout: 'tiles', tips,
+    art: Object.fromEntries([...gesture.options].map(({ value }) => [value, gestureDiagram(value ? value as GestureName : 'manual')])),
+  })
+  choice(contact, {
+    layout: 'stack',
+    art: Object.fromEntries((['pour', 'lift', 'finger', 'palm', 'blend'] as const).map(name => [name, diagram(name)])),
+  })
+  choice(select('nozzle'))
+  choice(select('pour-material'), {
+    layout: 'swatches',
+    art: { '': 'repeating-linear-gradient(45deg, var(--muted) 0 2px, transparent 2px 5px)', ...sandSwatches },
+  })
 
   function show(recipe?: Recipe) {
     const { bare } = drawing
@@ -61,9 +90,6 @@ export function handTool(
     get('force-label').textContent = action === 'pour' ? 'Flow' : action === 'lift' ? 'Pickup' : 'Pressure'
     get('pour-material-field').hidden = action !== 'pour'
     const fixedNozzle = !!gesture.selectedOptions[0]?.dataset.grip
-    const hint = hints[gesture.value as GestureName]
-    get('gesture-hint').hidden = !hint
-    get('gesture-hint').textContent = hint ?? ''
     get('clump-option').hidden = action !== 'pour' || fixedNozzle
     get('nozzle-control').hidden = action !== 'pour' || fixedNozzle || clump.checked
     select('nozzle').value = toolFor({ tool: 'finger', action: 'pour', radius: size.valueAsNumber / 2 })
@@ -171,9 +197,9 @@ export function handTool(
       else if (!bare && ['pour', 'lift'].includes(contact.value)) contact.value = 'finger'
     },
     begin(point): Stroke {
-      const choice = contact.value
-      const action = drawing.bare && (choice === 'pour' || choice === 'lift') ? choice : undefined
-      const tool = action ? 'finger' : (choice as Stroke['tool'])
+      const kind = contact.value
+      const action = drawing.bare && (kind === 'pour' || kind === 'lift') ? kind : undefined
+      const tool = action ? 'finger' : (kind as Stroke['tool'])
       const mineral = select('pour-material').value as Material | ''
       drawingGesture = gesture.value as GestureName || undefined
       const preset = drawingGesture ? guideStroke(drawingGesture, [point], size.valueAsNumber / 2) : undefined
@@ -188,7 +214,7 @@ export function handTool(
         action,
         material: action === 'pour' && mineral ? mineral : undefined,
         clump: action === 'pour' && clump.checked,
-        tip: !action && choice === 'finger' ? tip : 'stylus',
+        tip: !action && kind === 'finger' ? tip : 'stylus',
         tool,
         pressure: tool === 'blend' ? 1 : pressure.valueAsNumber / 100,
         ...preset,

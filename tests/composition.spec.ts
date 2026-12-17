@@ -114,7 +114,7 @@ test('compound gestures undo together, replay on reload and keep the dedicated n
     await choice.selectOption(kind)
     await expect(page.locator('#nozzle')).toBeHidden()
     await expect(page.locator('#clump')).toBeHidden()
-    await expect(page.locator('#gesture-hint')).toBeVisible()
+    await expect(page.locator('#gesture-field [role=radio][aria-checked=true]')).toHaveAttribute('title', /\w/)
   }
   const box = (await page.locator('.paper canvas').boundingBox())!
   const move = (x: number, y: number) => page.mouse.move(box.x + box.width * x, box.y + box.height * y, { steps: 6 })

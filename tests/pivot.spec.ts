@@ -106,7 +106,7 @@ for (const planar of [true, false])
       expect(await imageHash(page)).toBe(rake)
       await tab(page, 'draw')
       await page.locator('#ink').click()
-      await expect(page.locator('#ink')).toHaveText('Done drawing')
+      await expect(page.locator('#ink')).toHaveText('Drawing…')
       const glass = page.locator('.paper canvas')
       const box = (await glass.boundingBox())!
       const x = box.x + box.width / 2,

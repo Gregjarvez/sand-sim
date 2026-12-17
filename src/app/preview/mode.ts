@@ -10,9 +10,11 @@ export function showMode({ drawing, pen, arm, guide }: Pick<Editor, 'drawing' | 
   canvas.classList.toggle('watch', watching)
   canvas.setAttribute(
     'aria-label',
-    watching ? 'Drawing in sand. Press Space to pause or play.' : 'Draw on the illuminated glass',
+    watching ? 'Film preview' : 'Draw on the glass',
   )
-  const mode = pen.inking ? 'Drawing' : arm.inspecting ? 'Inspecting · not in the film' : guide.image ? 'Guide visible' : ''
+  // The bar on the picture already says that you are drawing.
+  const mode = pen.inking ? '' : arm.inspecting ? 'Inspecting' : guide.image ? 'Guide on' : ''
+  get('mode').title = mode && 'Not in the film'
   get('mode').hidden = !mode
   get('mode').textContent = mode
 }

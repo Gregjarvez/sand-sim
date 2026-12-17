@@ -1,4 +1,4 @@
-import { createElement, BookmarkPlus, Check, ExternalLink, type IconNode } from 'lucide'
+import { BookmarkPlus, Check, ExternalLink } from 'lucide'
 import type { PhotoCredit } from './library.ts'
 import {
   presetsFor,
@@ -10,6 +10,7 @@ import {
   type SourceSearchResponse,
 } from '../../photo/sourceTypes.ts'
 import { assessImage, type PhotoFit } from '../../photo/suitability.ts'
+import { icon } from '../../ui/icons.ts'
 
 type ImportActions = {
   openImported: (file: File, credit?: PhotoCredit) => Promise<void>
@@ -23,12 +24,6 @@ type RankedEntry = {
   card: HTMLElement
   badge: HTMLElement
   saveButton: HTMLButtonElement
-}
-
-function icon(node: IconNode) {
-  const svg = createElement(node)
-  svg.setAttribute('aria-hidden', 'true')
-  return svg
 }
 
 function slugName(title: string, mime: string) {
@@ -123,7 +118,7 @@ export function sourceFinder(actions: ImportActions) {
     bankSelect.value = style === 'art' ? 'pixabay' : photoBank
     bankSelect.disabled = style === 'art'
     bankSelect.title = style === 'art' ? 'Drawings come from Pixabay' : ''
-    queryInput.placeholder = style === 'art' ? 'Search drawings, or paste an image link' : 'Search, or paste an image link'
+    queryInput.placeholder = style === 'art' ? 'Search drawings or paste a link' : 'Search photos or paste a link'
     renderPresetButtons()
   }
 
@@ -168,7 +163,7 @@ export function sourceFinder(actions: ImportActions) {
     const openButton = document.createElement('button')
     openButton.type = 'button'
     openButton.className = 'open'
-    openButton.title = `Open “${item.title}” in Photo to sand`
+    openButton.title = `Open “${item.title}”`
     const media = document.createElement('span')
     media.className = 'pictures'
     const img = new Image()
@@ -178,7 +173,8 @@ export function sourceFinder(actions: ImportActions) {
     img.src = '/api/sources/thumb?url=' + encodeURIComponent(item.thumbUrl)
     const badge = document.createElement('em')
     badge.className = 'badge pending'
-    badge.textContent = 'Scoring…'
+    badge.textContent = '…'
+    badge.title = 'Scoring'
     media.append(img, badge)
     const info = document.createElement('span')
     info.className = 'info'
@@ -193,7 +189,7 @@ export function sourceFinder(actions: ImportActions) {
     link.href = item.sourceUrl
     link.target = '_blank'
     link.rel = 'noopener noreferrer'
-    link.title = `${item.author} · open the source on ${item.bankLabel}`
+    link.title = `${item.author} · ${item.bankLabel}`
     link.append(document.createTextNode(`${item.bankLabel} · ${item.license}`), icon(ExternalLink))
     meta.append(link)
 
@@ -220,20 +216,19 @@ export function sourceFinder(actions: ImportActions) {
     async function importItem(openAfter: boolean) {
       saveButton.disabled = true
       openButton.disabled = true
-      status.textContent = `Importing “${item.title}”…`
+      status.textContent = 'Importing…'
       try {
         const file = await fetchRemoteFile(item.imageUrl, item.title, undefined, item.downloadPing)
         if (openAfter) {
           await actions.openImported(file, credit)
-          status.textContent = `Opened “${item.title}” and saved it to your library.`
+          status.textContent = ''
         } else {
           const ok = await actions.saveImported(file, credit)
-          status.textContent = ok
-            ? `Saved “${item.title}” to your library.`
-            : 'Saved for this session only. Check browser storage.'
+          status.textContent = ok ? 'Saved to your library' : 'Not saved. Check browser storage.'
         }
         saveButton.replaceChildren(icon(Check))
         saveButton.title = 'In your library'
+        saveButton.setAttribute('aria-label', `“${item.title}” is in your library`)
         card.classList.add('saved')
       } catch (error) {
         status.textContent = error instanceof Error ? error.message : 'Could not import this photo.'
@@ -270,7 +265,8 @@ export function sourceFinder(actions: ImportActions) {
   async function runSearch(query: string, bank: ImageBank, nextPage: number, searchStyle: ImageStyle = style) {
     const trimmed = query.trim()
     if (!trimmed) {
-      status.textContent = 'Pick a suggestion or type a search.'
+      status.textContent = ''
+      queryInput.focus()
       return
     }
     searchAbort?.abort()
@@ -287,7 +283,7 @@ export function sourceFinder(actions: ImportActions) {
       resultsWrap.replaceChildren()
     }
     status.textContent =
-      nextPage === 1 ? 'Searching image banks…' : `Loading page ${nextPage}…`
+      nextPage === 1 ? 'Searching…' : 'Loading more…'
     try {
       const response = await fetch('/api/sources/search', {
         method: 'POST',
@@ -296,7 +292,7 @@ export function sourceFinder(actions: ImportActions) {
         signal: controller.signal,
       })
       if (!response.ok) {
-        let message = 'Photo finder needs the local dev or preview server.'
+        let message = 'Search needs the local server. Start it with npm run dev.'
         try {
           const data = (await response.json()) as { error?: string }
           if (data.error) message = data.error
@@ -316,18 +312,17 @@ export function sourceFinder(actions: ImportActions) {
       if (!entries.length) {
         status.textContent =
           searchStyle === 'art'
-            ? 'No matching drawings found. Try broader words, such as “cat line art”.'
-            : 'No matching photos found. Try broader words or switch banks.'
+            ? 'No drawings found. Try fewer words.'
+            : 'No photos found. Try fewer words or another bank.'
       } else {
         const note = data.warnings.length ? ` (${data.warnings.join(', ')})` : ''
         status.textContent =
           `${entries.length} ${entries.length === 1 ? 'result' : 'results'}` +
-          (rankToggle.checked ? ' · best for sand first' : '') +
           note
       }
     } catch (error) {
       if (controller.signal.aborted) return
-      status.textContent = error instanceof Error ? error.message : 'Could not search image banks.'
+      status.textContent = error instanceof Error ? error.message : 'Search failed. Try again.'
     } finally {
       if (searchAbort === controller) searchButton.disabled = false
     }
@@ -365,7 +360,7 @@ export function sourceFinder(actions: ImportActions) {
         entries = []
         resultsWrap.replaceChildren()
         moreButton.hidden = true
-        status.textContent = next === 'art' ? 'Pick a drawing or type a search.' : 'Pick a suggestion or type a search.'
+        status.textContent = ''
         return
       }
       void runSearch(words, bankSelect.value as ImageBank, 1)
@@ -375,8 +370,7 @@ export function sourceFinder(actions: ImportActions) {
     applyOrder()
     if (entries.length) {
       status.textContent =
-        `${entries.length} ${entries.length === 1 ? 'result' : 'results'}` +
-        (rankToggle.checked ? ' · best for sand first' : '')
+        `${entries.length} ${entries.length === 1 ? 'result' : 'results'}`
     }
   }
 
@@ -386,7 +380,7 @@ export function sourceFinder(actions: ImportActions) {
 
   async function importLink(raw: string) {
     searchButton.disabled = true
-    status.textContent = 'Importing image from link…'
+    status.textContent = 'Importing…'
     try {
       const parsed = new URL(raw)
       const tail = parsed.pathname.split('/').filter(Boolean).at(-1) || 'linked-photo'
@@ -397,7 +391,7 @@ export function sourceFinder(actions: ImportActions) {
         sourceUrl: raw,
       })
       queryInput.value = ''
-      status.textContent = 'Imported from link and saved to your library.'
+      status.textContent = ''
     } catch (error) {
       status.textContent = error instanceof Error ? error.message : 'Paste a direct image link (PNG, JPEG or WebP).'
     } finally {

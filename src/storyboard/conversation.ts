@@ -1,6 +1,8 @@
+import { SendHorizontal, Square, Undo2 } from 'lucide'
 import { requestStudio, thumbnail } from '../ai/client.ts'
-import { chosenModel, modelPair } from '../ai/models.ts'
+import { chosenModel, modelPair, onProvider } from '../ui/modelMenus.ts'
 import { boardReply } from '../ai/storyboard.ts'
+import { relabel } from '../ui/icons.ts'
 import { applyEdits, describeBoard } from './board.ts'
 import type { BoardEditor, Conversation } from './boardEditor.ts'
 import { get, input, textarea } from './elements.ts'
@@ -12,13 +14,13 @@ export const chatPanel = `
         <div id="board-ideas"></div>
         <p id="board-chat-state" role="status"></p>
         <form id="board-form">
-          <div id="board-about" hidden><span></span><button type="button" aria-label="Talk about the whole board" title="Talk about the whole board">×</button></div>
-          <textarea id="board-message" rows="3" maxlength="2000" aria-label="Message Studio AI" placeholder="Tell Studio AI what to change…"></textarea>
-          <div class="row"><label class="check switch" title="Attach one small sheet of the board's pictures to each message"><input type="checkbox" id="board-look" checked><span>Show it the pictures</span></label>
-          <div class="spacer"></div><button class="primary" id="board-send">Send</button></div>
+          <div id="board-about" hidden><span></span><button type="button" aria-label="Talk about the whole board" title="Talk about the whole board"><i data-lucide="x"></i></button></div>
+          <textarea id="board-message" rows="3" maxlength="2000" aria-label="Message Studio AI" placeholder="What should change?"></textarea>
+          <div class="row"><label class="check switch" title="Attach one small sheet of the board’s images to each message"><input type="checkbox" id="board-look" checked><span>Include images</span></label>
+          <div class="spacer"></div><button class="primary" id="board-send"></button></div>
         </form>
         ${modelPair}
-        <p class="note fine">Send shares this board's text, notes, recent messages and, when switched on, a small sheet of its pictures with the provider above.</p>
+        <p class="note fine" id="board-sends"></p>
       </section>`
 
 const ideas = {
@@ -27,7 +29,7 @@ const ideas = {
     'A paper boat sails from a puddle to the open sea.',
     'A lighthouse keeper’s night, ending at sunrise.',
   ],
-  scenes: ['Which scene is hardest to read without words?', 'Make the ending land harder.', 'Make the pictures flow into each other better.'],
+  scenes: ['Which scene is hardest to read without words?', 'Make the ending land harder.', 'Make the scenes flow into each other better.'],
   selected: ['Make this scene simpler and bolder.', 'Give me another idea for this scene.', 'Bridge this scene to the next one.'],
 }
 
@@ -39,6 +41,10 @@ export function boardConversation(
   const message = textarea('board-message')
   const log = get('board-log')
   let asking: AbortController | undefined
+  relabel(get('board-send'), SendHorizontal, 'Send')
+  onProvider(name => {
+    get('board-sends').textContent = 'Sends the board’s text, notes and recent messages to ' + name + ', and its images when included.'
+  })
 
   function show() {
     log.replaceChildren(...open.chat.map((entry, i) => {
@@ -59,7 +65,7 @@ export function boardConversation(
           const back = document.createElement('button')
           back.type = 'button'
           back.className = 'link'
-          back.textContent = 'Undo these changes'
+          relabel(back, Undo2, 'Undo these changes')
           back.onclick = () => editor.record.undo()
           item.append(back)
         }
@@ -85,7 +91,7 @@ export function boardConversation(
   function showAbout() {
     const index = open.board.scenes.findIndex(s => s.id === open.selected)
     get('board-about').hidden = index < 0
-    get('board-about').querySelector('span')!.textContent = 'About scene ' + (index + 1)
+    get('board-about').querySelector('span')!.textContent = 'Scene ' + (index + 1)
     showIdeas()
   }
 
@@ -101,8 +107,8 @@ export function boardConversation(
     open.chat.push({ role: 'user', text })
     show()
     message.value = ''
-    get('board-send').textContent = 'Cancel'
-    state.textContent = 'Studio AI is thinking…'
+    relabel(get('board-send'), Square, 'Stop')
+    state.textContent = 'Thinking…'
     film.showNext()
     try {
       const { board, selected } = open
@@ -114,7 +120,7 @@ export function boardConversation(
       }, controller.signal))
       controller.signal.throwIfAborted()
       if (key !== open.id) return
-      if (!answer.success) throw Error('Studio AI sent an unreadable reply. Try again.')
+      if (!answer.success) throw Error('That reply could not be read. Try again.')
       const empty = !open.board.scenes.length
       const { board: edited, touched, lines } = applyEdits(open.board, answer.data.edits)
       open.chat.push({ role: 'assistant', text: answer.data.message.trim() || 'Done.', edits: lines })
@@ -136,11 +142,11 @@ export function boardConversation(
       // Give the words back so nothing has to be typed again.
       open.chat = open.chat.filter((entry, i) => !(i === open.chat.length - 1 && entry.role === 'user'))
       if (!message.value) message.value = text
-      state.textContent = controller.signal.aborted ? 'Cancelled.' : (error as Error).message
+      state.textContent = controller.signal.aborted ? 'Cancelled' : (error as Error).message
     } finally {
       if (asking === controller) {
         asking = undefined
-        get('board-send').textContent = 'Send'
+        relabel(get('board-send'), SendHorizontal, 'Send')
         show()
         film.showNext()
       }
@@ -171,7 +177,7 @@ export function boardConversation(
     cancel() {
       asking?.abort()
       asking = undefined
-      get('board-send').textContent = 'Send'
+      relabel(get('board-send'), SendHorizontal, 'Send')
       get('board-chat-state').textContent = ''
       message.value = ''
     },

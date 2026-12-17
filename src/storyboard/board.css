@@ -1,5 +1,5 @@
 /* The storyboard page: a library of compositions, then a canvas of scene
-   cards with the AI beside it. Tokens come from lightbox.css. */
+   cards with the AI beside it. Tokens come from app/shell/tokens.css. */
 .art #storyboard {
   width: 100vw;
   height: 100dvh;
@@ -72,17 +72,20 @@
 #storyboard .note { margin: 6px 0 0; font-size: 12px; line-height: 1.5; color: var(--muted); }
 #storyboard .fine { font-size: 11px; }
 #storyboard label { margin: 0; }
+#storyboard .board-side .stacked { margin: 16px 0 6px; }
+#storyboard #board-film > .stacked:first-child { margin-top: 2px; }
+#storyboard #board-cost { margin: 0 0 0 10px; white-space: nowrap; }
+#storyboard :is(.primary, .bordered, .home-ways button) svg { flex: none; width: 15px; height: 15px; }
 
 /* Library */
 #board-home {
   overflow: auto;
-  padding: 8vh max(24px, calc((100vw - 880px) / 2)) 60px;
+  padding: 6vh max(24px, calc((100vw - 880px) / 2)) 60px;
 }
-#home-form h2 { font-size: 26px; font-weight: 620; letter-spacing: -0.8px; }
-#home-form > p { margin: 8px 0 18px; font-size: 14px; color: var(--soft); }
+#home-form h2 { font-size: 26px; font-weight: 620; letter-spacing: -0.8px; margin: 0 0 14px; }
 #storyboard #home-idea { padding: 14px 16px; font-size: 15px; border-radius: 13px; background: var(--panel); }
 .home-ways { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
-.home-head { display: flex; align-items: baseline; gap: 8px; margin: 9vh 0 14px; }
+.home-head { display: flex; align-items: baseline; gap: 8px; margin: 44px 0 14px; }
 .home-head h3 { margin: 0; font-size: 15px; color: var(--text); }
 #home-status { font-size: 12px; color: var(--muted); }
 #home-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 22px 18px; }
@@ -248,7 +251,10 @@
 }
 #storyboard .joint .way { color: var(--soft); background: var(--bg); border: 1px solid var(--line-strong); border-radius: 99px; }
 #storyboard .joint .way:hover { color: var(--accent-text); border-color: var(--accent); }
-#storyboard .joint .add { width: 24px; padding: 0; font-size: 15px; color: var(--accent-ink); background: var(--accent); border-radius: 99px; opacity: 0; }
+#storyboard .joint .way { gap: 5px; }
+.joint .way .diagram { width: 16px; height: 16px; }
+.joint .add svg { width: 14px; height: 14px; stroke-width: 2.4; }
+#storyboard .joint .add { width: 24px; padding: 0; color: var(--accent-ink); background: var(--accent); border-radius: 99px; opacity: 0; }
 .joint:is(:hover, :focus-within) .add { opacity: 1; }
 .joint.end { width: 4px; height: 120px; margin-top: -60px; border-radius: 4px; pointer-events: none; }
 .joint.end.over { background: var(--accent); }
@@ -348,24 +354,31 @@
 #storyboard .board-side output { font: 11px var(--mono); }
 .side-head { display: flex; align-items: center; gap: 2px; }
 .side-head h3 { flex: 1; margin: 0; font-size: 14px; color: var(--text); }
-.board-side .stacked { display: block; margin: 16px 0 6px; font-size: 12.5px; color: var(--soft); }
-#board-film .stacked { margin-top: 2px; }
+.board-side .stacked { display: block; font-size: 12.5px; color: var(--soft); }
 .board-side details { margin-top: 16px; }
-.board-side summary { font-size: 12.5px; color: var(--soft); cursor: pointer; }
+.board-side summary { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--soft); cursor: pointer; list-style: none; }
+.board-side summary::-webkit-details-marker { display: none; }
+.board-side summary::before {
+  content: '';
+  width: 5px;
+  height: 5px;
+  margin: 0 1px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(-45deg);
+}
+.board-side details[open] > summary::before { transform: rotate(45deg); }
 .board-side canvas { display: block; width: 100%; margin: 10px 0 0; border-radius: 9px; }
 #scene-subject canvas { cursor: crosshair; }
 .scene-actions { flex-wrap: wrap; margin-top: 18px; }
 #storyboard .danger { color: var(--danger); }
 
-/* Stylised strokes */
-#strokes-dialog #ai-artist { padding: 0 20px 20px; }
-#strokes-dialog .note { margin-top: 8px; font-size: 12px; line-height: 1.5; color: var(--muted); }
-#strokes-dialog textarea { margin: 10px 0; }
-#strokes-dialog .primary { width: 100%; min-height: 36px; margin-top: 10px; }
-
 @media (max-width: 1000px) {
   #board-tools button { padding: 0 7px; }
   #board-saved, #board-back span { display: none; }
+  #storyboard .board-bar { flex-wrap: wrap; min-height: 54px; padding-block: 8px; }
+  #storyboard[open] { grid-template-rows: auto minmax(0, 1fr); }
+  #storyboard #board-cost { order: 2; flex-basis: 100%; margin: 4px 0 0 4px; white-space: normal; }
 }
 @media (max-width: 760px) {
   #board-view { grid-template: minmax(0, 1fr) minmax(0, 46dvh) / minmax(0, 1fr); }
@@ -373,9 +386,8 @@
   #board-home-link, #storyboard .crumb, #board-tools :is(#board-zoom-out, #board-zoom-in, #board-scale, .rule) { display: none; }
   #board-home-link[aria-current] { display: inline-flex; }
   #storyboard .board-bar .primary { min-width: 0; }
-  #storyboard[open] { grid-template-rows: auto minmax(0, 1fr); }
-  #storyboard .board-bar { flex-wrap: wrap; min-height: 54px; padding-block: 8px; }
-  #storyboard #board-images { order: 1; width: 100%; margin: 4px 0 0 4px; }
+  #storyboard #board-images { order: 1; flex: 1 1 calc(100% - 200px); margin: 4px 0 0 4px; }
+  #storyboard .board-bar :is(#board-open-film, #board-next) { order: 1; margin-top: 4px; }
   #board-home { padding-top: 28px; }
 }
 @media (prefers-reduced-motion: reduce) {

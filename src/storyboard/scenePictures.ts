@@ -1,5 +1,5 @@
 import { requestStudio, thumbnail } from '../ai/client.ts'
-import { chosenModel } from '../ai/models.ts'
+import { chosenModel } from '../ui/modelMenus.ts'
 import { pictureModel } from '../ai/pictureModels.ts'
 import { sceneLimit } from '../ai/storyboard.ts'
 import { insertScene, newScene } from './board.ts'
@@ -25,11 +25,11 @@ export function scenePictures(editor: Pick<BoardEditor, 'open' | 'record' | 'can
     const index = scenes.findIndex(s => s.id === sceneId)
     const scene = scenes[index]
     if (!scene) return
-    if (!scene.prompt.trim()) throw Error('Describe the picture for scene ' + (index + 1) + ' first.')
+    if (!scene.prompt.trim()) throw Error('Describe the image for scene ' + (index + 1) + ' first.')
     const before = scenes[index - 1]
-    if (before && !before.image) throw Error('Create the picture for scene ' + index + ' first. Each one continues from the last.')
-    say('Making the picture for scene ' + (index + 1) + ' of ' + scenes.length + '…')
-    open.working.set(sceneId, 'Making the picture…')
+    if (before && !before.image) throw Error('Create scene ' + index + ' first. Each image continues from the last.')
+    say('Creating image ' + (index + 1) + ' / ' + scenes.length + '…')
+    open.working.set(sceneId, 'Creating…')
     editor.render()
     try {
       const prompt = scene.prompt
@@ -38,7 +38,7 @@ export function scenePictures(editor: Pick<BoardEditor, 'open' | 'record' | 'can
         intent: 'illustrate', question: prompt, provider: chosenModel().provider, history: [], scene: '{}',
         attachment: before ? 'photo' : 'none', image: before && thumbnail(fitFrame(before)),
       }, signal)
-      if (!/^data:image\/(jpeg|png|webp);base64,/.test(result.image)) throw Error('Invalid image response.')
+      if (!/^data:image\/(jpeg|png|webp);base64,/.test(result.image)) throw Error('No usable image came back. Try again.')
       const image = await decode(result.image)
       signal.throwIfAborted()
       open.working.delete(sceneId)

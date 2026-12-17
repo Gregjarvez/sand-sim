@@ -8,7 +8,7 @@ import { finishScene } from '../story/composition.ts'
 import { requestStudio, thumbnail } from '../ai/client.ts'
 import { drawMarks, performanceNotes } from '../ai/direction.ts'
 import { validBeats } from '../robot/acting.ts'
-import { chosenModel } from '../ai/models.ts'
+import { chosenModel } from '../ui/modelMenus.ts'
 import { sceneDirection, type SceneDirection } from '../ai/storyboard.ts'
 import type { Entrance, Subject } from '../photo/continuity.ts'
 
@@ -94,7 +94,7 @@ export async function planFilm(title: string, frames: Frame[], job: Rehearsal, s
   let tray: HTMLCanvasElement | undefined
   let previous: Pick<SceneDirection, 'hold' | 'transition' | 'note' | 'shots'> | undefined
   try {
-    const check = await rehearsalChecks(signal, job.progress)
+    const check = await rehearsalChecks(chosenModel, signal, job.progress)
     for (const [index, frame] of frames.entries()) {
       signal.throwIfAborted()
       job.progress(index)

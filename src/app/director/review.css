@@ -1,14 +1,6 @@
 /* What the director says about a drawing. */
-.review-options {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+#review-ask {
   margin-top: 8px;
-}
-.review-options .link {
-  font-size: 12px;
-  color: var(--accent-text);
 }
 #image-review {
   margin-top: 12px;

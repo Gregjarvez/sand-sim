@@ -31,10 +31,11 @@ export const exportDialog = `
         <select id="export-speed">${Object.entries(timelapse)
           .map(([key, name]) => `<option value="${key}">${name}</option>`)
           .join('')}</select></div>
-      <label class="check switch" id="sound-option"><input id="sound" type="checkbox" checked><span>Include sound</span></label>
-      <label class="check switch" id="loudness-option" title="Measures the mix and brings it to -16 LUFS, holding peaks under -1 dBFS. Off, the export follows the Master volume."><input id="loudness" type="checkbox" checked><span>Even out loudness · −16 LUFS</span></label>
+      <label class="check switch" id="sound-option"><input id="sound" type="checkbox" checked><span>Sound</span><output id="silent" hidden></output></label>
+      <label class="check switch" id="loudness-option" title="Peaks stay under −1 dBFS. Off, the Master volume decides."><input id="loudness" type="checkbox" checked><span>Even loudness · −16 LUFS</span></label>
       <p id="runtime" class="visually-hidden"></p>
       <p id="export-summary" class="summary"></p>
+      <p id="export-long" class="note" hidden>Over 3 minutes. Feeds suit a faster speed.</p>
     </section>
     <section id="export-still" hidden>
       <div class="field"><span id="frame-label">Frame</span>
@@ -43,8 +44,8 @@ export const exportDialog = `
           <button type="button" role="radio" id="still-end" aria-checked="false">Finished</button>
         </div>
       </div>
-      <div class="field"><label for="still-type">File</label>
-        <select id="still-type"><option value="png">PNG · lossless</option><option value="jpeg">JPEG · smaller</option></select></div>
+      <div class="field" title="PNG is lossless. JPEG is smaller."><label for="still-type">File</label>
+        <select id="still-type"><option value="png">PNG</option><option value="jpeg">JPEG</option></select></div>
       <p id="still-summary" class="summary"></p>
     </section>
     <div id="export-progress" hidden>
@@ -56,7 +57,7 @@ export const exportDialog = `
       <div class="renders-head"><h3 id="renders-title">Saved renders</h3><span id="renders-usage"></span>
         <div class="spacer"></div><button type="button" class="link" id="renders-clear">Delete all</button></div>
       <ul id="renders-list"></ul>
-      <p class="note">Each MP4 stays in this browser after it downloads, so you can download it again. Delete the ones you no longer need to free space.</p>
+      <p class="note">Kept in this browser. Delete to free space.</p>
     </section>
     <div class="dialog-foot">
       <span id="export-file" class="file"></span>

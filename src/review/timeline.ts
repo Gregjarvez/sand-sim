@@ -89,7 +89,7 @@ export function diagnose(
   const rows: Finding[] = []
   if (vertical && film.firstSand > 2) rows.push({
     from: 0, to: film.firstSand, time: film.firstSand, title: 'Late first contact',
-    reason: 'Sand reaches the glass ' + film.firstSand.toFixed(2) + 's into the opening. Check the first two seconds on a phone.',
+    reason: 'First sand at ' + film.firstSand.toFixed(2) + 's. Aim for under 2s.',
   })
   let index = 0
   for (const { shot, t, cuts } of passages) {
@@ -99,25 +99,25 @@ export function diagnose(
     const jump = jumps.get(t) ?? 0
     if (cuts.length && jump > 0.1) rows.push({
       from, to, time: t, evidence: cuts, title: 'Abrupt cutaway',
-      reason: (to - from).toFixed(2) + 's on ' + (label ?? name) + '. Average brightness changes by at least ' +
-        percent(jump) + ' at both cuts. Check whether the insert interrupts the gesture.',
+      reason: (to - from).toFixed(2) + 's on ' + (label ?? name) + '. Brightness jumps ' +
+        percent(jump) + ' or more at both cuts.',
     })
     if (name === 'Mica' && scout) {
       const { pip, eyes } = sample
       if (!pip || (eyes && (eyes[0] < 0 || eyes[1] < 0 || eyes[2] > 1 || eyes[3] > 1)))
-        add('Visor cropped', 'The projected eye area extends outside the delivery frame.', eyes)
+        add('Visor cropped', 'Mica’s eyes leave the frame.', eyes)
       else if (pip.width < 0.07)
-        add('Small portrait', 'Mica fills only ' + percent(pip.width) + ' of the frame width.', eyes)
+        add('Small portrait', 'Mica fills ' + percent(pip.width) + ' of the width. Aim for 7% or more.', eyes)
       else if (vertical && underInterface(pip.x, pip.y))
-        add('Visor under controls', 'The caption or playback controls may cover Mica on a phone.', eyes)
+        add('Visor under controls', 'Captions or buttons may cover Mica.', eyes)
     }
     if (name === 'Reveal' && sample.contrast !== undefined && sample.contrast < 24)
-      add('Low contrast', 'The middle 90% of drawing brightness spans just ' + sample.contrast +
-        ' of 255 levels. Below 24, sand and glass can blend together.', sample.drawing?.box)
+      add('Low contrast', 'Contrast is ' + sample.contrast +
+        ' of 255. Below 24, sand and glass blend together.', sample.drawing?.box)
     if (intentional(shot)) {
       rows.push({ from, to, time: t, title: label ?? name, protected: 'Shot',
-        reason: name === 'Mica' ? 'A portrait gives Mica time to react. The stillness check skips it.'
-          : 'The drawing can rest during the reveal. The scan still checks contrast.' })
+        reason: name === 'Mica' ? 'Planned moment with Mica.'
+          : 'Planned rest at the reveal.' })
       continue
     }
     // A hold between samples also breaks a still run, even if no sample lands in it.
@@ -131,33 +131,33 @@ export function diagnose(
         const time = times[Math.floor((start + index) / 2)]
         rows.push({ from: times[start], to: times[index], time, title: 'Little movement',
           evidence: [times[start], time, times[index]],
-          reason: (index - start + 1) + ' samples across ' + span.toFixed(2) +
-            's each change by less than 0.30%. Check whether the pause belongs here.' })
+          reason: 'Almost still for ' + span.toFixed(2) + 's. Each of ' + (index - start + 1) +
+            ' samples changes by under 0.3%.' })
       }
       start = index + 1
     }
   }
   for (const hold of film.holds ?? []) rows.push({ ...hold, protected: 'Hold', time: mid(hold),
-    reason: 'Mica parks between scenes. The stillness check skips this planned hold.' })
+    reason: 'Planned hold between scenes.' })
   for (const outline of film.outlines ?? []) rows.push({
     ...outline, time: mid(outline), title: 'Silhouette', protected: 'Shot',
-    reason: 'New edges and contrast have held long enough to see the shape. The camera widens before the final detail.',
+    reason: 'The shape can be read from here.',
   })
   if (!film.holds?.length) {
     for (const { shot, t } of passages) {
       if (shot.name !== 'Detail' || film.outlines?.some(o => o.from <= t && t < o.to)) continue
       rows.push({ from: shot.from, to: shot.to, time: t, title: shot.label ?? 'Detail', protected: 'Shot',
-        reason: 'This close-up shows the working end of the tool. The full drawing only needs to fit in the reveal.' })
+        reason: 'Planned close-up of the tool.' })
     }
   }
   const last = samples.get(end)!
   if (last.drawing && last.drawing.visible < 0.92) rows.push({
     from: end, to: film.runtime, time: end, title: 'Drawing cropped', box: last.drawing.box,
-    reason: 'The last frame includes ' + percent(last.drawing.visible) + ' of sampled points across the drawing bounds.',
+    reason: 'The last frame shows ' + percent(last.drawing.visible) + ' of the drawing.',
   })
   if (!rows.length) rows.push({
     from: Math.max(0, film.runtime - 1), to: film.runtime, time: end, title: 'Final frame', protected: 'Shot',
-    reason: 'Check the last frame in the selected delivery crop.',
+    reason: 'The last frame of the film.',
   })
   return rows.sort((a, b) => a.time - b.time)
 }

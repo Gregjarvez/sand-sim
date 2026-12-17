@@ -29,9 +29,9 @@ export function compositions(
     keep.disabled = true
     try {
       await board.keep(drawing.strokes, drawingTitle(editor), drawing.story)
-      say('Saved to My compositions.')
+      say('Saved to Compositions')
     } catch {
-      say('Could not save this film. Check browser storage.')
+      say('Could not save this film. Check that npm run dev is still running.')
     }
     keep.disabled = false
   }

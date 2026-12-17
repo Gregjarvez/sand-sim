@@ -29,7 +29,7 @@ export async function readFrame(question: FrameQuestion, image: string, signal: 
 
 async function post(path: string, request: unknown, signal: AbortSignal) {
   if (!['localhost', '127.0.0.1', '[::1]'].includes(location.hostname) || location.protocol !== 'http:')
-    throw Error('Start Sand Studio with npm run dev and open the localhost URL.')
+    throw Error('This needs the local server. Run npm run dev and open its localhost address.')
   const response = await fetch(path, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'X-Sand-Studio': 'chat' },
@@ -37,9 +37,9 @@ async function post(path: string, request: unknown, signal: AbortSignal) {
     signal,
   })
   if (!response.headers.get('content-type')?.includes('application/json'))
-    throw Error('Start the local Sand Studio server with npm run dev.')
+    throw Error('The local server is not running. Start it with npm run dev.')
   const reply = await response.json()
-  if (!response.ok) throw Error(reply.error || 'Studio is unavailable.')
+  if (!response.ok) throw Error(reply.error || 'No answer from the server. Try again.')
   return reply
 }
 

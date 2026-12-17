@@ -291,17 +291,17 @@ export function assessSandFit(
   const lowerPixels = Math.max(1, (h - 1 - lowerStart) * (w - 2))
   const lowerRich = lowerBright / lowerPixels > 0.08 && lowerDark / lowerPixels > 0.18
   let suggestion = 'Fine quartz · Relief 0'
-  if (colourOnly) suggestion = 'Sand shows light and dark, not colour, so the subject blends in'
-  else if (tooDark) suggestion = 'Try a closer crop or a wider highlight to carve into the shadow'
-  else if (pool) suggestion = 'Sweep the light open and keep a dark rim'
-  else if (lightLines) suggestion = 'Carve the bright lines through a dark layer of sand'
+  if (colourOnly) suggestion = 'Sand shows light, not colour'
+  else if (tooDark) suggestion = 'Crop closer'
+  else if (pool) suggestion = 'Keep a dark rim'
+  else if (lightLines) suggestion = 'Carve the bright lines'
   else if (faint) suggestion = 'Boost Contrast · Volcanic basalt'
   else if (lightGround) suggestion = 'Fine quartz · Relief 0'
   else if (tooFlat) suggestion = 'Boost Contrast · Volcanic basalt'
   else if (tooBusy) suggestion = 'Lower Detail · 2 passes'
   else if (lowerRich && aspect >= 1.2) suggestion = 'River or Basalt · try Relief'
   else if (brightShare >= 0.22 && darkShare >= 0.22 && cleanRatio >= 2.3)
-    suggestion = 'River sand · try Reveal light'
+    suggestion = 'River sand · light at the reveal'
 
   return { score, tier, label, reasons: reasons.slice(0, 3), suggestion, version: fitVersion }
 }

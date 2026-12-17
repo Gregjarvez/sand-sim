@@ -2,6 +2,7 @@ import {
   estimateBytes, fileName, formatBytes, formats, formatTime, frameSize, fullFormat, orientationOf, qualities,
   type Format, type Quality,
 } from '../../camera/delivery.ts'
+import { choice } from '../../ui/choice.ts'
 import { drawingTitle, showTitle } from '../document/title.ts'
 import { button, download, get, input, mainArea, say, select } from '../dom.ts'
 import type { Editor, Exporter } from '../editor.ts'
@@ -19,6 +20,8 @@ export function filmExporter(
   let stillAt: 'now' | 'end' = 'now'
   let controller: AbortController | undefined
   let progress = ''
+  choice(select('export-speed'))
+  choice(select('still-type'))
 
   function showKind(next = kind) {
     kind = next
@@ -41,21 +44,19 @@ export function filmExporter(
     input('sound').disabled = pace !== 1
     const audio = pace === 1 && input('sound').checked
     input('loudness').disabled = !audio
-    get('sound-option').title = pace === 1 ? '' : 'Time-lapse films are silent. Add music in your editor.'
-    const long =
-      seconds > 180 && choices.orientation === 'portrait'
-        ? ' Over three minutes: a time-lapse suits short-form feeds better.'
-        : ''
+    get('loudness-option').hidden = !audio
+    get('silent').hidden = pace === 1
+    get('silent').textContent = 'Silent at ' + pace + '×'
+    get('export-long').hidden = seconds <= 180 || choices.orientation !== 'portrait'
     get('export-summary').textContent =
       `${formatTime(seconds)} · ${w} × ${h} · ${fps} fps · ` +
-      `${audio ? 'stereo sound' + (input('loudness').checked ? ` at ${loudnessTarget} LUFS` : '') : 'silent'} · about ` +
-      formatBytes(estimateBytes(w, h, fps, seconds, audio)) +
-      long
+      `${audio ? 'stereo sound' + (input('loudness').checked ? ` at ${loudnessTarget} LUFS` : '') : 'silent'} · ~` +
+      formatBytes(estimateBytes(w, h, fps, seconds, audio))
     const still = formats[format]
     get('still-summary').textContent =
-      (stillAt === 'now' ? 'At ' + formatTime(playback.playhead) : 'The finished drawing') +
+      (stillAt === 'now' ? 'At ' + formatTime(playback.playhead) : 'Finished drawing') +
       ` · ${still.width} × ${still.height}` +
-      (format === fullFormat[choices.orientation] ? '' : ' · centre crop')
+      (format === fullFormat[choices.orientation] ? '' : ' · cropped')
     get('export-file').textContent = fileName(
       drawingTitle(editor),
       format,
@@ -92,10 +93,10 @@ export function filmExporter(
     function showProgress(fraction: number) {
       bar.value = fraction
       const done = Math.min(frames, Math.round(fraction * (frames + 1)))
-      get('export-step').textContent = fraction ? `Frame ${done.toLocaleString()} of ${frames.toLocaleString()}` : 'Preparing…'
+      get('export-step').textContent = fraction ? `${done.toLocaleString()} / ${frames.toLocaleString()} frames` : 'Preparing…'
       const elapsed = (performance.now() - started) / 1000
       get('export-eta').textContent =
-        fraction > 0.02 && elapsed > 3 ? 'about ' + formatTime(Math.max(1, (elapsed * (1 - fraction)) / fraction)) + ' left' : ''
+        fraction > 0.02 && elapsed > 3 ? '~' + formatTime(Math.max(1, (elapsed * (1 - fraction)) / fraction)) + ' left' : ''
       const next = Math.floor(100 * fraction)
       if (next === percent) return
       percent = next
@@ -105,7 +106,7 @@ export function filmExporter(
     }
     try {
       const file = await render.encode(name, signal, showProgress, () => {
-        get('export-step').textContent = 'Mixing the soundtrack…'
+        get('export-step').textContent = 'Mixing sound…'
       })
       download(file, name)
       say(`MP4 ready · ${size.width} × ${size.height} · ${formatBytes(file.size)}` + (render.leveled ? ' · sound ' + render.leveled : ''))
@@ -115,7 +116,7 @@ export function filmExporter(
       const message = signal.aborted
         ? 'Export cancelled'
         : full
-          ? 'Not enough browser storage for this film. Delete saved renders in Export and try again.'
+          ? 'Browser storage is full. Delete saved renders below and try again.'
           : error instanceof Error
             ? error.message
             : 'Export failed'

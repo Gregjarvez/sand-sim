@@ -15,7 +15,7 @@ export async function decode(source: string | Blob) {
     await image.decode()
     return image
   } catch {
-    throw Error('Could not read this picture. Try a JPEG or PNG.')
+    throw Error('Could not read this image. Try a JPEG or PNG.')
   }
 }
 

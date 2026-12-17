@@ -46,8 +46,8 @@ export async function copyStill(editor: Parts, at: 'now' | 'end') {
   try {
     const image = takeStill(editor, at, editor.frame.format(), 'png')
     await navigator.clipboard.write([new ClipboardItem({ 'image/png': image })])
-    say('Still copied to the clipboard')
+    say('Still copied')
   } catch {
-    say('The browser did not allow copying. Save the file instead.')
+    say('Copying was blocked. Save the file instead.')
   }
 }

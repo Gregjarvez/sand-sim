@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { PerspectiveCamera } from 'three'
+import { actionCut } from '../src/story/actionCut.ts'
 import { aim, inFrame, visorInFrame } from '../src/camera/camera.ts'
 import { schedule } from '../src/tools/changer.ts'
 import { appendScene } from '../src/story/composition.ts'
@@ -10,12 +11,13 @@ import { wheelOffset } from '../src/tools/dispenser.ts'
 import { framing } from '../src/camera/framing.ts'
 import { fallTime, gestures } from '../src/tools/gesture.ts'
 import { bloom } from '../src/drawing/patterns.ts'
-import { defaults, pivotPath, pourHeight } from '../src/robot/pivot.ts'
+import { defaults, hinges, pivotPath, pourHeight } from '../src/robot/pivot.ts'
 import { timeline } from '../src/tools/prelude.ts'
 import { flight } from '../src/tools/quill.ts'
 import { scoutPerformance } from '../src/robot/scout.ts'
 import { readStory } from '../src/story/story.ts'
 import { valley } from '../src/drawing/examples/valley.ts'
+import { workView } from '../src/camera/workCamera.ts'
 import { automaticStory, directShots } from '../src/ai/direction.ts'
 
 function scene(draw, head) {
@@ -149,4 +151,39 @@ test('automatic generation keeps performance and lighting while explicit Studio 
   const markers = directShots(score, take.shots, [{ ...edit, filmTime: deposit.start }])
   const side = markers.find(m => m.name === 'Side')
   assert.ok(side && !side.insert && readStory({ markers }).markers)
+})
+
+test('pulsed nozzle work gets distinct close-ups on either side of a long dry traverse', () => {
+  const exchanges = [
+    { end: 0, stops: [], to: { attachment: 'micro' } },
+    { start: 36, end: 40, from: { parkedAt: 37 }, to: { attachment: 'precision' } },
+  ]
+  const base = [{ start: 0, name: 'Artwork' }, { start: 0.74, name: 'Reveal' }, { start: 0.8, name: 'Artwork' }]
+  const clock = { firstContact: 0, duration: 50, toolPlan: { exchanges } }
+  const spindle = t => ({ x: t * 20, y: 450, nozzle: 1, flow: (t < 12 || (t > 24 && t < 36)) && t % 0.5 < 0.14 })
+  const path = { spindle, lastContact: 46 }
+  const cut = actionCut(base, path, clock, 1, () => 0, 0)
+  const details = cut.filter(s => s.insert === 'Fine line')
+  assert.ok(details.length >= 3)
+  assert.ok(details[0].start * 50 < 12 && details.at(-1).start * 50 > 23)
+  let end = -Infinity
+  for (const s of details) {
+    const start = s.start * 50
+    assert.ok(start - end >= 2.9)
+    end = cut[cut.indexOf(s) + 1].start * 50
+    assert.ok(end <= 12.2 || (start >= 23.9 && end <= 36.2))
+  }
+  assert.ok(cut.includes(base[1]))
+})
+
+test('the elbow stays out of the centre of a low view as the nozzle turns at the far edge', () => {
+  const pose = t => ({ ...hinges(Math.max(0, Math.abs(t - 0.5) * 1500 - 215), 150, 'right'),
+    z: 21, flow: 1, nozzle: 1, r: 8 })
+  const view = workView({ head: 'sleeve', pose, spindle: pose }, 'Fine line', 0, 1, 'landscape', 0)
+  const camera = aim(new PerspectiveCamera(), view, 'landscape')
+  const p = pose(0.5)
+  const elbow = inFrame(camera, p.ex, p.ey, 180)
+  assert.ok(!elbow || Math.abs(elbow[0] - 0.5) > 0.25)
+  assert.ok(inFrame(camera, p.x, p.y, p.z).every(v => v > 0 && v < 1))
+  assert.ok(view.distance < 50)
 })

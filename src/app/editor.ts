@@ -183,7 +183,6 @@ export interface Table {
 export interface LightControls {
   show(): void
   // Explain what the knobs and the local light will do in the film.
-  explain(): void
 }
 
 export interface Arm {

@@ -26,7 +26,7 @@ export type Board = { title: string; idea: string; scenes: Scene[]; notes: Note[
 export type Message = { role: 'user' | 'assistant'; text: string; edits?: string[] }
 
 export const entrances: Record<Entrance, string> = {
-  auto: 'Auto', carry: 'Carry forward', isolate: 'Clear around', clear: 'Clear tray',
+  auto: 'Auto', carry: 'Carry', isolate: 'Keep part', clear: 'Clear',
 }
 export const card = { width: 300, height: 400 }
 export const sticky = { width: 200, height: 132 }

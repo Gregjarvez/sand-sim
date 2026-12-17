@@ -1,13 +1,12 @@
-import { studioModels, type ModelList } from './client.ts'
-import type { Brief } from './contract.ts'
-
-type Provider = Brief['provider']
+// The menus that pick the AI provider and its model.
+type Provider = 'codex' | 'claude'
+type Models = Record<Provider, { id: string, label: string }[]>
 const key = (provider: string) => 'sand-studio.model.' + provider
 const field = (name: string) => document.getElementById('image-' + name) as HTMLSelectElement
 
 // One provider and model serve the AI Director and the storyboard. These menus sit in the Photo tab.
 export const modelFields = `
-<div class="ai-pick" title="Used by AI Director and the storyboard. Model access depends on your CLI account.">
+<div class="ai-pick" title="Shared with the storyboard. Models depend on your CLI account.">
   <select id="image-provider" aria-label="AI provider">
     <option value="codex">Codex CLI</option><option value="claude">Claude Code CLI</option>
   </select>
@@ -24,12 +23,19 @@ export const chosenModel = () => ({
   model: field('model').value || undefined,
 })
 
+// Say who receives a request, beside the button that sends it.
+export const providerName = () => field('provider').value === 'claude' ? 'Claude' : 'Codex'
+export function onProvider(show: (name: string) => void) {
+  field('provider').addEventListener('change', () => show(providerName()))
+  show(providerName())
+}
+
 // The Model menu follows the AI provider. Each provider remembers its own
 // choice on this device; "CLI default" leaves the choice to the CLI.
-export function modelPicker() {
+export function modelPicker(load: () => Promise<Models | undefined>) {
   const provider = field('provider')
   const model = field('model')
-  let list: ModelList | undefined
+  let list: Models | undefined
   const pairs = [...document.querySelectorAll('[data-ai-pair]')].map(pair => [...pair.querySelectorAll('select')])
   for (const pair of pairs)
     [provider, model].forEach((source, i) => {
@@ -67,7 +73,7 @@ export function modelPicker() {
     mirror()
   })
   fill()
-  void studioModels().then((models) => {
+  void load().then((models) => {
     list = models
     fill()
   })

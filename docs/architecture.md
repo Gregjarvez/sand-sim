@@ -17,6 +17,7 @@
 | [stage](../src/stage) | The table in three.js: light, rooms, machine, props, and the flat fallback. |
 | [replay](../src/replay) | Plays a drawing: strokes, machine, camera and light at any moment. |
 | [export](../src/export) | A film as an MP4, and the renders kept in the browser. |
+| [ui](../src/ui) | Icons, small diagrams, menus shown as buttons or swatches, and the menus that pick an AI model. Imports nothing from the other folders. |
 | [ai](../src/ai) | Contracts with the language models, shared with `server`, and the calls to them. |
 | [review](../src/review) | The review timeline of a finished film. |
 | [storyboard](../src/storyboard) | The page where a film is planned as pictures before it is drawn. |

@@ -74,7 +74,6 @@ export function filmControls(
       editor.camera.show()
       editor.arm.show()
       editor.light.show()
-      editor.light.explain()
       editor.exporter.showKind()
       editor.settings.save()
     },

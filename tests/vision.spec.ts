@@ -121,7 +121,7 @@ test('a failed or cancelled run leaves the local review usable', async ({ page }
   await page.locator('#vision-sample').click()
   await expect.poll(() => calls).toBe(2)
   await page.locator('#vision-cancel').click()
-  await expect(page.locator('#vision-status')).toHaveText('Cancelled.')
+  await expect(page.locator('#vision-status')).toHaveText('Cancelled')
   release()
   await page.locator('#timeline-local-tab').click()
   await page.locator('#timeline-moments button').first().click()

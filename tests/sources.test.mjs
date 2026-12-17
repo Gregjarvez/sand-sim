@@ -216,7 +216,7 @@ test('a drawing search asks Pixabay for vectors and illustrations in any orienta
     return new Response(JSON.stringify({ hits: [hit(1), hit(2), shared] }), { headers: { 'Content-Type': 'application/json' } })
   }
   try {
-    // Drawings come from Pixabay even when every bank is chosen.
+    // Drawings need a Pixabay key even when every bank is chosen.
     const result = await searchSources('cat line art', 'all', 1, new AbortController().signal, 'art')
     assert.deepEqual(calls.map((u) => u.hostname), ['pixabay.com', 'pixabay.com'])
     assert.deepEqual(calls.map((u) => u.searchParams.get('image_type')).sort(), ['illustration', 'vector'])
@@ -236,7 +236,7 @@ test('a drawing search asks Pixabay for vectors and illustrations in any orienta
     calls.length = 0
     const keyless = await searchSources('cat', 'all', 1, new AbortController().signal, 'art')
     assert.equal(calls.length, 0)
-    assert.match(keyless.warnings[0], /Drawings come from Pixabay/)
+    assert.match(keyless.warnings[0], /Drawings need a Pixabay key/)
   } finally {
     globalThis.fetch = saved.fetch
     if (saved.p !== undefined) process.env.PIXABAY_API_KEY = saved.p

@@ -1,5 +1,7 @@
 import { clampView, presetOf, views, viewsFor, type View } from '../../camera/camera.ts'
 import { automaticViews, type AutomaticView } from '../../camera/framing.ts'
+import { choice } from '../../ui/choice.ts'
+import { diagram } from '../../ui/diagrams.ts'
 import { get, input, say, select, updateRange } from '../dom.ts'
 import type { Camera, Editor } from '../editor.ts'
 import { steering } from './steering.ts'
@@ -7,48 +9,40 @@ import { steering } from './steering.ts'
 // Each manual control with its name and unit.
 export const boom: Record<keyof View, [string, string]> = {
   orbit: ['Orbit', '°'],
-  tilt: ['Height angle', '°'],
+  tilt: ['Tilt', '°'],
   distance: ['Distance', ' cm'],
   lens: ['Lens', ' mm'],
-  x: ['Slide right', ' cm'],
-  y: ['Slide away', ' cm'],
-  z: ['Aim above glass', ' cm'],
+  x: ['Move right', ' cm'],
+  y: ['Move back', ' cm'],
+  z: ['Aim height', ' cm'],
   roll: ['Roll', '°'],
   stop: ['Aperture', ''],
 }
 export const viewKeys = Object.keys(boom) as (keyof View)[]
-
-const notes: Record<AutomaticView, string> = {
-  story:
-    'Cuts between Mica, the tool at work and the full drawing. Jump to a moment or edit the timeline below.',
-  arm: 'Keeps the elbow and wrist in view until the final lift, then shows the finished drawing.',
-  detail: 'Follows the tool low across the sand, then cuts to the full drawing.',
-  film: 'Starts close to the first mark and pulls back for the reveal.',
-  follow: 'Tracks the tip and widens ahead of long moves.',
-}
 
 // Where the film is shot from: an automatic camera, a preset or the sliders.
 export function filmCamera(
   editor: Pick<Editor, 'art' | 'drawing' | 'choices' | 'settings' | 'playback' | 'arm' | 'pen'>,
 ): Camera {
   const { art, drawing, choices, settings } = editor
+  choice(select('move'), {
+    layout: 'stack',
+    art: { still: diagram('still'), handheld: diagram('handheld'), push: diagram('push'), arc: diagram('arc') },
+  })
   const presets = () => viewsFor(choices.orientation, choices.axis)
 
   function show() {
     const { view, tracking, overheadArm } = choices
     const pivot = select('mechanism').value === 'pivot'
     const note = get('camera-note')
-    note.hidden = !view || !tracking
-    note.textContent = tracking ? notes[tracking] : ''
-    if (tracking === 'arm' && (!input('machine').checked || !pivot))
-      note.textContent = 'Follows the marks from the side. Show the pivot arm to frame the elbow and wrist.'
+    note.hidden = !view || tracking !== 'arm' || (input('machine').checked && pivot)
     select('camera').value = view ? (tracking ?? presetOf(view, choices.orientation, choices.axis) ?? 'custom') : 'flat'
     get('manual-camera').hidden = !!tracking
-    select('move').options[0].textContent = tracking ? 'No extra motion' : 'Locked off'
     get('head-controls').hidden = !pivot || (!view && !overheadArm)
     input('scout').disabled = !input('machine').checked
-    select('marker-pip').disabled = get<HTMLFieldSetElement>('pip-fields').disabled = !input('scout').checked || !input('machine').checked || !pivot
-    get('machine-title').textContent = pivot ? 'Pivot arm' : 'Rail bridge'
+    const noMica = !input('scout').checked || !input('machine').checked || !pivot
+    select('marker-pip').disabled = get<HTMLFieldSetElement>('pip-fields').disabled = noMica
+    get('beat-note').hidden = !noMica
     get('boom').hidden = !view
     // The machine stands in the 3D set. The flat plate has no room for it.
     input('machine').disabled = !view && (!overheadArm || select('mechanism').value === 'bridge')
@@ -126,7 +120,7 @@ export function filmCamera(
       show()
       select('camera').disabled = true
       art.configure(settings.read())
-      say('The 3D camera needs WebGL 2. Showing the overhead view.')
+      say('The 3D camera needs WebGL 2. Showing the flat view.')
       return true
     },
   }

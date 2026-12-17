@@ -34,8 +34,14 @@
   margin: 14px 0;
 }
 .kit .story-nav button {
-  font-size: 18px;
   width: 32px;
+  height: 32px;
+  padding: 0;
+}
+.kit .keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
 }
 .kit #story-source {
   color: var(--accent-text);

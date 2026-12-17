@@ -27,7 +27,8 @@ export function foldSections() {
   for (const head of document.querySelectorAll<HTMLElement>('.kit .panel > .group > .group-head')) {
     const group = head.parentElement!
     const title = head.querySelector('h2')!.textContent!.trim()
-    group.dataset.fold = group.closest('.panel')!.id + ':' + title.toLowerCase()
+    // A renamed section keeps its old name here, so its fold is remembered.
+    group.dataset.fold = group.closest('.panel')!.id + ':' + (group.dataset.fold ?? title.toLowerCase())
     const button = document.createElement('button')
     button.type = 'button'
     button.className = 'fold'

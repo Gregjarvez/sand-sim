@@ -23,7 +23,7 @@ export const knobAngle = {
 
 export type Light = { hue: number; tint: number }
 export const opening: Light = { hue: defaultHue, tint: defaultTint }
-export const cues = { none: 'Hold this light', opening: 'Dial it in before drawing', reveal: 'Dial it in at the reveal' } as const
+export const cues = { none: 'Always', opening: 'At start', reveal: 'At reveal' } as const
 export type Cue = keyof typeof cues
 
 type Point = { x: number; y: number; z: number }

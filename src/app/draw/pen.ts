@@ -39,12 +39,13 @@ export function drawingPen(
     if (drawing.recipe) art.reset([])
     editor.tool.show()
     editor.refresh()
-    // Bring the drawing tools into view below the examples.
     const panels = inspectorPanels()
     editor.tabs.show('draw')
-    unfold(get('hint'))
+    unfold(get('ink'))
     unfold(get('size'))
-    panels.scrollTop += get('hint').getBoundingClientRect().top - panels.getBoundingClientRect().top - 60
+    // From an example further down, bring the drawing tools back into view.
+    const above = get('ink').getBoundingClientRect().top - panels.getBoundingClientRect().top - 60
+    if (above < 0) panels.scrollTop += above
     playback.draw(1, true)
     playback.stop()
   }
@@ -156,18 +157,10 @@ export function drawingPen(
     close() { inking = false },
     refresh() {
       const { bare } = drawing
-      get('hint').textContent = bare
-        ? 'Pour to darken the glass. Lift sand to bring back the light. Repeat a pass to deepen the effect.'
-        : 'Drag on the glass. Lift between strokes, then select Done drawing to watch the machine.'
-      button('ink').querySelector('span')!.textContent = inking ? 'Done drawing' : 'Draw a path'
+      button('ink').querySelector('span')!.textContent = inking ? 'Drawing…' : 'Draw'
       toggle('ink', inking)
-      get('hint').hidden = !inking
       get('ink-bar').hidden = !inking
-      get('ink-text').textContent = editor.guide.image
-        ? 'Tracing the guide · lift between strokes'
-        : bare
-          ? 'Pouring on glass · lift between strokes'
-          : 'Drawing in sand · lift between strokes'
+      get('ink-text').textContent = editor.guide.image ? 'Tracing' : bare ? 'Pouring' : 'Drawing'
     },
   }
 }

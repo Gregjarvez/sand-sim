@@ -1,7 +1,8 @@
 import type { Axis } from '../../camera/camera.ts'
-import { createElement, ScanLine, ShieldCheck, Sparkles, Trash2, type IconNode } from 'lucide'
+import { PencilLine, ShieldCheck, Sparkles, Trash2 } from 'lucide'
 import type { Answer, Brief } from '../../ai/contract.ts'
 import { assessImage, isGoodFit, isStaleFit, type PhotoFit } from '../../photo/suitability.ts'
+import { icon } from '../../ui/icons.ts'
 
 // Region and mark positions in the answer are percentages of the photo as
 // the director saw it, laid across or along the tray. Older plans were across.
@@ -81,12 +82,6 @@ async function access<T>(mode: IDBTransactionMode, action: (store: IDBObjectStor
   }
 }
 
-function icon(node: IconNode) {
-  const svg = createElement(node)
-  svg.setAttribute('aria-hidden', 'true')
-  return svg
-}
-
 function element<K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text = '') {
   const node = document.createElement(tag)
   if (className) node.className = className
@@ -122,10 +117,6 @@ export function photoLibrary(open: (file: File, trace: boolean, photo: PhotoReco
   }
   for (const button of views.querySelectorAll<HTMLButtonElement>('button'))
     button.onclick = () => show(button.dataset.view as 'library' | 'find')
-  document.getElementById('find-photos')!.onclick = () => {
-    show('find')
-    document.getElementById('source-query')!.focus()
-  }
 
   // One tile per photo: the picture, its Sand fit and what became of it.
   function tile(photo: PhotoRecord) {
@@ -173,7 +164,7 @@ export function photoLibrary(open: (file: File, trace: boolean, photo: PhotoReco
         ? output.method + ' · ' + output.strokes.toLocaleString('en') + ' strokes'
         : credit?.bankLabel
           ? [credit.bankLabel, credit.license].filter(Boolean).join(' · ')
-          : 'Not drawn yet',
+          : photo.width && photo.height ? photo.width + ' × ' + photo.height : '',
     )
     if (plan) {
       const saved = element('span', 'plan')
@@ -189,14 +180,14 @@ export function photoLibrary(open: (file: File, trace: boolean, photo: PhotoReco
     const trace = element('button', 'trace')
     trace.title = 'Trace by hand'
     trace.setAttribute('aria-label', 'Trace ' + name)
-    trace.append(icon(ScanLine))
+    trace.append(icon(PencilLine))
     trace.onclick = () => open(file, true, photo)
     const remove = element('button', 'remove')
     remove.append(icon(Trash2))
     remove.title = 'Delete from library'
     remove.setAttribute('aria-label', 'Delete ' + file.name)
     remove.onclick = async () => {
-      if (!confirm('Delete “' + name + '” from this browser’s photo library? Your drawing will stay.')) return
+      if (!confirm('Delete “' + name + '”? Your drawing stays.')) return
       try {
         await access('readwrite', store => store.delete(id))
         await refresh()
@@ -225,8 +216,8 @@ export function photoLibrary(open: (file: File, trace: boolean, photo: PhotoReco
       !photos.length || shown.length
         ? ''
         : filter === 'fit'
-          ? 'No strong sand fits yet. Find free photos for high-contrast picks.'
-          : 'No drawings yet. Open a photo to create one.'
+          ? 'No good fits yet'
+          : 'None drawn yet'
     void showStorage()
   }
 
@@ -236,20 +227,21 @@ export function photoLibrary(open: (file: File, trace: boolean, photo: PhotoReco
     if (!photos.length) return
     const used = photos.reduce((sum, photo) => sum + photoBytes(photo), 0)
     const parts: Node[] = [
-      element('span', 'used', photos.length + (photos.length === 1 ? ' photo · ' : ' photos · ') + formatBytes(used) + ' in this browser'),
+      element('span', 'used', photos.length + (photos.length === 1 ? ' photo · ' : ' photos · ') + formatBytes(used)),
     ]
     const kept = await navigator.storage?.persisted?.().catch(() => false)
     if (kept) {
-      const safe = element('small', 'safe', 'Kept safe')
+      const safe = element('small', 'safe', 'Protected')
       safe.prepend(icon(ShieldCheck))
-      safe.title = 'The browser will not clear the library when space runs low.'
+      safe.title = 'The browser keeps these photos when space runs low'
       parts.push(safe)
     } else if (navigator.storage?.persist) {
-      const keep = element('button', 'link', 'Keep safe')
-      keep.title = 'Ask the browser not to clear the library when space runs low'
+      const keep = element('button', 'link', 'Protect')
+      keep.prepend(icon(ShieldCheck))
+      keep.title = 'Ask the browser to keep these photos when space runs low'
       keep.onclick = async () => {
         const granted = await navigator.storage.persist().catch(() => false)
-        status.textContent = granted ? '' : 'The browser may clear photos when space runs low. Keep originals elsewhere too.'
+        status.textContent = granted ? '' : 'The browser may still clear photos. Keep your originals.'
         void showStorage()
       }
       parts.push(keep)
@@ -288,7 +280,7 @@ export function photoLibrary(open: (file: File, trace: boolean, photo: PhotoReco
       render()
       void backfillFits()
     } catch {
-      status.textContent = 'Photo library unavailable. Check browser storage permissions.'
+      status.textContent = 'Cannot open the library. Allow this site to store data.'
     }
   }
   for (const button of filters.querySelectorAll<HTMLButtonElement>('button'))
@@ -316,7 +308,7 @@ export function photoLibrary(open: (file: File, trace: boolean, photo: PhotoReco
       await update(id, photo => photo && { ...photo, plan })
       await refresh()
     } catch {
-      status.textContent = 'Could not save the AI plan in this browser.'
+      status.textContent = 'Could not save the AI plan. Check browser storage.'
     }
   }
 
@@ -379,7 +371,7 @@ export function photoLibrary(open: (file: File, trace: boolean, photo: PhotoReco
       void refresh()
       return photo
     } catch {
-      status.textContent = 'Photo open for this session only. Check available browser storage.'
+      status.textContent = 'Open for this session only. Check browser storage.'
     }
   }
   return { save, savePlan, saveFit, saveOutput, select }

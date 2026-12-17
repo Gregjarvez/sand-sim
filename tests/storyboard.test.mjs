@@ -146,11 +146,11 @@ test('boards saved with the old providers open with the matching model', () => {
 test('a missing key, a refusal and an unusable answer leave no picture to apply', async () => {
   const attempt = answer => illustrate({ question }, signal, 'test-key', queue(answer).client)
   await assert.rejects(illustrate({ question }, signal, ''), /FAL_KEY/)
-  await assert.rejects(attempt(() => Response.json({ detail: 'No' }, { status: 401 })), /did not accept FAL_KEY/)
+  await assert.rejects(attempt(() => Response.json({ detail: 'No' }, { status: 401 })), /rejected FAL_KEY/)
   await assert.rejects(attempt(() => Response.json({ detail: 'Locked' }, { status: 403 })), /balance/)
   await assert.rejects(attempt(() => Response.json({ detail: [{ loc: ['body'], msg: 'Flagged by the filter', type: 'x' }] }, { status: 422 })), /Nano Banana 3 could not.*Flagged/)
   await assert.rejects(attempt(() => Response.json({}, { status: 500 })), /\(500\)/)
-  await assert.rejects(attempt(() => Response.json({ images: [{ url: 'https://example.org/a.jpg' }] })), /no usable picture/)
+  await assert.rejects(attempt(() => Response.json({ images: [{ url: 'https://example.org/a.jpg' }] })), /returned no image/)
 })
 
 test('cancelling a picture cancels it at fal.ai', async () => {

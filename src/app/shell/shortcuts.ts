@@ -3,30 +3,33 @@ import type { Editor } from '../editor.ts'
 import { tabNames } from './tabs.ts'
 
 // Shortcuts listed in the help sheet, grouped as they are used.
-const shortcuts: [string, string[]][] = [
-  ['Play or pause', ['Space']],
-  ['Step a frame / a second', ['←', '→', '⇧']],
-  ['Start / end', ['Home', 'End']],
-  ['Preview sound', ['M']],
-  ['Inspect the arm', ['I']],
-  ['Safe-zone guides', ['G']],
-  ['Vertical or landscape', ['O']],
-  ['Save a still', ['S']],
-  ['Export', ['E']],
-  ['Storyboard', ['B']],
-  ['Inspector tabs', ['1', '–', '5']],
-  ['Film only', ['F']],
-  ['Wide settings', ['W']],
-  ['Undo / redo', ['⌘', 'Z', '⇧']],
-  ['Orbit the camera', ['⌥', 'drag']],
-  ['Back / close', ['Esc']],
+const press = (...keys: string[]) => keys.map((key) => `<kbd>${key}</kbd>`).join('')
+const shortcuts: [string, string][] = [
+  ['Play or pause', press('Space')],
+  ['Step one frame', press('←', '→')],
+  ['Step one second', press('⇧', '←', '→')],
+  ['Start or end', press('Home', 'End')],
+  ['Sound', press('M')],
+  ['Film only', press('F')],
+  ['Guides', press('G')],
+  ['Vertical or landscape', press('O')],
+  ['Orbit the camera', press('⌥') + ' drag'],
+  ['Inspect the arm', press('I')],
+  ['Save a still', press('S')],
+  ['Export', press('E')],
+  ['Storyboard', press('B')],
+  ['Inspector tabs', press('1') + '–' + press('5')],
+  ['Widen Inspector', press('W')],
+  ['Undo', press('⌘', 'Z')],
+  ['Redo', press('⇧', '⌘', 'Z')],
+  ['Back or close', press('Esc')],
 ]
 
 export const shortcutSheet = `
 <dialog id="keys" aria-labelledby="keys-title">
   <div class="dialog-head"><h2 id="keys-title">Keyboard shortcuts</h2><div class="spacer"></div>
-    <button type="button" data-close aria-label="Close"><i data-lucide="x"></i></button></div>
-  <dl>${shortcuts.map(([name, keys]) => `<dt>${name}</dt><dd>${keys.map((k) => `<kbd>${k}</kbd>`).join('')}</dd>`).join('')}</dl>
+    <button type="button" data-close aria-label="Close" title="Close (Esc)"><i data-lucide="x"></i></button></div>
+  <dl>${shortcuts.map(([name, keys]) => `<dt>${name}</dt><dd>${keys}</dd>`).join('')}</dl>
 </dialog>`
 
 export function keyboardShortcuts(

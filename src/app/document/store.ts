@@ -49,7 +49,7 @@ export async function restoreDrawing(drawing: Drawing, replay: (strokes: Stroke[
       return { restored: true, rehearsal: drawing.bare ? data.rehearsal as Rehearsal | undefined : undefined }
     }
   } catch {
-    say('Unable to restore the drawing.')
+    say('Could not open your last drawing.')
   }
   return { restored: false }
 }
@@ -81,7 +81,7 @@ export function drawingStore(editor: Pick<Editor, 'art' | 'drawing' | 'refresh'>
           localStorage.setItem(drawingKey, '{"overflow":true}')
           done()
         }).catch(() => {
-          if (turn === saves) say('Session only. Export before closing.')
+          if (turn === saves) say('Not saved. Browser storage is full or blocked, so export before closing.')
         })
       }
     },

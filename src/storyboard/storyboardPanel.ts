@@ -10,7 +10,7 @@ import { sequencePanel } from './sequenceEditor.ts'
 export const storyboardPage = `
 <dialog id="storyboard" aria-label="Storyboard">
   <div class="board-bar">
-    <button id="board-back" title="Back to the lightbox"><i data-lucide="chevron-left"></i><span>Lightbox</span></button>
+    <button id="board-back" title="Back to Lightbox"><i data-lucide="chevron-left"></i><span>Lightbox</span></button>
     <button id="board-home-link" title="All compositions">Compositions</button>
     <span class="crumb" aria-hidden="true">/</span>
     <input id="board-title" maxlength="48" aria-label="Film title">
@@ -20,7 +20,8 @@ export const storyboardPage = `
       <button id="board-undo" title="Undo (⌘Z)" aria-label="Undo board change"><i data-lucide="undo-2"></i></button>
       <button id="board-redo" title="Redo (⇧⌘Z)" aria-label="Redo board change"><i data-lucide="redo-2"></i></button>
     </div>
-    <select id="board-images" aria-label="Picture model" title="The model that makes this board's pictures, and its rough price for each">
+    <span id="board-cost" class="note" hidden></span>
+    <select id="board-images" aria-label="Image model" title="Image model and rough price per image, on your paid fal.ai account. One model keeps the style steady.">
       ${Object.entries(pictureModels).map(([id, { name, cents }]) => `<option value="${id}">${name} · ~${cents}¢</option>`).join('')}
     </select>
     <button id="board-open-film" class="bordered" hidden>Open film</button>
@@ -36,21 +37,21 @@ export const storyboardPage = `
         <div id="board-joints"></div>
       </div>
       <div id="board-empty">
-        <strong>An empty board</strong>
-        <p>Tell Studio AI about your film, drop pictures here or add a scene.</p>
+        <strong>Empty board</strong>
+        <p>Drop images, add a scene or ask Studio AI.</p>
       </div>
-      <p id="board-drag-hint" class="board-float" hidden>Drop between two scenes to change the order</p>
+      <p id="board-drag-hint" class="board-float" hidden>Drop on an arrow to reorder</p>
       <div id="board-progress" class="board-float" hidden><span id="board-status" role="status"></span><button id="board-cancel" class="link" hidden>Cancel</button></div>
       <div id="board-tools" class="toolgroup board-float" role="group" aria-label="Canvas tools">
-        <button id="board-add" title="Add a scene"><i data-lucide="plus"></i>Scene</button>
-        <button id="board-note" title="Add a sticky note (or double-click the canvas)"><i data-lucide="sticky-note"></i>Note</button>
-        <button id="board-import" title="Add pictures from this computer"><i data-lucide="image-up"></i>Pictures</button>
-        <button id="board-tidy" title="Line the scenes up in film order"><i data-lucide="layout-grid"></i>Tidy</button>
+        <button id="board-add" title="Add scene"><i data-lucide="plus"></i>Scene</button>
+        <button id="board-note" title="Add note (double-click the canvas)"><i data-lucide="sticky-note"></i>Note</button>
+        <button id="board-import" title="Add images from this computer"><i data-lucide="image-up"></i>Images</button>
+        <button id="board-tidy" title="Line up in film order"><i data-lucide="layout-grid"></i>Tidy</button>
         <span class="rule"></span>
         <button id="board-zoom-out" title="Zoom out (⌘ scroll)" aria-label="Zoom out"><i data-lucide="minus"></i></button>
         <output id="board-scale">100%</output>
         <button id="board-zoom-in" title="Zoom in (⌘ scroll)" aria-label="Zoom in"><i data-lucide="plus"></i></button>
-        <button id="board-fit" title="See the whole board (0)">Fit</button>
+        <button id="board-fit" title="Fit the board (0)">Fit</button>
       </div>
       <input id="board-files" type="file" accept="image/*" multiple hidden>
       <input id="board-file" type="file" accept="image/*" hidden>
@@ -67,6 +68,6 @@ export const storyboardPage = `
 </dialog>
 <dialog id="strokes-dialog" aria-labelledby="strokes-title">
   <div class="dialog-head"><h2 id="strokes-title">Stylised strokes</h2><div class="spacer"></div>
-    <button type="button" id="strokes-close" aria-label="Close"><i data-lucide="x"></i></button></div>
+    <button type="button" id="strokes-close" aria-label="Close" title="Close (Esc)"><i data-lucide="x"></i></button></div>
   ${sequencePanel}
 </dialog>`

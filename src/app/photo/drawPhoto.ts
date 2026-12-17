@@ -94,8 +94,7 @@ export function drawPhoto(
 
     const worker = new Worker(new URL('../../photo/photo.worker.ts', import.meta.url), { type: 'module' })
     const running = job.start(() => worker.terminate())
-    report(performing ? 'Rehearsing the sweeps and cuts…'
-      : ai && !photo.guidance ? 'Finding the subject and contours…' : 'Testing pours and carving…')
+    report(ai && !photo.guidance ? 'Finding the subject…' : 'Planning the strokes…')
     worker.onerror = () => {
       if (!job.is(running)) return
       job.end()
@@ -108,7 +107,7 @@ export function drawPhoto(
       if ('guidance' in data) {
         photo.showGuidance(data.guidance, lie === 'along')
         if (photo.image) refineFit(photo.image, data.guidance)
-        report('Testing pours and carving along the contours…')
+        report('Planning the strokes…')
         return
       }
       job.end()
@@ -118,12 +117,12 @@ export function drawPhoto(
       }
       if (current !== drawing.strokes || edit !== drawing.story || editor.pen.pointer !== undefined || exporter.running ||
         JSON.stringify(scene) !== JSON.stringify(director.scene())) {
-        report('Settings changed. Create the drawing again when ready.')
+        report('The settings changed, so nothing was drawn. Try again.')
         return
       }
       if (!data.strokes.length) {
-        report(append ? 'The tray already matches this photo at this level of detail.'
-          : 'No dark marks detected. Try less contrast or a darker image.')
+        report(append ? 'The tray already matches this photo.'
+          : 'Nothing dark enough to draw. Try less contrast or a darker photo.')
         return
       }
       if (editor.guide.image) editor.guide.show()
@@ -154,8 +153,8 @@ export function drawPhoto(
         drawing.strokes.length.toLocaleString() +
         ' strokes · ' +
         (performing ? formatTime(art.duration) : Math.ceil(art.duration / 60) + ' min') +
-        ' at natural speed. Press Replay to watch.' +
-        (proposal?.shots.length ? (applied ? ' Story edits applied.' : ' No matching camera interval.') : ''),
+        ' at 1×.' +
+        (proposal?.shots.length ? (applied ? ' Story edits applied.' : ' No shots to change.') : ''),
       )
       get('image-tools').scrollIntoView({ block: 'nearest' })
     }

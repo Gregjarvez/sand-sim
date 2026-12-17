@@ -39,15 +39,15 @@
 .kit .tips button {
   flex-direction: column;
   gap: 5px;
-  padding: 8px 4px;
-  min-height: 56px;
+  padding: 7px 4px;
+  min-height: 54px;
 }
 .kit .tips button[aria-pressed='true'] {
   color: var(--accent-text);
 }
 .kit .tips svg {
-  width: 18px;
-  height: 18px;
+  width: 22px;
+  height: 22px;
 }
 .kit .cards {
   display: grid;
@@ -116,10 +116,10 @@
 }
 .kit .option {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: flex-start;
   gap: 8px;
-  padding: 10px 8px;
+  padding: 8px;
   text-align: left;
   background: var(--raised);
   border: 1px solid var(--line);
@@ -141,7 +141,6 @@
   flex: none;
   width: 20px;
   height: 20px;
-  margin-top: 1px;
   border-radius: 50%;
   box-shadow: inset 0 0 0 1px #0003;
 }
@@ -152,9 +151,9 @@
   background: radial-gradient(circle at 35% 30%, #fff, #f4d9a8 70%);
 }
 .art .kit #ink[aria-pressed='true'] {
-  color: var(--accent-ink);
-  background: var(--accent);
-  border-color: var(--accent);
+  color: var(--accent-text);
+  background: var(--accent-soft);
+  border-color: var(--accent-line);
 }
 .kit #scene-list > div {
   display: grid;

@@ -15,7 +15,7 @@ export function watchStatus() {
       }
       return
     }
-    if (/Session only/.test(text)) {
+    if (/^Not saved/.test(text)) {
       saved.textContent = 'Not saved'
       saved.dataset.state = 'unsaved'
     }

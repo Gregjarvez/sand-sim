@@ -51,8 +51,8 @@ let ready = false
 const flat = new URLSearchParams(location.search).get('physics') === '2d'
 const art = editor.art = await replay(filmCanvas(), 0, flat ? '2d' : 'auto', (error) => {
   say(ready
-    ? 'WebGPU stopped. Your drawing has been restored in 2D.'
-    : 'WebGPU is unavailable. Using the 2D simulation.')
+    ? 'WebGPU stopped. Your drawing is back in 2D.'
+    : 'No WebGPU here, so the sand is 2D.')
   get('solver').dataset.reason = error.message
   if (ready) {
     showSolver(art)
