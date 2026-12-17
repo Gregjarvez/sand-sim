@@ -41,6 +41,8 @@ export type ArtistOptions = Pick<Stroke, 'speed' | 'hold' | 'material'> & {
   pressure?: number | number[]
   // Roll the blade away from the path normal. Change sign to bank the opposite edge.
   skew?: number
+  // Scrape with the thin lip of a blade, or fold its felt edge over for soft work.
+  lip?: boolean
   // Opening measured along a tapered silhouette, as a fraction of its peak width.
   aperture?: number[]
   // Absolute direction of the blade or rake bar, radians from the glass X axis.
@@ -49,7 +51,7 @@ export type ArtistOptions = Pick<Stroke, 'speed' | 'hold' | 'material'> & {
 
 export function artist(kind: TechniqueName, points: Point[], radius: number, options: ArtistOptions = {}): Stroke {
   const preset: Technique = techniques[kind]
-  const { pressure = preset.pressure, angle, aperture, skew, speed = preset.speed, ...rest } = options
+  const { pressure = preset.pressure, angle, aperture, skew, lip = true, speed = preset.speed, ...rest } = options
   const profile = typeof pressure === 'number' ? [pressure] : pressure.slice()
   return {
     ...preset,
@@ -74,6 +76,7 @@ export function artist(kind: TechniqueName, points: Point[], radius: number, opt
       // Pitch in radii. Keep the gate shut between successive pinches.
       ...(kind === 'beads' && { pitch: 5 }),
       ...(kind === 'carve' && aperture && { aperture: aperture.slice() }),
+      ...(preset.tool === 'palm' && { lip }),
       ...(kind === 'gather' && { gather: true, skew: skew ?? 0 }),
       ...(kind === 'curl' && { skew: skew ?? 0.65, aperture: [0.24, 0.68, 0.93, 1, 0.93, 0.68, 0.24] }),
       ...(kind === 'pluck' && {

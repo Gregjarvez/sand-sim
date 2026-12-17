@@ -1,4 +1,4 @@
-import { bladeEdge, rollBlade } from '../engine/blade.ts'
+import { bladeEdge, feltEdge, rollBlade } from '../engine/blade.ts'
 import { wakeSteps, type Sweep } from '../engine/tray.ts'
 import { bearing, type gestures } from './gesture.ts'
 import { teeth, tine } from './tips.ts'
@@ -6,8 +6,6 @@ import { teeth, tine } from './tips.ts'
 type Samples = ReturnType<typeof gestures>['samples']
 
 export const settlingTime = 0.24
-// A mark without its own clock throws sand as far as a steady pass.
-const plain = 675
 
 function interpolate(a: Sweep['a'], b: Sweep['b'], u: number) {
   return { x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u, r: a.r + (b.r - a.r) * u }
@@ -30,16 +28,15 @@ export function sweeps(samples: Samples, drawing = false) {
     const start = samples[first]
     const { tool, pressure } = start
     const live = drawing && end === samples.length - 1
-    if (live && (start.tip === 'rake' || tool !== 'finger') && first === end) break
+    if (live && (start.tip === 'rake' || tool === 'blend') && first === end) break
     // Keep simultaneous teeth adjacent on the solver clock. Seek always
     // commits a whole group, never a partially drawn rake.
     function advance(a: Samples[number], b: Samples[number]) {
-      if (tool === 'palm') {
+      if (tool === 'palm' && b.velocity !== undefined) {
         rollBlade(a, b, (from, to, u) => {
-          steps.push({ a: from, b: to, tool, angle: to.angle ?? 0, gather: b.gather,
-            ...(b.velocity === undefined ? { pressure, velocity: plain } : { pressure: to.pressure, velocity: to.velocity }) })
+          steps.push({ a: from, b: to, tool, pressure: to.pressure, angle: to.angle ?? 0, velocity: to.velocity, gather: b.gather, lip: b.lip })
           times.push(a.t + (b.t - a.t) * u)
-        }, Math.max(1, Math.min(10, 0.28 * b.r) / bladeEdge(b.r)))
+        }, Math.max(1, Math.min(10, feltEdge(b.r)) / bladeEdge(b.r)))
         return
       }
       function emit(from: Sweep['a'], to: Sweep['b'], u: number) {

@@ -1,4 +1,4 @@
-import { bladeEdge, bladeFor } from '../engine/blade.ts'
+import { bladeFor, feltEdge } from '../engine/blade.ts'
 import { tones } from './tone.ts'
 import { gestures } from './gesture.ts'
 import { applyContact, type grains } from './grains.ts'
@@ -422,7 +422,7 @@ export function drawHand(drawing: ReturnType<typeof prepareHand>, options: HandO
           line.push(...line.slice(0, Math.ceil(offset * 1.4)))
         }
         const skew = 0.83
-        const size = bladeFor(2 * offset, skew)
+        const size = bladeFor(2 * offset, skew, false)
         const pressure = line.map(([x, y]) => {
           const i = at(x, y)
           const ratio = field[i] / (field[i] + film[i] + 0.001)
@@ -432,24 +432,25 @@ export function drawHand(drawing: ReturnType<typeof prepareHand>, options: HandO
         const path: Point[] = line.map(([x, y], j) => {
           const [a, b] = line[Math.max(0, j - 1)], [c, d] = line[Math.min(line.length - 1, j + 1)]
           const angle = Math.atan2(d - b, c - a) + Math.PI / 2 + skew
-          const dx = Math.cos(angle), dy = Math.sin(angle)
+          const edge = feltEdge(1)
+          const dx = Math.cos(angle) * (1 - edge), dy = Math.sin(angle) * (1 - edge)
           let lo = 0, hi = size * 0.7
           for (let m = 0; m < 7; m++) {
-            const r = (lo + hi) / 2, edge = bladeEdge(2 * r) / 2
+            const r = (lo + hi) / 2
             let distance = Infinity
             for (let step = -3; step <= 3; step++) {
-              const t = step * (r - edge) / 3
+              const t = step * r / 3
               distance = Math.min(distance, room[at(x + t * dx, y + t * dy)])
             }
             // Grains also run off both ends. Keep them out of a part of the
             // drawing that has to stay as it is.
-            if (prior) for (const t of [-r - 8, r + 8]) if (!active(at(x + t * dx, y + t * dy))) distance = 0
-            if (distance > edge - 0.3) lo = r
+            if (prior) for (const t of [-r - 11, r + 11]) if (!active(at(x + t * dx, y + t * dy))) distance = 0
+            if (distance > r * edge - 0.3) lo = r
             else hi = r
           }
           return [2 * x + 1, 2 * y + 1, 2 * lo / size]
         })
-        banks.push(artist('gather', path, size, { pressure, skew, speed: 1.6 }))
+        banks.push(artist('gather', path, size, { pressure, skew, lip: false, speed: 1.6 }))
       }
     }
     apply(choose(banks, share, i => field[i]))

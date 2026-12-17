@@ -63,6 +63,7 @@ export type Contact = Point & {
   // Physical speed in tray pixels per second, before any film retiming.
   velocity?: number
   angle?: number
+  lip?: boolean
 }
 const mix = (a: number, b: number, t: number) => a + (b - a) * t
 const dist = (a: Point, b: Point) => Math.hypot(b.x - a.x, b.y - a.y)
@@ -264,6 +265,7 @@ export function gestures(strokes: Stroke[]) {
           point.pressure *= pulse
         }
         if (expression.gather) point.gather = true
+        if (expression.lip) point.lip = true
         if (expression.angle?.length) bladeAxis = profile(expression.angle, u, 0)
       }
       point.touch = (expression ? point.pressure : pressure) * (grip === 'stream' ? 1 : 0.4 + 0.6 * Math.min(1, point.r / radius))
@@ -276,7 +278,7 @@ export function gestures(strokes: Stroke[]) {
       // earlier pushes. For a symmetric rake the shortest turn is modulo pi.
       const a = samples[Math.max(start, i - 1)]
       const b = i === start && i < end ? samples[i + 1] : point
-      const across = tip === 'rake' || tool !== 'finger'
+      const across = tip === 'rake' || tool === 'blend' || (tool === 'palm' && expression)
       const angle = across && bladeAxis !== undefined
         ? bladeAxis - Math.PI / 2
         : Math.atan2(b.y - a.y, b.x - a.x) + (expression?.skew ?? 0)
