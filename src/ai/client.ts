@@ -16,7 +16,7 @@ export function requestStudio(request: Brief & { intent: 'direct' }, signal: Abo
 export function requestStudio(request: Brief & { intent: 'illustrate' }, signal: AbortSignal): Promise<{ image: string }>
 export function requestStudio(request: Brief & { intent: 'board' }, signal: AbortSignal): Promise<BoardReply>
 export function requestStudio(request: Brief & { intent: 'compose' }, signal: AbortSignal): Promise<SequencePlan>
-export function requestStudio(request: Brief & { attachment: 'review'; frameOnly: true }, signal: AbortSignal): Promise<{ message: string }>
+export function requestStudio(request: Brief & { attachment: 'review'; frameOnly: true }, signal: AbortSignal): Promise<{ message: string; revision?: unknown }>
 export function requestStudio(request: Brief & { attachment: 'review' }, signal: AbortSignal): Promise<Review>
 export function requestStudio(request: Brief & { intent: 'generate' }, signal: AbortSignal): Promise<Answer>
 export async function requestStudio(request: Brief, signal: AbortSignal): Promise<{ message: string } | Answer | SceneDirection | Review | SequencePlan | BoardReply | { image: string }> {

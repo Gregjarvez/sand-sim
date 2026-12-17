@@ -20,6 +20,7 @@ export const filmPanel = `
         <div class="field"><label for="board-method">Sand engine</label><select id="board-method">${Object.entries(sandEngines).map(([id, name]) => `<option value="${id}">${name}</option>`).join('')}</select></div>
         <p class="note" id="board-method-note"></p>
         <p class="note" id="board-jev" hidden></p>
+        <button class="bordered" id="board-recheck" title="Draws every scene again. Edits to the cut start over" hidden>Redraw and check</button>
         <div class="field"><label for="board-pace">Scene length</label><select id="board-pace">${lengthOptions}</select></div>
         <p class="note" id="board-pace-note"></p>
       </section>`
@@ -36,11 +37,14 @@ export function boardFilm(
   // The director's plans for unchanged scenes, kept while the board is open.
   let directions: Rehearsal['directions'] = new Map()
   let jev = false
-  void automaticJev(AbortSignal.timeout(3000)).then(on => {
+  const findJev = () => void automaticJev().then(on => {
     jev = on
     get('board-jev').hidden = !on
     if (open.id) showNext()
   })
+  findJev()
+  // A busy start can miss the answer, so ask again where it is shown.
+  get('board-tab-film').addEventListener('click', findJev)
   onProvider(() => { if (open.id) showNext() })
   const isCurrent = () => !!open.film && open.film.key === filmKey(open.board, method.value, Number(pace.value))
 
@@ -65,6 +69,9 @@ export function boardFilm(
     cost.textContent = 'Sends text and images to fal.ai · about ' + blanks * cents + '¢'
     button.disabled = busy || step === 'draw' && !ready
     artist.disabled = busy
+    const recheck = get('board-recheck')
+    recheck.hidden = !jev || step !== 'open'
+    recheck.disabled = busy
     const older = get('board-open-film')
     older.hidden = !open.film || step === 'open'
     older.disabled = busy
@@ -75,7 +82,7 @@ export function boardFilm(
     get('board-add').disabled = get('board-import').disabled = scenes.length >= sceneLimit
     get('board-method-note').textContent = method.value === 'director'
       ? 'Sends the brief, images and sand previews to ' + providerName() + '.' : jev ? 'Drawn on this computer.' : 'Stays on this computer.'
-    get('board-jev').textContent = 'Jev sends each sand preview and description to TypeSafe, and flagged ones to ' + providerName() + '. May use credits.'
+    get('board-jev').textContent = 'Jev sends each sand preview and description to TypeSafe, and flagged ones to ' + providerName() + ', which may redraw a scene once. May use credits.'
     const count = Math.max(1, scenes.length)
     const minutes = Math.max(1, Math.round(((count + 0.5) * Number(pace.value) + 12 * count + 10) / 60))
     get('board-pace-note').textContent = 'About ' + minutes + ' min in all'
@@ -83,7 +90,7 @@ export function boardFilm(
 
   // The pictures go to the sand engine only when you ask. It draws a copy
   // of the board, so you can keep working while it plans.
-  async function draw(signal: AbortSignal) {
+  async function draw(signal: AbortSignal, recheck = false) {
     const key = open.id!
     const snapshot = copyBoard(open.board)
     const version = editor.record.revision
@@ -95,7 +102,7 @@ export function boardFilm(
     let still: HTMLCanvasElement | undefined
     for (const scene of scenes) working.set(scene.id, 'Waiting…')
     const plan = await planFilm(snapshot.title, scenes, {
-      method: method.value as Rehearsal['method'], brief: snapshot.idea, directions, length: seconds,
+      method: method.value as Rehearsal['method'], brief: snapshot.idea, directions, length: seconds, recheck,
       progress(i, stage = 'Planning') {
         working.set(scenes[i].id, stage + '…')
         say(stage + ' · ' + (i + 1) + ' / ' + scenes.length + '…')
@@ -142,6 +149,7 @@ export function boardFilm(
     void editor.job.run(step === 'create' ? editor.pictures.createAll : draw)
   }
   get('board-open-film').onclick = openFilm
+  get('board-recheck').onclick = () => void editor.job.run(signal => draw(signal, true))
   method.onchange = artist.onchange = pace.onchange = () => editor.record.changed()
 
   return { isCurrent, named, showNext, reset() { directions = new Map() } }

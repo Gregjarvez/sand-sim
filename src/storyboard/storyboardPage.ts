@@ -179,8 +179,11 @@ export function storyboard(lightbox: Lightbox) {
     get('board-home-link').toggleAttribute('aria-current', home)
     if (view !== 'board') get('board-open-film').hidden = get('board-cost').hidden = true
   }
+  // The close event can arrive after the board is open again.
+  let left = true
   function enter() {
     if (dialog.open) return
+    left = false
     lightbox.opening()
     dialog.showModal()
   }
@@ -196,6 +199,8 @@ export function storyboard(lightbox: Lightbox) {
     close()
     const turn = ++loading
     enter()
+    // Before loading, or it would undo a tab chosen meanwhile.
+    editor.inspector.open('chat')
     await record.flush()
     await lightbox.settled()
     const [saved, drawn] = await Promise.all([readBoard(key), readFilm(key)]).catch(() => [])
@@ -211,7 +216,6 @@ export function storyboard(lightbox: Lightbox) {
     open.sand = { ...drawn?.sand }
     get('board-saved').textContent = 'Saved'
     page('board')
-    editor.inspector.open('chat')
     render()
     conversation.show()
     canvas.fit()
@@ -259,6 +263,7 @@ export function storyboard(lightbox: Lightbox) {
   function leave() {
     close()
     loading++
+    left = true
     dialog.close()
     if (location.hash.startsWith(route)) history.pushState(null, '', location.pathname + location.search)
     void library.showShelf()
@@ -309,7 +314,7 @@ export function storyboard(lightbox: Lightbox) {
     }
   })
   // Chrome closes a dialog by itself when Escape comes twice in a row.
-  dialog.addEventListener('close', () => { if (location.hash.startsWith(route)) leave() })
+  dialog.addEventListener('close', () => { if (!left && !dialog.open) leave() })
   new ResizeObserver(() => canvas.zoom(canvas.scale())).observe(get('board-canvas'))
 
   async function draw(card: Card) {

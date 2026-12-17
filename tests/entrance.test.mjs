@@ -5,7 +5,7 @@ import { applyContact, bareSeed, grains } from '../src/sand/grains.ts'
 import { aiCols, aiRows } from '../src/photo/guidance.ts'
 import { height, width } from '../src/sand/sand.ts'
 import { clearTray } from '../src/photo/continuity.ts'
-import { chooseEntrance, planEntrance } from '../src/photo/entrance.ts'
+import { chooseEntrance, planEntrance, storyboardTray } from '../src/photo/entrance.ts'
 
 const tray = () => grains(width, height, bareSeed())
 const blank = () => new Uint8ClampedArray(aiCols * aiRows * 4).fill(255)
@@ -36,6 +36,30 @@ test('forking a settled tray preserves partial pickup, recycled grains and futur
   trial.reset()
   play(trial, next)
   assert.deepEqual(trial.coverage, bed.coverage)
+})
+
+test('a redraw starts on the incoming grains and only the chosen hand reaches the next scene', () => {
+  for (const redrawn of [false, true]) {
+    const board = storyboardTray(), replay = tray()
+    const picture = blank()
+    const frame = { ...options, entrance: 'carry', marks: [pour] }
+    const opening = board.advance(picture, frame)
+    play(replay, opening.hand)
+    assert.throws(() => board.redraw(frame), /No scene/)
+    const first = board.advance(picture, frame, undefined, true)
+    const mark = { ...pour, points: [[100, 400], [600, 500]], radius: 24 }
+    const revised = board.redraw({ contrast: 1.3, marks: [mark] })
+    assert.throws(() => board.redraw(frame), /No scene/)
+    assert.notDeepEqual(first.surface.loads, revised.surface.loads)
+    board.select(redrawn)
+    const chosen = redrawn ? revised : first
+    play(replay, chosen.hand)
+    assert.deepEqual(chosen.surface.coverage, replay.coverage)
+    const next = board.advance(picture, frame)
+    play(replay, next.hand)
+    assert.deepEqual(next.surface.loads, replay.loads)
+    assert.deepEqual(next.surface.coverage, replay.coverage)
+  }
 })
 
 test('a shared figure survives, then a blank target clears in six passes on the same grains as playback', () => {

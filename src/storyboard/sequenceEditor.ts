@@ -2,12 +2,12 @@ import { ImagePlus, Sparkles, X } from 'lucide'
 import { automaticJev, rehearsalChecks } from '../ai/autoReview.ts'
 import { examples } from './sequenceExamples.ts'
 import { requestStudio } from '../ai/client.ts'
+import { compositionRevision } from '../ai/repair.ts'
 import { compileSequence, sequencePlan, type SequencePlan } from '../ai/sequence.ts'
 import { scenes } from '../story/composition.ts'
-import { applyContact, bareSeed } from '../sand/grains.ts'
+import { applyContact, bareSeed, grains } from '../sand/grains.ts'
 import { gestures } from '../tools/gesture.ts'
-import { sand, type Stroke } from '../sand/sand.ts'
-import { warmLight } from '../sand/backlight.ts'
+import { height, riverProof, width, type Stroke } from '../sand/sand.ts'
 import { chosenModel, modelPair, onProvider } from '../ui/modelMenus.ts'
 import { choice } from '../ui/choice.ts'
 import { icon, relabel } from '../ui/icons.ts'
@@ -60,44 +60,64 @@ async function sheet(files: File[]) {
 
 // Work on a separate, continuous bed so even an abandoned proposal leaves
 // the open film and its history untouched. Yield between batches of grains.
-export async function previewScenes(strokes: Stroke[], signal: AbortSignal, captions?: string[],
+async function previewScenes(plan: SequencePlan, signal: AbortSignal,
   check?: Awaited<ReturnType<typeof rehearsalChecks>>) {
-  const bed = sand(bareSeed())
+  let strokes = compileSequence(plan)
+  let bed = grains(width, height, bareSeed())
+  const proof = riverProof()
   const cards = document.createDocumentFragment()
-  let start = 0
-  try {
-    for (const [index, scene] of scenes(strokes).entries()) {
-      const samples = gestures(strokes.slice(start, scene.end + 1)).samples
-      start = scene.end + 1
-      let last = performance.now()
-      for (const [i, sample] of samples.entries()) {
-        applyContact(bed, sample, samples[i - 1] ?? sample)
-        if (performance.now() - last > 18) {
-          await new Promise(resolve => setTimeout(resolve, 0))
-          signal.throwIfAborted()
-          last = performance.now()
-        }
+  async function draw(index: number, bed: ReturnType<typeof grains>, plan: SequencePlan, strokes: Stroke[]) {
+    const cuts = scenes(strokes)
+    const start = index ? cuts[index - 1].end + 1 : 0
+    const samples = gestures(strokes.slice(start, cuts[index].end + 1)).samples
+    let last = performance.now()
+    for (const [i, sample] of samples.entries()) {
+      applyContact(bed, sample, samples[i - 1] ?? sample)
+      if (performance.now() - last > 18) {
+        await new Promise(resolve => setTimeout(resolve, 0))
+        signal.throwIfAborted()
+        last = performance.now()
       }
-      bed.paint('river', warmLight, 0)
-      const card = document.createElement('figure')
-      const canvas = document.createElement('canvas')
-      canvas.width = 680
-      canvas.height = 462
-      canvas.getContext('2d')!.drawImage(bed.canvas, 0, 0, canvas.width, canvas.height)
-      const caption = document.createElement('figcaption')
-      const meaning = captions?.[index] ?? ''
-      const review = await check?.(index, canvas, meaning || scene.title)
+    }
+    const tray = document.createElement('canvas')
+    tray.width = 680
+    tray.height = 462
+    tray.getContext('2d')!.drawImage(proof.render(bed), 0, 0, tray.width, tray.height)
+    return { tray, bed, plan, strokes }
+  }
+  try {
+    for (const [index, scene] of plan.scenes.entries()) {
       signal.throwIfAborted()
-      caption.textContent = [meaning, review].filter(Boolean).join(' · ')
+      const seed = check && bed.settledSeed()
+      const first = await draw(index, bed, plan, strokes)
+      const review = await check?.(index, first, scene.meaning, {
+        kind: 'composition',
+        drawing: { motif: plan.motif, transition: scene.transition, marks: scene.marks },
+        async redraw(revision) {
+          const { marks } = compositionRevision.parse(revision)
+          const revised = { ...plan, scenes: plan.scenes.map((s, i) => i === index ? { ...s, marks } : s) }
+          // Compile the whole score to enforce the shared motif and total
+          // gesture limits, then replay only this scene on its incoming bed.
+          return draw(index, grains(width, height, seed!), revised, compileSequence(revised))
+        },
+      })
+      signal.throwIfAborted()
+      const chosen = review?.winner ?? first
+      bed = chosen.bed
+      plan = chosen.plan
+      strokes = chosen.strokes
+      const card = document.createElement('figure')
+      const caption = document.createElement('figcaption')
+      caption.textContent = [scene.meaning, review?.note].filter(Boolean).join(' · ')
       const label = document.createElement('strong')
       label.textContent = (index + 1) + ' · ' + scene.title
-      card.append(canvas, label)
+      card.append(chosen.tray, label)
       if (caption.textContent) card.append(caption)
       cards.append(card)
     }
-    return cards
+    return { cards, strokes }
   } finally {
-    bed.dispose()
+    proof.dispose()
   }
 }
 
@@ -117,7 +137,7 @@ export function sequenceEditor(apply: (marks: Stroke[], title: string, still?: H
   choice(style)
   onProvider(name => {
     get('sends').textContent = 'Sends your idea and references to ' + name + '.'
-    get('jev').textContent = ' Jev sends each sand preview to TypeSafe, and flagged ones to ' + name + '. May use credits.'
+    get('jev').textContent = ' Jev sends each sand preview to TypeSafe, and flagged ones to ' + name + ', which may redraw a scene once. May use credits.'
   })
   void automaticJev(AbortSignal.timeout(3000)).then(on => { get('jev').hidden = !on })
   let count = 0
@@ -179,8 +199,9 @@ export function sequenceEditor(apply: (marks: Stroke[], title: string, still?: H
     get('cancel').hidden = false
     status.textContent = sample ? 'Loading example…' : 'Planning…'
     try {
+      const model = chosenModel()
       const answer = sample ?? await requestStudio({
-        intent: 'compose', ...chosenModel(),
+        intent: 'compose', ...model,
         history: [], scene: '{}', attachment: count ? 'photo' : 'none', image: count ? image.src : undefined,
         question: [style.value === 'Abstract' ? 'Abstract. Explore rhythm, geometry, tension and negative space.'
           : 'Conceptual. Tell a story by changing what the same shape represents.',
@@ -189,11 +210,10 @@ export function sequenceEditor(apply: (marks: Stroke[], title: string, still?: H
       const result = sequencePlan.safeParse(answer)
       if (!result.success) throw Error('That plan did not work. Try a shorter idea.')
       status.textContent = 'Simulating the sand…'
-      const strokes = compileSequence(result.data)
-      const check = sample ? undefined : await rehearsalChecks(chosenModel, signal, (index, stage) => {
+      const check = sample ? undefined : await rehearsalChecks(model, signal, (index, stage) => {
         status.textContent = stage + ' · Scene ' + (index + 1)
       })
-      const cards = await previewScenes(strokes, signal, result.data.scenes.map(s => s.meaning), check)
+      const { cards, strokes } = await previewScenes(result.data, signal, check)
       signal.throwIfAborted()
       proposal = { strokes, title: result.data.title }
       status.textContent = result.data.title + ' · ' + result.data.scenes.length + ' scenes · ' + strokes.length + ' gestures'
