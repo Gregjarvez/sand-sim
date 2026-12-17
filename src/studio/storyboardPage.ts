@@ -6,7 +6,7 @@ import { chosenModel } from './models.ts'
 import { fitFrame, planFilm, type Rehearsal } from './imageFilm.ts'
 import { boardSheet, decode, importPicture, pictureName, poster } from './pictures.ts'
 import {
-  applyEdits, blank, copyBoard, defaultSceneLength, sceneLengths, describeBoard, filmKey, insertScene, moveScene, newId, newScene, placeNote, removeScene, tidy,
+  applyEdits, blank, copyBoard, defaultSceneLength, sceneLengths, describeBoard, filmKey, insertScene, moveScene, newId, newScene, placeNote, removeScene, savedDrawing, tidy,
   type Board, type Message, type Scene,
 } from './board.ts'
 import {
@@ -190,7 +190,10 @@ export function storyboard(lightbox: Lightbox) {
     const older = get('board-open-film')
     older.hidden = !film || step === 'open'
     older.disabled = !!job
-    older.title = 'The board has changed since this film was drawn'
+    const source = get('board-saved-drawing')
+    source.textContent = savedDrawing(film?.key)
+    source.hidden = !source.textContent
+    older.title = source.textContent || 'Open the previously saved film'
     get('board-add').disabled = get('board-import').disabled = board.scenes.length >= sceneLimit
     get('board-method-note').textContent = {
       classic: 'Draws each picture by its light and shade, on this computer.',

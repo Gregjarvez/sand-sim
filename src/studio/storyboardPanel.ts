@@ -1,4 +1,4 @@
-import { defaultSceneLength, entrances, sceneLengths } from './board.ts'
+import { defaultSceneLength, entrances, sandEngines, sceneLengths } from './board.ts'
 import { modelPair } from './models.ts'
 import { pictureModels } from './pictureModels.ts'
 import { sequencePanel } from './sequenceEditor.ts'
@@ -135,7 +135,8 @@ export const storyboardPage = `
         <label class="stacked" for="board-idea">Story and style</label>
         <textarea id="board-idea" rows="6" maxlength="2000" placeholder="The story, its recurring characters and the illustration style…"></textarea>
         <p class="note">Shared by Studio AI and the AI Director for every scene.</p>
-        <div class="field"><label for="board-method">Sand engine</label><select id="board-method"><option value="classic">Classic</option><option value="local">Local AI</option><option value="director">AI Director</option></select></div>
+        <p class="note" id="board-saved-drawing" hidden></p>
+        <div class="field"><label for="board-method">Sand engine</label><select id="board-method">${Object.entries(sandEngines).map(([id, name]) => `<option value="${id}">${name}</option>`).join('')}</select></div>
         <p class="note" id="board-method-note"></p>
         <p class="note">With automatic Jev checks, TypeSafe receives each sand preview and description. The Director reviews flagged scenes. Checks may use credits.</p>
         <div class="field"><label for="board-pace">Scene length</label><select id="board-pace">${lengthOptions}</select></div>
