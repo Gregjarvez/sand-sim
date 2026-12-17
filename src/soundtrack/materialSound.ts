@@ -1,4 +1,4 @@
-import { bladeThickness, rollBlade } from '../engine/blade.ts'
+import { bladeEdge, rollBlade } from '../engine/blade.ts'
 import { resonance } from '../audio/grains.ts'
 import { sampleRate } from '../audio/track.ts'
 import { flight } from '../tools/quill.ts'
@@ -82,7 +82,7 @@ export function materialSound(score: FilmScore, scale: number) {
       const dx = b.x - a.x, dy = b.y - a.y
       const slide = dx * u + dy * v
       const side = Math.sign(dy * u - dx * v)
-      const pad = Math.max(cell, b.r * bladeThickness), half = Math.max(0, b.r - pad)
+      const pad = Math.max(cell, bladeEdge(b.r, !!s.lip)), half = Math.max(0, b.r - pad)
       const reach = side * (pad + cell * 0.6)
       const left = Math.max(0, Math.floor((b.x - pad - Math.abs(u) * half) / cell))
       const top = Math.max(0, Math.floor((b.y - pad - Math.abs(v) * half) / cell))

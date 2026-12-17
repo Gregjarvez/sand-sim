@@ -460,7 +460,7 @@ export function drawHand(drawing: ReturnType<typeof prepareHand>, options: HandO
           }
           return [2 * x + 1, 2 * y + 1, 2 * lo / size]
         })
-        banks.push(artist('gather', path, size, { pressure, skew, speed: 1.6 }))
+        banks.push(artist('gather', path, size, { lip: false, pressure, skew, speed: 1.6 }))
       }
     }
     apply(choose(banks, share, i => field[i]))

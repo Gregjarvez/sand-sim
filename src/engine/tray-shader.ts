@@ -1,4 +1,4 @@
-import { bladeThickness } from './blade.ts'
+import { bladeEdge, feltEdge, bristleDepth } from './blade.ts'
 import { contacts, hash } from './contacts.ts'
 
 // The rake and the tray share the same contact law. The tray additionally
@@ -40,7 +40,7 @@ struct Step {
   tool: u32, // 0 free fall, 1 finger, 2 palm, 3 blend
   angle: f32,
   momentum: f32, // negative for legacy circular contacts
-  gather: u32,
+  edge: u32,
 }
 @group(0) @binding(0) var<uniform> step: Step;
 @group(0) @binding(1) var<storage, read_write> pos: array<vec4f>;
@@ -136,6 +136,12 @@ fn restore(@builtin(global_invocation_id) id: vec3u) {
   chain[k] = atomicExchange(&bins[bucket(p.xy)], k);
 }
 
+// Where the tufts of a brush part, along the ferrule.
+fn tuft(s: f32) -> f32 {
+  let i = u32(i32(floor(s)) + 4096);
+  return mix(unit(i, 12139u), unit(i + 1u, 12139u), smoothstep(0.0, 1.0, fract(s)));
+}
+
 // Project a moving grain out of a rounded contact patch. A light pass
 // skims the top of the bed. A firm pad reaches the glass. The swept
 // section keeps a quick fingertip from tunnelling through a thin line.
@@ -143,12 +149,14 @@ fn press(k: u32, x: vec3f, r: f32, path: vec2f, radius: f32) -> vec3f {
   let expressive = step.momentum >= 0.0;
   if (expressive && step.pressure <= 0.0) { return x; }
   let blade = expressive && step.tool == 2u;
+  let thin = blade && (step.edge & 2u) != 0u;
   let scatter = select(1.0, 0.65 + 0.65 * step.momentum, expressive);
   var pad = radius;
   var centre = path;
   if (blade) {
     // rollBlade bounds the travel of both corners of the edge per solve.
-    pad = step.rb * ${bladeThickness};
+    pad = step.rb * ${feltEdge(1)};
+    if (thin) { pad = min(pad, ${bladeEdge(100)}.0); }
     let along = vec2f(cos(step.angle), sin(step.angle)) * (step.rb - pad);
     centre = closestOn(x.xy, step.b - along, step.b + along);
   }
@@ -156,16 +164,45 @@ fn press(k: u32, x: vec3f, r: f32, path: vec2f, radius: f32) -> vec3f {
   let speed = length(travel);
   let heading = travel / max(speed, 0.0001);
   let d = x.xy - centre;
-  let distance = length(d);
+  var gap = length(d);
   let reach = pad + r;
-  if (distance >= reach) { return x; }
-  let t = distance / reach;
+  var swept = 0.0;
+  if (thin) {
+    // A thin lip can clear more glass in one step than its own thickness.
+    // It carries every grain that it passed over on its leading face.
+    let axis = vec2f(cos(step.angle), sin(step.angle));
+    let normal = travel - axis * dot(axis, travel);
+    let stride = length(normal);
+    if (stride > 0.0001 && abs(dot(x.xy - step.b, axis)) < step.rb - pad) {
+      let behind = -dot(d, normal) / stride;
+      if (behind > 0.0) {
+        if (behind > stride) { return x; }
+        swept = behind;
+        gap = 0.0;
+      }
+    }
+  }
+  if (gap >= reach) { return x; }
+  let t = gap / reach;
   let palm = step.tool == 2u;
   let noise = unit(k ^ step.salt, 2417u);
   if (step.tool == 3u) {
     // Friction from the underside of the hand drags loose surface grains.
     let loose = smoothstep(0.7, 2.2, x.z + r);
-    let coupling = (1.0 - t * t) * (0.18 + 0.57 * loose);
+    // A large brush is an oval of separate tufts, as on the bare glass. It
+    // is over each grain for a shorter way and so has to drag it harder.
+    var fan = t;
+    var firm = 1.0;
+    if (pad > 8.0) {
+      let axis = vec2f(cos(step.angle), sin(step.angle));
+      let bristles = max(8.0, pad * ${bristleDepth(100) / 100});
+      let at = x.xy - step.b;
+      let s = dot(at, axis);
+      fan = length(vec2f(s / (pad + r), dot(at, vec2f(-axis.y, axis.x)) / (bristles + r)));
+      if (fan >= 1.0) { return x; }
+      firm = min(2.0, pad / bristles) * (0.82 + 0.2 * tuft(s / 4.3) + 0.17 * tuft(s / 11.7 + 900.0));
+    }
+    let coupling = min(1.0, (1.0 - fan * fan) * (0.18 + 0.57 * loose) * firm);
     let slide = min(speed, pad * 0.42);
     let along = heading * (slide * (noise + 0.2));
     let shear = vec2f(-heading.y, heading.x) * (unit(k ^ step.salt, 51u) - 0.5);
@@ -195,8 +232,8 @@ fn press(k: u32, x: vec3f, r: f32, path: vec2f, radius: f32) -> vec3f {
   let cushion = smoothstep(2.0, 8.0, heightAt(x.xy)) * (1.0 - smoothstep(trapped, trapped + 12.0, rim));
   let lift = smoothstep(0.0, clamp(pad * 0.33, 1.0, 16.0), -min(edge.x, edge.y));
   let grip = smoothstep(0.0, 0.65, penetration) * min(under.x, under.y) * (1.0 - cushion) * (1.0 - lift);
-  var side = d / max(0.0001, distance);
-  let gather = blade && step.gather != 0u;
+  var side = d / max(0.0001, length(d));
+  let gather = blade && (step.edge & 1u) != 0u;
   if (blade) {
     let axis = vec2f(cos(step.angle), sin(step.angle));
     let normalTravel = travel - axis * dot(axis, travel);
@@ -212,11 +249,12 @@ fn press(k: u32, x: vec3f, r: f32, path: vec2f, radius: f32) -> vec3f {
   let slip = (unit(k, 8723u) - 0.5) * (0.5 + 0.52 * lead);
   let normal = side + tangent * slip - heading * (0.25 * lead);
   let out = normal / max(length(normal), 0.0001);
-  let depth = reach - distance;
+  let depth = reach - gap + swept;
   // The cross-section of material displaced into each bank grows with
   // the width of the cut. At a fixed angle of repose its width and
   // height both grow with the square root of that cross-section.
-  let bank = sqrt(pad) * min(1.0, sqrt(depth * 0.45));
+  let cut = select(pad, step.rb * 0.28, blade);
+  let bank = sqrt(cut) * min(1.0, sqrt(depth * 0.45));
   let push = (depth + 2.7 * bank * noise * noise * scatter) * grip;
   let rise = min(8.0, bank * (1.0 - noise) * scatter) * unit(k, 183u);
   // Reflect excess pad displacement at the frame. Simply clamping the

@@ -1,9 +1,17 @@
 import { pigment } from '../sand/mineral.ts'
-import type { Contact } from './gesture.ts'
+import { fallTime, type Contact } from './gesture.ts'
+import { gap } from './quill.ts'
+import { pourHeight, type Landing } from './throw.ts'
 import type { Material } from '../sand/material.ts'
 import { width, height, randomSource, surface } from '../sand/sand.ts'
 
-export type Clump = { material?: Material; x: number; y: number; r: number; shape: number }
+type Drop = Landing & { core: boolean; height: number; restX: number; restY: number }
+export type Clump = {
+  material?: Material; x: number; y: number; r: number; shape: number
+  // Height above the glass while it falls.
+  z?: number
+  drop?: Drop
+}
 export const variants = 12
 
 // Cohesive pours leave a packed centre and crumbs around it. Keep the
@@ -11,10 +19,13 @@ export const variants = 12
 export function clusters() {
   const pieces: Clump[] = []
   let remaining = 0
-  function add(s: Contact, distance: number, index: number) {
+  // The lump that a stretch of the pour lets go, with the pieces it breaks
+  // into on the glass.
+  function shed(s: Contact, distance: number, index: number, landing?: Landing) {
+    const lump: Clump[] = []
     if (s.start) remaining = 0
     remaining -= distance
-    if (remaining > 0) return
+    if (remaining > 0) return lump
     const rand = randomSource(Math.imul(index + 1, 0x9e3779b1))
     const size = Math.min(21, s.r * 0.84) * Math.sqrt(s.touch)
     remaining = size * (1.4 + rand() * 1.7)
@@ -26,8 +37,15 @@ export function clusters() {
         y = s.y + d * Math.sin(a)
       const r = size * (j ? 0.09 + 0.41 * rand() ** 2 : 0.78 + 0.35 * rand())
       if (r < 0.8 || x < r || y < r || x > width - r || y > height - r) continue
-      pieces.push({ material: s.material, x, y, r, shape: Math.floor(rand() * variants) })
+      lump.push({
+        material: s.material, x, y, r, shape: Math.floor(rand() * variants),
+        ...(landing && { drop: { ...landing, core: !j, height: s.guided ? gap : pourHeight, restX: s.x, restY: s.y } }),
+      })
     }
+    return lump
+  }
+  function add(s: Contact, distance: number, index: number) {
+    pieces.push(...shed(s, distance, index))
   }
   function disturb(s: Contact) {
     if (s.action === 'pour') return
@@ -42,12 +60,34 @@ export function clusters() {
   }
   return {
     pieces,
+    shed,
     add,
     disturb,
     reset() {
       pieces.length = 0
       remaining = 0
     },
+  }
+}
+
+// A lump leaves the chute whole and falls with the speed of the arm. The
+// blow on the glass breaks it. Its crumbs hop outwards while the rest
+// slides on to where the mark wants it.
+export function inFlight(p: Clump, time: number): Clump | undefined {
+  if (!p.drop) return p
+  const { at, x, y, run, fall = fallTime, vx = 0, vy = 0, core, height: drop, restX, restY } = p.drop
+  const left = at - time
+  if (left > 0) {
+    if (!core || left > fall) return
+    const u = 1 - left / fall
+    return { ...p, x: x - vx * left, y: y - vy * left, z: drop * (1 - u * u) }
+  }
+  const w = -left / Math.max(run, 0.09)
+  if (w >= 1) return p
+  const f = w * (2 - w)
+  return {
+    ...p, x: x + (p.x - x) * f, y: y + (p.y - y) * f,
+    z: core ? 0 : 4 * w * (1 - w) * Math.min(9, Math.hypot(p.x - restX, p.y - restY) * 0.4),
   }
 }
 
@@ -109,8 +149,10 @@ export function drawClumps(c: CanvasRenderingContext2D, pieces: Clump[], materia
   shade.addColorStop(0.55, '#23100288')
   shade.addColorStop(1, '#25110000')
   c.fillStyle = shade
-  for (const { x, y, r } of pieces) {
+  for (const { x, y, r, z = 0 } of pieces) {
+    // The shadow stays on the glass, and fades under a lump in the air.
     c.save()
+    c.globalAlpha = 1 / (1 + z / 12)
     c.translate(x + r * 0.32, y + r * 0.35)
     c.scale(r * 1.63, r * 1.37)
     c.fillRect(-1, -1, 2, 2)

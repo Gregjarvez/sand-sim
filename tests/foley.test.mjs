@@ -469,7 +469,7 @@ test('a gathered ridge can be heard at the new edge and leaves the old patch qui
     const drawing = filmTracks(score, score.duration).drawing.pcm
     return range(drawing, t + 0.032, score.firstContact + score.samples.at(-1).t - 0.01)
   }
-  const ridge = drag(320, 908), glass = drag(1150, 908)
+  const ridge = drag(320, 892), glass = drag(1150, 892)
   assert.ok(rms(ridge) > 1.3 * rms(glass))
   assert.ok(brightness(ridge) < brightness(glass))
   assert.ok(Math.abs(rms(drag(320, 320)) / rms(drag(1150, 320)) - 1) < 0.05)
