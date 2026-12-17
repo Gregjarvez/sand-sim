@@ -300,6 +300,7 @@ export function sand(seed?: ReturnType<typeof initialSand>) {
     ...light,
     get composition() { return bed.composition },
     get grainCount() { return bed.count },
+    get lifted() { return bed.lifted },
     sprinkle: bed.sprinkle,
     reset: bed.reset,
     push: bed.push,

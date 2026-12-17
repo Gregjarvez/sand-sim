@@ -165,11 +165,11 @@ function allowed(a, b, p) {
     const other = name === a ? b : a
     if (name === tool && ['piston', 'collar', 'jaws', 'nozzle', 'gate', 'actuator', 'feeder'].includes(other)) return true
     if (seated) return grip.includes(a) || grip.includes(b)
-    // A mark can lie right at the edge, closer than half the tool's width.
-    // Its own foot then rests over the low face of the frame.
+    // A mark can lie right at the edge. The foot folds up against the frame,
+    // and only a slim stem may lean over its low face.
     const { x, y } = p
     if (name === tool && other === 'tray frame')
-      return Math.min(x + (p.head === 'wheel' ? 86 * p.nozzle : 0), width - x, y, height - y) < 25
+      return Math.min(x + (p.head === 'wheel' ? 86 * p.nozzle : 0), width - x, y, height - y) < 25 && 3.5
   }
   return false
 }
@@ -197,8 +197,10 @@ export function check(machine, scene, p, t, found, options = {}, reach = 0, lens
   }
   function note(a, b) {
     const name = a.name + ' × ' + b.name
-    if (allowed(a.name, b.name, p) || (pairs.allowed?.(a.name, b.name, p))) return
+    const free = allowed(a.name, b.name, p) || pairs.allowed?.(a.name, b.name, p)
+    if (free === true) return
     const hit = overlap(a, b, reach)
+    if (free && hit?.depth < free) return
     if (hit && !(hit.depth <= (found.get(name)?.depth ?? -Infinity)))
       found.set(name, { ...hit, t, p: { x: p.x, y: p.y, z: p.z, phase: p.changer?.phase, mounted: p.changer?.mounted }, ...options,
         count: (found.get(name)?.count ?? 0) + 1 })

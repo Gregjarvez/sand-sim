@@ -1,6 +1,6 @@
 import { bladeEdge, bladeReach, bristleDepth, momentum, rollBlade, tuft } from '../engine/blade.ts'
 import type { Contact as Sample } from '../tools/gesture.ts'
-import { teeth, tine, type Tip } from './tips.ts'
+import { sprays, teeth, tine, type Tip } from './tips.ts'
 import { banks, layerOrder, mineral, streamFlow } from './mineral.ts'
 import type { Material } from './material.ts'
 import type { Tool } from '../tools/changer.ts'
@@ -302,8 +302,7 @@ export function grains(width: number, height: number, seed = initialSand(width, 
   ) {
     // Narrow bores constrain the spray and suppress long bounces. Keep
     // the metered dose independent of which cartridge distributes it.
-    const spread =
-      attachment === 'micro' ? 0.32 : attachment === 'precision' ? 0.395 : attachment === 'gravel' ? 0.36 : 0.44
+    const spread = attachment in sprays ? sprays[attachment as keyof typeof sprays] : sprays.diffuser
     const stray = attachment === 'micro' ? 0.003 : attachment === 'precision' ? 0.012 : 0.025
     if (material && !layers.length) {
       kinds = new Uint8Array(x.length)

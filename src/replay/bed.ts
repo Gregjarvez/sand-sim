@@ -2,9 +2,9 @@ import { warmLight, type Backlight } from '../sand/backlight.ts'
 import { evenLight, type GlowField } from '../sand/localLight.ts'
 import { applyContact, bareSeed, runTime } from '../sand/grains.ts'
 import { landings } from '../tools/throw.ts'
-import { clusters, type Clump } from '../tools/clumps.ts'
+import { clusters, inFlight, type Clump } from '../tools/clumps.ts'
 import { createTray } from '../engine/tray.ts'
-import type { gestures } from '../tools/gesture.ts'
+import { fallTime, type gestures } from '../tools/gesture.ts'
 import { supplyForFilm, transforms, type PourFrame } from '../tools/deposition.ts'
 import type { Material } from '../sand/material.ts'
 import { bloom, height, sand, width } from '../sand/sand.ts'
@@ -18,6 +18,8 @@ export type Edit = 'replace' | 'drag' | 'lift'
 export type Bed = {
   backend: '3d' | '2d'
   grainCount: number
+  // Grains that the suction tip has taken away.
+  lifted?: number
   composition?: Float32Array
   pieces?: Clump[]
   canvas: HTMLCanvasElement
@@ -33,6 +35,9 @@ export function flatBed(bare = false): Bed {
   const field = transforms()
   const bed = sand(bare ? bareSeed() : seed)
   const clumps = clusters()
+  // Lumps still falling from the chute, and the pieces around the marks.
+  const shown: Clump[] = []
+  let lumps: Clump[][] = []
   let samples: Samples = []
   let landed: ReturnType<typeof landings> = []
   const arrives = (i: number) => landed[i]?.at ?? samples[i].t
@@ -40,10 +45,13 @@ export function flatBed(bare = false): Bed {
   let count = 0
   return {
     backend: '2d',
-    pieces: clumps.pieces,
+    pieces: shown,
     get composition() { return bed.composition },
     get grainCount() {
       return bed.grainCount
+    },
+    get lifted() {
+      return bed.lifted
     },
     canvas: bed.canvas,
     halo: bed.halo,
@@ -58,6 +66,12 @@ export function flatBed(bare = false): Bed {
           ? next.slice(0, -1)
           : next
       landed = landings(samples)
+      const chute = clusters()
+      lumps = samples.map((s, i) => {
+        if (!s.clump || s.action !== 'pour') return []
+        const prev = s.start ? s : samples[i - 1]
+        return chute.shed(s, Math.hypot(s.x - prev.x, s.y - prev.y), i + 1, landed[i])
+      })
       if (edit === 'replace' && count) {
         bed.reset()
         clumps.reset()
@@ -79,11 +93,18 @@ export function flatBed(bare = false): Bed {
       while (count < samples.length && arrives(count) <= time) {
         const s = samples[count++]
         const prev = s.start ? s : samples[count - 2]
-        if (s.clump && s.action === 'pour') clumps.add(s, Math.hypot(s.x - prev.x, s.y - prev.y), count)
+        if (lumps[count - 1].length) clumps.pieces.push(...lumps[count - 1].map(p => ({ ...p })))
         else if (clumps.pieces.length) clumps.disturb(s)
         const impact = landed[count - 1]
         applyContact(bed, s, prev, impact && time - impact.at < runTime ? impact : undefined)
       }
+      shown.length = 0
+      for (const p of clumps.pieces) shown.push(inFlight(p, time)!)
+      for (let i = count; i < samples.length && arrives(i) - fallTime < time; i++)
+        for (const p of lumps[i]) {
+          const falling = inFlight(p, time)
+          if (falling) shown.push(falling)
+        }
       bed.paint(material, backlight, time, glow)
     },
     dispose: bed.dispose,

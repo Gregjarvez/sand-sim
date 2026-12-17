@@ -201,7 +201,9 @@ export function gestures(strokes: Stroke[]) {
           })
         // Resolve the pinched ends even when the belly spans a whole palm.
         const step = (tip === 'rake' ? Math.min(7, r) : r) * spacing
-        pending += Math.max(1, expression?.aperture || expression?.pitch ? Math.min(2.5, step) : step)
+        // Keep the glass behind a thin lip clean right up to the lip.
+        const most = expression?.aperture || expression?.pitch ? 2.5 : expression?.lip ? 5 : Infinity
+        pending += Math.max(1, Math.min(most, step))
       }
       pending -= len
     }
