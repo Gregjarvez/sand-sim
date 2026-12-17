@@ -39,7 +39,7 @@ export function reviewSource(
       Math.min(1, (score.firstContact + (score.samples.at(-1)?.t ?? 0)) / art.duration)),
     outlines: art.outlines,
     holds: art.scenes.slice(0, -1).map(s => ({ title: s.title, from: screenTime(s.from), to: screenTime(s.until) })),
-    shots: cuts.map(c => ({ name: c.name, label: c.insert, continuous: followsStory(c), from: screenTime(c.start), to: screenTime(c.end), ...(c.pip && { pip: c.pip }) })),
+    shots: cuts.filter(c => !c.out).map(c => ({ name: c.name, label: c.insert, continuous: followsStory(c), from: screenTime(c.start), to: screenTime(c.end), ...(c.pip && { pip: c.pip }) })),
     beats: timing?.beats ?? [],
   }
   const [left, top, right, bottom] = drawnBounds(drawing.strokes)

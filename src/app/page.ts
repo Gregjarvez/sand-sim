@@ -1,8 +1,8 @@
 import {
   createIcons,
-  AudioLines, Camera, Check, ChevronDown, ChevronLeft, ChevronRight, Clapperboard, Copy, Download, Grid3x3, Image,
-  ImagePlus, ImageUp, Keyboard, LampDesk, LayoutGrid, Maximize, Minimize, Minus, Moon, Pause, PenTool,
-  PencilLine, Play, Plus, Redo2, Repeat2, RotateCcw, ScanEye, ScanSearch, Search, SkipBack, SkipForward,
+  AudioLines, Camera, Check, ChevronDown, ChevronLeft, ChevronRight, Clapperboard, Copy, Download, EyeOff, Grid3x3, Image,
+  ImagePlus, ImageUp, Keyboard, LampDesk, LayoutGrid, Maximize, Merge, Minimize, Minus, Moon, Pause, PenTool,
+  PencilLine, Play, Plus, Redo2, Repeat2, RotateCcw, ScanEye, ScanSearch, Scissors, Search, SkipBack, SkipForward,
   Sparkles, StickyNote, Sun, Trash2, Undo2, Video, Volume2, VolumeX, X,
 } from 'lucide'
 import { reviewDialog } from '../review/markup.ts'
@@ -18,6 +18,7 @@ import { shortcutSheet } from './shell/shortcuts.ts'
 import { tabs } from './shell/tabs.ts'
 import { soundPanel } from './sound/markup.ts'
 import { stagePanel } from './stage/markup.ts'
+import { timelineDock } from './timeline/markup.ts'
 
 const tabButtons = Object.entries(tabs)
   .map(
@@ -31,7 +32,7 @@ export function mountPage() {
   document.title = 'Lightbox · Sand Studio'
   document.body.className = 'art'
   document.body.innerHTML = `${appBar}
-<main inert>${filmPreview}
+<main inert>${filmPreview}${timelineDock}
   <aside class="kit" aria-label="Inspector">
     <button id="widen" aria-pressed="false" title="Widen Inspector (W)" aria-label="Widen Inspector">
       <i data-lucide="chevron-left"></i><i data-lucide="chevron-right"></i>
@@ -46,9 +47,9 @@ export function mountPage() {
 <div id="status" role="status" aria-live="polite"></div>`
   createIcons({
     icons: {
-      AudioLines, Camera, Check, ChevronDown, ChevronLeft, ChevronRight, Clapperboard, Copy, Download, Grid3x3, Image,
-      ImagePlus, ImageUp, Keyboard, LampDesk, LayoutGrid, Maximize, Minimize, Minus, Moon, Pause, PenTool,
-      PencilLine, Play, Plus, Redo2, Repeat2, RotateCcw, ScanEye, ScanSearch, Search, SkipBack,
+      AudioLines, Camera, Check, ChevronDown, ChevronLeft, ChevronRight, Clapperboard, Copy, Download, EyeOff, Grid3x3, Image,
+      ImagePlus, ImageUp, Keyboard, LampDesk, LayoutGrid, Maximize, Merge, Minimize, Minus, Moon, Pause, PenTool,
+      PencilLine, Play, Plus, Redo2, Repeat2, RotateCcw, ScanEye, ScanSearch, Scissors, Search, SkipBack,
       SkipForward, Sparkles, StickyNote, Sun, Trash2, Undo2, Video, Volume2, VolumeX, X,
     },
   })

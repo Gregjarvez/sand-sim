@@ -502,7 +502,8 @@ export function cinematicTake(
     const view = cameras[i](progress)
     const { start, end, speed = 1 } = shots[i]
     const blend = glide(shots[i])
-    if (i && blend && progress < start + (blend * speed) / seconds) {
+    // After a cut-out passage the next shot starts clean.
+    if (i && blend && !shots[i - 1].out && progress < start + (blend * speed) / seconds) {
       const prev = cameras[i - 1](start - 1e-8)
       const u = ease(progress, start, Math.min(end, start + (blend * speed) / seconds))
       for (const key of Object.keys(view) as (keyof View)[]) view[key] = mix(prev[key], view[key], u)

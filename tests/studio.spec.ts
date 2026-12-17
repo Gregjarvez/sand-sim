@@ -160,7 +160,7 @@ test('a revision directs Mica on the existing opening shot and leaves the cuts e
     ] }],
   } }))
   await page.goto('/?physics=2d')
-  const shots = page.locator('#shot-marks button')
+  const shots = page.locator('.lane.camera .clip')
   await expect(shots).not.toHaveCount(0)
   const cuts = await shots.count()
   await reviewCut(page)

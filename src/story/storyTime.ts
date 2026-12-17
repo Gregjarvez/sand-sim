@@ -18,13 +18,18 @@ type Event = { beat: Beat; offset: number; until: number; volume: number }
 // Split the audio at the same boundaries, leaving only Mica audible during a hold.
 export function storyTime(markers: Marker[] | undefined, duration: number, scout = true, pace?: Rhythm['pace']) {
   if (!markers?.length || (!pace && !markers.some(m =>
-    (m.speed ?? 1) !== 1 || (m.volume ?? 1) !== 1 || (scout && m.acting?.length)))) return
+    m.out || (m.speed ?? 1) !== 1 || (m.volume ?? 1) !== 1 || (scout && m.acting?.length)))) return
   let seconds = 0
   const segments: Segment[] = []
   const events: Event[] = []
   const portraits: { mark: number; pitches: number[]; volume: number }[] = []
   for (const shot of cues(markers)) {
     const { start, end, speed, volume = 1, acting, insert } = shot
+    // A passage cut out of the film takes no screen time at all.
+    if (shot.out) {
+      segments.push({ start, end, offset: seconds, until: seconds, speed: Infinity, volume: 0 })
+      continue
+    }
     const rates = shot.adaptive && speed === undefined ? pace?.rates : undefined
     let cursor = start
     const append = (to: number, rate: number, pause = 0) => {
@@ -62,6 +67,10 @@ export function storyTime(markers: Marker[] | undefined, duration: number, scout
     }
   }
   const holds = segments.some(s => !s.speed)
+  const cut = segments.some(s => s.speed === Infinity)
+  // The last moment in the film, short of anything cut from its end.
+  const last = segments.findLast(s => s.speed !== Infinity)
+  const finish = !last || last.end === 1 ? 1 : last.end - 1e-9
   function locate(before: (s: Segment) => boolean) {
     let lo = 0, hi = segments.length - 1
     while (lo < hi) {
@@ -76,9 +85,14 @@ export function storyTime(markers: Marker[] | undefined, duration: number, scout
     return s.speed ? s.offset + ((progress - s.start) * duration) / s.speed : s.offset
   }
   function sourceAt(time: number) {
-    if (time >= seconds) return 1
+    if (time >= seconds) return finish
     const s = locate(s => s.until <= time)
     return s.start + ((time - s.offset) * s.speed) / duration
+  }
+  // A moment that is cut out gives way to the next one in the film.
+  function shown(progress: number) {
+    const s = locate(s => s.end <= progress)
+    return s.speed === Infinity ? sourceAt(s.offset) : progress
   }
   function actingAt(time: number): Acting | undefined {
     const event = events.find(e => time >= e.offset && time < e.until)
@@ -92,14 +106,14 @@ export function storyTime(markers: Marker[] | undefined, duration: number, scout
       const scale = samples.length / seconds
       let previous = segments[0].volume
       for (const [index, { start, offset, until, speed, volume }] of segments.entries()) {
-        if (!speed) {
+        if (!speed || speed === Infinity) {
           previous = 0
           continue
         }
         const first = Math.round(offset * scale)
         const last = Math.round(until * scale)
         const step = speed * input.length / (duration * scale)
-        const fade = segments[index + 1]?.speed === 0
+        const fade = [0, Infinity].includes(segments[index + 1]?.speed)
         for (let i = first; i < last; i++) {
           const pos = Math.max(0, start * input.length + (i - offset * scale) * step)
           const j = Math.floor(pos)
@@ -143,6 +157,6 @@ export function storyTime(markers: Marker[] | undefined, duration: number, scout
   const beats = events.map(({ beat, offset, until }) => ({ beat, from: offset, to: until }))
   // The plain inputs, so a worker can rebuild the same timing.
   const source = { markers, duration, scout, pace }
-  return { seconds, sourceAt, screenAt, audio, actingAt, holds, retimed: holds || !!pace, beats, source }
+  return { seconds, sourceAt, screenAt, shown, audio, actingAt, holds, finish, retimed: holds || cut || !!pace, beats, source }
 }
 export type StoryTime = ReturnType<typeof storyTime>

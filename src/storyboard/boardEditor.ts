@@ -1,3 +1,4 @@
+import type { CutDesk } from '../cut/desk.ts'
 import type { Board, Message } from './board.ts'
 import type { boardCanvas } from './boardCanvas.ts'
 import type { Film } from './compositions.ts'
@@ -13,6 +14,7 @@ export interface BoardEditor {
   film: BoardFilm
   conversation: Conversation
   inspector: SceneInspector
+  sheet: SceneSheet
   // Show the board as it is now on the canvas and every panel.
   render(): void
   say(text: string): void
@@ -67,6 +69,8 @@ export interface ScenePictures {
 export interface BoardFilm {
   // The film still matches the board it was drawn from.
   isCurrent(): boolean
+  // The drawn film with the current titles and holds of its board.
+  named(): Film | undefined
   // Show the next step towards a film.
   showNext(): void
   // Forget the director's plans when the board closes.
@@ -79,6 +83,35 @@ export interface Conversation {
   show(): void
   showAbout(): void
   cancel(): void
+}
+
+// What the Lightbox lends the storyboard, so a drawn film can be cut there.
+export interface FilmStage {
+  readonly cut: CutDesk
+  readonly playing: boolean
+  // The film has Mica, so it can be filmed.
+  readonly mica: boolean
+  readonly canUndo: boolean
+  readonly canRedo: boolean
+  // Put this film on the table, unless it is there. False without a 3D camera.
+  load(film: Film): boolean
+  play(): void
+  stop(): void
+  undo(): void
+  redo(): void
+  // Show the picture in here, or back in the Lightbox.
+  lend(place?: HTMLElement): void
+}
+
+// The drawn film as one line of shots per scene.
+export interface SceneSheet {
+  readonly shown: boolean
+  open(film: Film): boolean
+  close(): void
+  // Close what is open in the sheet. False when nothing is.
+  back(): boolean
+  // Act on a key. False when it is not one of the sheet's.
+  press(event: KeyboardEvent): boolean
 }
 
 export interface SceneInspector {

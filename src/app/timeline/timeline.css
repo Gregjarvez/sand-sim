@@ -1,0 +1,413 @@
+/* The timeline of a Story film, and the shot controls that go with it. */
+.dock {
+  grid-area: dock;
+  position: relative;
+  z-index: 4;
+  min-width: 0;
+  background: var(--panel);
+  --art: var(--track);
+  --gutter: 64px;
+}
+.dock :is(.cuttools, .zoomtools, .fold-tracks, .lanes) {
+  display: none;
+}
+.dock.desk .film-strip {
+  padding: 8px 14px;
+}
+.dock.desk :is(.cuttools, .zoomtools) {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+}
+.dock.desk .fold-tracks {
+  display: inline-flex;
+}
+.dock.desk.folded #tracks svg {
+  transform: rotate(180deg);
+}
+.dock .cuttools {
+  margin-left: 4px;
+  padding-left: 8px;
+  border-left: 1px solid var(--line);
+}
+.dock .zoomtools {
+  margin-left: auto;
+}
+.art .dock :is(.cuttools, .zoomtools) button {
+  height: 32px;
+  min-height: 0;
+  padding: 0 9px;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--soft);
+}
+.art .dock :is(.cuttools, .zoomtools) button:disabled {
+  opacity: 0.4;
+}
+.dock #track-zoom {
+  width: 90px;
+  margin: 0 4px;
+}
+.dock.folded .zoomtools {
+  visibility: hidden;
+}
+.dock.desk .lanes {
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--gutter) minmax(0, 1fr);
+  grid-auto-rows: auto;
+  border-top: 1px solid var(--line);
+  user-select: none;
+  -webkit-user-select: none;
+}
+.dock.folded .deep {
+  display: none;
+}
+.dock .lh {
+  display: flex;
+  align-items: center;
+  padding-left: 14px;
+  font-size: 11px;
+  color: var(--muted);
+  border-right: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+.dock .lane {
+  position: relative;
+  min-width: 0;
+  overflow: hidden;
+  background: var(--bg);
+  border-bottom: 1px solid var(--line);
+  touch-action: pan-y;
+}
+.dock .lane.over { height: 46px; }
+.dock .lane.ruler { height: 22px; background: var(--panel); cursor: ew-resize; touch-action: none; }
+.dock .lane.scenes { height: 42px; }
+.dock .lane.camera { height: 72px; }
+.dock .lane.mica { height: 26px; cursor: copy; }
+.dock .lane.sand { height: 60px; border-bottom: none; cursor: ns-resize; touch-action: none; }
+.dock .lh.sand { border-bottom: none; }
+.dock.still .lanes {
+  pointer-events: none;
+  opacity: 0.45;
+}
+.dock :is(.pic, .take > i) {
+  background: var(--field) center / cover no-repeat;
+}
+
+/* The whole film, with a window on the part below. */
+.dock .strip {
+  position: absolute;
+  inset: 3px 0 17px;
+  overflow: hidden;
+  cursor: pointer;
+}
+.dock .ov {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  display: flex;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--field);
+}
+.dock .ov .pic {
+  flex: 1 0 15px;
+  min-width: 0;
+}
+.dock .strip .tick {
+  position: absolute;
+  top: 0;
+  width: 2px;
+  height: 5px;
+  background: var(--accent);
+}
+.dock .lens {
+  position: absolute;
+  top: 1px;
+  height: 30px;
+  min-width: 10px;
+  border: 1.5px solid var(--text);
+  border-radius: 5px;
+  box-shadow: 0 0 0 100vmax color-mix(in srgb, var(--panel) 58%, transparent);
+  cursor: grab;
+  touch-action: none;
+}
+.dock .lens i {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 8px;
+  cursor: ew-resize;
+}
+.dock .lens i[data-edge='l'] { left: -4px; }
+.dock .lens i[data-edge='r'] { right: -4px; }
+.dock .lane.over .track {
+  position: absolute;
+  inset: auto 0 0;
+  display: block;
+  height: 14px;
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+}
+.dock .lane.over #position {
+  display: block;
+  width: 100%;
+  height: 14px;
+}
+.dock .lane.over #shot-marks {
+  display: none;
+}
+.dock .lane.over #cut {
+  top: -5px;
+}
+
+.dock .ruler span {
+  position: absolute;
+  bottom: 0;
+  height: 22px;
+  padding: 5px 0 0 5px;
+  font: 10px var(--mono);
+  color: var(--muted);
+  border-left: 1px solid var(--line-strong);
+  pointer-events: none;
+}
+
+/* Scenes */
+.art .dock .sc {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  display: block;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+  text-align: left;
+  color: var(--text);
+  background: var(--raised);
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+}
+.art .dock .sc:hover { border-color: var(--accent-line); background: var(--raised); }
+.dock .sc .in {
+  position: absolute;
+  inset: 0 auto 0 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-right: 8px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.dock .sc .pic { width: 58px; align-self: stretch; }
+.dock .sc b { font-weight: 600; padding-left: 4px; }
+.dock .sc .mono { font-size: 11px; color: var(--muted); }
+.art .dock .hold {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  min-height: 0;
+  padding: 0 6px 0 4px;
+  justify-content: flex-end;
+  overflow: hidden;
+  font: 10.5px var(--mono);
+  white-space: nowrap;
+  color: var(--accent-text);
+  background: repeating-linear-gradient(115deg, var(--accent-soft) 0 5px, transparent 5px 10px), var(--raised);
+  border: none;
+  border-left: 3px solid var(--accent);
+  border-radius: 0 5px 5px 0;
+  cursor: ew-resize;
+  touch-action: none;
+}
+
+/* Camera */
+.art .dock .clip {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  display: block;
+  min-height: 0;
+  min-width: 2px;
+  padding: 0;
+  overflow: hidden;
+  border: none;
+  border-right: 1px solid var(--bg);
+  border-radius: 3px;
+  background: var(--kind);
+}
+.art .dock .clip:hover { background: var(--kind); filter: brightness(1.12); }
+.dock .clip.pictured { background: var(--raised) !important; }
+.dock .clip .pic {
+  position: absolute;
+  top: 0;
+  width: 103px;
+  height: calc(100% - 17px);
+  box-shadow: inset 1px 0 #0003;
+}
+.dock .clip u {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 3px;
+}
+.dock .clip .lb {
+  position: absolute;
+  inset: auto 0 0;
+  height: 17px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow: hidden;
+  font-size: 10.5px;
+  white-space: nowrap;
+  color: var(--soft);
+  background: var(--raised);
+  border-top: 2px solid var(--kind);
+}
+.dock .clip:not(.pictured) .lb { display: none; }
+.dock .clip .mono { font-size: 10px; color: var(--muted); }
+.dock .clip.edited::after {
+  content: '';
+  position: absolute;
+  right: 5px;
+  bottom: 5px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.dock .clip:not(.pictured).edited::after { right: 50%; margin-right: -2.5px; background: var(--bg); }
+.art .dock .clip.on {
+  z-index: 2;
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
+.dock .clip.on .lb { color: var(--accent-text); }
+.dock .edge {
+  position: absolute;
+  z-index: 3;
+  top: 4px;
+  bottom: 4px;
+  width: 11px;
+  margin-left: -6px;
+  cursor: ew-resize;
+  touch-action: none;
+}
+.dock .edge::after {
+  content: '';
+  position: absolute;
+  inset: 12px 4px;
+  border-radius: 2px;
+}
+.dock .edge:hover::after,
+.dock .edge.moving::after { background: var(--text); box-shadow: 0 0 0 1px var(--bg); }
+.art .dock .scar {
+  position: absolute;
+  z-index: 4;
+  top: 50%;
+  width: 18px;
+  height: 18px;
+  min-height: 0;
+  margin: -9px 0 0 -9px;
+  padding: 0;
+  color: var(--accent-ink);
+  background: var(--accent);
+  border-radius: 50%;
+}
+.art .dock .scar:hover { background: var(--text); color: var(--bg); }
+.dock .scar svg { width: 11px; height: 11px; }
+
+/* Mica and sand */
+.art .dock .beat {
+  position: absolute;
+  top: 5px;
+  height: 15px;
+  min-height: 0;
+  padding: 0 6px;
+  overflow: hidden;
+  justify-content: flex-start;
+  font-size: 10px;
+  white-space: nowrap;
+  color: var(--soft);
+  background: none;
+  border: 1px solid var(--ok);
+  border-radius: 8px;
+}
+.art .dock .beat.acted {
+  z-index: 1;
+  color: var(--accent-ink);
+  background: var(--accent);
+  border-color: var(--accent);
+  cursor: grab;
+  touch-action: none;
+}
+.dock .sand canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.dock .playhead {
+  position: absolute;
+  inset: 47px 0 0 var(--gutter);
+  overflow: hidden;
+  pointer-events: none;
+}
+.dock .head-line {
+  position: absolute;
+  z-index: 5;
+  top: 0;
+  bottom: 0;
+  left: -1px;
+  width: 2px;
+  background: var(--accent);
+}
+.dock .head-line::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: -4px;
+  border: 5px solid transparent;
+  border-top: 7px solid var(--accent);
+}
+.dock .tip {
+  position: absolute;
+  z-index: 9;
+  transform: translate(-50%, -100%);
+  padding: 4px 8px;
+  font: 11px var(--mono);
+  white-space: pre;
+  color: var(--text);
+  background: var(--toast, var(--raised));
+  border: 1px solid var(--line-strong);
+  border-radius: 7px;
+  pointer-events: none;
+}
+.art .dock :is(.sc, .hold, .clip, .beat, .scar):focus-visible {
+  z-index: 4;
+  outline: 2px solid var(--text);
+  outline-offset: -2px;
+}
+
+@media (max-width: 1180px) {
+  .dock .cuttools span { display: none; }
+  .art .dock .cuttools button { width: 32px; padding: 0; }
+  .dock #track-zoom { width: 64px; }
+}
+@media (max-width: 760px) {
+  .dock { --gutter: 0px; }
+  .dock .lh,
+  .dock .zoomtools :is(#track-scene, #track-film, #track-zoom),
+  .dock .lane:is(.scenes, .mica, .sand) { display: none !important; }
+  .dock.desk .lanes { grid-template-columns: minmax(0, 1fr); }
+  .dock.desk .film-strip { padding: 6px 8px; }
+  .dock .cuttools { margin: 0; padding: 0 0 0 4px; }
+  .dock .lane.camera { height: 56px; }
+}
+@media (max-width: 520px) {
+  .dock.desk :is(.zoomtools, #loop) { display: none; }
+}
+@media (max-height: 760px) {
+  .dock .sand { display: none !important; }
+}

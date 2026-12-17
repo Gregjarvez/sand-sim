@@ -1,5 +1,5 @@
 import { revealCamera } from '../camera/revealCamera.ts'
-import { readScan, sandChange, scanKey, type SandChange } from '../story/sandChange.ts'
+import { readScan, retimeScan, sameMarks, sandChange, scanKey, type SandChange } from '../story/sandChange.ts'
 import { storyRhythm, type Rhythm } from '../story/rhythm.ts'
 import { sceneTimes } from '../story/composition.ts'
 import { fullBowls } from '../tools/reservoir.ts'
@@ -252,9 +252,15 @@ export async function replay(
       settings.head, settings.material, settings.cue, settings.glow?.source, settings.story?.subject])
   }
   function reset(next: Stroke[], edit: Edit = 'replace', emptyGlass = bare, rehearsal?: Rehearsal) {
+    // A new hold or title keeps the marks, so it keeps what they look like.
+    const clock = () => ({ duration: film.duration, firstContact: film.firstContact, samples: motion.samples })
+    const subjects = () => JSON.stringify(scenes.map(s => s.subject ?? null))
+    const known = bare && emptyGlass && changes && sameMarks(strokes, next)
+      ? { changes, clock: clock(), subjects: subjects() } : undefined
     bare = emptyGlass
     strokes = next
     plan(edit)
+    if (known && known.subjects === subjects()) changes = retimeScan(known.changes, known.clock, clock())
     if (bare && rehearsal?.key === rehearsalKey()) changes = readScan(rehearsal.changes, film.duration)
   }
   function configure(next: FilmSettings) {
@@ -375,7 +381,7 @@ export async function replay(
     let lamp = current.lamp
     // Smoothly crossfade backlight colour and brightness alongside blended camera moves.
     const blend = marker && glide(marker)
-    if (index > 0 && blend && lamp) {
+    if (index > 0 && blend && lamp && !markers![index - 1].out) {
       const prev = markers![index - 1]
       const end = markers![index + 1]?.start ?? 1
       const span = Math.min(end - marker.start, (blend * (marker.speed ?? 1)) / Math.max(1e-6, duration))

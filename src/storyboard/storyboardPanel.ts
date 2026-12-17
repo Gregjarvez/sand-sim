@@ -3,6 +3,7 @@ import { filmPanel } from './boardFilm.ts'
 import { chatPanel } from './conversation.ts'
 import { libraryPanel } from './library.ts'
 import { scenePanel } from './sceneInspector.ts'
+import { sheetPanel } from './sceneSheet.ts'
 import { sequencePanel } from './sequenceEditor.ts'
 
 // The storyboard is a page of its own: a library of compositions, and for
@@ -15,7 +16,15 @@ export const storyboardPage = `
     <span class="crumb" aria-hidden="true">/</span>
     <input id="board-title" maxlength="48" aria-label="Film title">
     <span id="board-saved" role="status"></span>
+    <div id="board-mode" class="segmented" role="group" aria-label="View" hidden>
+      <button id="mode-board" aria-pressed="true" title="Plan the pictures"><i data-lucide="layout-grid"></i>Board</button>
+      <button id="mode-cut" aria-pressed="false" title="Edit the drawn film"><i data-lucide="scissors"></i>Cut</button>
+    </div>
     <div class="spacer"></div>
+    <div class="cluster" id="cut-history" role="group" aria-label="Cut history" hidden>
+      <button id="cut-undo" title="Undo (⌘Z)" aria-label="Undo cut change"><i data-lucide="undo-2"></i></button>
+      <button id="cut-redo" title="Redo (⇧⌘Z)" aria-label="Redo cut change"><i data-lucide="redo-2"></i></button>
+    </div>
     <div class="cluster" id="board-history" role="group" aria-label="Board history">
       <button id="board-undo" title="Undo (⌘Z)" aria-label="Undo board change"><i data-lucide="undo-2"></i></button>
       <button id="board-redo" title="Redo (⇧⌘Z)" aria-label="Redo board change"><i data-lucide="redo-2"></i></button>
@@ -25,6 +34,7 @@ export const storyboardPage = `
       ${Object.entries(pictureModels).map(([id, { name, cents }]) => `<option value="${id}">${name} · ~${cents}¢</option>`).join('')}
     </select>
     <button id="board-open-film" class="bordered" hidden>Open film</button>
+    <button id="cut-open" class="primary" title="Open in Lightbox" hidden><i data-lucide="play"></i>Open film</button>
     <button id="board-next" class="primary"></button>
   </div>${libraryPanel}
 
@@ -64,7 +74,7 @@ export const storyboardPage = `
         <button role="tab" id="board-tab-film" aria-controls="board-film">Film</button>
       </div>${chatPanel}${scenePanel}${filmPanel}
     </aside>
-  </section>
+  </section>${sheetPanel}
 </dialog>
 <dialog id="strokes-dialog" aria-labelledby="strokes-title">
   <div class="dialog-head"><h2 id="strokes-title">Stylised strokes</h2><div class="spacer"></div>

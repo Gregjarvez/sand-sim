@@ -8,7 +8,9 @@
 @import './shell/status.css';
 @import './shell/dialogs.css';
 @import './preview/preview.css';
-@import './preview/transport.css';
+@import '../cut/cut.css';
+@import './timeline/transport.css';
+@import './timeline/timeline.css';
 @import './draw/draw.css';
 @import './photo/library.css';
 @import './photo/sources.css';

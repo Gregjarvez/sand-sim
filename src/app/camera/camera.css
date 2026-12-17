@@ -73,3 +73,13 @@
 .kit .story-effects summary {
   cursor: pointer;
 }
+.kit .story-nav {
+  align-items: center;
+}
+.kit .story-nav #marker-label {
+  flex: 1;
+  font-size: 12px;
+}
+.kit #marker-reset { width: 32px; padding: 0; }
+.kit #marker-reset svg { width: 14px; height: 14px; }
+.kit #marker-thin { margin-bottom: 8px; }

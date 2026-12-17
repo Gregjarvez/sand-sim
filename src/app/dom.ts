@@ -31,7 +31,7 @@ export function showPercent(range: HTMLInputElement) {
 // Tell the user something. shell/status.ts shows it as a toast.
 export const say = (text: string) => { get('status').textContent = text }
 
-export const filmCanvas = () => document.querySelector('canvas')!
+export const filmCanvas = () => document.querySelector<HTMLCanvasElement>('.frame canvas')!
 export const mainArea = () => document.querySelector('main')!
 export const inspectorPanels = () => document.querySelector<HTMLElement>('.panels')!
 

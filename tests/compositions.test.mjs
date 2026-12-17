@@ -5,6 +5,7 @@ import { mkdtemp, readdir, readFile, rm, utimes, writeFile } from 'node:fs/promi
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { compositions } from '../server/compositions.ts'
+import { filmPrint } from '../src/story/composition.ts'
 
 const id = '11111111-2222-4333-8444-555555555555', other = '99999999-2222-4333-8444-555555555555'
 async function serve(t) {
@@ -50,6 +51,28 @@ test('the library keeps boards, pictures and films as files', async t => {
   assert.equal((await (await call('/' + other + '/board')).json()).title, 'One copy')
   assert.equal((await call('/' + other + '/pictures/abc123.png')).status, 200)
   assert.equal((await call('/' + id + '/board')).status, 404)
+})
+
+test('an edited cut is kept for its own sand and its holds reach the board', async t => {
+  const { call, folder } = await serve(t)
+  const strokes = [{ points: [[1, 1]], scene: 'A', hold: 3 }, { points: [[2, 2], [3, 3]], scene: 'B', hold: 3 }]
+  const film = () => call('/' + id + '/film', 'PUT', { card: {}, data: { strokes } })
+  const cut = { print: filmPrint(strokes), story: { markers: [{ start: 0, name: 'Low' }] }, holds: [3, 6] }
+  assert.equal((await call('/' + id + '/cut', 'PUT', cut)).status, 404)
+  await film()
+  assert.deepEqual(await (await call('/' + id + '/cut')).json(), {})
+  await call('/' + id + '/board', 'PUT', { card: {}, data: { ...board, scenes: [{ id: 'a', hold: 9 }, { id: 'b' }] } })
+  assert.equal((await call('/' + id + '/cut', 'PUT', cut)).status, 200)
+  assert.deepEqual(await (await call('/' + id + '/cut')).json(), cut)
+  // Only the hold that changed on the film changes on the board.
+  assert.deepEqual((await (await call('/' + id + '/board')).json()).scenes.map(s => s.hold), [9, 6])
+  assert.equal((await call('/' + id + '/copy', 'POST', { id: other, title: 'Copy' })).status, 200)
+  assert.deepEqual((await (await call('/' + other + '/cut')).json()).holds, [3, 6])
+  // A cut of older sand is refused, and new sand starts without one.
+  assert.equal((await call('/' + id + '/cut', 'PUT', { ...cut, print: '9.9' })).status, 409)
+  assert.equal((await call('/' + id + '/cut', 'PUT', { ...cut, holds: [0, 6] })).status, 400)
+  await film()
+  assert.ok(!(await readdir(join(folder, id))).includes('cut.json'))
 })
 
 test('opening a board sweeps old pictures it no longer uses', async t => {

@@ -4,16 +4,17 @@ import { homedir } from 'node:os'
 import { extname, join } from 'node:path'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { z } from 'zod'
+import { filmPrint, holdsOf } from '../src/story/composition.ts'
 
 // The library of compositions, as ordinary files. It sits outside the project
 // so every checkout, port and browser on this computer shares it:
-//   <library>/<id>/card.json, board.json, film.json, pictures/<name>.jpg
+//   <library>/<id>/card.json, board.json, film.json, cut.json, pictures/<name>.jpg
 const library = () => process.env.SAND_STUDIO_LIBRARY?.trim() || join(homedir(), '.sand-studio', 'compositions')
 
 const types: Record<string, string> = { '.jpg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp' }
 const limits = { picture: 40_000_000, json: 250_000_000 }
 // Both become part of a path, so nothing else may reach the disk.
-const route = /^\/(?:([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})(?:\/(board|film|copy|pictures\/([\w-]{1,40}\.(?:jpg|png|webp))))?)?$/
+const route = /^\/(?:([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})(?:\/(board|film|cut|copy|pictures\/([\w-]{1,40}\.(?:jpg|png|webp))))?)?$/
 const id = z.uuid().toLowerCase()
 const card = z.object({
   kind: z.enum(['board', 'film']),
@@ -23,6 +24,8 @@ const card = z.object({
   drawn: z.number(),
 }).partial()
 const write = z.object({ card, data: z.record(z.string(), z.unknown()) })
+// The edited cut of the film, kept beside the marks it was made for.
+const cut = z.object({ print: z.string().max(40), story: z.record(z.string(), z.unknown()), holds: z.array(z.number().min(1).max(12)).max(100) })
 const copy = z.object({ id, title: z.string().max(200) })
 
 const missing = (error: unknown) => (error as NodeJS.ErrnoException).code === 'ENOENT'
@@ -77,6 +80,31 @@ async function sweep(key: string, board: { scenes?: { picture?: string }[] }) {
   }
 }
 
+// Reading the marks of a long film takes a moment, so remember them.
+const films = new Map<string, { at: number; print: string; holds: number[] }>()
+async function marksOf(key: string) {
+  const file = join(library(), key, 'film.json')
+  const at = (await stat(file)).mtimeMs, known = films.get(file)
+  if (known?.at === at) return known
+  const { strokes } = await json(file)
+  const marks = { at, print: filmPrint(strokes), holds: holdsOf(strokes) }
+  films.set(file, marks)
+  return marks
+}
+// A hold changed on the film changes on its board too.
+async function keepCut(key: string, next: z.infer<typeof cut>) {
+  const folder = join(library(), key), file = join(folder, 'cut.json')
+  const marks = await marksOf(key)
+  if (marks.print !== next.print) return false
+  const before: number[] = (await json(file))?.holds ?? marks.holds
+  await replace(file, JSON.stringify(next))
+  const path = join(folder, 'board.json'), board = await json(path)
+  if (board?.scenes?.length !== next.holds.length || next.holds.every((hold, i) => hold === before[i])) return true
+  next.holds.forEach((hold, i) => { if (hold !== before[i]) board.scenes[i].hold = hold })
+  await replace(path, JSON.stringify(board))
+  return true
+}
+
 async function body(req: IncomingMessage, limit: number) {
   const chunks: Buffer[] = []
   let size = 0
@@ -127,6 +155,13 @@ export async function compositions(req: IncomingMessage, res: ServerResponse) {
       })
       return send(200, {})
     }
+    if (part === 'cut') {
+      if (reading) return send(200, await json(join(folder, 'cut.json')) ?? {})
+      if (req.method !== 'PUT') return send(405, { error: 'Not supported.' })
+      const next = cut.parse(JSON.parse((await body(req, 10_000_000)).toString()))
+      const kept = await change(() => keepCut(key, next))
+      return kept ? send(200, {}) : send(409, { error: 'The film was drawn again since.' })
+    }
     if (part === 'board' || part === 'film') {
       const file = join(folder, part + '.json')
       if (reading) {
@@ -140,6 +175,8 @@ export async function compositions(req: IncomingMessage, res: ServerResponse) {
       await change(async () => {
         await mkdir(folder, { recursive: true })
         await replace(file, JSON.stringify(next.data))
+        // New sand starts from an automatic cut.
+        if (part === 'film') await rm(join(folder, 'cut.json'), { force: true })
         await patch(key, next.card)
       })
       return send(200, {})

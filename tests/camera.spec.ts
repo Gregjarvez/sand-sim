@@ -353,16 +353,17 @@ test('story markers can be added, retimed, edited, restored, removed and regener
   await page.goto('/?physics=2d')
   await tab(page, 'camera')
   await expect(page.locator('#camera')).toHaveValue('story')
-  const track = page.locator('#shot-marks button')
+  const track = page.locator('.lane.camera .clip')
+  const angle = (name: string) => page.locator(`.lane.camera .clip[aria-label^="${name}"]`)
   await expect(track).toHaveCount(6)
   await expect(track.first()).toHaveAttribute('title', /^Mica wakes/)
-  await track.filter({ hasText: 'Artwork' }).first().click()
+  await angle('Artwork').first().click()
   await expect(page.locator('#marker-blend')).toHaveValue('story')
   await page.locator('#marker-blend').selectOption('0')
   await expect(page.locator('#marker-blend')).toHaveValue('0')
   await page.locator('#marker-blend').selectOption('story')
   await expect(page.locator('#marker-blend')).toHaveValue('story')
-  // The marks share the scrubber's width, from the first cut to the end.
+  // The shots share the scrubber's width, from the first cut to the end.
   const scrubber = (await page.locator('#position').boundingBox())!
   const first = (await track.first().boundingBox())!
   const last = (await track.last().boundingBox())!
@@ -371,7 +372,8 @@ test('story markers can be added, retimed, edited, restored, removed and regener
   await page.locator('#position').fill('0.24')
   await page.locator('#marker-add').click()
   await expect(track).toHaveCount(7)
-  await page.locator('#marker-angle').selectOption('Above')
+  await page.locator('#marker-angles [data-angle=Above]').click()
+  await expect(page.locator('#marker-angles [data-angle=Above]')).toHaveAttribute('aria-pressed', 'true')
   await page.locator('#marker-blend').selectOption('0.4')
   await page.locator('#marker-zoom').fill('115')
   await page.locator('.story-effects summary').click()
@@ -379,14 +381,14 @@ test('story markers can be added, retimed, edited, restored, removed and regener
   await page.locator('#marker-hue').selectOption('195')
   await page.locator('#marker-volume').fill('42')
   await expect(page.locator('#runtime')).toContainText('Story timing')
-  const mark = track.filter({ hasText: 'Above' })
-  await expect(mark).toHaveText('Above')
+  const mark = angle('Above')
+  await expect(mark).toHaveCount(1)
   // Slowing this shot changes its share of the timeline with adaptive pacing.
   const beforeDrag = Number(await page.locator('#position').inputValue())
   const box = (await mark.boundingBox())!
-  await page.mouse.move(box.x + 3, box.y + 5)
+  await page.mouse.move(box.x, box.y + 20)
   await page.mouse.down()
-  await page.mouse.move(box.x + 15, box.y + 5, { steps: 4 })
+  await page.mouse.move(box.x + 40, box.y + 20, { steps: 8 })
   await page.mouse.up()
   await expect.poll(async () => Number(await page.locator('#position').inputValue())).toBeGreaterThan(beforeDrag)
   await page.reload()
@@ -461,7 +463,7 @@ test('a slow Mica portrait carries its edited timing into the MP4 with sound', a
 test('trying a different cut persists the edit and undo returns to the original', async ({ page }) => {
   await page.goto('/?physics=2d')
   await tab(page, 'camera')
-  const shots = () => page.locator('#shot-marks button').evaluateAll((items) => items.map((b) => b.getAttribute('title')))
+  const shots = () => page.locator('.lane.camera .clip').evaluateAll((items) => items.map((b) => b.getAttribute('title')))
   const first = await shots()
   const next = page.getByRole('button', { name: 'New cut' })
   await next.click()

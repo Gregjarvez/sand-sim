@@ -54,6 +54,8 @@ export type Marker = {
   volume?: number
   hue?: number
   brightness?: number
+  // Left out of the film. The arm still draws it.
+  out?: boolean
 }
 // The photo's subject and its key detail on the glass, as x0, y0, x1, y1
 // in pixels. The reveal pushes in on them.
@@ -84,6 +86,7 @@ export function readStory(data?: Story): Story {
   const valid =
     Array.isArray(markers) &&
     markers.length &&
+    markers.some((m) => !m?.out) &&
     markers.every(
       (m, i) =>
         m &&
@@ -92,6 +95,7 @@ export function readStory(data?: Story): Story {
         (m.acting === undefined || validBeats(m.acting)) &&
         (m.adaptive === undefined || typeof m.adaptive === 'boolean') &&
         (m.continuous === undefined || typeof m.continuous === 'boolean') &&
+        (m.out === undefined || typeof m.out === 'boolean') &&
         (m.pip === undefined || Object.hasOwn(reactions, m.pip)) &&
         Number.isFinite(m.start) &&
         m.start < 1 &&

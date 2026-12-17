@@ -6,6 +6,7 @@ import type { AutomaticView } from '../camera/framing.ts'
 import type { Pattern, Recipe } from '../drawing/patterns.ts'
 import type { PhotoPalette } from '../photo/region.ts'
 import type { PhotoFit } from '../photo/suitability.ts'
+import type { CutDesk } from '../cut/desk.ts'
 import type { FilmSettings, replay } from '../replay/replay.ts'
 import type { Elbow } from '../robot/pivot.ts'
 import type { Stroke } from '../sand/sand.ts'
@@ -13,7 +14,8 @@ import type { Tip } from '../sand/tips.ts'
 import type { Channel, Recordings } from '../soundtrack/foley.ts'
 import type { Artifact } from '../stage/stage.ts'
 import type { TableModel } from '../stage/tableModel.ts'
-import type { Story } from '../story/story.ts'
+import type { Scene } from '../story/composition.ts'
+import type { Cue, Story } from '../story/story.ts'
 import type { StoryTime } from '../story/storyTime.ts'
 import type { PreparedEdits } from './director/edits.ts'
 import type { StudioScene } from './director/scene.ts'
@@ -40,6 +42,8 @@ export interface Editor {
   playback: Playback
   frame: Frame
   camera: Camera
+  cut: CutDesk
+  timeline: Timeline
   shots: Shots
   table: Table
   light: LightControls
@@ -53,6 +57,7 @@ export interface Editor {
   photo: PhotoToSand
   director: Director
   exporter: Exporter
+  library: Library
   // Show the current state on every control.
   refresh(): void
 }
@@ -111,6 +116,10 @@ export interface History {
   remember(changes?: Values): void
   // A demo plays from the start. Any other action shows the drawing in place.
   replace(next: Edit, action?: 'edit' | 'demo'): void
+  undo(): void
+  redo(): void
+  // The drawing that undo or redo would bring back.
+  next(to: 'undo' | 'redo'): Edit | undefined
   refresh(): void
 }
 
@@ -168,8 +177,21 @@ export interface Camera {
   fallBack(): boolean
 }
 
+// The tracks of a Story film.
+export interface Timeline {
+  // Show these shots, or the plain bar without any.
+  show(shots?: Cue[]): void
+  refresh(): void
+  // Start at the opening scene once the next film is drawn.
+  open(): void
+  // Act on a key. False when it is not one of the timeline's.
+  press(key: string): boolean
+}
+
 export interface Shots {
   show(): void
+  // Bring the controls of the current shot forward, at one of Mica's beats.
+  open(beat?: number): void
 }
 
 export interface Table {
@@ -226,7 +248,10 @@ export interface Pen {
 
 export interface Scenes {
   // Open a drawing made of scenes as a film of its own.
-  film(strokes: Stroke[], plans?: Answer['shots'][], story?: Story): void
+  // timed has the holds its story was cut for, when they differ from now.
+  film(strokes: Stroke[], plans?: Answer['shots'][], story?: Story, timed?: number[]): void
+  // Rename a finished scene or change how long it holds.
+  edit(scene: Scene): void
   show(): void
   refresh(): void
 }
@@ -309,6 +334,12 @@ export interface Director {
   direct(answer: Pick<Answer, 'shots'>): boolean
   generate(): Promise<void>
   refresh(): void
+}
+
+// The library of compositions, shared with the storyboard.
+export interface Library {
+  // Save the cut of an open library film after an edit.
+  changed(): void
 }
 
 export interface Exporter {

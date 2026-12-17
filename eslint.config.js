@@ -5,7 +5,7 @@ import ts from 'typescript-eslint'
 // each one is for.
 const folders = [
   'engine', 'audio', 'sand', 'tools', 'robot', 'drawing', 'photo', 'story', 'camera',
-  'soundtrack', 'stage', 'replay', 'export', 'ui', 'ai', 'review', 'storyboard', 'app',
+  'soundtrack', 'stage', 'replay', 'export', 'ui', 'ai', 'review', 'cut', 'storyboard', 'app',
 ]
 // The engine, the signal processing and the shared controls stand alone.
 const standalone = ['engine', 'audio', 'ui']
@@ -36,7 +36,7 @@ export default ts.config(...ts.configs.recommended, {
   files: ['server/**/*.ts'],
   rules: {
     'no-restricted-imports': ['error', restrict(
-      ['stage', 'replay', 'export', 'ui', 'review', 'storyboard', 'app'], 'The server must not depend on the page.',
+      ['stage', 'replay', 'export', 'ui', 'review', 'cut', 'storyboard', 'app'], 'The server must not depend on the page.',
     )],
   },
 })

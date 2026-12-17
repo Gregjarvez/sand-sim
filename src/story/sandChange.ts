@@ -1,3 +1,4 @@
+import { contactMap, type Contacts } from './cut.ts'
 import { recognition } from './recognition.ts'
 import type { Subject } from './story.ts'
 import { supplyForFilm } from '../tools/deposition.ts'
@@ -61,6 +62,38 @@ export function sandChange(samples: Contact[], { duration, firstContact }: Clock
 }
 
 export type SandChange = ReturnType<typeof sandChange>
+
+// The same marks on a new clock, after a hold or a title changed. The sand
+// moves as it did, so shift what was seen instead of moving it all again.
+export function retimeScan(scan: SandChange, before: Contacts, after: Contacts): SandChange {
+  const back = contactMap(after, before, { pause: 'start' }), forth = contactMap(before, after, { pause: 'start' })
+  const frames = Math.ceil(after.duration * 20), dt = after.duration / frames, last = scan.amount.length - 1
+  function shift(values: number[]) {
+    const sums = [0]
+    for (const value of values) sums.push(sums[sums.length - 1] + value)
+    const until = (frame: number) => {
+      if (frame < 0) return 0
+      const at = Math.min(last, back(frame / frames) * last), i = Math.floor(at)
+      return sums[i + 1] + (at - i) * (sums[i + 2] ?? sums[i + 1]) - (at - i) * sums[i + 1]
+    }
+    return Array.from({ length: frames + 1 }, (_, frame) => Math.max(0, Math.round(until(frame) - until(frame - 1))))
+  }
+  return {
+    dt, amount: shift(scan.amount), fresh: shift(scan.fresh), cleared: shift(scan.cleared),
+    reveals: scan.reveals.map(r => ({
+      ...r, first: forth(r.first), outline: forth(r.outline), until: forth(r.until),
+      ...(r.detail === undefined ? {} : { detail: forth(r.detail) }),
+    })),
+  }
+}
+
+// Labels and holds do not touch the sand.
+const labels = new Set(['scene', 'hold', 'brief', 'composition', 'board', 'sceneSubject'])
+export const sameMarks = (a: Stroke[], b: Stroke[]) => a.length === b.length && a.every((stroke, i) => {
+  const other = b[i]
+  return stroke === other || stroke.points === other.points && [...new Set([...Object.keys(stroke), ...Object.keys(other)])]
+    .every(key => labels.has(key) || stroke[key as keyof Stroke] === other[key as keyof Stroke])
+})
 
 // Reopening a long storyboard should not have to move millions of grains
 // before the first frame. Save light changes and recognition times only.

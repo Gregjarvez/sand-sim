@@ -34,6 +34,8 @@ import { soundMixer } from './sound/mixer.ts'
 import { drawingArm } from './stage/arm.ts'
 import { showLamp, tableLight } from './stage/light.ts'
 import { tableObjects } from './stage/table.ts'
+import { filmCut } from './timeline/cut.ts'
+import { filmTimeline } from './timeline/timeline.ts'
 
 // 1. The page, and the settings this browser last used.
 mountPage()
@@ -70,6 +72,8 @@ editor.controls = filmControls(editor)
 editor.playback = filmPlayback(editor)
 editor.sound = soundMixer(editor)
 editor.workspace = workspace(editor)
+editor.cut = filmCut(editor)
+editor.timeline = filmTimeline(editor)
 editor.shots = shotList(editor)
 editor.scenes = filmScenes(editor)
 editor.arm = drawingArm(editor)
@@ -85,7 +89,7 @@ editor.photos = photoBrowser(editor)
 editor.director = aiDirector(editor)
 editor.exporter = filmExporter(editor)
 const examples = exampleDrawings(editor)
-compositions(editor)
+editor.library = compositions(editor)
 keyboardShortcuts(editor)
 dialogs(editor)
 

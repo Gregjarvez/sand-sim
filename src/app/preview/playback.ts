@@ -55,6 +55,8 @@ export function filmPlayback(
     if (drawing.story.markers) updateTiming()
     const prior = position
     position = Math.max(0, Math.min(1, at))
+    // A passage cut out of the film is shown only while working on the sand.
+    if (timing && !(editing && editor.guide.image) && !pen.inking && !arm.inspecting) position = timing.shown(position)
     if (clock !== undefined) playhead = Math.min(runtime(), Math.max(0, clock))
     else if (position !== prior || !timing?.holds) playhead = screenTime(position)
     art.draw(position, editing ? editor.guide.image : undefined, input('opacity').valueAsNumber / 100, elapsed, {
@@ -82,11 +84,13 @@ export function filmPlayback(
     if (editor.exporter.open) editor.exporter.summarize()
   }
 
+  // The film ends early when its last shot is cut out.
+  const finished = () => position >= (timing?.finish ?? 1)
   function stop() {
     editor.sound.stop()
     cancelAnimationFrame(frame)
     frame = 0
-    playLabel(position === 1 && !isEmpty() ? 'Replay' : 'Play')
+    playLabel(finished() && !isEmpty() ? 'Replay' : 'Play')
   }
 
   function play() {
@@ -97,7 +101,7 @@ export function filmPlayback(
     }
     if (pen.inking) pen.leave()
     editor.arm.resetLift()
-    if (position === 1) draw(0)
+    if (finished()) draw(0)
     sound.sync(playhead)
     function tick(now: number) {
       const clock = sound.time(now)
@@ -105,7 +109,7 @@ export function filmPlayback(
         draw(0, false, undefined, 0)
         sound.sync(0)
       } else draw(timing?.sourceAt(Math.max(0, clock)) ?? Math.max(0, clock / duration()), false, undefined, clock)
-      if (position === 1) stop()
+      if (finished()) stop()
       else frame = requestAnimationFrame(tick)
     }
     playLabel('Pause')

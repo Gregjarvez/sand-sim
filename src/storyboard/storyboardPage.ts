@@ -2,26 +2,31 @@ import { sceneLimit } from '../ai/storyboard.ts'
 import { pictureModel } from '../ai/pictureModels.ts'
 import { paintThumb } from '../drawing/thumbs.ts'
 import type { Stroke } from '../sand/sand.ts'
-import { labelFilm, scenes as filmScenes } from '../story/composition.ts'
+import { labelFilm, scenes as filmScenes, withHolds } from '../story/composition.ts'
 import { blank, defaultSceneLength, insertScene, newId, newScene, placeNote, sceneLengths, tidy } from './board.ts'
 import { boardCanvas } from './boardCanvas.ts'
-import type { BoardEditor, OpenBoard } from './boardEditor.ts'
+import type { BoardEditor, FilmStage, OpenBoard } from './boardEditor.ts'
 import { boardFilm } from './boardFilm.ts'
 import { boardJob } from './boardJob.ts'
 import { boardRecord } from './boardRecord.ts'
-import { adoptDraft, readBoard, readFilm, saveBoard, saveFilm, type Card, type Film } from './compositions.ts'
+import { adoptDraft, readBoard, readFilm, saveBoard, saveFilm, type Card, type Cut, type Film } from './compositions.ts'
 import { boardConversation } from './conversation.ts'
 import { get, input, select, textarea } from './elements.ts'
 import { compositionLibrary, homeStatus } from './library.ts'
 import { poster } from './pictures.ts'
 import { sceneInspector } from './sceneInspector.ts'
 import { scenePictures } from './scenePictures.ts'
+import { sceneSheet } from './sceneSheet.ts'
 import './board.css'
+import './sheet.css'
 
 type Lightbox = {
   // Put a film on the table, as one undoable edit.
   draw: (film: Film) => void
   opening: () => void
+  // Wait for edits to a cut that are being saved.
+  settled: () => Promise<unknown>
+  stage: FilmStage
 }
 const route = '#storyboard'
 
@@ -46,6 +51,7 @@ export function storyboard(lightbox: Lightbox) {
   editor.canvas = boardCanvas(canvasHost())
   editor.pictures = scenePictures(editor)
   editor.inspector = sceneInspector(editor)
+  editor.sheet = sceneSheet(lightbox.stage)
   const { canvas, record, conversation, pictures } = editor
 
   function say(text: string) {
@@ -62,6 +68,7 @@ export function storyboard(lightbox: Lightbox) {
     editor.film.showNext()
     editor.inspector.show()
     conversation.showAbout()
+    if (!editor.sheet.shown) get('board-mode').hidden = !open.film
   }
 
   // What the canvas asks of the rest of the page.
@@ -147,6 +154,7 @@ export function storyboard(lightbox: Lightbox) {
 
   // Opening and closing.
   function close() {
+    editor.sheet.close()
     record.close()
     editor.job.cancel()
     conversation.cancel()
@@ -157,14 +165,19 @@ export function storyboard(lightbox: Lightbox) {
     canvas.clear()
     say('')
   }
-  function page(view: 'home' | 'board') {
-    const home = view === 'home'
+  function page(view: 'home' | 'board' | 'cut') {
+    const home = view === 'home', cut = view === 'cut'
     get('board-home').hidden = !home
-    get('board-view').hidden = home
-    for (const name of ['title', 'saved', 'history', 'images', 'next'] as const) get('board-' + name).hidden = home
+    get('board-view').hidden = view !== 'board'
+    for (const name of ['title', 'saved'] as const) get('board-' + name).hidden = home
+    for (const name of ['history', 'images', 'next'] as const) get('board-' + name).hidden = view !== 'board'
+    get('board-mode').hidden = home || !open.film
+    get('mode-board').setAttribute('aria-pressed', String(!cut))
+    get('mode-cut').setAttribute('aria-pressed', String(cut))
+    get('cut-history').hidden = get('cut-open').hidden = !cut
     dialog.querySelector<HTMLElement>('.crumb')!.hidden = home
     get('board-home-link').toggleAttribute('aria-current', home)
-    if (home) get('board-open-film').hidden = get('board-cost').hidden = true
+    if (view !== 'board') get('board-open-film').hidden = get('board-cost').hidden = true
   }
   function enter() {
     if (dialog.open) return
@@ -179,11 +192,12 @@ export function storyboard(lightbox: Lightbox) {
     await record.flush()
     await library.show()
   }
-  async function openBoard(key: string) {
+  async function openBoard(key: string, cut = false) {
     close()
     const turn = ++loading
     enter()
     await record.flush()
+    await lightbox.settled()
     const [saved, drawn] = await Promise.all([readBoard(key), readFilm(key)]).catch(() => [])
     if (turn !== loading) return
     if (!saved) return go()
@@ -201,7 +215,37 @@ export function storyboard(lightbox: Lightbox) {
     render()
     conversation.show()
     canvas.fit()
+    if (cut) await showCut()
   }
+  // The drawn film can be cut here, on the same edits as in the Lightbox.
+  async function showCut() {
+    if (!open.film || editor.sheet.shown) return
+    const turn = loading
+    // A long film takes a few seconds to set up on the table.
+    say('Opening the film…')
+    await new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve)))
+    const film = editor.film.named()
+    if (turn !== loading || !film || editor.sheet.shown) return
+    say('')
+    page('cut')
+    if (!editor.sheet.open(film)) {
+      page('board')
+      render()
+      return say('Cutting a film needs WebGL 2.')
+    }
+    history.replaceState(null, '', route + '/' + open.id + '/cut')
+  }
+  function showBoard() {
+    if (!open.id || !editor.sheet.shown) return
+    editor.sheet.close()
+    page('board')
+    render()
+    canvas.fit()
+    history.replaceState(null, '', route + '/' + open.id)
+  }
+  get('mode-cut').onclick = () => void showCut()
+  get('mode-board').onclick = showBoard
+  get('cut-open').onclick = leave
   // A new board is saved from the start, so it is already in the library.
   async function start(name = 'Untitled film') {
     const key = crypto.randomUUID()
@@ -225,9 +269,9 @@ export function storyboard(lightbox: Lightbox) {
       if (dialog.open) leave()
       return
     }
-    const key = location.hash.slice(route.length + 1)
-    if (key && key === open.id) return
-    void (key ? openBoard(key) : openHome())
+    const [key, view] = location.hash.slice(route.length + 1).split('/')
+    if (key && key === open.id) return view === 'cut' ? void showCut() : showBoard()
+    void (key ? openBoard(key, view === 'cut') : openHome())
   }
   window.addEventListener('hashchange', follow)
   window.addEventListener('popstate', follow)
@@ -247,6 +291,14 @@ export function storyboard(lightbox: Lightbox) {
     const field = event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLSelectElement ||
       event.target instanceof HTMLInputElement && event.target.type !== 'checkbox'
     if (field) return
+    if (editor.sheet.shown) {
+      // Escape closes what is open in the sheet first, then the sheet.
+      if (event.key === 'Escape') {
+        if (!editor.sheet.back()) showBoard()
+      } else if (!editor.sheet.press(event)) return
+      event.preventDefault()
+      return
+    }
     if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'z') {
       event.preventDefault()
       get(event.shiftKey ? 'board-redo' : 'board-undo').click()
@@ -256,6 +308,8 @@ export function storyboard(lightbox: Lightbox) {
       if (event.key === '-') get('board-zoom-out').click()
     }
   })
+  // Chrome closes a dialog by itself when Escape comes twice in a row.
+  dialog.addEventListener('close', () => { if (location.hash.startsWith(route)) leave() })
   new ResizeObserver(() => canvas.zoom(canvas.scale())).observe(get('board-canvas'))
 
   async function draw(card: Card) {
@@ -297,6 +351,17 @@ export function storyboard(lightbox: Lightbox) {
   })
   return {
     open: (key?: string) => go(key),
+    // An edit to the cut is in the library. The open board follows its holds.
+    cutSaved(id: string, { story, holds }: Cut) {
+      const { film, board } = open
+      if (id !== open.id || !film) return
+      const before = film.holds
+      open.film = { ...film, strokes: withHolds(film.strokes, holds), story, holds, timed: holds }
+      if (!editor.film.isCurrent() || holds.length !== board.scenes.length) return
+      const moved = board.scenes.filter((scene, i) => (scene.hold ?? before?.[i] ?? 3) !== holds[i])
+      for (const scene of moved) scene.hold = holds[board.scenes.indexOf(scene)]
+      if (moved.length) record.changed()
+    },
     keep,
     async drawStrokes(marks: Stroke[], name: string, image?: HTMLCanvasElement) {
       const film = await keep(marks, name, undefined, image).catch(() => ({ strokes: marks }))

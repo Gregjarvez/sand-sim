@@ -11,7 +11,7 @@
 | [robot](../src/robot) | How the machine moves: the joints of the pivot arm, the rail bridge, Mica's glances and acting. No geometry. |
 | [drawing](../src/drawing) | Recipes for patterns, the example drawings and their thumbnails. |
 | [photo](../src/photo) | A photo read as tone, contours and subject, and planned as hand work. Runs in a worker. |
-| [story](../src/story) | The film as beats and shots on one clock. |
+| [story](../src/story) | The film as beats and shots on one clock. `cut.ts` has every edit of the cut as a pure function. |
 | [camera](../src/camera) | Views, automatic cameras, and the formats and qualities of a film. |
 | [soundtrack](../src/soundtrack) | The sounds of one film, from its contacts and its camera. Runs in a worker. |
 | [stage](../src/stage) | The table in three.js: light, rooms, machine, props, and the flat fallback. |
@@ -20,10 +20,11 @@
 | [ui](../src/ui) | Icons, small diagrams, menus shown as buttons or swatches, and the menus that pick an AI model. Imports nothing from the other folders. |
 | [ai](../src/ai) | Contracts with the language models, shared with `server`, and the calls to them. |
 | [review](../src/review) | The review timeline of a finished film. |
-| [storyboard](../src/storyboard) | The page where a film is planned as pictures before it is drawn. |
+| [cut](../src/cut) | Editing the cut of a drawn film: the one way to change it, and the pictures of its shots. The timeline and the storyboard share it. |
+| [storyboard](../src/storyboard) | The page where a film is planned as pictures before it is drawn, and cut scene by scene afterwards. |
 | [app](../src/app) | The editor. Nothing imports from it. |
 
-`server` holds the local routes that Vite serves: `/api/studio` runs the AI tools, `/api/sources` finds photos and `/api/compositions` keeps storyboards in `~/.sand-studio/compositions`. It may use contracts from `src`, never the page.
+`server` holds the local routes that Vite serves: `/api/studio` runs the AI tools, `/api/sources` finds photos and `/api/compositions` keeps storyboards in `~/.sand-studio/compositions`. The cut of a drawn film is `cut.json` beside it, and drawing the film again removes it. It may use contracts from `src`, never the page.
 
 There is one exception to the order. `sand/grains.ts` imports the types of a contact, a tool and a landing from `tools`.
 
@@ -36,7 +37,8 @@ Each folder in `app` is one part of the screen or one job. A feature keeps its m
 | Folder | What it holds |
 | --- | --- |
 | `shell` | The bar, tabs, folds, dialogs, shortcuts and messages. `tokens.css` has the colours, `controls.css` the shared controls. |
-| `preview` | The film on its stage and the transport below it. |
+| `preview` | The film on its stage, and playback. |
+| `timeline` | The transport and the tracks below the film, and the film as lent to the storyboard. |
 | `draw`, `photo`, `stage`, `camera`, `sound` | One Inspector tab each. |
 | `director` | The AI Director: what it sees, what it may change and its reviews. |
 | `export` | The export dialog, stills and saved renders. |
@@ -64,6 +66,7 @@ The storyboard follows the same pattern with [boardEditor.ts](../src/storyboard/
 | An example drawing | `drawing/examples`, then its card in `app/draw/examples.ts`. |
 | A prop or a room | `stage`. |
 | A camera | `camera`. |
+| An edit of the cut | `story/cut.ts` for what it does, `cut/desk.ts` to make it undoable, then a control in `app/timeline`, `storyboard/sceneSheet.ts` or both. |
 | A prompt or an answer from a model | `ai` for the contract, `server` for the call. |
 
 Put code in the first folder that has everything it needs. If two folders need the same thing, it belongs in the earlier one. There are no `utils` or index files: name a module for what it does and import it directly.

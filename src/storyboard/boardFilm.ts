@@ -58,7 +58,7 @@ export function boardFilm(
         : step === 'open' ? 'Open film' : open.film ? 'Draw again' : 'Draw in sand')
     button.title = step === 'create' ? name + ' on your paid fal.ai account'
       : step === 'open' ? 'Open in Lightbox'
-        : ready ? 'Draw and save the film' + (jev ? '. Jev sends each sand preview to TypeSafe, which may use credits.' : '') : 'Needs two scenes with images'
+        : ready ? (open.film?.timed ? 'Draw it again. Your edits to the cut start over' : 'Draw and save the film') + (jev ? '. Jev sends each sand preview to TypeSafe, which may use credits.' : '') : 'Needs two scenes with images'
     // What leaves this computer, beside the button that sends it.
     const cost = get('board-cost')
     cost.hidden = step !== 'create'
@@ -125,12 +125,16 @@ export function boardFilm(
     if (version === editor.record.revision && !editor.conversation.busy) openFilm()
     else say('Film drawn and saved.')
   }
-  function openFilm() {
+  function named() {
     const { film, id, board } = open
     if (!film || !id) return
     const { holds } = film
     const parts = isCurrent() ? board.scenes.map((s, i) => ({ prompt: s.prompt, title: s.title || 'Scene ' + (i + 1), hold: s.hold ?? holds?.[i] ?? 3 })) : []
-    show({ ...film, strokes: labelFilm(film.strokes, id, board.title, parts) })
+    return { ...film, strokes: labelFilm(film.strokes, id, board.title, parts) }
+  }
+  function openFilm() {
+    const film = named()
+    if (film) show(film)
   }
   get('board-next').onclick = () => {
     const step = get('board-next').dataset.step
@@ -140,5 +144,5 @@ export function boardFilm(
   get('board-open-film').onclick = openFilm
   method.onchange = artist.onchange = pace.onchange = () => editor.record.changed()
 
-  return { isCurrent, showNext, reset() { directions = new Map() } }
+  return { isCurrent, named, showNext, reset() { directions = new Map() } }
 }

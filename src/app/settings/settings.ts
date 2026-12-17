@@ -46,6 +46,7 @@ export function restoreSettings(tabs: Tabs): Choices {
     for (const id of ['clearance', 'feed', 'vibration', 'light-hue', 'light-tint', 'light-brightness'])
       if (Number.isFinite(saved[id])) input(id).valueAsNumber = saved[id]
     if (typeof saved.loop === 'boolean') toggle('loop', saved.loop)
+    if (typeof saved.tracks === 'boolean') toggle('tracks', saved.tracks)
     if (typeof saved.guides === 'boolean') toggle('guides', saved.guides)
     // Look and Machine became Stage, and Compose the storyboard page.
     const savedTab = saved.tab === 'look' || saved.tab === 'machine' ? 'stage' : saved.tab
@@ -144,6 +145,7 @@ export function filmSettings(
             elbow: choices.elbow,
             clearance: input('clearance').valueAsNumber,
             loop: pressed('loop'),
+            tracks: pressed('tracks'),
             light: pressed('theme'),
             move: select('move').value,
             guides: pressed('guides'),

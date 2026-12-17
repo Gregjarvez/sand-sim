@@ -57,11 +57,12 @@ export async function restoreDrawing(drawing: Drawing, replay: (strokes: Stroke[
 // A film of several detailed pictures is larger than localStorage allows.
 // It is kept in IndexedDB instead, with a pointer in its usual place. The
 // pointer is written last, so a reload always finds one whole drawing.
-export function drawingStore(editor: Pick<Editor, 'art' | 'drawing' | 'refresh'>): DrawingStore {
+export function drawingStore(editor: Pick<Editor, 'art' | 'drawing' | 'library' | 'refresh'>): DrawingStore {
   let saves = 0
   return {
     save() {
       editor.refresh()
+      editor.library.changed()
       const turn = ++saves
       const { strokes, recipe, bare, study, story } = editor.drawing
       const edit = story.markers || story.attention || story.variation || story.subject ? story : undefined

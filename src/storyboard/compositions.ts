@@ -1,5 +1,6 @@
 import type { Stroke } from '../sand/sand.ts'
-import type { Story } from '../story/story.ts'
+import { filmPrint, withHolds } from '../story/composition.ts'
+import { readStory, type Story } from '../story/story.ts'
 import { decode, pictureName, storable } from './pictures.ts'
 import { pictureModel } from '../ai/pictureModels.ts'
 import { insertScene, newScene, type Board, type Message, type Scene } from './board.ts'
@@ -26,6 +27,8 @@ export type Film = {
   // The edited camera track, for a film saved from the studio.
   story?: Story
   holds?: number[]
+  // The holds the edited camera track was timed for.
+  timed?: number[]
   // What the board looked like when it was drawn, and each scene's sand.
   key?: string
   sand?: Record<string, { image: string; note: string }>
@@ -91,7 +94,15 @@ export async function readBoard(id: string): Promise<Document | undefined> {
   return { ...doc, scenes }
 }
 
-export const readFilm = (id: string): Promise<Film | undefined> => call('/' + id + '/film')
+// The cut is small and saved on its own as it is edited.
+export type Cut = { print: string; story: Story; holds: number[] }
+export const saveCut = (id: string, cut: Cut) => call('/' + id + '/cut', 'PUT', JSON.stringify(cut))
+export async function readFilm(id: string): Promise<Film | undefined> {
+  const [film, cut]: [Film | undefined, Partial<Cut> | undefined] =
+    await Promise.all([call('/' + id + '/film'), call('/' + id + '/cut')])
+  return film && cut?.holds && cut.print === filmPrint(film.strokes)
+    ? { ...film, strokes: withHolds(film.strokes, cut.holds), story: readStory(cut.story), holds: cut.holds, timed: cut.holds } : film
+}
 export const saveFilm = (id: string, film: Film, card: Partial<Card>) =>
   write(id, 'film', film, { ...card, drawn: Date.now() })
 
