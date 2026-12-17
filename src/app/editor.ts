@@ -126,6 +126,9 @@ export interface History {
 export interface DrawingStore {
   // Keep the open drawing in this browser.
   save(): void
+  // Keep what its sand looks like over time, so it opens at once next time.
+  // Waits for a pause in the edits unless told otherwise.
+  keepMeasurements(wait?: number): void
 }
 
 export interface Tabs {

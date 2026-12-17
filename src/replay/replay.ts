@@ -1,5 +1,6 @@
 import { revealCamera } from '../camera/revealCamera.ts'
 import { readScan, retimeScan, sameMarks, sandChange, scanKey, type SandChange } from '../story/sandChange.ts'
+import { scanAside } from '../story/scanAside.ts'
 import { storyRhythm, type Rhythm } from '../story/rhythm.ts'
 import { sceneTimes } from '../story/composition.ts'
 import { fullBowls } from '../tools/reservoir.ts'
@@ -69,7 +70,7 @@ export type FilmSettings = {
   glow?: GlowSettings
 }
 
-// Cache the measurements alongside their strokes in either storage backend.
+// What the sand of a film looked like over time, kept between visits.
 // Bump the version if the grain scan or the scheduling rules change.
 export type Rehearsal = { key: string; changes: SandChange }
 type Preview = { rhythm?: Rhythm; acting?: Acting; inspect?: boolean; lift?: number; drawing?: boolean; fixed?: View }
@@ -97,6 +98,10 @@ export async function replay(
   let arm = pivotPath(motion.samples, film)
   let axes = bridgeAxes(film.pose)
   let changes: SandChange | undefined
+  // A long film is reopened before its sand is measured. Until then the
+  // Story camera runs without the pace and the reveals it takes from it.
+  let reopened: (() => void) | undefined
+  let giveUp: (() => void) | undefined
   let rhythm: Rhythm | undefined
   let take: ReturnType<typeof framing> | undefined
   let pivot: Pivot | undefined
@@ -243,15 +248,37 @@ export async function replay(
     const drives = usesPivot(settings) ? armAxes(arm.pose) : bridgeAxes(film.pose)
     const first = film.firstContact
     axes = tools?.tank.rotations.length ? t => [...drives(t), tools.tank.angleAt(t - first)] : drives
-    changes = undefined
+    reopened = undefined
+    forget()
     rhythm = undefined
     take = undefined
+  }
+  function forget() {
+    changes = undefined
+    giveUp?.()
+    giveUp = undefined
+  }
+  function measure() {
+    const { duration, firstContact, lead } = film
+    const request: Parameters<typeof sandChange> = [motion.samples, { duration, firstContact, lead }, bare,
+      scenes.map(({ until, subject }) => ({ until, subject })), settings.story?.subject]
+    if (!reopened) {
+      changes = sandChange(...request)
+      return
+    }
+    giveUp ??= scanAside(request, (measured) => {
+      const ready = reopened
+      changes = measured
+      // Without a worker, the next frame measures the sand itself.
+      reopened = giveUp = rhythm = take = undefined
+      ready?.()
+    })
   }
   function rehearsalKey() {
     return JSON.stringify([2, bare, scanKey(strokes, motion.samples, film),
       settings.head, settings.material, settings.cue, settings.glow?.source, settings.story?.subject])
   }
-  function reset(next: Stroke[], edit: Edit = 'replace', emptyGlass = bare, rehearsal?: Rehearsal) {
+  function reset(next: Stroke[], edit: Edit = 'replace', emptyGlass = bare) {
     // A new hold or title keeps the marks, so it keeps what they look like.
     const clock = () => ({ duration: film.duration, firstContact: film.firstContact, samples: motion.samples })
     const subjects = () => JSON.stringify(scenes.map(s => s.subject ?? null))
@@ -261,7 +288,16 @@ export async function replay(
     strokes = next
     plan(edit)
     if (known && known.subjects === subjects()) changes = retimeScan(known.changes, known.clock, clock())
-    if (bare && rehearsal?.key === rehearsalKey()) changes = readScan(rehearsal.changes, film.duration)
+  }
+  // Open the film of an earlier visit. If a long film has no fitting
+  // rehearsal, it opens first and measured is called once it has one.
+  function reopen(next: Stroke[], emptyGlass: boolean, kept: Rehearsal[], measured: () => void) {
+    reset(next, 'replace', emptyGlass)
+    const key = kept.length && rehearsalKey()
+    const known = kept.find(r => r.key === key)
+    if (known) changes = readScan(known.changes, film.duration)
+    // A short one is measured in a moment, so its first frame can be final.
+    if (!changes && film.duration > 60) reopened = measured
   }
   function configure(next: FilmSettings) {
     const old = settings
@@ -284,7 +320,7 @@ export async function replay(
       plan()
     else if (next.orientation !== old.orientation || next.axis !== old.axis || next.tracking !== old.tracking ||
       next.move !== old.move || next.storySpeed !== old.storySpeed || next.story !== old.story) {
-      if (next.story?.subject !== old.story?.subject) changes = undefined
+      if (next.story?.subject !== old.story?.subject) forget()
       if (next.story !== old.story && lighting) lighting = lightPlan(film.glow)
       rhythm = undefined
       take = undefined
@@ -318,10 +354,9 @@ export async function replay(
       )
       if (settings.tracking === 'story' && take.shots?.some(s => s.adaptive)) {
         // Camera edits reuse the rehearsal. Export can reuse the complete performance.
-        rhythm = preview.rhythm ?? storyRhythm(
-          changes ??= sandChange(motion.samples, film, bare, scenes, settings.story?.subject), arm, film, take.shots,
-        )
-        if (move === 'still') take = revealCamera(take, arm, film, rhythm, settings.orientation, settings.axis)
+        if (!preview.rhythm && !changes) measure()
+        rhythm = preview.rhythm ?? (changes && storyRhythm(changes, arm, film, take.shots))
+        if (rhythm && move === 'still') take = revealCamera(take, arm, film, rhythm, settings.orientation, settings.axis)
       }
     }
     if (film.toolPlan && (preview.inspect || settings.tracking === 'film')) {
@@ -556,6 +591,10 @@ export async function replay(
   }
   return {
     reset,
+    reopen,
+    // The sand of a reopened film is still being measured, so its length on
+    // screen is not final.
+    get measuring() { return !!giveUp },
     get exchanges() {
       return film.toolPlan?.exchanges ?? []
     },
@@ -564,7 +603,7 @@ export async function replay(
       return pivot
     },
     rehearsalFor(saved: Stroke[]): Rehearsal | undefined {
-      if (bare && saved === strokes && changes && film.duration > 60) return { key: rehearsalKey(), changes }
+      if (saved === strokes && changes) return { key: rehearsalKey(), changes }
     },
     get rhythm() {
       return rhythm
@@ -593,6 +632,7 @@ export async function replay(
     draw,
     configure,
     dispose() {
+      giveUp?.()
       stage?.dispose()
       // The stream removes its grains from the set before it goes.
       falling?.dispose()

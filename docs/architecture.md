@@ -11,7 +11,7 @@
 | [robot](../src/robot) | How the machine moves: the joints of the pivot arm, the rail bridge, Mica's glances and acting. No geometry. |
 | [drawing](../src/drawing) | Recipes for patterns, the example drawings and their thumbnails. |
 | [photo](../src/photo) | A photo read as tone, contours and subject, and planned as hand work. Runs in a worker. |
-| [story](../src/story) | The film as beats and shots on one clock. `cut.ts` has every edit of the cut as a pure function. |
+| [story](../src/story) | The film as beats and shots on one clock. The sand of a long film is measured in a worker when it is reopened. `cut.ts` has every edit of the cut as a pure function. |
 | [camera](../src/camera) | Views, automatic cameras, and the formats and qualities of a film. |
 | [soundtrack](../src/soundtrack) | The sounds of one film, from its contacts and its camera. Runs in a worker. |
 | [stage](../src/stage) | The table in three.js: light, rooms, machine, props, and the flat fallback. |

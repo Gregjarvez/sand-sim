@@ -14,7 +14,7 @@ export function filmCut(
     () => drawing.strokes.length || art.lead
       ? { strokes: drawing.strokes, bare: drawing.bare, settings: settings.read(), rhythm: art.rhythm, duration: art.duration }
       : undefined,
-    () => editor.playback.playing || editor.pen.pointer !== undefined || editor.photo.job.running || mainArea().inert,
+    () => editor.playback.playing || editor.pen.pointer !== undefined || editor.photo.job.running || mainArea().inert || art.measuring,
     () => desk.tell('pictures'),
   )
   function commit(markers: Marker[] | undefined, at: number, variation = drawing.story.variation) {

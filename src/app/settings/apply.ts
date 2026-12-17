@@ -46,4 +46,5 @@ export function applySetting(
     sound.prime()
   } else if (restartSound || previousTiming !== playback.timing || previousCamera !== art.soundCamera?.take) sound.sync(playback.playhead)
   settings.save()
+  editor.store.keepMeasurements()
 }
