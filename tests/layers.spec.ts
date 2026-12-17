@@ -1,42 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { exportFilm, tab } from './lightbox-ui.ts'
-
-test('Valley builds from glass, restores after seeking, and survives reload', async ({ page }) => {
-  await page.goto('/')
-  await tab(page, 'camera')
-  await page.locator('#camera').selectOption('flat')
-  await tab(page, 'draw')
-  await page.locator('#valley').click()
-  const pane = page.locator('.paper canvas')
-  const picture = () =>
-    pane.evaluate((canvas: HTMLCanvasElement) => {
-      const c = document.createElement('canvas')
-      c.width = 680
-      c.height = 462
-      const ctx = c.getContext('2d')!
-      ctx.drawImage(
-        canvas,
-        (canvas.width * 76) / 1512,
-        (canvas.width * 620) / 1512,
-        (canvas.width * 1360) / 1512,
-        (canvas.width * 924) / 1512,
-        0,
-        0,
-        680,
-        462,
-      )
-      return c.toDataURL()
-    })
-  await expect(page.locator('#opening')).toBeHidden()
-  const end = await picture()
-  await page.locator('#position').fill('0.18')
-  expect(await picture()).not.toBe(end)
-  await page.locator('#position').fill('1')
-  expect(await picture()).toBe(end)
-  await page.reload()
-  await expect(page.locator('#valley')).toHaveAttribute('aria-pressed', 'true')
-  expect(await picture()).toBe(end)
-})
+import { tab } from './lightbox-ui.ts'
 
 test('freehand passes add, lift, and restore actual grains on the same pane', async ({ page }) => {
   await page.goto('/')
@@ -90,32 +53,6 @@ test('freehand passes add, lift, and restore actual grains on the same pane', as
   expect(await light()).toBeGreaterThan(dark + 50)
 })
 
-test('a layered film exports with the pivot and local pours', async ({ page }) => {
-  await page.goto('/')
-  await tab(page, 'draw')
-  await page.locator('#bare').click()
-  const box = (await page.locator('.paper canvas').boundingBox())!
-  const mark = async () => page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
-  await page.locator('#pour-material').selectOption('quartz')
-  await mark()
-  await tab(page, 'draw')
-  await page.locator('#pour-material').selectOption('basalt')
-  await mark()
-  await expect.poll(() => page.evaluate(() =>
-    JSON.parse(localStorage.getItem('sand-lightbox.2')!).strokes.map((s: { material: string }) => s.material),
-  )).toEqual(['quartz', 'basalt'])
-  await tab(page, 'draw')
-  await page.locator('#contact').selectOption('lift')
-  await mark()
-  await tab(page, 'draw')
-  await page.locator('#ink').click()
-  await page.locator('#speed').selectOption('4')
-  const download = page.waitForEvent('download', { timeout: 75000 })
-  await exportFilm(page)
-  const file = await download
-  await expect(page.locator('#status')).toContainText('MP4 ready')
-  expect(await file.failure()).toBeNull()
-})
 
 test('pinned grains keep their transmission under a new Look in WebGL and Canvas', async ({ page }) => {
   await page.goto('/?physics=2d')

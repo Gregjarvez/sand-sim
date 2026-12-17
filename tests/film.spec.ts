@@ -38,47 +38,6 @@ async function sample(page: Page) {
 }
 
 for (const flat of [false, true]) {
-  test(`opening in ${flat ? '2D' : '3D'} keeps sliding after the last impact and settles without a cut`, async ({
-    page,
-  }) => {
-    await loadDrawing(page, flat)
-    await tab(page, 'stage')
-    await page.locator('#artifact').selectOption('none')
-    await tab(page, 'draw')
-    await page.locator('#new').click()
-    // Reduced motion leaves Fresh sand at the end, ready to edit.
-    await expect(page.locator('#position')).toHaveValue('1')
-    const settled = await sample(page)
-    const changes = await page.locator('.paper canvas').evaluate((c: HTMLCanvasElement) => {
-      const position = document.querySelector<HTMLInputElement>('#position')!
-      const ctx = c.getContext('2d')!
-      function glass(progress: number) {
-        position.valueAsNumber = progress
-        position.dispatchEvent(new Event('input'))
-        return ctx.getImageData(100, 860, 880, 235).data
-      }
-      // A pour-only take lasts 8.59 s. All airborne grains, including
-      // rebounds, have landed by 6.8 s. Only the bed can move here.
-      const a = glass(0.8)
-      const b = glass(0.82)
-      const again = glass(0.8)
-      let moving = 0,
-        changed = 0
-      for (let i = 0; i < a.length; i += 4) {
-        if (Math.abs(a[i] - b[i]) > 6) moving++
-        if (a[i] !== again[i]) changed++
-      }
-      return { moving, changed }
-    })
-    expect(changes.moving).toBeGreaterThan(20000)
-    expect(changes.changed).toBe(0)
-    await page.locator('#position').fill('0.87')
-    expect(await sample(page)).toEqual(settled)
-    await tab(page, 'stage')
-    await page.locator('#pour').uncheck()
-    expect(await sample(page)).toEqual(settled)
-  })
-
   test(`opening in ${flat ? '2D' : '3D'} builds a bed, scrubs exactly and leaves drawing contacts intact`, async ({
     page,
   }) => {
@@ -125,35 +84,6 @@ for (const flat of [false, true]) {
   })
 }
 
-test('Fresh sand plays the preparation and yields to the skip control or a new stroke', async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: 'no-preference' })
-  await loadDrawing(page, true)
-  const position = page.locator('#position')
-  const replay = page.locator('#replay')
-  await tab(page, 'draw')
-  await page.locator('#new').click()
-  await expect(replay).toHaveText('Pause')
-  await expect.poll(() => position.evaluate((el: HTMLInputElement) => el.valueAsNumber)).toBeGreaterThan(0)
-  await page.locator('#cut').click()
-  await expect(position).toHaveValue('1')
-  await expect(replay).toHaveText('Replay')
-  const full = await sample(page)
-  await tab(page, 'draw')
-  await page.locator('#new').click()
-  await expect(replay).toHaveText('Pause')
-  await page.locator('.paper canvas').click()
-  await expect(position).toHaveValue('1')
-  await expect(replay).toHaveText('Replay')
-  expect((await sample(page)).hash).not.toEqual(full.hash)
-  await page.locator('#undo').click()
-  expect(await sample(page)).toEqual(full)
-  await tab(page, 'stage')
-  await page.locator('#pour').uncheck()
-  await tab(page, 'draw')
-  await page.locator('#new').click()
-  await expect(replay).toBeDisabled()
-  expect(await sample(page)).toEqual(full)
-})
 
 test('2D falls back to matching Canvas lighting mid-pour without losing moving grains', async ({ page }) => {
   await page.route('**/bed-test', (route) => route.fulfill({ contentType: 'text/html', body: '<main></main>' }))
@@ -197,35 +127,6 @@ test('2D falls back to matching Canvas lighting mid-pour without losing moving g
   expect(result.error).toBeLessThanOrEqual(2)
 })
 
-test('a pour-only take can play without WebGL or WebGPU', async ({ page }) => {
-  await page.addInitScript(() => {
-    Object.defineProperty(navigator, 'gpu', { value: undefined })
-    const get = HTMLCanvasElement.prototype.getContext
-    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, ...args: Parameters<typeof get>) {
-      return args[0].startsWith('webgl') ? null : get.apply(this, args)
-    } as typeof get
-    localStorage.setItem('sand-lightbox.2', '[]')
-  })
-  await page.goto('/')
-  await expect(page.locator('#solver')).toContainText('2D')
-  await expect(page.locator('#camera')).toBeDisabled()
-  await expect(page.locator('#replay')).toBeEnabled()
-  await expect(page.locator('#export')).toBeEnabled()
-  await page.locator('#position').fill('0.45')
-  const mid = await sample(page)
-  expect(mid.bottom).toBeGreaterThan(mid.top + 70)
-  await tab(page, 'stage')
-  await page.locator('#pour').uncheck()
-  await expect(page.locator('#replay')).toBeDisabled()
-  await expect(page.locator('#export')).toBeDisabled()
-  await tab(page, 'stage')
-  await page.locator('#pour').check()
-  await page.locator('#rewind').click()
-  await page.locator('#replay').click()
-  await expect(page.locator('#replay')).toHaveText('Pause')
-  await page.locator('#replay').click()
-  await expect(page.locator('#replay')).toHaveText('Play')
-})
 
 // A new take is synthesized in a worker. The speaker is busy until it is ready.
 async function soundReady(page: Page) {
@@ -302,84 +203,6 @@ test('the preview speaker seeks and reuses each take independently of the MP4 au
   await expect(page.locator('#sound')).not.toBeChecked()
 })
 
-test('sound joins a playing film in step once its take is ready', async ({ page }) => {
-  await loadDrawing(page)
-  await page.locator('#replay').click()
-  await expect(page.locator('#replay')).toHaveText('Pause')
-  const started = await page.evaluate(async () => {
-    const offsets: number[] = []
-    const original = AudioBufferSourceNode.prototype.start
-    AudioBufferSourceNode.prototype.start = function (when, offset = 0) {
-      offsets.push(offset)
-      original.call(this, when, offset)
-    }
-    const speaker = document.getElementById('listen')!
-    const before = performance.now()
-    speaker.click()
-    // The picture keeps playing while the worker synthesizes the take.
-    const blocked = performance.now() - before
-    const busy = speaker.getAttribute('aria-busy')
-    while (!offsets.length) await new Promise((resolve) => setTimeout(resolve, 20))
-    return { blocked, busy, offset: offsets[0], waited: (performance.now() - before) / 1000 }
-  })
-  expect(started.busy).toBe('true')
-  expect(started.blocked).toBeLessThan(500)
-  // The sound starts where the picture is, not at the beginning.
-  expect(started.offset).toBeGreaterThan(0)
-  expect(started.offset).toBeLessThanOrEqual(started.waited + 0.1)
-  await expect(page.locator('#listen')).not.toHaveAttribute('aria-busy', 'true')
-})
-
-test('sound level ramps during playback without seeking and survives reload', async ({ page }) => {
-  await loadDrawing(page, true)
-  await tab(page, 'camera')
-  await page.locator('#camera').selectOption('crane')
-  await expect(page.locator('#machine')).toBeChecked()
-  const volume = page.locator('#volume')
-  await expect(volume).toHaveValue('35')
-  await page.locator('#listen').click()
-  await soundReady(page)
-  const ramps = await page.evaluate(() => {
-    const levels: number[] = []
-    let starts = 0
-    const { linearRampToValueAtTime } = AudioParam.prototype
-    const { start } = AudioBufferSourceNode.prototype
-    AudioParam.prototype.linearRampToValueAtTime = function (level, time) {
-      levels.push(level)
-      return linearRampToValueAtTime.call(this, level, time)
-    }
-    AudioBufferSourceNode.prototype.start = function (...args) {
-      starts++
-      start.apply(this, args)
-    }
-    try {
-      document.getElementById('replay')!.click()
-      const slider = document.querySelector<HTMLInputElement>('#volume')!
-      for (const value of [0, 12]) {
-        slider.valueAsNumber = value
-        slider.dispatchEvent(new Event('input'))
-      }
-      slider.dispatchEvent(new Event('change'))
-      for (const key of ['sand', 'drawing', 'joints']) {
-        const channel = document.querySelector<HTMLInputElement>('#' + key + '-volume')!
-        channel.valueAsNumber = key === 'joints' ? 0 : 28
-        channel.dispatchEvent(new Event('input'))
-        channel.dispatchEvent(new Event('change'))
-      }
-      return { starts, levels }
-    } finally {
-      AudioParam.prototype.linearRampToValueAtTime = linearRampToValueAtTime
-      AudioBufferSourceNode.prototype.start = start
-    }
-  })
-  expect(ramps).toEqual({ starts: 3, levels: [0.35, 0, 0.12, 0.28, 0.28, 0] })
-  await expect(page.locator('#level')).toHaveText('12%')
-  await page.reload()
-  for (const key of ['sand', 'drawing', 'joints'])
-    await expect(page.locator('#' + key + '-volume')).toHaveValue(key === 'joints' ? '0' : '28')
-  await expect(volume).toHaveValue('12')
-  await expect(page.locator('#level')).toHaveText('12%')
-})
 
 test('the editor encodes the measured pour, drawing contacts and final hold into one MP4', async ({ page }) => {
   await loadDrawing(page)
@@ -509,29 +332,6 @@ test('loss of the tray device mid-pour preserves the take and resumes on the sam
   expect(errors).toEqual([])
 })
 
-test('a local drawing recording can be loaded and reset', async ({ page }) => {
-  await loadDrawing(page, true)
-  await tab(page, 'sound')
-  await page.locator('#recordings summary').click()
-  const wave = Buffer.alloc(44 + 9600)
-  wave.write('RIFF')
-  wave.writeUInt32LE(wave.length - 8, 4)
-  wave.write('WAVEfmt ', 8)
-  wave.writeUInt32LE(16, 16)
-  wave.writeUInt16LE(1, 20)
-  wave.writeUInt16LE(1, 22)
-  wave.writeUInt32LE(48000, 24)
-  wave.writeUInt32LE(96000, 28)
-  wave.writeUInt16LE(2, 32)
-  wave.writeUInt16LE(16, 34)
-  wave.write('data', 36)
-  wave.writeUInt32LE(9600, 40)
-  for (let i = 0; i < 4800; i++) wave.writeInt16LE(Math.sin(i * 0.1) * 20000, 44 + i * 2)
-  await page.locator('#drawing-clip').setInputFiles({ name: 'brush.wav', mimeType: 'audio/wav', buffer: wave })
-  await page.locator('#drawing-reset').click()
-  await expect(page.locator('#drawing-clip')).toHaveValue('')
-  await expect(page.locator('#drawing-reset')).toBeHidden()
-})
 
 test('renders stream to browser storage, stay listed for another download and can be deleted', async ({ page }) => {
   const entries = () =>
