@@ -712,14 +712,21 @@ export function pivotArm() {
   }
   const wings: { tool: 'brush' | 'blade'; rail: T.Group; side: number; stage: number }[] = []
   // Rows of bristles leave a narrow ferrule and splay into an oval on the
-  // sand. Unit hairs stand between two points that follow the contact.
+  // sand. A unit hair stands on its tip, with its root one up and one along Y.
+  // It bows outwards on the way down, as hair does under a light load.
   const hair = material('#e5bd8e', 0.04, 0.88)
-  const hairs = { rows: 6, across: 46 }
-  const bristles = new T.InstancedMesh(
-    new T.CylinderGeometry(0.7, 1.15, 1, 6).rotateX(pi / 2).translate(0, 0, 0.5), hair, hairs.rows * hairs.across)
+  const hairs = { rows: 10, across: 54 }
+  const fibre = new T.CylinderGeometry(0.42, 0.62, 1, 5, 6).rotateX(pi / 2).translate(0, 0, 0.5)
+  const bow = fibre.getAttribute('position')
+  for (let i = 0; i < bow.count; i++) bow.setY(i, bow.getY(i) * 0.02 + bow.getZ(i) ** 1.9)
+  fibre.computeVertexNormals()
+  const bristles = new T.InstancedMesh(fibre, hair, hairs.rows * hairs.across)
   bristles.castShadow = bristles.receiveShadow = true
   bristles.frustumCulled = false
-  for (let i = 0; i < bristles.count; i++) bristles.setColorAt(i, new T.Color((i * 7) % 11 % 3 ? '#f9d9b8' : '#ac7650'))
+  // Every hair differs a little in shade, length and place.
+  const vary = (i: number, k: number) => Math.abs(Math.sin(i * 12.9898 + k * 78.233) * 43758.5453) % 1
+  const [pale, dark] = [new T.Color('#f6d3ab'), new T.Color('#b98457')]
+  for (let i = 0; i < bristles.count; i++) bristles.setColorAt(i, pale.clone().lerp(dark, vary(i, 1) ** 2))
   const strand = new T.Matrix4()
   let combed = ''
   // `near` and `far` are the ends of the oval along the ferrule.
@@ -728,15 +735,17 @@ export function pivotArm() {
     if (key === combed) return
     combed = key
     const middle = (near + far) / 2, half = (far - near) / 2
-    const thick = clamp(half / 60, 0.8, 1.9)
+    const thick = clamp(half / 60, 0.8, 1.6)
     for (let i = 0; i < bristles.count; i++) {
       const row = i % hairs.rows, column = Math.floor(i / hairs.rows)
-      const u = (2 * (column + (row % 2 ? 0.75 : 0.25)) / hairs.across - 1) * 0.985
-      const v = (2 * row / (hairs.rows - 1) - 1) * Math.sqrt(1 - u * u)
+      const u = (2 * (column + 0.15 + 0.7 * vary(i, 2)) / hairs.across - 1) * 0.985
+      const v = (2 * row / (hairs.rows - 1) - 1) * Math.sqrt(1 - u * u) * (1 - 0.1 * vary(i, 3))
       const x = middle + half * u, y = depth * v
+      const dx = -x * 0.07, dy = 3.6 * v - y
+      const along = Math.hypot(dx, dy) || 1
       strand.set(
-        thick, 0, -x * 0.07, x,
-        0, thick, Math.sign(v) * 3.6 * Math.abs(v) - y, y,
+        thick * dy / along, dx, 0, x,
+        -thick * dx / along, dy, 0, y,
         0, 0, 15, 0,
         0, 0, 0, 1)
       bristles.setMatrixAt(i, strand)
