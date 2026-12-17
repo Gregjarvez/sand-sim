@@ -29,7 +29,7 @@ export const sequencePanel = `
       </div>
       ${modelPair}
       <button id="artist-generate" class="primary"></button>
-      <p class="note"><span id="artist-sends"></span><span id="artist-jev" hidden> Jev sends each sand preview to TypeSafe, which may use credits.</span></p>
+      <p class="note"><span id="artist-sends"></span><span id="artist-jev" hidden></span></p>
     </fieldset>
     <button class="wide bordered" id="artist-cancel" hidden>Cancel</button>
     <p id="artist-status" role="status" class="note"></p>
@@ -115,7 +115,10 @@ export function sequenceEditor(apply: (marks: Stroke[], title: string, still?: H
   get('clear').append(icon(X))
   relabel(get('generate'), Sparkles, 'Generate')
   choice(style)
-  onProvider(name => { get('sends').textContent = 'Sends your idea and references to ' + name + '.' })
+  onProvider(name => {
+    get('sends').textContent = 'Sends your idea and references to ' + name + '.'
+    get('jev').textContent = ' Jev sends each sand preview to TypeSafe, and flagged ones to ' + name + '. May use credits.'
+  })
   void automaticJev(AbortSignal.timeout(3000)).then(on => { get('jev').hidden = !on })
   let count = 0
   let pending: AbortController | undefined

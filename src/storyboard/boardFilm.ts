@@ -18,7 +18,7 @@ export const filmPanel = `
         <textarea id="board-idea" rows="6" maxlength="2000" placeholder="Story, characters and style for every scene…"></textarea>
         <div class="field"><label for="board-method">Sand engine</label><select id="board-method"><option value="classic">Classic</option><option value="local">Local AI</option><option value="director">AI Director</option></select></div>
         <p class="note" id="board-method-note"></p>
-        <p class="note" id="board-jev" hidden>Jev sends each sand preview and description to TypeSafe, which may use credits.</p>
+        <p class="note" id="board-jev" hidden></p>
         <div class="field"><label for="board-pace">Scene length</label><select id="board-pace">${lengthOptions}</select></div>
         <p class="note" id="board-pace-note"></p>
       </section>`
@@ -70,7 +70,8 @@ export function boardFilm(
     older.title = 'The board has changed since this film'
     get('board-add').disabled = get('board-import').disabled = scenes.length >= sceneLimit
     get('board-method-note').textContent = method.value === 'director'
-      ? 'Sends the brief, images and sand previews to ' + providerName() + '.' : 'Stays on this computer.'
+      ? 'Sends the brief, images and sand previews to ' + providerName() + '.' : jev ? 'Drawn on this computer.' : 'Stays on this computer.'
+    get('board-jev').textContent = 'Jev sends each sand preview and description to TypeSafe, and flagged ones to ' + providerName() + '. May use credits.'
     const count = Math.max(1, scenes.length)
     const minutes = Math.max(1, Math.round(((count + 0.5) * Number(pace.value) + 12 * count + 10) / 60))
     get('board-pace-note').textContent = 'About ' + minutes + ' min in all'
