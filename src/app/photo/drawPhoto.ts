@@ -153,7 +153,7 @@ export function drawPhoto(
         drawing.strokes.length.toLocaleString() +
         ' strokes · ' +
         (performing ? formatTime(art.duration) : Math.ceil(art.duration / 60) + ' min') +
-        '.' +
+        ' at 1×.' +
         (proposal?.shots.length ? (applied ? ' Story edits applied.' : ' No shots to change.') : ''),
       )
       get('image-tools').scrollIntoView({ block: 'nearest' })
