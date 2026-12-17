@@ -126,7 +126,7 @@ For your own film, choose **16:9** for YouTube. Start from **Bare glass**, a lay
 
 - **Draw by hand.** After placing the first marks, select **Finish scene 1** in Draw. Select **Draw** to continue over the last picture. The **Gesture** menu includes deposits, broad cuts, shading, fine details and groups of strokes fitted to your guide. Adjust the width and peak pressure or flow. On release the robot fits the pressure and speed changes to the completed path. Finish each new scene when its picture is ready.
 - **Continue with a photo.** Select **Next photo** in Draw, then **Add as next scene** in Photo. **Sand performance** reshapes the existing sand. Local AI and Classic plan a more detailed conversion that can lift grains. This closes any unfinished scene and adds the next one. For a shared detail like the beacon, align it in the fitted images or shape it by hand. **Replace drawing** and AI Director generation start a separate drawing.
-- **Review and export.** Select a time in Draw to jump to the completed picture. Rename scenes and set each pause between 1 and 12 seconds. The automatic Story cut keeps the artwork in frame during scene breaks. An edited camera track takes priority. Scene names stay in the editor. Export renders the entire performance, including transitions and holds.
+- **Review and export.** Select a time in Draw to jump to the completed picture. Rename scenes and set each pause between 1 and 12 seconds. At normal speed, the automatic Story cut returns to the nozzle or tool several times during long passes and shows the whole drawing during scene breaks. An edited camera track takes priority. Scene names stay in the editor. Export renders the entire performance, including transitions and holds.
 
 ### Draw
 
