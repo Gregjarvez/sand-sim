@@ -1,3 +1,4 @@
+import { automaticJev } from '../../ai/autoReview.ts'
 import { requestStudio } from '../../ai/client.ts'
 import type { Review } from '../../ai/contract.ts'
 import { chosenModel } from '../../ui/modelMenus.ts'
@@ -121,6 +122,10 @@ function showReview(editor: Parts, answer: Review, rushes: Rushes, session: Stud
 
 export function filmReviews(editor: Parts) {
   button('film-review').onclick = () => reviewFilm(editor)
+  // With automatic checks on, opening the review already sends frames.
+  void automaticJev(AbortSignal.timeout(3000)).then(on => {
+    if (on) button('film-review').title = 'Film review. Jev sends film frames to TypeSafe, which may use credits.'
+  })
   button('review-cut').onclick = () => void reviewCut(editor)
   button('review-dismiss').onclick = () => {
     get('review-actions').hidden = true

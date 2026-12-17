@@ -34,7 +34,12 @@ export function boardFilm(
   const method = select('board-method'), pace = select('board-pace'), artist = select('board-images')
   // The director's plans for unchanged scenes, kept while the board is open.
   let directions: Rehearsal['directions'] = new Map()
-  void automaticJev(AbortSignal.timeout(3000)).then(on => { get('board-jev').hidden = !on })
+  let jev = false
+  void automaticJev(AbortSignal.timeout(3000)).then(on => {
+    jev = on
+    get('board-jev').hidden = !on
+    if (open.id) showNext()
+  })
   onProvider(() => { if (open.id) showNext() })
   const isCurrent = () => !!open.film && open.film.key === filmKey(open.board, method.value, Number(pace.value))
 
@@ -52,7 +57,7 @@ export function boardFilm(
         : step === 'open' ? 'Open film' : open.film ? 'Draw again' : 'Draw in sand')
     button.title = step === 'create' ? name + ' on your paid fal.ai account'
       : step === 'open' ? 'Open in Lightbox'
-        : ready ? 'Draw and save the film' : 'Needs two scenes with images'
+        : ready ? 'Draw and save the film' + (jev ? '. Jev sends each sand preview to TypeSafe, which may use credits.' : '') : 'Needs two scenes with images'
     // What leaves this computer, beside the button that sends it.
     const cost = get('board-cost')
     cost.hidden = step !== 'create'
