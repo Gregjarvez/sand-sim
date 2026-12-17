@@ -59,18 +59,6 @@ export const stagePanel = `
             <i data-lucide="scan-search"></i>Inspect<i data-lucide="chevron-down"></i>
           </button>
         </div>
-        <div class="field"><label for="mechanism">Type</label><select id="mechanism"><option value="pivot">Pivot arm</option><option value="bridge">Rail bridge</option></select></div>
-        <label class="check switch"><input id="machine" type="checkbox" checked><span>Show in film</span></label>
-        <div id="head-controls">
-          <label class="check switch" title="Mica’s visor and chirps"><input id="scout" type="checkbox" checked><span>Mica</span></label>
-          <div class="field"><label for="head">Head</label><select id="head">${options(heads)}</select></div>
-        </div>
-        <label class="check switch" id="opening"><input id="pour" type="checkbox" checked><span>Opening pour</span></label>
-        <div id="feed-control" hidden>
-          <div class="field slider"><label for="feed">Feed rate</label><output id="feed-value"></output>
-            <input type="range" id="feed" min="50" max="150" step="5" value="100"></div>
-        </div>
-        <div class="row guide" id="exchange-row" hidden><button class="bordered" id="exchange"><i data-lucide="skip-forward"></i>Next tool change</button><output id="attachment"></output></div>
         <div id="settings" hidden>
           <button class="bordered" id="inspect-pour" hidden>Show the pour</button>
           <button class="bordered" id="lift" aria-pressed="false">Lift tip</button>
@@ -88,5 +76,17 @@ export const stagePanel = `
           <div id="readings"><span id="read1"></span><span id="read2"></span><span id="read3"></span></div>
           <p id="compression"></p>
         </div>
+        <div class="field"><label for="mechanism">Type</label><select id="mechanism"><option value="pivot">Pivot arm</option><option value="bridge">Rail bridge</option></select></div>
+        <label class="check switch"><input id="machine" type="checkbox" checked><span>Show in film</span></label>
+        <div id="head-controls">
+          <label class="check switch" title="Mica’s visor and chirps"><input id="scout" type="checkbox" checked><span>Mica</span></label>
+          <div class="field"><label for="head">Head</label><select id="head">${options(heads)}</select></div>
+        </div>
+        <label class="check switch" id="opening"><input id="pour" type="checkbox" checked><span>Opening pour</span></label>
+        <div id="feed-control" hidden>
+          <div class="field slider"><label for="feed">Feed rate</label><output id="feed-value"></output>
+            <input type="range" id="feed" min="50" max="150" step="5" value="100"></div>
+        </div>
+        <div class="row guide" id="exchange-row" hidden><button class="bordered" id="exchange"><i data-lucide="skip-forward"></i>Next tool change</button><output id="attachment"></output></div>
       </div>
     </section>`

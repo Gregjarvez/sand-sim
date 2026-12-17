@@ -71,6 +71,7 @@ export function drawingArm(
     button('inspect').setAttribute('aria-expanded', String(on))
     get('settings').hidden = !on
     if (on) {
+      get('settings').scrollIntoView({ block: 'nearest' })
       const { position } = playback
       if (!drawing.strokes.length) playback.place((0.52 * art.lead) / art.duration)
       else if (position === 1 || !art.pivot || (art.pivot.extension === undefined && art.pivot.z > 0 && position * art.duration >= art.lead))

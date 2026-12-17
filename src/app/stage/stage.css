@@ -71,7 +71,7 @@
   color: var(--muted);
 }
 .kit #settings {
-  margin-top: 12px;
+  margin: 12px 0;
   padding: 12px;
   background: var(--bg);
   border: 1px solid var(--line);
