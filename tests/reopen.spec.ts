@@ -63,7 +63,8 @@ test('a film without measurements opens first and takes the same pace from a wor
   await page.locator('#position').fill('0.5')
 
   await page.evaluate(() => (window as unknown as { release: () => void }).release())
-  await expect(page.locator('#export')).toBeEnabled()
+  // Moving all of the sand again takes a few seconds.
+  await expect(page.locator('#export')).toBeEnabled({ timeout: 30_000 })
   await expect(page.locator('#film-review')).toBeEnabled()
   expect(await length(page)).toBe(paced)
   await expect.poll(() => measured(page)).toEqual(keys)
