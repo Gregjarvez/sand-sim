@@ -63,6 +63,7 @@ export type Contact = Point & {
   // Physical speed in tray pixels per second, before any film retiming.
   velocity?: number
   angle?: number
+  lip?: boolean
 }
 const mix = (a: number, b: number, t: number) => a + (b - a) * t
 const dist = (a: Point, b: Point) => Math.hypot(b.x - a.x, b.y - a.y)
@@ -200,7 +201,9 @@ export function gestures(strokes: Stroke[]) {
           })
         // Resolve the pinched ends even when the belly spans a whole palm.
         const step = (tip === 'rake' ? Math.min(7, r) : r) * spacing
-        pending += Math.max(1, expression?.aperture || expression?.pitch ? Math.min(2.5, step) : step)
+        // Keep the glass behind a thin lip clean right up to the lip.
+        const most = expression?.aperture || expression?.pitch ? 2.5 : expression?.lip ? 5 : Infinity
+        pending += Math.max(1, Math.min(most, step))
       }
       pending -= len
     }
@@ -264,6 +267,7 @@ export function gestures(strokes: Stroke[]) {
           point.pressure *= pulse
         }
         if (expression.gather) point.gather = true
+        if (expression.lip) point.lip = true
         if (expression.angle?.length) bladeAxis = profile(expression.angle, u, 0)
       }
       point.touch = (expression ? point.pressure : pressure) * (grip === 'stream' ? 1 : 0.4 + 0.6 * Math.min(1, point.r / radius))
@@ -276,18 +280,25 @@ export function gestures(strokes: Stroke[]) {
       // earlier pushes. For a symmetric rake the shortest turn is modulo pi.
       const a = samples[Math.max(start, i - 1)]
       const b = i === start && i < end ? samples[i + 1] : point
-      const across = tip === 'rake' || (tool === 'palm' && expression)
+      const across = tip === 'rake' || tool === 'blend' || (tool === 'palm' && expression)
       const angle = across && bladeAxis !== undefined
         ? bladeAxis - Math.PI / 2
         : Math.atan2(b.y - a.y, b.x - a.x) + (expression?.skew ?? 0)
       const turn = across ? Math.PI : 2 * Math.PI
       point.heading = i === start ? angle : angle + turn * Math.round((a.heading - angle) / turn)
+      if ((tool === 'blend' || (across && !expression)) && i > start) {
+        // A soft brush or a plain rake trails the path. The wrist comes
+        // round a bend in a short way, at no more than two turns a second,
+        // and the arm never has to wait for it.
+        const reach = Math.min(dist(a, point) / Math.max(8, 0.35 * point.r), 4 * Math.PI * Math.max(0, point.t + wristDelay - a.t))
+        point.heading = a.heading + Math.max(-reach, Math.min(reach, point.heading - a.heading))
+      }
+      if (expression) point.angle = point.heading + Math.PI / 2
       if (expression) {
-        point.angle = point.heading + Math.PI / 2
         // Limit the spindle to one full turn per second. A tight corner
         // slows the reach, and that slower contact also drives the sand.
         point.t += wristDelay
-        if (across && i > start) {
+        if (across && tool !== 'blend' && i > start) {
           const rotation = Math.abs(point.heading - a.heading) / (2 * Math.PI)
           const wait = Math.max(0, a.t + rotation - point.t)
           point.t += wait

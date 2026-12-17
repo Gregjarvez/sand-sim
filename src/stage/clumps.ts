@@ -69,8 +69,8 @@ function mineralBatch(kind: Material) {
         if (!mesh) return
         mesh.count = items.length
         mesh.visible = !!items.length
-        for (const [i, { x, y, r }] of items.entries()) {
-          mesh.setMatrixAt(i, transform.makeScale(r, r, r).setPosition(x, -y, 0.04))
+        for (const [i, { x, y, r, z = 0 }] of items.entries()) {
+          mesh.setMatrixAt(i, transform.makeScale(r, r, r).setPosition(x, -y, 0.04 + z))
         }
         mesh.instanceMatrix.needsUpdate = true
         items.length = 0

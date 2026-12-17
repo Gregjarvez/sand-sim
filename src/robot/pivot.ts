@@ -6,7 +6,8 @@ import { fallTime, type Contact } from '../tools/gesture.ts'
 import { release, retreatTime, scooped, spoutAt, stream, streamDuration } from '../tools/prelude.ts'
 import { drain, flight, gap, gateTime, longMove, stroke, strokeTime } from '../tools/quill.ts'
 import { height, width } from '../sand/sand.ts'
-import type { Tip } from '../sand/tips.ts'
+import { bladeFace, type Edge, type Tip } from '../sand/tips.ts'
+import { pourHeight } from '../tools/throw.ts'
 
 export type Elbow = 'right' | 'left'
 export type ArmSettings = { elbow: Elbow; clearance: number; head?: Head; scout?: boolean; vibration?: number }
@@ -39,6 +40,8 @@ export type Spindle = {
   // Extra extension below the wrist, measured downwards.
   extension?: number
   nozzle: number
+  // Which edge of the sweep blade is down.
+  edge?: Edge
   changer?: Pick<ChangePose, 'lock' | 'mounted'> & { phase?: ChangePose['phase'] }
   // The lightbox knob held in the open chuck.
   knob?: Knob
@@ -51,6 +54,8 @@ export type Pivot = Spindle &
     gate: number
     scout?: import('./scout.ts').Scout
     rotor: number
+    // How full the cup of the suction tip is.
+    cup?: number
   }
 // The neck pivots on the spindle axis. Only the performance adds sway.
 export const visorHeight = 290
@@ -101,7 +106,7 @@ export function hinges(x: number, y: number, elbow: Elbow) {
 }
 
 export const gateCloseTime = gateTime
-export const pourHeight = 0.5 * 9810 * scale * fallTime ** 2
+export { pourHeight }
 function guidedGate(t: number, { open, close }: NonNullable<Contact['guided']>) {
   return ease(t - open, 0, gateTime) * (1 - ease(t - close, 0, gateTime))
 }
@@ -355,6 +360,7 @@ export function pivotPath(
         service: pose.phase === 'Return' ? -1 : pose.phase === 'Refill' ? 1 : undefined,
         heading: (heading - 2 * Math.PI * Math.round(heading / (2 * Math.PI))) * turn,
         r: s?.r ?? 7,
+        edge: s && bladeFace(s),
         tip: s?.tip ?? 'stylus',
         dose: from?.dose ?? 0,
         pressure: (from?.touch ?? 0) * release,
@@ -364,7 +370,9 @@ export function pivotPath(
     }
     const next = nextContact(samples, t)
     const p = drawing(samples, t, tail, rest, lift, next)
-    if (toolPlan) p.changer = { mounted: samples[Math.max(0, next - 1)].attachment, lock: 1 }
+    const touched = samples[Math.max(0, next - 1)]
+    if (touched) p.edge = bladeFace(touched)
+    if (toolPlan) p.changer = { mounted: touched.attachment, lock: 1 }
     if (head === 'wheel') p.x -= wheelOffset * p.nozzle
     return p
   }

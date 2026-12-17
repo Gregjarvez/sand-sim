@@ -99,3 +99,22 @@ test('Auto rehearses a large change without replacing the bed with its clean ref
   play(replay, first.hand.concat(next.hand))
   assert.deepEqual(replay.settledSeed(), planner.settledSeed())
 })
+
+// Several short passes round a shape have to run into each other. The square
+// ends of a thin lip would notch its rim.
+test('a planned scene opens and moves its shapes with the felt edge of the blade', () => {
+  const eyes = blank(), tree = blank()
+  for (let y = 0; y < aiRows; y++) for (let x = 0; x < aiCols; x++) {
+    const i = 4 * (aiCols * y + x)
+    const eye = Math.min(Math.hypot(x - 225, y - 215), Math.hypot(x - 455, y - 215))
+    if (Math.hypot(x - 340, y - 210) > 165 || (Math.abs(x - 320) < 14 && y > 120)) tree.fill(15, i, i + 3)
+    if (eye < 38 || y > 300) eyes.fill(15, i, i + 3)
+  }
+  const bed = tray()
+  const choice = { ...options, subject: { x: 50, y: 45, radius: 22 } }
+  const blades = [...planEntrance(tree, { ...choice, entrance: 'carry' }, undefined, bed).hand,
+    ...planEntrance(eyes, { ...choice, entrance: 'isolate', before: tree }, undefined, bed).hand]
+    .filter(s => s.tool === 'palm')
+  assert.ok(blades.some(s => s.points.length === 2) && blades.some(s => s.points.length > 2), 'both short and long passes')
+  assert.ok(blades.every(s => s.expression.lip === false))
+})

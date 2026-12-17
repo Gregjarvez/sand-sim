@@ -1,5 +1,9 @@
 import { fallTime, type Contact } from './gesture.ts'
+import { scale } from './film.ts'
 import { flight } from './quill.ts'
+
+// The outlet of an open pour, as far above the glass as sand falls in time.
+export const pourHeight = 0.5 * 9810 * scale * fallTime ** 2
 
 // Sand leaves the outlet with the speed of the arm and keeps it through
 // the fall. It lands still moving, slides across the polished glass and
@@ -8,7 +12,8 @@ export const friction = 3800
 
 // Where and when a dose meets the glass. It has `lag` seconds before the
 // outlet passes its resting place, and `run` seconds to slide there.
-export type Landing = { at: number; x: number; y: number; lag: number; run: number }
+// `vx` and `vy` are the speed that it kept from the arm on the way down.
+export type Landing = { at: number; x: number; y: number; lag: number; run: number; fall?: number; vx?: number; vy?: number }
 
 // The marks say where the sand must come to rest. Work back to the throw
 // that carries it there: the gate leads the mark on a straight pass, and
@@ -52,6 +57,6 @@ export function landings(samples: Contact[]): (Landing | undefined)[] {
       y += (ahead * vy) / v
     }
     const run = v && Math.min(0.45, (2 * Math.hypot(s.x - x, s.y - y)) / v)
-    return { at, x, y, lag: Math.min(0.24, Math.max(0, s.t - at)), run }
+    return { at, x, y, lag: Math.min(0.24, Math.max(0, s.t - at)), run, fall, vx, vy }
   })
 }

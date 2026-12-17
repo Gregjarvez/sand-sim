@@ -35,6 +35,8 @@ export type Stroke = {
     skew?: number
     // Keep sand rolling in front of the blade instead of spilling past its ends.
     gather?: boolean
+    // Scrape with the thin lip. Without it the blade wears its rounded felt edge.
+    lip?: boolean
     // Spacing between successive releases, in radii.
     pitch?: number
     // Multipliers of the local width and cruise speed respectively.
@@ -298,6 +300,7 @@ export function sand(seed?: ReturnType<typeof initialSand>) {
     ...light,
     get composition() { return bed.composition },
     get grainCount() { return bed.count },
+    get lifted() { return bed.lifted },
     sprinkle: bed.sprinkle,
     reset: bed.reset,
     push: bed.push,

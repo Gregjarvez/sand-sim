@@ -89,7 +89,7 @@ function route(source: Patch, to: Patch | { x: number; y: number }, keep: Tile[]
         const f = (t - front) / (stop - front)
         return f < 0 ? Math.min(1, 0.46 - 6 * f) : 0.46 - 0.08 * f - 0.1 * f ** 3
       })
-      return [artist('gather', [point(start), point(stop)], radius, { pressure, speed: 1.65 })]
+      return [artist('gather', [point(start), point(stop)], radius, { lip: false, pressure, speed: 1.65 })]
     }
   }
   const run = right - left + 2 * pitch
@@ -115,7 +115,7 @@ function route(source: Patch, to: Patch | { x: number; y: number }, keep: Tile[]
       [source.x + u * t - v * centre, source.y + v * t + u * centre]
     const from = point(start), end = point(stop)
     if (!onGlass(from) || !onGlass(end)) return
-    marks.push(artist('gather', [from, end], radius, { pressure: 1, speed: 1.38 }))
+    marks.push(artist('gather', [from, end], radius, { lip: false, pressure: 1, speed: 1.38 }))
   }
   if ('cells' in to) {
     // Turn across the end of the push and spread the ridge back into
@@ -185,7 +185,7 @@ function rollBank(source: Patch, pool: Opening, air: Float32Array, rim: Uint8Arr
       if (!caught.length || start - end < 32) continue
       const cost = start - end + 160
       if (!supply) {
-        runs.push({ caught, cost, stroke: artist('gather', [path(start), path(end)], radius, { pressure: 1, speed: 1.48 }) })
+        runs.push({ caught, cost, stroke: artist('gather', [path(start), path(end)], radius, { lip: false, pressure: 1, speed: 1.48 }) })
         continue
       }
       // Skim the front of the bank, carry the load over the clear
@@ -210,7 +210,7 @@ function rollBank(source: Patch, pool: Opening, air: Float32Array, rim: Uint8Arr
         if (d < near) return 1
         return 0.6 - 0.34 * (d - near) / (last - near)
       })
-      runs.push({ caught, cost, stroke: artist('gather', [from, path(last)], radius, { pressure, speed: 1.35 }) })
+      runs.push({ caught, cost, stroke: artist('gather', [from, path(last)], radius, { lip: false, pressure, speed: 1.35 }) })
     }
   }
   const marks: Stroke[] = []
@@ -353,7 +353,7 @@ export function bankSpill(sand: Float32Array, room: Float32Array, cols: number, 
       const cost = end - start + 2.8 * gap
       if (end + pad > front - 2 && gap < 5 + 0.68 * radius && cost < best) {
         best = cost
-        pick = artist('gather', [point(start), point(end + 2)], radius, { pressure: 1, speed: 1.6 })
+        pick = artist('gather', [point(start), point(end + 2)], radius, { lip: false, pressure: 1, speed: 1.6 })
       }
     }
     if (pick) marks.push(pick)

@@ -9,7 +9,8 @@ import { left, top, type Material } from '../tools/film.ts'
 import { clamp, links, shoulder, visorZ, type Pivot, type PivotPath, type Spindle, ease, mix } from '../robot/pivot.ts'
 import { mineral } from '../sand/mineral.ts'
 import { friction } from '../tools/throw.ts'
-import { tineSpacing, tineRadius } from '../sand/tips.ts'
+import { feltEdge, bristleDepth } from '../engine/blade.ts'
+import { mouthRadius, sprays, tineSpacing, tineRadius, type Nozzle } from '../sand/tips.ts'
 import { height, randomSource, surface, width } from '../sand/sand.ts'
 import { hopperAt } from '../robot/hopper.ts'
 import { contact, texture } from './model.ts'
@@ -94,11 +95,21 @@ function scatter(parent: T.Group) {
     material.color.b *= Math.exp(red - blue)
     pitch = mineral[kind].pitch * 1.24
     let count = 0
-    // Every grain leaves with the speed the outlet had at that instant.
-    const velocity = (nozzle: Spindle, age: number) => {
+    // Every grain leaves with the speed the outlet had at that instant. The
+    // stream is as dense as the dose which the solver lays down there.
+    const leaving = (nozzle: Spindle, age: number) => {
       const before = trail(age + 0.006)
-      if (!before?.flow || before.service) return { x: 0, y: 0 }
-      return { x: (nozzle.x - before.x) / 0.006, y: (nozzle.y - before.y) / 0.006 }
+      const trickle = 60 * nozzle.r * (nozzle.flow ?? 0)
+      const moving = before?.flow && !before.service
+      const dose = Math.max(trickle, moving ? ((nozzle.dose ?? 0) - (before.dose ?? 0)) / 0.006 : 0)
+      return {
+        x: moving ? (nozzle.x - before.x) / 0.006 : 0, y: moving ? (nozzle.y - before.y) / 0.006 : 0,
+        dense: Math.sqrt(dose / (dose + 24000)),
+      }
+    }
+    const tipOf = (p: Spindle) => {
+      const tool = p.changer?.mounted
+      return tool && tool in sprays ? tool as keyof typeof sprays : 'precision'
     }
     for (const [i, grain] of grains.entries()) {
       const shade = 0.1 + 0.95 * grain.phase ** 2
@@ -120,13 +131,16 @@ function scatter(parent: T.Group) {
         continue
       }
       if (nozzle?.flow) {
-        if (grain.density > Math.sqrt(nozzle.flow)) continue
+        const v = leaving(nozzle, elapsed)
+        if (grain.density > v.dense) continue
         const fall = Math.min(1, elapsed / drop)
         const bounce = Math.max(0, (elapsed - drop) / hop)
-        const bore = Math.min(3, nozzle.r * 0.09)
-        const d = (bore + nozzle.r * (0.06 * fall + 0.22 * bounce)) * grain.run
+        // It fills the mouth and fans out evenly to the sand that lands.
+        const tool = tipOf(nozzle)
+        const mouth = 0.86 * mouthRadius(tool, nozzle.r) * Math.sqrt(grain.run)
+        const print = nozzle.r * sprays[tool] * Math.sqrt(-2 * Math.log(1 - 0.94 * grain.run))
+        const d = mouth + (print - mouth) * fall + 0.1 * nozzle.r * bounce * grain.run
         const z = nozzle.z * (1 - fall * fall) + 4 * bounce * (1 - bounce) * grain.height
-        const v = velocity(nozzle, elapsed)
         const carried = Math.min(elapsed, drop) + (0.4 + 0.6 * grain.run) * Math.max(0, elapsed - drop)
         const x = nozzle.x + v.x * carried + (metered ? wheelOffset : 0) + d * Math.cos(grain.angle)
         const y = nozzle.y + v.y * carried + d * Math.sin(grain.angle)
@@ -138,12 +152,16 @@ function scatter(parent: T.Group) {
       const p = trail(f / 8.5)
       if (!p || p.z > 0.03) continue
       if (p.pickup) {
-        const radius = p.r * grain.run * (1 - f)
+        // The air draws each grain from the glass into the mouth, which has
+        // moved on by then, and up to the cup.
+        const now = trail(0) ?? p
+        const u = f * f * (3 - 2 * f)
+        const out = p.r * Math.sqrt(grain.run) * (1 - u) + 0.5 * mouthRadius('suction', now.r) * grain.run * u
         positions.setXYZ(
           count++,
-          p.x + radius * Math.cos(grain.angle),
-          -p.y + radius * Math.sin(grain.angle),
-          f * 9,
+          p.x + (now.x - p.x) * u + out * Math.cos(grain.angle),
+          -(p.y + (now.y - p.y) * u) + out * Math.sin(grain.angle),
+          12 * f * f,
         )
         continue
       }
@@ -160,8 +178,9 @@ function scatter(parent: T.Group) {
       const period = 0.36
       const age = ((time / period + grain.phase) % 1) * period
       const nozzle = trail(drop + age)
-      if (!nozzle?.flow || nozzle.service || grain.density > Math.sqrt(nozzle.flow)) continue
-      const v = velocity(nozzle, drop + age)
+      if (!nozzle?.flow || nozzle.service) continue
+      const v = leaving(nozzle, drop + age)
+      if (grain.density > v.dense) continue
       const stop = (grain.speed * Math.hypot(v.x, v.y)) / friction
       if (age >= stop) continue
       const left = 1 - age / stop
@@ -519,9 +538,13 @@ export function pivotArm() {
   const nib = group(toolGroup),
     marble = group(toolGroup),
     rake = group(toolGroup)
-  drum(nib, 0, 0, 15, 5, 26, brass, 12)
-  drum(nib, 0, 0, 3.5, 3, 7, ceramic, 6)
-  ball(marble, 0, 0, 16, 16, edge)
+  // The foot of the stylus and the belly of the burnisher are as wide as the
+  // mark that they cut. The model draws both at a radius of one.
+  drum(nib, 0, 0, 17, 4.5, 22, brass, 12)
+  const foot = group(nib)
+  drum(foot, 0, 0, 2.2, 1, 4.4, ceramic, 0.94)
+  drum(foot, 0, 0, 6.2, 0.94, 3.6, ceramic, 0.5)
+  const belly = ball(marble, 0, 0, 16, 16, edge)
   drum(marble, 0, 0, 26, 13, 8, slate, 12)
   box(rake, 0, 0, 23, 54, 12, 11, brass, 3)
   for (const i of [-1, 0, 1]) drum(rake, 20 * i, 0, 10, 2.8, 20, steel, 4.1)
@@ -643,30 +666,91 @@ export function pivotArm() {
   // Each removable pouring tip carries a shutter immediately at its lip.
   // The actuator stays on the chuck while the blade docks with the tip.
   const shutters = new Map<Tool, T.Group>()
+  const gates = new Map<Tool, T.Object3D>()
+  const catchment = new T.Group()
+  catchment.position.z = 16.3
+  const vial = new T.MeshStandardMaterial({ color: '#fff4df', metalness: 0, roughness: 0.12, transparent: true, opacity: 0.26, depthWrite: false })
   const actuator = group(root)
   actuator.rotation.z = -pi / 4
   rod(actuator, 19, 0, 3, 37, 0, 3, 5, brass)
   for (const x of [20, 35]) rod(actuator, x - 1, 0, 3, x + 1, 0, 3, 5.7, slate)
-  box(actuator, 24, 0, 15, 5, 8, 22, copper, 1)
+  box(actuator, 24, 0, 21, 5, 8, 37, copper, 1)
   const cartridges = new Map<Tool, T.Group>()
-  const wings: { tool: 'brush' | 'blade'; rail: T.Group; side: number; stage: number }[] = []
-  // A row of splayed tufts travels with each section of the brush.
-  // One draw per row, even at full extension.
-  const hair = material('#e5bd8e', 0.04, 0.88)
-  function bristles(parent: T.Group, count: number) {
-    const geom = geometry('bristle', () => new T.CylinderGeometry(1, 1.5, 15, 7).rotateX(pi / 2))
-    const row = new T.InstancedMesh(geom, hair, count)
-    const tuft = new T.Object3D()
-    for (let i = 0; i < count; i++) {
-      const u = i - (count - 1) / 2
-      tuft.position.set(u * 2.34, 0, 7.5)
-      tuft.rotation.y = -u * 0.016
-      tuft.updateMatrix()
-      row.setMatrixAt(i, tuft.matrix)
-      row.setColorAt(i, new T.Color(i % 3 ? '#f9d9b8' : '#ac7650'))
+  // A felt strip with round ends folds over the lip for soft banks. Plain
+  // marks use a round felt pad. All three are as large as their contact.
+  const lip = new T.Group(), felt = new T.Group(), pad = new T.Group(), tuft = new T.Group()
+  const wool = material('#8f8274', 0, 1)
+  const strip = box(felt, 0, 0, 4.5, 1, 2, 9, wool)
+  const ends = [-1, 1].map(() => drum(felt, 0, 0, 4.5, 1, 9, wool))
+  drum(pad, 0, 0, 3.5, 1, 7, wool, 0.97, 56)
+  drum(pad, 0, 0, 8, 0.9, 2, brass, 0.88, 56)
+  // A spout whose mouth opens with the mark. Only its lower rim moves.
+  const mouths = new Map<Tool, { rest: number; open(r: number): void }>()
+  function spout(parent: T.Group, z: number, h: number, top: number, rest: number, mat: T.Material) {
+    const cone = mesh(parent, new T.CylinderGeometry(top, 2, h, 40).rotateX(pi / 2), mat, 0, 0, z + h / 2)
+    cone.frustumCulled = false
+    const rim = group(parent)
+    drum(rim, 0, 0, z - 0.4, 1, 4.6, copper)
+    drum(rim, 0, 0, z - 2.8, 0.84, 0.6, black)
+    const { position } = cone.geometry.attributes
+    let last = 2
+    return {
+      rest,
+      open(r: number) {
+        if (Math.abs(r - last) < 0.02) return
+        for (let i = 0; i < position.count; i++) {
+          if (position.getZ(i) > 0) continue
+          const x = position.getX(i), y = position.getY(i), d = Math.hypot(x, y)
+          if (d > 1e-6) position.setXY(i, x / d * r, y / d * r)
+        }
+        position.needsUpdate = true
+        cone.geometry.computeVertexNormals()
+        rim.scale.set(r, r, 1)
+        last = r
+      },
     }
-    row.castShadow = row.receiveShadow = true
-    parent.add(row)
+  }
+  const wings: { tool: 'brush' | 'blade'; rail: T.Group; side: number; stage: number }[] = []
+  // Rows of bristles leave a narrow ferrule and splay into an oval on the
+  // sand. A unit hair stands on its tip, with its root one up and one along Y.
+  // It bows outwards on the way down, as hair does under a light load.
+  const hair = material('#e5bd8e', 0.04, 0.88)
+  const hairs = { rows: 10, across: 54 }
+  const fibre = new T.CylinderGeometry(0.42, 0.62, 1, 5, 6).rotateX(pi / 2).translate(0, 0, 0.5)
+  const bow = fibre.getAttribute('position')
+  for (let i = 0; i < bow.count; i++) bow.setY(i, bow.getY(i) * 0.02 + bow.getZ(i) ** 1.9)
+  fibre.computeVertexNormals()
+  const bristles = new T.InstancedMesh(fibre, hair, hairs.rows * hairs.across)
+  bristles.castShadow = bristles.receiveShadow = true
+  bristles.frustumCulled = false
+  // Every hair differs a little in shade, length and place.
+  const vary = (i: number, k: number) => Math.abs(Math.sin(i * 12.9898 + k * 78.233) * 43758.5453) % 1
+  const [pale, dark] = [new T.Color('#f6d3ab'), new T.Color('#b98457')]
+  for (let i = 0; i < bristles.count; i++) bristles.setColorAt(i, pale.clone().lerp(dark, vary(i, 1) ** 2))
+  const strand = new T.Matrix4()
+  let combed = ''
+  // `near` and `far` are the ends of the oval along the ferrule.
+  function splay(near: number, far: number, depth: number) {
+    const key = [near, far, depth].map(v => v.toFixed(2)).join()
+    if (key === combed) return
+    combed = key
+    const middle = (near + far) / 2, half = (far - near) / 2
+    const thick = clamp(half / 60, 0.8, 1.6)
+    for (let i = 0; i < bristles.count; i++) {
+      const row = i % hairs.rows, column = Math.floor(i / hairs.rows)
+      const u = (2 * (column + 0.15 + 0.7 * vary(i, 2)) / hairs.across - 1) * 0.985
+      const v = (2 * row / (hairs.rows - 1) - 1) * Math.sqrt(1 - u * u) * (1 - 0.1 * vary(i, 3))
+      const x = middle + half * u, y = depth * v
+      const dx = -x * 0.07, dy = 3.6 * v - y
+      const along = Math.hypot(dx, dy) || 1
+      strand.set(
+        thick * dy / along, dx, 0, x,
+        -thick * dx / along, dy, 0, y,
+        0, 0, 15, 0,
+        0, 0, 0, 1)
+      bristles.setMatrixAt(i, strand)
+    }
+    bristles.instanceMatrix.needsUpdate = true
   }
   const jaws = [-1, 1].map((side) => {
     const jaw = group(root)
@@ -694,44 +778,56 @@ export function pivotArm() {
     else if (tool === 'ball') part.add(marble)
     else if (tool === 'rake') part.add(rake)
     else if (tool === 'blade' || tool === 'brush') {
-      box(part, 0, 0, 19, 48, 11, 10, brass, 2)
-      if (tool === 'blade') box(part, 0, 0, 8, 47, 3, 16, steel, 1)
-      else bristles(part, 19)
+      box(part, 0, 0, 20, 48, 11, 9, brass, 2)
+      if (tool === 'blade') {
+        lip.add(box(part, 0, 0, 8, 47, 1.4, 16, steel, 0.5))
+        part.add(lip, felt, pad)
+      } else {
+        // The packed heart of the tuft shows between the hairs.
+        tuft.add(drum(part, 0, 0, 6, 0.7, 9, hair, 0.16))
+        part.add(bristles, tuft)
+      }
       // Three nested leaves slide out either side of the shoe. They
       // overlap even at full reach and fold inside the 48 px cartridge.
       for (const side of [-1, 1]) for (let stage = 1; stage <= 3; stage++) {
-        const rail = group(part, side * 4, side * (1.5 + 2.6 * stage), 0)
+        const rail = group(part, side * 4, side * (0.8 + 1.1 * stage), 0)
         if (tool === 'blade') {
-          box(rail, 0, 0, 8, 39, 2.4, 13, steel, 0.65)
-          box(rail, 0, 0, 1.4, 39, 2.4, 2.8, rubber, 0.6)
-        } else bristles(rail, 16)
-        box(rail, 0, 0, 15, 39, 3, 4, stage === 3 ? edge : brass, 0.8)
+          box(rail, 0, 0, 8, 39, 1, 13, steel, 0.4)
+          box(rail, 0, 0, 1.4, 39, 1, 2.8, rubber, 0.4)
+        }
+        box(rail, 0, 0, 15, 39, 1.6, 4, stage === 3 ? edge : brass, 0.6)
         drum(rail, side * 16, 0, 17.5, 1.15, 1.1, slate)
         wings.push({ tool, rail, side, stage })
       }
     } else if (tool === 'suction') {
-      drum(part, 0, 0, 14, 10, 22, slate, 14)
-      ring(part, 0, 0, 3, 11, 2.5, copper)
-      drum(part, 0, 0, 1, 10, 1.6, black)
+      // The air leaves through the spindle. The sand stays in a glass cup.
+      // Its neck is slim, so that the cup passes over the rail at the edge.
+      mouths.set(tool, spout(part, 3, 8, 3.2, 11, slate))
+      drum(part, 0, 0, 12.6, 3, 5, slate)
+      drum(part, 0, 0, 15.8, 13, 1, copper)
+      drum(part, 0, 0, 20, 13, 7.4, vial).castShadow = false
+      drum(part, 0, 0, 20, 2.4, 7.4, steel)
+      catchment.add(drum(part, 0, 0, 0.5, 11.6, 1, grain))
+      part.add(catchment)
     } else {
       const r = tool === 'micro' ? 2 : tool === 'precision' ? 5 : tool === 'gravel' ? 11 : 19
-      drum(part, 0, 0, 14, r, 20, tool === 'micro' ? steel : brass, 13)
-      drum(part, 0, 0, 3, r, 5, copper)
-      drum(part, 0, 0, 0.6, 0.78 * r, 1, black)
+      mouths.set(tool, spout(part, 3, 21, 13, r, tool === 'micro' ? steel : brass))
       const carrier = group(part)
       carrier.rotation.z = actuator.rotation.z
       const shutter = group(carrier)
       shutters.set(tool, shutter)
-      box(shutter, 0, 0, 0, 15, 15, 1.4, steel, 0.5)
+      // A small mouth closes at its lip, a wide one across its throat.
+      shutter.position.z = r > 8 ? 13 : 0
+      gates.set(tool, box(shutter, 0, 0, 0, 15, 15, 1.4, steel, 0.5))
       rod(shutter, 7, 0, 0, 10, 0, 3, 1.4, steel)
       rod(shutter, 10, 0, 3, 22, 0, 3, 1.4, steel)
-      if (tool === 'diffuser') for (let i = -2; i <= 2; i++) ring(part, 0, 0, 1, 4 + i * 1.4, 0.5, steel)
     }
   }
   const collar = group(root)
   drum(collar, 0, 0, 39, 21, 9, brass)
   ring(collar, 0, 0, 43, 20, 1.4, steel)
   teeth(collar, 21, 39, 2, 1.2, 7, 28, edge)
+  const disc = (r: number) => [r, r, 1] as const
   function mount(p: Pivot, twist = 0) {
     const state = p.changer
     const tool = state?.mounted
@@ -767,24 +863,76 @@ export function pivotArm() {
     }
     // Deploy while lowering onto the glass. The width follows the same
     // contact samples as the sand, including a seek in mid-turn.
-    const down = p.y >= 0 ? lock * clamp(1 - p.z / 46) : 0
-    const spread = clamp(p.r - 23.5, 0, 105) * down * down * (3 - 2 * down)
-    // A leaf never slides out past the edge of the glass into the frame.
-    // The outer one lies a little to the side of the shoe's own line.
+    const near = p.y >= 0 ? lock * clamp(1 - p.z / 46) : 0
+    const down = near * near * (3 - 2 * near)
+    // No part slides out past the edge of the glass into the frame. The
+    // outer leaf lies a little to the side of the shoe's own line.
     const across = { x: Math.sin(p.heading), y: -Math.cos(p.heading) }
-    const room = (at: number, d: number, size: number) =>
-      Math.max(0, (d > 0 ? size - at : at) - 11 * Math.sqrt(Math.max(0, 1 - d * d))) / (Math.abs(d) + 0.02)
+    const room = (at: number, d: number, size: number, thick: number) =>
+      Math.max(0, (d > 0 ? size - at : at) - thick * Math.sqrt(Math.max(0, 1 - d * d))) / (Math.abs(d) + 0.02)
+    const reach = (side: number, u: { x: number; y: number }, thick: number) =>
+      Math.min(room(x, side * u.x, width, thick), room(p.y, side * u.y, height, thick))
+    const rest = 23.5
+    // Nothing has to fold once the tool is higher than the rail.
+    const above = p.y < 0 ? 200 : 3 * Math.max(0, p.z - 15.5)
+    const ahead = { x: across.y, y: -across.x }
+    const thickness = (d: number) => Math.max(1.5, Math.min(d, reach(1, ahead, 0), reach(-1, ahead, 0)))
+    const half = (name: Tool, side: number, thick: number) => name !== tool ? rest
+      : Math.min(mix(rest, Math.min(p.r, 140.5), down), Math.max(3, reach(side, across, thick) - 1.5 + above))
+    const plain = p.edge === 'pad'
     for (const { tool: name, rail, side, stage } of wings) {
-      const edge = Math.min(room(x, side * across.x, width), room(p.y, side * across.y, height)) - 25
-      rail.position.x = side * (4 + (name === tool ? stage * clamp(edge, 0, spread) / 3 : 0))
+      let out = half(name, side, 5.5)
+      if (name === 'blade' && plain) out = Math.min(rest, out)
+      else if (name === 'blade' && p.edge === 'felt') out -= 4 * down
+      // A leaf keeps its length until the rail leaves no room for it.
+      const tip = Math.min(rest, out) + stage * Math.max(0, out - rest) / 3
+      const heel = Math.max(-half(name, -side, 5.5), tip - 39)
+      rail.scale.x = Math.max(0.05, (tip - heel) / 39)
+      rail.position.x = side * (tip + heel) / 2
     }
-    nib.scale.setScalar(1)
-    marble.scale.setScalar(1)
+    const middle = [-1, 1].map(side => Math.min(rest, half('blade', side, 5.5)))
+    lip.scale.x = (middle[0] + middle[1]) / (2 * rest)
+    lip.position.x = (middle[1] - middle[0]) / 2
+    felt.visible = tool === 'blade' && p.edge === 'felt' && down > 0.02
+    if (felt.visible) {
+      const fold = thickness(feltEdge(p.r)) * down
+      const left = half('blade', -1, fold), right = half('blade', 1, fold)
+      const round = Math.min(fold, left, right)
+      strip.scale.set(left + right - 2 * round, fold, 1)
+      strip.position.x = (right - left) / 2
+      ends.forEach((end, i) => {
+        end.position.x = i ? right - round : round - left
+        end.scale.set(round, fold, 1)
+      })
+    }
+    pad.visible = tool === 'blade' && plain && down > 0.02
+    // The rim of a round pad rides above the sand and hardly touches it.
+    const free = Math.min(x, width - x, p.y, height - p.y) + above
+    if (pad.visible) pad.scale.set(...disc(mix(8, Math.min(0.9 * p.r, Math.max(3, free)), down)))
+    const depth = tool === 'brush' ? mix(4, thickness(bristleDepth(p.r)), down) : 4
+    const left = half('brush', -1, depth), right = half('brush', 1, depth)
+    splay(-left, right, depth)
+    tuft.position.x = (right - left) / 2
+    tuft.scale.set(0.5 * (left + right), Math.max(3, depth), 1)
+    // Open over the glass. A mouth stays drawn in above the rack and the dishes.
+    const open = lock * clamp((p.y + 100) / 80)
+    for (const [name, mouth] of mouths) mouth.open(name !== tool ? mouth.rest
+      : mix(mouth.rest, Math.min(mouthRadius(name as Nozzle, p.r), Math.max(2, free - 1)), open))
+    for (const [name, gate] of gates) gate.scale.x = gate.scale.y = name === 'precision' && name === tool ? mix(1, Math.max(1, mouthRadius(name, p.r) / 6.5), open) : 1
+    catchment.scale.z = 0.01 + 6.8 * (p.cup ?? 0)
+    catchment.visible = !!p.cup
+    foot.scale.set(...disc(tool === 'stylus' ? Math.min(mix(7, p.r, down), Math.max(2, free)) : 7))
+    belly.scale.set(...disc(tool === 'ball' ? Math.min(mix(16, 1.08 * p.r, down), Math.max(3, free)) / 16 : 1))
     rake.rotation.z = tool === 'rake' ? pi / 2 - p.heading : pi / 2
     rake.scale.x = tool === 'rake' ? tineSpacing(p.r) / 20 : 1
     for (let i = 1; i < rake.children.length; i++) {
       const factor = tool === 'rake' ? tineRadius(p.r) / 2.8 : 1
       rake.children[i].scale.set(factor / rake.scale.x, factor, 1)
+      // A tooth past the edge of the glass rides up over the low rail.
+      const d = tool === 'rake' ? (i - 2) * tineSpacing(p.r) : 0, thick = 1.5 * tineRadius(p.r)
+      const u = x + d * across.x, v = p.y + d * across.y
+      const over = tool === 'rake' ? Math.max(0, thick - u, u + thick - width, thick - v, v + thick - height) : 0
+      rake.children[i].position.z = 10 + Math.min(16, 4 * over) * down
     }
   }
   let previous: Material | undefined

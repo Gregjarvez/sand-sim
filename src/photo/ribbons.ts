@@ -54,7 +54,7 @@ function ribbons(mask: Uint8Array, area: number, seconds: number, light: boolean
     if (light) {
       // Test the footprint of the physical blade, including its travel limit.
       const radius = Math.min(128, 2 * peak / across)
-      marks.push(artist('gather', path, radius, { pressure: 1, skew, speed: 1.58 }))
+      marks.push(artist('gather', path, radius, { lip: false, pressure: 1, skew, speed: 1.58 }))
     } else {
       const aperture = radii.map((_, i) => Number(i > 0 && i < radii.length - 2))
       marks.push(artist('whip', path, 2 * peak, { aperture }))

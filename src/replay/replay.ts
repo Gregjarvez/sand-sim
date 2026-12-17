@@ -403,6 +403,7 @@ export async function replay(
     const armLayout = usesPivot(settings)
     const visible = settings.machine && !preview.drawing
     pivot = armLayout && visible ? arm.pose(time, preview.lift) : undefined
+    if (pivot && bed.lifted) pivot.cup = 1 - Math.exp(-bed.lifted / 30000)
     view = cameraAt(progress, seconds, preview)
     const shot = take?.shots?.findLast(s => s.start <= progress)
     if (pivot && performance) {

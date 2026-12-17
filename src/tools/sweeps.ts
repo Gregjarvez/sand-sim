@@ -1,4 +1,4 @@
-import { rollBlade } from '../engine/blade.ts'
+import { bladeEdge, feltEdge, rollBlade } from '../engine/blade.ts'
 import { wakeSteps, type Sweep } from '../engine/tray.ts'
 import { bearing, type gestures } from './gesture.ts'
 import { teeth, tine } from '../sand/tips.ts'
@@ -28,19 +28,19 @@ export function sweeps(samples: Samples, drawing = false) {
     const start = samples[first]
     const { tool, pressure } = start
     const live = drawing && end === samples.length - 1
-    if (live && start.tip === 'rake' && first === end) break
+    if (live && (start.tip === 'rake' || tool === 'blend') && first === end) break
     // Keep simultaneous teeth adjacent on the solver clock. Seek always
     // commits a whole group, never a partially drawn rake.
     function advance(a: Samples[number], b: Samples[number]) {
       if (tool === 'palm' && b.velocity !== undefined) {
         rollBlade(a, b, (from, to, u) => {
-          steps.push({ a: from, b: to, tool, pressure: to.pressure, angle: to.angle ?? 0, velocity: to.velocity, gather: b.gather })
+          steps.push({ a: from, b: to, tool, pressure: to.pressure, angle: to.angle ?? 0, velocity: to.velocity, gather: b.gather, lip: b.lip })
           times.push(a.t + (b.t - a.t) * u)
-        })
+        }, Math.max(1, Math.min(10, feltEdge(b.r)) / bladeEdge(b.r)))
         return
       }
       function emit(from: Sweep['a'], to: Sweep['b'], u: number) {
-        const step: Sweep = { a: from, b: to, tool, pressure, angle: bearing(to.x, to.y) }
+        const step: Sweep = { a: from, b: to, tool, pressure, angle: tool === 'blend' ? b.heading + Math.PI / 2 : bearing(to.x, to.y) }
         if (b.velocity !== undefined) {
           step.velocity = b.velocity
           step.pressure = a.pressure + (b.pressure - a.pressure) * u
