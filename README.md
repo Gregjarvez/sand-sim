@@ -347,6 +347,6 @@ The 3D set is one scene for the table, pane, machine and stream. Its world units
 
 Lightbox uses [Kare’s position-based grain contacts and friction](src/engine/contacts.ts). There is no dependency on a Kare checkout.
 
-Run `npm run lint`, `npm run typecheck`, `npm test` and `npm run build`. The separate `npm run test:studio` exercises grain conservation, seeking, fallback, device loss, persistence, sound preview and decoded MP4 frames and audio in Chrome on port 5193. It needs WebGPU and H.264 support. The audio export checks also need an AAC encoder.
+Run `npm run lint`, `npm run typecheck`, `npm test` and `npm run build`. The separate `npm run test:studio` exercises grain conservation, seeking, fallback, device loss, persistence, sound preview and decoded MP4 frames and audio in Chrome. Four run at once on ports 5193 to 5196, each with its own storyboard library and fake service keys. `SAND_STUDIO_TEST_WORKERS` and `SAND_STUDIO_TEST_PORT` change that. While working, run only what you changed, such as `npm run test:studio -- -g "storyboard"`. It needs WebGPU and H.264 support. The audio export checks also need an AAC encoder.
 
 The former Expo prototype and its local edits are preserved on the local branch `archive/pre-studio`. The Lightbox refinements are integrated on local `main`, based on the unpublished studio history. Use the local integration branch for follow-up worktrees until it is published.
