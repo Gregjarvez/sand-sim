@@ -8,6 +8,8 @@ export const defaultSceneLength = 90
 export const lengthOptions = sceneLengths.map(s =>
   `<option value="${s}"${s === defaultSceneLength ? ' selected' : ''}>${s < 120 ? s + ' s' : s / 60 + ' min'}</option>`).join('')
 
+export const sandEngines = { classic: 'Classic', local: 'Local AI', director: 'AI Director' }
+
 // A scene is a frame of the film plus its place on the canvas. Film order is
 // the order of the list. Positions only lay the cards out.
 export type Scene = Frame & {
@@ -185,10 +187,28 @@ export function applyEdits(current: Board, edits: BoardEdit[]) {
 // finished film can take new ones without being drawn again.
 export function filmKey(board: Board, method: string, length = defaultSceneLength) {
   const directed = method === 'director'
-  return JSON.stringify(['gather', length, method, directed ? board.idea : '', board.scenes.map((s, i) => [
+  return JSON.stringify(['shaded', length, method, directed ? board.idea : '', board.scenes.map((s, i) => [
     s.picture, s.x, s.y, s.zoom, i ? s.entrance ?? 'auto' : '',
     i && s.entrance === 'isolate' ? s.subject : null, directed ? [s.prompt, s.direction ?? ''] : null,
   ])])
+}
+
+// The selectors belong to the next drawing. A saved film can predate
+// both the selected engine and the scene length control.
+export function savedDrawing(key?: string) {
+  if (!key) return ''
+  let parts: unknown
+  try {
+    parts = JSON.parse(key)
+  } catch {
+    return ''
+  }
+  if (!Array.isArray(parts)) return ''
+  const timed = ['shaded', 'gather', 'carved'].includes(parts[0])
+  const engine = parts[timed ? 2 : 0]
+  if (typeof engine !== 'string' || !Object.hasOwn(sandEngines, engine)) return ''
+  const pace = timed && sceneLengths.includes(parts[1]) ? ' · ' + parts[1] + ' s per scene' : ''
+  return 'Saved film · ' + sandEngines[engine as keyof typeof sandEngines] + pace
 }
 
 // The board as the AI reads it.
