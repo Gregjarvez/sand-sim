@@ -81,9 +81,9 @@ function knob(radius: number, tall: number, brass: T.Material, dark: T.Material,
   cap.rotation.x = Math.PI / 2
   cap.position.z = tall + 1.2
   group.add(cap)
-  const boss = new T.Mesh(new T.CylinderGeometry(radius * 0.3, radius * 0.3, 9, 6), brass)
+  const boss = new T.Mesh(new T.CylinderGeometry(radius * 0.3, radius * 0.3, 4.5, 6), brass)
   boss.rotation.x = Math.PI / 2
-  boss.position.z = tall + 6
+  boss.position.z = tall + 3.7
   boss.castShadow = true
   group.add(boss)
   const pointer = new T.Mesh(new T.BoxGeometry(2.4, radius * 0.5, 1), mark)

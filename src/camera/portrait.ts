@@ -1,12 +1,12 @@
 import { PerspectiveCamera } from 'three'
 import { aim, gate, inFrame, views, visorInFrame } from './camera.ts'
 import type { Orientation } from './delivery.ts'
-import { hopperReach } from '../tools/dispenser.ts'
 import { scale } from '../tools/film.ts'
 import { clamp, mix, visorZ, type PivotPath } from '../robot/pivot.ts'
 import { width, height } from '../sand/sand.ts'
 import type { Scout } from '../robot/scout.ts'
 import type { Portrait } from '../story/actionCut.ts'
+import { hopperAt } from '../robot/hopper.ts'
 
 const cm = scale * 10
 
@@ -34,7 +34,6 @@ export function portrait(
   const { across, up } = gate(orientation)
   const rack = name === 'Mica looks'
   const wake = name === 'Mica wakes'
-  const wheel = path.head === 'wheel'
   // One height, lens and side per shot. Let the wrist move in the frame,
   // carrying only the broad motion through the quick approach to the rack.
   const tilt = rack ? 14 : 9
@@ -86,18 +85,18 @@ export function portrait(
       const v = { ...base, ...key, distance }
       aim(camera, v, orientation)
       const face = visorInFrame(camera, p)!
-      const tank = inFrame(
-        camera,
-        p.x + (wheel ? hopperReach : -hopperReach),
-        p.y + (wheel ? 0 : 17),
-        visorZ(p) - 85,
-      )
-      const overlap =
-        tank &&
-        Math.abs(face.x - tank[0]) < face.width * 0.88 &&
-        Math.abs(face.y - tank[1]) < face.width * camera.aspect * 0.8
+      const hopper = hopperAt(p, path.head)
+      const rim = p.z - Math.min(20, p.z + p.compression) + 232
+      // The hopper's rim, not its centre, is what reaches across the face.
+      let gap = Infinity
+      for (let j = 0; j < 12; j++) {
+        const a = (j * Math.PI) / 6
+        const at = inFrame(camera, hopper.x + 38 * Math.cos(a), hopper.y + 38 * Math.sin(a), rim)
+        if (at) gap = Math.min(gap, Math.hypot(face.x - at[0], (face.y - at[1]) / camera.aspect))
+      }
+      const overlap = clamp((1.2 - gap / (face.width / 2)) / 0.15)
       const facing = Math.cos(p.scout.yaw - yaw) * (1 - p.scout.viewer) + p.scout.viewer
-      score += facing + face.width - (overlap ? 1 : 0)
+      score += facing + face.width - 12 * overlap
       // Refocus on the faceplate along the optical axis without moving
       // the camera body. The visor sits just in front of its swivel.
       const pull = offsets[i] + 1

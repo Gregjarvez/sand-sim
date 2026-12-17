@@ -3,6 +3,7 @@ import type { Glance } from '../tools/film.ts'
 import type { Contact } from '../tools/gesture.ts'
 import { randomSource, width } from '../sand/sand.ts'
 import { gap } from '../tools/quill.ts'
+import { hopperAt } from './hopper.ts'
 import { clamp, ease, mix, pourHeight, type Clock, type PivotPath, type Spindle } from './pivot.ts'
 
 export const reactions = {
@@ -19,7 +20,8 @@ export type Reaction = keyof typeof reactions
 
 // Use the same decisions for the head and the soundtrack. Prefer a real
 // lift, allowing a continuous stroke to get a look back on a long run.
-export function planGlances(samples: Contact[], firstContact: number, wheel: boolean, tools?: ToolPlan) {
+// `right` says which side of the head the hopper hangs on.
+export function planGlances(samples: Contact[], firstContact: number, right: boolean, tools?: ToolPlan) {
   const looks: Glance[] = []
   const end = samples.at(-1)?.t ?? 0
   const random = randomSource(389 + Math.round(end * 10))
@@ -37,7 +39,7 @@ export function planGlances(samples: Contact[], firstContact: number, wheel: boo
     const choices = kinds.filter(kind => kind !== looks.at(-1)?.kind)
     const kind = supply ? 'supply' : !looks.length ? 'wonder' : choices[Math.floor(random() * choices.length)]
     const target = kind === 'survey' ? width / 2 : samples[Math.max(0, i - 24)].x
-    const side = supply ? (wheel ? 1 : -1) : Math.sign(target - p.x) || (wheel ? 1 : -1)
+    const side = supply ? (right ? 1 : -1) : Math.sign(target - p.x) || (right ? 1 : -1)
     looks.push({ time: firstContact + p.t - 0.35, side, kind })
     due = p.t + 7 + 5 * random()
   }
@@ -190,7 +192,7 @@ function attention(time: number, { spindle, duration }: Drawing) {
 
 // The camera and renderer anticipate the same reaches and glances.
 export function scoutPerformance(path: PivotPath, { firstContact, duration, toolPlan }: Clock) {
-  const looks = planGlances(path.samples, firstContact, path.head === 'wheel', toolPlan)
+  const looks = planGlances(path.samples, firstContact, hopperAt(path.pose(0)).side > 0, toolPlan)
   const reaches = planTravel(path.samples, firstContact, toolPlan, looks)
   const drawing = { spindle: path.spindle, lastMark: path.lastContact, duration, looks, reaches }
   const at = (t: number) => scoutAt(t, path.approval, toolPlan?.clicks ?? [], firstContact, drawing)

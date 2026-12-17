@@ -1,10 +1,11 @@
 import { Euler, PerspectiveCamera, Quaternion, Vector3 } from 'three'
 import type { Orientation } from './delivery.ts'
-import { hopperReach, type Head } from '../tools/dispenser.ts'
+import { type Head } from '../tools/dispenser.ts'
 import { left, scale, top } from '../tools/film.ts'
 import { visorHeight, visorZ, type Pivot, type Spindle } from '../robot/pivot.ts'
 import { height, width } from '../sand/sand.ts'
 import type { Move } from '../story/story.ts'
+import { hopperAt } from '../robot/hopper.ts'
 
 // A camera on a boom over the table. Angles are in degrees and lengths in
 // centimetres, measured from the centre of the glass as seen from its long
@@ -316,11 +317,10 @@ export function required(v: View, x: number, y: number, z: number, margin: numbe
   return Math.max(side, high, low) + depth * Math.cos(pitch) + cap * Math.sin(pitch)
 }
 
-export function fitHead(view: View, tip: Spindle, head: Head, scout = false, orientation: Orientation = 'portrait') {
+export function fitHead(view: View, tip: Spindle & Partial<Pick<Pivot, 'joint'>>, head: Head, scout = false, orientation: Orientation = 'portrait') {
   const minimum = required(view, tip.x, tip.y, 200 + tip.z + 42 * tip.nozzle, 1.8, orientation)
-  const metered = head === 'wheel'
-  const hopperX = tip.x + (metered ? hopperReach : -hopperReach)
-  const hopper = required(view, hopperX, tip.y + (metered ? 0 : 17), 246 + tip.z, 2, orientation)
+  const tank = hopperAt(tip, head)
+  const hopper = required(view, tank.x, tank.y, 246 + tip.z, 2, orientation)
   // Include the visor at the top of its bounce, with room for both fins.
   const ears = scout ? required(view, tip.x, tip.y, visorHeight + 50 + tip.z, 3.8, orientation) : 0
   return Math.max(minimum, hopper, ears)

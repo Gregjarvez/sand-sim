@@ -58,8 +58,10 @@ export function drive(path: (t: number) => Pose | undefined, t: number): Rig {
   const pouring = clamp(pose.scoop?.blend ?? pose.outlet ?? 0)
   // During the pour the spout leads the sand that is landing, by as far
   // as it travels while a grain falls.
-  let x = pose.x,
-    y = pose.y
+  // A mark can run off the glass. The blade stops at the edge until it lifts.
+  const free = pose.serviceHeight !== undefined ? 1 : Math.max(pose.lift, pouring)
+  let x = mix(clamp(pose.x, 0, width), pose.x, free),
+    y = mix(clamp(pose.y, 0, height), pose.y, free)
   if (pouring && !pose.outlet) {
     const over = ease((t - release + 0.3) / 0.3) * (1 - ease((t - release - streamDuration) / 0.3))
     const spout = spoutAt(t)
@@ -79,8 +81,9 @@ export function drive(path: (t: number) => Pose | undefined, t: number): Rig {
     s = Math.sin(direction)
   // Near the rim the blade turns alongside it, so that neither end swings
   // into the frame. In a corner it favours the long rail.
-  const roomX = clamp(Math.min(pose.x, width - pose.x) / (blade / 2))
-  const roomY = clamp(Math.min(pose.y, height - pose.y) / (blade / 2))
+  const half = blade / 2 + 10
+  const roomX = clamp(Math.min(pose.x, width - pose.x) / half)
+  const roomY = clamp(Math.min(pose.y, height - pose.y) / half)
   if (Math.abs(c) > roomX) {
     c = Math.sign(c) * roomX
     s = (s < 0 ? -1 : 1) * Math.sqrt(1 - c * c)
@@ -89,16 +92,22 @@ export function drive(path: (t: number) => Pose | undefined, t: number): Rig {
     s = Math.sign(s) * roomY
     c = (c < 0 ? -1 : 1) * Math.min(roomX, Math.sqrt(1 - s * s))
   }
+  // Where an end of the blade passes over a long rail, a lifted blade goes
+  // higher, over the trucks and the knobs beyond them.
+  const roomAcross = clamp((Math.min(pose.y, height - pose.y) - (blade / 2) * Math.abs(s)) / 90)
   // Stowed, it lies along the bridge. The blade is the same either way
   // round, so take the shorter turn.
   const yaw = Math.atan2(s, c)
   const along = yaw < 0 ? -Math.PI / 2 : Math.PI / 2
+  // It has to lie that way between the uprights, which stand on the rails.
+  const leaving = pose.lift * ease((18 - Math.min(pose.y, height - pose.y)) / 30)
   return {
     bridge: clamp(x + reach * (1 - 2 * pouring), travel.left, travel.right),
     carriage: clamp(y, travel.far, travel.near),
-    yaw: mix(yaw, along, ease(pouring)),
-    lift: Math.max(hop * pose.lift, stow * ease(pouring)),
-    spout: pose.serviceHeight ?? mix(
+    yaw: mix(yaw, along, Math.max(ease(pouring), leaving)),
+    lift: Math.max(mix(hop, stow, ease(1 - roomAcross)) * pose.lift, stow * ease(pouring)),
+    // Clear the far rail, which the spout crosses on its way to the dishes.
+    spout: pose.serviceHeight !== undefined ? Math.max(pose.serviceHeight, pose.y > -60 && pose.y < 0 ? 62 : 0) : mix(
       dipperRest,
       pose.outlet
         ? 0.5 * 9810 * scale * fallTime ** 2

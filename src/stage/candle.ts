@@ -51,6 +51,8 @@ export const waxMap = waxTexture()
 export function candle(light: PointLight) {
   const group = new Group()
   group.position.set(candleX, -candleY, 0)
+  // Burnt down far enough for the tip of the flame to pass under the arm.
+  group.scale.z = 0.9
   contact(group, 111)
   // A burnished brass drip pan, with a rolled edge and two turned grooves.
   const brass = finish('#c99c62', 0.35, 0.76)
@@ -209,7 +211,7 @@ export function candle(light: PointLight) {
     flame.uniforms.strength.value = strength
     glow.position.set(2 + lean * 0.38, 15 * strength, 135)
     glow.material.opacity = strength * 0.84
-    light.position.set(candleX - 2, -candleY + 12, 112)
+    light.position.set(candleX - 2, -candleY + 12, 101)
     light.intensity = 480 * strength
   }
   return { group, move }

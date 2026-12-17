@@ -36,8 +36,9 @@ export type DialPose = Point & {
 }
 type Stop = DialPose & { t: number }
 
-// Wrist heights. The open jaws straddle the knob's coupling while seated.
-const seated = 20,
+// Wrist heights. The open jaws straddle the knob's coupling and stop just
+// over its cap.
+const seat = (name: Knob) => deck.top + knobs[name].height - 20.5,
   above = 96
 const flight = (a: Point, b: Point) => 0.24 + Math.hypot(a.x - b.x, a.y - b.y) / 1350
 export const turnTime = { hue: 1.9, tint: 1.2, glow: 1.8 }
@@ -61,20 +62,20 @@ export function dialVisit(start: number, park: Point, robot = true, names: Knob[
   for (const name of names) {
     const k = knobs[name]
     const over = { x: k.x, y: k.y, z: above },
-      seat = { x: k.x, y: k.y, z: seated }
+      seated = { x: k.x, y: k.y, z: seat(name) }
     knob = undefined
     turn = 0
     stop(over, flight(stops.at(-1)!, over), 'Approach')
-    stop(seat, 0.34, 'Seat')
+    stop(seated, 0.34, 'Seat')
     knob = name
     lock = 1
-    stop(seat, 0.2, 'Lock')
+    stop(seated, 0.2, 'Lock')
     clicks.push(t)
     turns.push({ knob: name, start: t, end: t + turnTime[name] })
     turn = 1
-    stop(seat, turnTime[name], 'Turn')
+    stop(seated, turnTime[name], 'Turn')
     lock = 0
-    stop(seat, 0.18, 'Release')
+    stop(seated, 0.18, 'Release')
     clicks.push(t)
     stop(over, 0.26, 'Lift')
   }

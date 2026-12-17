@@ -117,20 +117,24 @@ export function contact(parent: Group, radius: number, opacity = 0.9, z = 0.2) {
 }
 
 // Cross section in pixels from the glass outwards. The rolled inner lip,
-// recessed groove, worn face and eased outside edge are all separate facets.
+// recessed groove, worn face and raised outside edge are all separate
+// facets. The face is low enough for the head to work right up to the edge
+// of the glass with its jaws and shutter rod over the frame.
+export const railFace = 15.5
 const moulding = [
-  [0, 25],
-  [2, 27],
-  [8, 30],
-  [10, 33],
-  [11, 32],
-  [12, 35],
-  [15, 38],
-  [18, 39],
-  [44, 39],
-  [47, 38.5],
-  [50, 36],
-  [railWidth, 32],
+  [0, 11],
+  [2, 12.5],
+  [8, 14],
+  [10, 15.2],
+  [11, 14.4],
+  [12, 15],
+  [15, railFace],
+  [40, railFace],
+  [43, 24],
+  [45, 26.5],
+  [48, 26.5],
+  [50, 25],
+  [railWidth, 22],
   [railWidth, 0],
 ]
 

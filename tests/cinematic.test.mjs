@@ -2,7 +2,6 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { PerspectiveCamera, Vector3 } from 'three'
 import { aim, inFrame } from '../src/camera/camera.ts'
-import { hopperReach } from '../src/tools/dispenser.ts'
 import { left, top } from '../src/tools/film.ts'
 import { framing } from '../src/camera/framing.ts'
 import { gestures } from '../src/tools/gesture.ts'
@@ -13,6 +12,7 @@ import { schedule } from '../src/tools/changer.ts'
 import { direct } from '../src/story/story.ts'
 import { directShots } from '../src/ai/direction.ts'
 import { valley } from '../src/drawing/examples/valley.ts'
+import { hopperAt } from '../src/robot/hopper.ts'
 
 const tap = { tool: 'finger', radius: 7, points: [[1320, 850]] }
 const corners = [
@@ -134,7 +134,8 @@ test('explicit shots protect the head, elbow and final marks across drawings, ca
         visible(p.x, p.y, 0)
         const close = mode === 'story' && shot?.name === 'Detail'
         visible(p.x, p.y, p.z + (close ? 70 : 200))
-        if (!close) visible(p.x + (head === 'wheel' ? hopperReach : -hopperReach), p.y + (head === 'wheel' ? 0 : 17), p.z + 246)
+        const hopper = hopperAt(p, head)
+        if (!close) visible(hopper.x, hopper.y, p.z + 246)
         if (at.shots[0].name === 'Arm' && f < at.shots[0].end) visible(p.ex, p.ey, 250)
       }
       aim(camera, at(1))
