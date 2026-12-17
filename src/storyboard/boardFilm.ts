@@ -5,7 +5,7 @@ import { pictureModel, pictureModels } from '../ai/pictureModels.ts'
 import { sceneLimit } from '../ai/storyboard.ts'
 import { labelFilm } from '../story/composition.ts'
 import { relabel } from '../ui/icons.ts'
-import { copyBoard, filmKey, lengthOptions } from './board.ts'
+import { copyBoard, filmKey, lengthOptions, sandEngines, savedDrawing } from './board.ts'
 import type { BoardEditor, BoardFilm } from './boardEditor.ts'
 import { saveFilm, type Film } from './compositions.ts'
 import { get, select } from './elements.ts'
@@ -16,7 +16,8 @@ export const filmPanel = `
       <section id="board-film" role="tabpanel" aria-labelledby="board-tab-film" hidden>
         <label class="stacked" for="board-idea">Film brief</label>
         <textarea id="board-idea" rows="6" maxlength="2000" placeholder="Story, characters and style for every scene…"></textarea>
-        <div class="field"><label for="board-method">Sand engine</label><select id="board-method"><option value="classic">Classic</option><option value="local">Local AI</option><option value="director">AI Director</option></select></div>
+        <p class="note" id="board-saved-drawing" hidden></p>
+        <div class="field"><label for="board-method">Sand engine</label><select id="board-method">${Object.entries(sandEngines).map(([id, name]) => `<option value="${id}">${name}</option>`).join('')}</select></div>
         <p class="note" id="board-method-note"></p>
         <p class="note" id="board-jev" hidden></p>
         <div class="field"><label for="board-pace">Scene length</label><select id="board-pace">${lengthOptions}</select></div>
@@ -67,7 +68,10 @@ export function boardFilm(
     const older = get('board-open-film')
     older.hidden = !open.film || step === 'open'
     older.disabled = busy
-    older.title = 'The board has changed since this film'
+    const source = get('board-saved-drawing')
+    source.textContent = savedDrawing(open.film?.key)
+    source.hidden = !source.textContent
+    older.title = source.textContent || 'The board has changed since this film'
     get('board-add').disabled = get('board-import').disabled = scenes.length >= sceneLimit
     get('board-method-note').textContent = method.value === 'director'
       ? 'Sends the brief, images and sand previews to ' + providerName() + '.' : jev ? 'Drawn on this computer.' : 'Stays on this computer.'
