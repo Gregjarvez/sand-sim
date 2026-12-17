@@ -1,11 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { sampleRate, sampleBuffer } from '../src/audio/track.ts'
-import { views } from '../src/lightbox/camera.ts'
-import { cameraGains } from '../src/lightbox/soundCamera.ts'
-import { cameraMix } from '../src/lightbox/cameraMix.ts'
-import { playbackTracks, exportMix, portableScore, liveScore } from '../src/lightbox/foley.ts'
-import { storyTime } from '../src/lightbox/storyTime.ts'
+import { views } from '../src/camera/camera.ts'
+import { cameraGains } from '../src/soundtrack/soundCamera.ts'
+import { cameraMix } from '../src/soundtrack/cameraMix.ts'
+import { playbackTracks, exportMix, portableScore, liveScore } from '../src/soundtrack/foley.ts'
+import { storyTime } from '../src/story/storyTime.ts'
 
 const camera = {
   orientation: 'landscape',

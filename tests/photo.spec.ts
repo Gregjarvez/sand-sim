@@ -131,7 +131,7 @@ test('blocked library storage leaves the imported image usable', async ({ page }
 })
 
 test('Photo directs one image, saves its plan and replays it offline after reload', async ({ page }) => {
-  const requests: import('../src/studio/contract.ts').Brief[] = []
+  const requests: import('../src/ai/contract.ts').Brief[] = []
   await page.route('**/api/studio', route => {
     requests.push(route.request().postDataJSON())
     return route.fulfill({ json: {
@@ -296,7 +296,7 @@ test('an optional AI accent picks out the red detail and leaves the shadows in R
 })
 
 test('the director reviews rendered rushes of its plan and its revision applies as one undoable edit', async ({ page }) => {
-  const requests: import('../src/studio/contract.ts').Brief[] = []
+  const requests: import('../src/ai/contract.ts').Brief[] = []
   const keep = { seconds: 1, motion: 'still', zoom: 100, light: 'keep', speed: 'natural', brightness: null, volume: null, orbit: null, stop: null, blend: null }
   await page.route('**/api/studio', route => {
     const request = route.request().postDataJSON()

@@ -1,0 +1,21 @@
+/* Every stylesheet of the editor. The order is the cascade: shared first, then one file per feature. */
+@import './shell/tokens.css';
+@import './shell/base.css';
+@import './shell/controls.css';
+@import './shell/workspace.css';
+@import './shell/inspector.css';
+@import './shell/appBar.css';
+@import './shell/status.css';
+@import './shell/dialogs.css';
+@import './preview/preview.css';
+@import './preview/transport.css';
+@import './draw/draw.css';
+@import './photo/library.css';
+@import './photo/sources.css';
+@import './photo/photoToSand.css';
+@import './stage/stage.css';
+@import './camera/camera.css';
+@import './sound/sound.css';
+@import './export/export.css';
+@import './director/review.css';
+@import '../storyboard/sequence.css';

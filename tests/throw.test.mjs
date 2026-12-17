@@ -1,10 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { fallTime, gestures } from '../src/lightbox/gesture.ts'
-import { applyContact, bareSeed, grains, runTime } from '../src/lightbox/grains.ts'
-import { friction, landings } from '../src/lightbox/throw.ts'
-import { schedule } from '../src/lightbox/changer.ts'
-import { pourHeight } from '../src/lightbox/pivot.ts'
+import { fallTime, gestures } from '../src/tools/gesture.ts'
+import { applyContact, bareSeed, grains, runTime } from '../src/sand/grains.ts'
+import { friction, landings } from '../src/tools/throw.ts'
+import { schedule } from '../src/tools/changer.ts'
+import { pourHeight } from '../src/robot/pivot.ts'
 
 const pour = (points, radius = 14) => ({ action: 'pour', tool: 'finger', radius, points })
 const straight = pour([[100, 200], [1100, 200]])

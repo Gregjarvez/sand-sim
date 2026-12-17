@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { aiCols, aiRows, interpret } from '../src/lightbox/photo.ts'
-import { revealZones } from '../src/lightbox/reveal.ts'
+import { aiCols, aiRows } from '../src/photo/guidance.ts'
+import { interpret } from '../src/photo/photo.ts'
+import { revealZones } from '../src/photo/reveal.ts'
 
 const options = { detail: 0.85, contrast: 1.1, texture: 0.6, relief: 0, passes: 3, material: 'river' }
 

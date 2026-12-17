@@ -121,9 +121,9 @@ test('pinned grains keep their transmission under a new Look in WebGL and Canvas
   await page.goto('/?physics=2d')
   const results = await page.evaluate(async () => {
     const load = (path: string) => import(/* @vite-ignore */ path)
-    const { sand } = await load('/src/lightbox/sand.ts') as typeof import('../src/lightbox/sand.ts')
-    const { bareSeed } = await load('/src/lightbox/grains.ts') as typeof import('../src/lightbox/grains.ts')
-    const { warmLight } = await load('/src/lightbox/backlight.ts') as typeof import('../src/lightbox/backlight.ts')
+    const { sand } = await load('/src/sand/sand.ts') as typeof import('../src/sand/sand.ts')
+    const { bareSeed } = await load('/src/sand/grains.ts') as typeof import('../src/sand/grains.ts')
+    const { warmLight } = await load('/src/sand/backlight.ts') as typeof import('../src/sand/backlight.ts')
     const original = HTMLCanvasElement.prototype.getContext
     const modes = []
     for (const fallback of [false, true]) {

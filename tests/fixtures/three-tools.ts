@@ -1,4 +1,4 @@
-import type { Point, Stroke } from '../../src/lightbox/sand.ts'
+import type { Point, Stroke } from '../../src/sand/sand.ts'
 
 // A short study of three attachments using ordinary editable marks.
 export function threeTools(): Stroke[] {

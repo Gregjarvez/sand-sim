@@ -6,10 +6,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Readable } from 'node:stream'
 import { cliModel, consult, models, registry, studio } from '../server/studio.ts'
-import { brief } from '../src/studio/contract.ts'
-import { tools, toolFor } from '../src/lightbox/changer.ts'
-import { describe, dialFirst, directShots, drawMarks, respectPalette } from '../src/studio/direction.ts'
-import { cues } from '../src/lightbox/story.ts'
+import { brief } from '../src/ai/contract.ts'
+import { tools, toolFor } from '../src/tools/changer.ts'
+import { describe, dialFirst, directShots, drawMarks, respectPalette } from '../src/ai/direction.ts'
+import { cues } from '../src/story/story.ts'
 
 const photo = 'data:image/jpeg;base64,/9j/2Q=='
 const request = { history: [], scene: '{}', question: 'What stands out?', attachment: 'photo', image: photo }
@@ -307,9 +307,9 @@ test('Mica-only direction can change protected shots without cutting the camera 
 })
 
 test('a camera insert carries its own Mica reaction and preserves neighbours and saved plans', async () => {
-  const { answer, providerAnswer } = await import('../src/studio/contract.ts')
-  const { readStory, cues } = await import('../src/lightbox/story.ts')
-  const { describe } = await import('../src/studio/direction.ts')
+  const { answer, providerAnswer } = await import('../src/ai/contract.ts')
+  const { readStory, cues } = await import('../src/story/story.ts')
+  const { describe } = await import('../src/ai/direction.ts')
   const shot = { at: 30, angle: 'Side', motion: 'still', seconds: 2, zoom: 100, light: 'keep', speed: 'natural',
     volume: null, stop: null, blend: null, orbit: null, brightness: null }
   assert.ok(answer.safeParse({ ...reply, shots: [shot] }).success)
@@ -398,7 +398,7 @@ test('an insert never leaves a sliver of the old shot beside it', () => {
 })
 
 test('a directed film always keeps Mica on the pivot arm', async () => {
-  const { keepPip } = await import('../src/studio/direction.ts')
+  const { keepPip } = await import('../src/ai/direction.ts')
   const on = { machine: { value: 'true' }, scout: { value: 'true' }, mechanism: { value: 'pivot' } }
   const asked = [{ control: 'scout', value: 'false' }, { control: 'material', value: 'coral' }, { control: 'mechanism', value: 'bridge' }]
   assert.deepEqual(keepPip(asked, on), [{ control: 'material', value: 'coral' }])

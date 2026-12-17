@@ -449,12 +449,12 @@ test('a storyboard reveal has the same light and banks as a full replay of its m
   await page.route('**/blank', route => route.fulfill({ contentType: 'text/html', body: '' }))
   await page.goto('/blank')
   const same = await page.evaluate(async () => {
-    const src = '/src/lightbox/'
-    const { riverProof, sand, width, height }: typeof import('../src/lightbox/sand.ts') = await import(src + 'sand.ts')
-    const { artist }: typeof import('../src/lightbox/artist.ts') = await import(src + 'artist.ts')
-    const { warmLight }: typeof import('../src/lightbox/backlight.ts') = await import(src + 'backlight.ts')
-    const { grains, bareSeed, applyContact }: typeof import('../src/lightbox/grains.ts') = await import(src + 'grains.ts')
-    const { gestures }: typeof import('../src/lightbox/gesture.ts') = await import(src + 'gesture.ts')
+    const src = '/src/'
+    const { riverProof, sand, width, height }: typeof import('../src/sand/sand.ts') = await import(src + 'sand/sand.ts')
+    const { artist }: typeof import('../src/drawing/artist.ts') = await import(src + 'drawing/artist.ts')
+    const { warmLight }: typeof import('../src/sand/backlight.ts') = await import(src + 'sand/backlight.ts')
+    const { grains, bareSeed, applyContact }: typeof import('../src/sand/grains.ts') = await import(src + 'sand/grains.ts')
+    const { gestures }: typeof import('../src/tools/gesture.ts') = await import(src + 'tools/gesture.ts')
     const source = grains(width, height, bareSeed())
     const played = sand(bareSeed()), proof = riverProof()
     const read = (canvas: HTMLCanvasElement) => canvas.getContext('2d')!.getImageData(0, 0, width, height).data

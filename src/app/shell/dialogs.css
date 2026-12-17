@@ -1,0 +1,157 @@
+/* What all dialogs share, and the sheet of shortcuts. */
+dialog h2 {
+  font-size: 17px;
+  margin-bottom: 16px;
+}
+dialog p {
+  color: var(--soft);
+  line-height: 1.6;
+  font-size: 12px;
+}
+dialog label {
+  font-size: 12px;
+  color: var(--soft);
+  display: block;
+  margin: 18px 0;
+}
+dialog input[type='text'],
+dialog select {
+  display: block;
+  margin-top: 7px;
+  width: 100%;
+  border: 1px solid #414145;
+  padding: 10px;
+  background: var(--panel);
+  color: var(--text);
+  border-radius: 7px;
+}
+dialog .row:last-child {
+  margin: 20px -2px 0;
+}
+dl {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 15px;
+  margin: 22px 0;
+}
+dd {
+  font: 12px Plex;
+  color: var(--hot);
+}
+.art dialog .field > label,
+.art dialog .field > span {
+  flex: 1;
+  min-width: 0;
+  font-size: 12.5px;
+  color: var(--soft);
+}
+.art dialog {
+  width: min(540px, 94vw);
+  max-height: min(90dvh, 760px);
+  padding: 0;
+  color: var(--text);
+  background: var(--panel);
+  border: 1px solid var(--line-strong);
+  border-radius: 16px;
+  box-shadow: 0 30px 80px #000a;
+}
+.art dialog::backdrop {
+  background: #050506a6;
+  backdrop-filter: blur(3px);
+}
+.art .dialog-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px 14px 14px 20px;
+}
+.art .dialog-head h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 620;
+}
+.art .dialog-head .segmented button {
+  gap: 6px;
+  padding: 0 12px;
+}
+.art .dialog-head .segmented svg {
+  width: 14px;
+  height: 14px;
+}
+.art .dialog-head > button {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+}
+.art dialog .field {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+  margin: 8px 0 0;
+}
+.art dialog select {
+  display: block;
+  width: 210px;
+  margin: 0;
+  padding: 0 28px 0 10px;
+  height: 34px;
+}
+.art dialog .check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+  margin: 8px 0 0;
+  font-size: 12.5px;
+  color: var(--soft);
+  cursor: pointer;
+}
+.art .dialog-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 18px;
+  padding: 14px 16px 16px 20px;
+  border-top: 1px solid var(--line);
+}
+.art .dialog-foot .file {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 10.5px var(--mono);
+  color: var(--muted);
+}
+.art .dialog-foot .spacer {
+  flex: 1 0 0;
+}
+.art .dialog-foot button {
+  flex: none;
+}
+.art #keys {
+  width: min(400px, 94vw);
+}
+.art #keys dl {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 12px 16px;
+  margin: 0;
+  padding: 4px 20px 22px;
+  font-size: 12.5px;
+}
+.art #keys dt {
+  color: var(--soft);
+}
+.art #keys dd {
+  margin: 0;
+  font: inherit;
+  color: inherit;
+  text-align: right;
+}
+
+@media (max-width: 520px) {
+  .art dialog select {
+    width: 160px;
+  }
+}

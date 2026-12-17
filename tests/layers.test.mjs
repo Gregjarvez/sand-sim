@@ -1,11 +1,11 @@
-import { clusters } from '../src/lightbox/clumps.ts'
+import { clusters } from '../src/tools/clumps.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { grains } from '../src/lightbox/grains.ts'
-import { gestures, fallTime } from '../src/lightbox/gesture.ts'
-import { pivotPath } from '../src/lightbox/pivot.ts'
-import { timeline } from '../src/lightbox/prelude.ts'
-import { wheelOffset } from '../src/lightbox/dispenser.ts'
+import { grains } from '../src/sand/grains.ts'
+import { gestures, fallTime } from '../src/tools/gesture.ts'
+import { pivotPath } from '../src/robot/pivot.ts'
+import { timeline } from '../src/tools/prelude.ts'
+import { wheelOffset } from '../src/tools/dispenser.ts'
 
 test('a local pour adds mass, a lift removes it and the same marks replay exactly', () => {
   const bed = grains(180, 160, { packed: new Uint32Array(), state: 1234 })

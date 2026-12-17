@@ -1,8 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { gestures } from '../src/lightbox/gesture.ts'
-import { grains } from '../src/lightbox/grains.ts'
-import { sweeps } from '../src/lightbox/sweeps.ts'
+import { gestures } from '../src/tools/gesture.ts'
+import { grains } from '../src/sand/grains.ts'
+import { sweeps } from '../src/tools/sweeps.ts'
 import { wakeSteps } from '../src/engine/tray.ts'
 
 test('contact clears a path, builds banks and lets a later pass move those grains back', () => {

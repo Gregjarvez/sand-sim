@@ -1,14 +1,14 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { artist } from '../src/lightbox/artist.ts'
-import { gestures } from '../src/lightbox/gesture.ts'
-import { applyContact, bareSeed, grains } from '../src/lightbox/grains.ts'
-import { sweeps } from '../src/lightbox/sweeps.ts'
-import { unit } from '../src/lightbox/pour.ts'
-import { height, width } from '../src/lightbox/sand.ts'
-import { findOpening, islandOf, layGround, openLight } from '../src/lightbox/opening.ts'
-import { handwork } from '../src/lightbox/handwork.ts'
-import { nightWatch } from '../src/lightbox/nightWatch.ts'
+import { artist } from '../src/drawing/artist.ts'
+import { gestures } from '../src/tools/gesture.ts'
+import { applyContact, bareSeed, grains } from '../src/sand/grains.ts'
+import { sweeps } from '../src/tools/sweeps.ts'
+import { unit } from '../src/sand/pour.ts'
+import { height, width } from '../src/sand/sand.ts'
+import { findOpening, islandOf, layGround, openLight } from '../src/drawing/opening.ts'
+import { handwork } from '../src/photo/handwork.ts'
+import { nightWatch } from '../src/drawing/examples/nightWatch.ts'
 
 const tray = () => grains(width, height, bareSeed())
 function play(bed, strokes) {

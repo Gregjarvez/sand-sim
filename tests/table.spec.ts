@@ -151,11 +151,11 @@ test('an independent movie renderer matches a scrubbed preview and can release t
   await page.route('**/film-test', (route) => route.fulfill({ contentType: 'text/html', body: '<main></main>' }))
   await page.goto('/film-test')
   const result = await page.evaluate(async () => {
-    const root = '/src/lightbox/'
-    const { replay }: typeof import('../src/lightbox/replay.ts') = await import(root + 'replay.ts')
-    const { readModel }: typeof import('../src/lightbox/model.ts') = await import(root + 'model.ts')
+    const root = '/src/'
+    const { replay }: typeof import('../src/replay/replay.ts') = await import(root + 'replay/replay.ts')
+    const { readModel }: typeof import('../src/stage/tableModel.ts') = await import(root + 'stage/tableModel.ts')
     const model = await readModel(await (await fetch('/tests/fixtures/model.glb')).arrayBuffer())
-    const { backlight }: typeof import('../src/lightbox/backlight.ts') = await import(root + 'backlight.ts')
+    const { backlight }: typeof import('../src/sand/backlight.ts') = await import(root + 'sand/backlight.ts')
     const settings = {
       artifact: model,
       pour: true,

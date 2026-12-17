@@ -1,0 +1,165 @@
+/* The Inspector: its tabs, its groups and how they fold. */
+.kit .tabs {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 2px;
+  padding: 6px 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+.kit [role='tab'] {
+  position: relative;
+  flex-direction: column;
+  gap: 4px;
+  min-height: 0;
+  padding: 8px 0 9px;
+  font-size: 11px;
+  font-weight: 540;
+  color: var(--muted);
+  border-radius: 8px 8px 0 0;
+}
+.kit [role='tab'] svg {
+  width: 17px;
+  height: 17px;
+}
+.art .kit [role='tab'][aria-selected='true'] {
+  color: var(--text);
+}
+.kit [role='tab'][aria-selected='true']::after {
+  content: '';
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: -1px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+.kit .panels {
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 0 18px 32px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--track) transparent;
+}
+.kit .group {
+  padding: 18px 0;
+  border-bottom: 1px solid var(--line);
+}
+.kit .panel > .group:not(:has(~ .group:not([hidden]))) {
+  border-bottom: none;
+}
+.kit .group-head {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 22px;
+  margin-bottom: 10px;
+}
+.kit .group-head > :not(.fold) {
+  position: relative;
+  z-index: 1;
+}
+.kit .group-head h2 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-right: auto;
+  pointer-events: none;
+}
+
+/* The fold button covers the whole head; its chevron sits before the title. */
+.kit .group-head .fold {
+  position: absolute;
+  z-index: 0;
+  inset: -5px -6px;
+  min-height: 0;
+  padding: 0;
+  border-radius: 8px;
+}
+.kit .group-head:has(.fold) h2::before {
+  content: '';
+  width: 5px;
+  height: 5px;
+  margin: 0 2px 0 1px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(45deg) translate(-1px, -1px);
+  transition: transform 0.15s;
+}
+.kit .group[data-folded] > .group-head h2::before {
+  transform: rotate(-45deg);
+}
+.kit .group-head:has(.fold:hover) h2 {
+  color: var(--text);
+}
+.kit .group[data-folded] > :not(.group-head) {
+  display: none !important;
+}
+.kit .group[data-folded] > .group-head {
+  margin-bottom: 0;
+}
+.kit .group[data-folded] > .group-head > :not(.fold, h2) {
+  display: none;
+}
+.kit .group[data-folded] {
+  padding: 14px 0;
+}
+.kit .group-head h2,
+.kit summary {
+  font-size: 11px;
+  font-weight: 620;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.kit details summary {
+  cursor: pointer;
+  padding: 4px 0;
+}
+.kit summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  list-style: none;
+}
+.kit summary::-webkit-details-marker {
+  display: none;
+}
+.kit summary::before {
+  content: '';
+  width: 5px;
+  height: 5px;
+  margin: 0 1px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(-45deg);
+  transition: transform 0.15s;
+}
+
+/* Browsers do not toggle a section for a click on an output in its heading. */
+.kit summary output {
+  pointer-events: none;
+}
+.kit details[open] > summary::before {
+  transform: rotate(45deg);
+}
+
+@media (max-width: 760px) {
+  .kit .tabs {
+    padding: 2px 4px 0;
+  }
+  .kit [role='tab'] {
+    padding: 6px 0 7px;
+    font-size: 10.5px;
+  }
+  .kit .panels {
+    padding: 0 14px 24px;
+    scroll-padding: 14px;
+  }
+  .kit .group {
+    padding: 14px 0;
+  }
+}

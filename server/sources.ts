@@ -8,7 +8,7 @@ import {
   type ImageBank,
   type ImageStyle,
   type SourceItem,
-} from '../src/lightbox/sourceTypes.ts'
+} from '../src/photo/sourceTypes.ts'
 
 const userAgent = 'SandStudio/0.1 (local backlit sand art studio)'
 const maxResultsPerBank = 12

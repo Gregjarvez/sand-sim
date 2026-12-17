@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { park } from '../src/lightbox/changer.ts'
-import { dialVisit, glowKnob, glowMarks } from '../src/lightbox/dial.ts'
-import { defaultGlow, glowField } from '../src/lightbox/glow.ts'
-import { evenLight, panelAt, rollOff } from '../src/lightbox/localLight.ts'
-import { height, width } from '../src/lightbox/sand.ts'
+import { park } from '../src/tools/changer.ts'
+import { dialVisit, glowKnob, glowMarks } from '../src/tools/dial.ts'
+import { defaultGlow, glowField } from '../src/replay/glow.ts'
+import { evenLight, panelAt, rollOff } from '../src/sand/localLight.ts'
+import { height, width } from '../src/sand/sand.ts'
 
 const opening = dialVisit(0, park, true, ['glow'])
 const reveal = dialVisit(60, park, true, ['glow'])

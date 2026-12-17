@@ -1,7 +1,7 @@
 import { jev } from './jev.ts'
 import { illustrate } from './illustrate.ts'
-import { boardDirections, boardReply, sceneDirection, directScene } from '../src/studio/storyboard.ts'
-import { directions, sequencePlan } from '../src/studio/sequence.ts'
+import { boardDirections, boardReply, sceneDirection, directScene } from '../src/ai/storyboard.ts'
+import { directions, sequencePlan } from '../src/ai/sequence.ts'
 import { execFile } from 'node:child_process'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
@@ -13,7 +13,7 @@ import { createProviderRegistry, generateText, NoObjectGeneratedError, Output } 
 import {
   answer, drawing, review, providerDrawing, providerReview,
   brief, claudeModels, modelId, type Answer, type Brief, type ModelChoice,
-} from '../src/studio/contract.ts'
+} from '../src/ai/contract.ts'
 
 const conversion = `Conversion: detail, texture and relief 0-100, contrast 50-160, refinement passes 0-3 (0 is broad pours only). Up to
 twelve regions, each with x,y percentages from the top left and a radius of 3-50 percent of the image width. The

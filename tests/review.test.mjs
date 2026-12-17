@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { checks, manifest, moments, underInterface } from '../src/studio/review.ts'
-import { storyTime } from '../src/lightbox/storyTime.ts'
+import { checks, manifest, moments, underInterface } from '../src/ai/review.ts'
+import { storyTime } from '../src/story/storyTime.ts'
 
 const beat = { at: 50, seconds: 1, pause: 0.5, reaction: 'curious', gaze: 'sand', gesture: 'inspect', ears: 'auto', chirp: 'none' }
 const film = {
