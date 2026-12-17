@@ -23,6 +23,10 @@ export function isWork(insert: Insert): insert is Work {
 }
 export const working = (p: Spindle) => !!p.flow || (!p.nozzle && !!p.pressure && p.z <= 0.03)
 
+export function hasChapters(markers: Marker[]) {
+  return markers.some((s, i) => s.name === 'Reveal' && i < markers.length - 1)
+}
+
 function detail(tool: Tool): Work {
   if (tool === 'suction') return 'Cleanup'
   if (tool === 'diffuser' || tool === 'gravel') return 'Deposit'
@@ -30,60 +34,85 @@ function detail(tool: Tool): Work {
   return 'Carve'
 }
 
-// Search each pass for one sustained piece of work. Sample in screen time
-// and keep the winning interval only. The camera is fitted after editing.
+// Sample the real tool path at screen cadence. On multi-scene boards a
+// single attachment can stay on the arm for a minute. Score successive
+// stretches independently so the best mark doesn't monopolise the pass.
 function passage(
-  path: PivotPath,
+  plan: { path: PivotPath; rate: number; focus: (p: Spindle) => number; variation: number; linked: boolean },
+  tool: Tool,
   begin: number,
   finish: number,
-  rate: number,
   earliest: number,
-  focus: (p: Spindle) => number,
-  variation: number,
-) {
+): Cut[] {
+  const { path, rate, focus, variation, linked } = plan
   const hz = 30 * rate
-  if ((finish - begin) * rate < 0.55 || finish < earliest) return
+  if ((finish - begin) * rate < 0.55 || finish < earliest) return []
   const count = Math.ceil((finish - begin) * hz)
   const samples = Array.from({ length: count }, (_, i) => {
     const p = path.spindle(begin + i / hz)
     return { x: p.x, y: p.y, active: working(p), focus: focus(p) }
   })
   const random = randomSource(Math.imul(variation, 2654435761) ^ Math.round(begin * 1000))
-  let best: { merit: number; from: number; to: number } | undefined
-  for (let i = 0; i < count; i += 3) {
-    const from = begin + i / hz - 0.16
-    if (from < earliest || !samples[i].active) continue
-    let work = 0,
-      interest = 0,
-      left = Infinity,
-      right = -Infinity,
-      top = Infinity,
-      bottom = -Infinity
-    for (let j = i; j < Math.min(count, i + 96); j++) {
-      const p = samples[j]
-      work += Number(p.active)
-      interest += p.focus
-      left = Math.min(left, p.x)
-      right = Math.max(right, p.x)
-      top = Math.min(top, p.y)
-      bottom = Math.max(bottom, p.y)
-      const n = j - i + 1
-      if (n < Math.min(count, 33) || !p.active || work / n < 0.54) continue
-      const spread = Math.hypot(right - left, bottom - top) / (10 * scale)
-      const landed = !samples[i - 1]?.active
-      const settled = !samples[j + 1]?.active
-      const merit =
-        work / n +
-        Math.min(n / 75, 1) * 0.42 -
-        0.026 * spread +
-        0.13 * Number(landed) +
-        0.13 * Number(settled) +
-        interest / n +
-        (variation ? random() * 0.25 : 0)
-      if (!best || merit > best.merit) best = { merit, from, to: Math.min(begin + j / hz + 0.24, finish + 0.2) }
+  const insert = detail(tool)
+  // Short handles keep fast lateral travel out of the static lens fit.
+  const { lead, tail, frames, lengthWeight, spreadWeight } = linked
+    ? { lead: 0.07, tail: 0.1, frames: 25, lengthWeight: 0.7, spreadWeight: 0.037 }
+    : { lead: 0.16, tail: 0.24, frames: 33, lengthWeight: 0.42, spreadWeight: 0.026 }
+  const minimum = Math.min(count, frames)
+  const threshold = insert === 'Fine line' ? 0.2 : 0.38
+  function strongest(start: number, end: number) {
+    let best: { merit: number; from: number; to: number } | undefined
+    for (let i = start; i < end; i += 3) {
+      const from = begin + i / hz - lead
+      if (from < earliest || !samples[i].active) continue
+      let work = 0,
+        interest = 0,
+        left = Infinity,
+        right = -Infinity,
+        top = Infinity,
+        bottom = -Infinity
+      for (let j = i; j < Math.min(count, i + 96); j++) {
+        const p = samples[j]
+        work += Number(p.active)
+        interest += p.focus
+        left = Math.min(left, p.x)
+        right = Math.max(right, p.x)
+        top = Math.min(top, p.y)
+        bottom = Math.max(bottom, p.y)
+        const n = j - i + 1
+        if (n < minimum || !p.active) continue
+        // A fine nozzle makes clusters of dots. Require visible flow and
+        // bound both ends by contact, even when the gate pulses between them.
+        if (work / n < 0.54 && !(linked && work >= 9 && work / n >= threshold)) continue
+        const spread = Math.hypot(right - left, bottom - top) / (10 * scale)
+        const landed = !samples[i - 1]?.active
+        const settled = !samples[j + 1]?.active
+        const merit =
+          work / n +
+          Math.min(n / 75, 1) * lengthWeight -
+          spreadWeight * spread +
+          0.13 * Number(landed) +
+          0.13 * Number(settled) +
+          interest / n +
+          (variation ? random() * 0.25 : 0)
+        if (!best || merit > best.merit) best = { merit, from, to: Math.min(begin + j / hz + tail, finish + 0.2) }
+      }
+    }
+    return best
+  }
+
+  // Rank starts about six seconds at a time. Let the work cross a
+  // window boundary and keep at least three seconds of context after it.
+  const windows = linked ? Math.max(1, Math.round(count / (30 * 6))) : 1
+  const cuts: Cut[] = []
+  for (let w = 0; w < windows; w++) {
+    const best = strongest(Math.floor(count * w / windows), Math.floor(count * (w + 1) / windows))
+    if (best) {
+      cuts.push({ insert, from: best.from, to: best.to, tool })
+      earliest = best.to + 3 / rate
     }
   }
-  return best
+  return cuts
 }
 
 export function actionCut(
@@ -96,6 +125,7 @@ export function actionCut(
 ) {
   const { firstContact, duration } = clock
   const exchanges = clock.toolPlan!.exchanges
+  const plan = { path, rate, focus, variation, linked: hasChapters(base) }
   const cuts: Cut[] = []
   const firstLock = exchanges[0].stops.find(s => s.phase === 'Lock')
   if (firstLock) {
@@ -114,11 +144,11 @@ export function actionCut(
     const earliest = last ? last.to + 2.3 / rate : firstContact
     // A long opening sweep and tiny outlines can share a nozzle. Give
     // the sweep a chance at a full close-up before scoring the finer work.
-    const opening = i === 0 && event.to.grip === 'stream' && event.to.r === 0
-    const next = opening && path.samples.find(s => s.start && s.t > event.end)
-    const sweep = next && passage(path, begin, Math.min(finish, firstContact + next.t), rate, earliest, focus, variation)
-    const best = sweep || passage(path, begin, finish, rate, earliest, focus, variation)
-    if (best) cuts.push({ insert: detail(tool), from: best.from, to: best.to, tool })
+    const opening = !plan.linked && i === 0 && event.to.grip === 'stream' && event.to.r === 0
+    const next = opening ? path.samples.find(s => s.start && s.t > event.end) : undefined
+    const select = (end: number) => passage(plan, tool, begin, end, earliest)
+    const sweep = next && select(Math.min(finish, firstContact + next.t))
+    cuts.push(...(sweep?.length ? sweep : select(finish)))
   }
   if (path.scout) {
     // Photograph the existing reactions only in gaps, after the sand has settled.

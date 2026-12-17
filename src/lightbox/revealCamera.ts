@@ -1,3 +1,4 @@
+import { hasChapters } from './actionCut.ts'
 import { turn, type Axis, type View } from './camera.ts'
 import type { Orientation } from './delivery.ts'
 import type { Take } from './framing.ts'
@@ -25,7 +26,7 @@ export function revealCamera(take: Take, arm: PivotPath, clock: Clock, rhythm: R
   const { duration } = clock
   const timing = storyTime(shots, duration, arm.scout, rhythm.pace)!
   const { screenAt, sourceAt } = timing
-  const linked = shots.some(s => s.name === 'Reveal' && s.end < 1)
+  const linked = hasChapters(shots)
   const short = !linked && timing.seconds < 55
   const final = shots.at(-1)!
   // Preserve explicit angles, marker moves, reframing and performance holds.
@@ -40,8 +41,11 @@ export function revealCamera(take: Take, arm: PivotPath, clock: Clock, rhythm: R
   }
   if (final.name !== 'Reveal' || !followsStory(final) || directed(final)) return take
   const wide = take(1)
+  // In a linked film, find room to widen between work shots so the
+  // whole-tray view cannot cover up a selected nozzle or cleanup pass.
   const protectedShots = new Set(shots.filter(s => directed(s) || s.name === 'Mica' ||
-    s.insert === 'Tool lock' || s.name === 'Reveal' || !s.adaptive))
+    (linked && s.name === 'Detail' && s.insert) || s.insert === 'Tool lock' ||
+    s.name === 'Reveal' || !s.adaptive))
   const at = (p: number) => shots.findLast(s => s.start <= p)!
   const widening = 1.05, reading = 0.9
   function closePass(s: Cue, first: number) {
