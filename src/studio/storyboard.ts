@@ -227,9 +227,10 @@ if supplied, otherwise 50,50,15. Favour carry for a transformation. For Auto or 
 the engine rehearses how to reshape the sand on the tray. Give one short note naming the visible change,
 without promising an entrance.
 
-sceneSeconds is the drawing budget at natural speed. The arm rolls existing sand into new shadows,
-lays only the missing ground and carves the light with a blade and a fingertip. Leave space for the
-bank beside each opening. Keep deposits sparse inside the light. Use artist.contrast (50–160, normally 110) to separate
+sceneSeconds is the drawing budget at natural speed. For silhouettes the arm rolls sand into new
+shadows and carves light with a blade and a fingertip. Leave space for the bank beside each opening.
+For shaded pictures it lifts excess sand where the drawing changes and varies the flow to keep the
+middle tones. Keep deposits sparse inside the light. Use artist.contrast (50–160, normally 110) to separate
 the important shapes. Put a few artist.regions on the edges and details that make this picture read,
 especially where one shape takes over from another. A region gives detail priority. It cannot protect
 a patch or schedule a reveal. Use order natural, radius 3–50, and null material throughout. The shared
