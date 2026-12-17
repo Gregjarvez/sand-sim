@@ -8,7 +8,7 @@ export const filmPreview = `
       <div class="spacer"></div>
       <div class="toolgroup" role="group" aria-label="Preview">
         <button id="film-review" title="Film review" aria-label="Film review"><i data-lucide="scan-eye"></i><span>Review</span></button>
-        <button id="guides" aria-pressed="false" title="Guides (G)"><i data-lucide="scan"></i><span>Guides</span></button>
+        <button id="guides" aria-pressed="false" title="Guides (G)"><i data-lucide="grid-3x3"></i><span>Guides</span></button>
         <button id="still" title="Save this frame (S)"><i data-lucide="camera"></i><span>Still</span></button>
         <button id="focus" aria-pressed="false" title="Film only (F)" aria-label="Film only">
           <i data-lucide="maximize"></i><i data-lucide="minimize"></i>

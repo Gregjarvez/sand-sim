@@ -1,8 +1,8 @@
 import {
   createIcons,
-  AudioLines, Camera, Check, ChevronDown, ChevronLeft, ChevronRight, Clapperboard, Copy, Download, Image,
+  AudioLines, Camera, Check, ChevronDown, ChevronLeft, ChevronRight, Clapperboard, Copy, Download, Grid3x3, Image,
   ImagePlus, ImageUp, Keyboard, LampDesk, LayoutGrid, Maximize, Minimize, Minus, Moon, Pause, PenTool,
-  PencilLine, Play, Plus, Redo2, Repeat2, RotateCcw, Scan, ScanEye, ScanSearch, Search, SkipBack, SkipForward,
+  PencilLine, Play, Plus, Redo2, Repeat2, RotateCcw, ScanEye, ScanSearch, Search, SkipBack, SkipForward,
   Sparkles, StickyNote, Sun, Trash2, Undo2, Video, Volume2, VolumeX, X,
 } from 'lucide'
 import { reviewDialog } from '../review/markup.ts'
@@ -46,9 +46,9 @@ export function mountPage() {
 <div id="status" role="status" aria-live="polite"></div>`
   createIcons({
     icons: {
-      AudioLines, Camera, Check, ChevronDown, ChevronLeft, ChevronRight, Clapperboard, Copy, Download, Image,
+      AudioLines, Camera, Check, ChevronDown, ChevronLeft, ChevronRight, Clapperboard, Copy, Download, Grid3x3, Image,
       ImagePlus, ImageUp, Keyboard, LampDesk, LayoutGrid, Maximize, Minimize, Minus, Moon, Pause, PenTool,
-      PencilLine, Play, Plus, Redo2, Repeat2, RotateCcw, Scan, ScanEye, ScanSearch, Search, SkipBack,
+      PencilLine, Play, Plus, Redo2, Repeat2, RotateCcw, ScanEye, ScanSearch, Search, SkipBack,
       SkipForward, Sparkles, StickyNote, Sun, Trash2, Undo2, Video, Volume2, VolumeX, X,
     },
   })
