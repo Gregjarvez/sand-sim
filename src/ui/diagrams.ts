@@ -76,6 +76,17 @@ const wide = {
   gather: `<path d="M5 12h13" ${guide}/><path d="M21 4.5v15" stroke-width="2.2"/><path d="M23.4 5c5.6 1 10.6 4 10.6 7s-5 6-10.6 7z" ${sand}/>`,
   curl: `<path d="M5 17C12 6 24 6 35 15" stroke-width="1.4"/><path d="M5 13C12 0 25 0 35 11C25 4.4 12 4.4 5 13z" ${sand}/>`,
   pluck: `<path d="M5 12C5 6.6 14 7 36 12C14 17 5 17.4 5 12z" ${sand}/>`,
+  dust: `<g ${sand}><circle cx="4.1" cy="12.6" r="0.8"/><circle cx="4.8" cy="17.5" r="0.6"/><circle cx="5.5" cy="9.6" r="0.7"/><circle cx="6.1" cy="14.5" r="0.6"/><circle cx="6.9" cy="11.9" r="0.8"/><circle cx="7.9" cy="4.9" r="0.6"/><circle cx="11.5" cy="8.5" r="0.6"/><circle cx="11.6" cy="15.4" r="0.5"/><circle cx="13.2" cy="19.1" r="0.6"/><circle cx="13.9" cy="4.9" r="0.7"/><circle cx="14.6" cy="14" r="0.5"/><circle cx="16.9" cy="6.9" r="0.8"/><circle cx="17.6" cy="18.8" r="0.6"/><circle cx="17.8" cy="13.9" r="0.7"/><circle cx="19.1" cy="9.6" r="0.6"/><circle cx="20.7" cy="15.1" r="0.5"/><circle cx="21.2" cy="5.2" r="0.6"/><circle cx="22.3" cy="11" r="0.8"/><circle cx="23.5" cy="14.6" r="0.7"/><circle cx="23.7" cy="19.1" r="0.6"/><circle cx="25.5" cy="9.4" r="0.6"/><circle cx="25.7" cy="12.9" r="0.5"/><circle cx="27.4" cy="17.3" r="0.5"/><circle cx="30.2" cy="11.3" r="0.6"/><circle cx="30.5" cy="14.6" r="0.6"/><circle cx="30.6" cy="20.8" r="0.6"/><circle cx="31.7" cy="8.6" r="0.8"/><circle cx="32.7" cy="18.6" r="0.8"/><circle cx="33.4" cy="14.2" r="0.6"/><circle cx="34.2" cy="10.5" r="0.7"/></g>`,
+  sprinkle: `<g ${sand}><circle cx="4.2" cy="9.3" r="1.1"/><circle cx="6.1" cy="14.4" r="1.6"/><circle cx="6.2" cy="20.8" r="1.6"/><circle cx="7.7" cy="4.1" r="1.4"/><circle cx="10.3" cy="10.2" r="1.2"/><circle cx="13.8" cy="13.4" r="1.6"/><circle cx="14.5" cy="5" r="1.6"/><circle cx="15.4" cy="17.8" r="1.5"/><circle cx="15.9" cy="9.5" r="1.4"/><circle cx="19.8" cy="13.5" r="1.2"/><circle cx="20.4" cy="6.6" r="1.5"/><circle cx="23.9" cy="17.5" r="1"/><circle cx="24.9" cy="11.3" r="1.2"/><circle cx="29.2" cy="9.5" r="1"/><circle cx="29.5" cy="17.4" r="1"/><circle cx="34.9" cy="13.2" r="1.4"/><circle cx="35.5" cy="8.8" r="1.4"/></g>`,
+  pour: `<path d="M6 16C14 4 24 20 34 8" stroke-width="5"/>`,
+  dab: `<path d="M13 12.4c-.4-4 2.6-7 7-6.8 5 .2 8 3 7.4 6.8-.6 4-3.6 6.2-7.6 6.2-4 0-6.4-2.6-6.8-6.2z" ${sand}/>`,
+  sweep: `<rect x="4" y="5" width="32" height="14" rx="1.6" ${faint}/><path d="M4 12h27" stroke-width="5.4"/>${tip(35, 12, 1, 0)}`,
+  bank: `<path d="M5 8C14 5 26 5 35 8" ${guide}/><path d="M5 15.4C14 11.6 26 11.6 35 15.4C26 19.8 14 19.8 5 15.4z" ${sand}/>`,
+  carve: `<rect x="4" y="5" width="32" height="14" rx="1.6" ${faint}/><path d="M8 15C14 6 24 18 32 9" stroke-width="2"/>`,
+  feather: `<path d="M5 7h9v10H5z" ${sand}/><path d="M15.6 7v10M19 7v10" stroke-width="2" opacity=".7"/><path d="M23 7v10M27 7v10" opacity=".45"/><path d="M31 7v10M35 7v10" stroke-width="1" opacity=".25"/>`,
+  smudge: `<path d="M6 14C12 6 17 18 22 11S30 8 34 12" stroke-width="7" opacity=".32"/><path d="M6 14C12 6 17 18 22 11S30 8 34 12" stroke-width="2.6" opacity=".6"/>`,
+  comb: `<path d="M5 8C14 3 25 11 35 6M5 13C14 8 25 16 35 11M5 18C14 13 25 21 35 16"/>`,
+  flick: `<path d="M7 18.6C11 10 20 5.4 35 4.4C22 8.6 15 13 10.4 20z" ${sand}/>`,
 } as const
 
 export type Diagram = keyof typeof square
@@ -83,4 +94,4 @@ export type GestureDiagram = keyof typeof wide
 const wrap = (body: string, width: number, kind: string) =>
   `<svg class="diagram${kind}" viewBox="0 0 ${width} 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`
 export const diagram = (name: Diagram) => wrap(square[name], 24, '')
-export const gestureDiagram = (name: GestureDiagram) => wrap(wide[name], 40, ' wide')
+export const gestureDiagram = (name: GestureDiagram) => wrap(wide[name], 40, ' long')

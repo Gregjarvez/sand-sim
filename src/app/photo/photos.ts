@@ -56,7 +56,7 @@ export function photoBrowser(editor: Pick<Editor, 'photo' | 'guide' | 'pen'>): P
   // Drop a photo anywhere to plan a drawing from it.
   acceptDrops((file) => {
     if (!file || mainArea().inert || editor.pen.pointer !== undefined) {
-      if (!file) say('Drop a PNG or JPEG photo.')
+      if (!file) say('That is not a photo. Drop a PNG or JPEG.')
       return
     }
     void open(file, false)

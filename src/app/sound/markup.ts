@@ -7,9 +7,8 @@ export const soundPanel = `
     <section class="panel setup" role="tabpanel" id="panel-sound" aria-labelledby="tab-sound" hidden>
       <div class="group">
         <div class="group-head"><h2>Mix</h2></div>
-        <p class="note">Press <kbd>M</kbd> or the speaker to listen while it plays. The same mix goes into the MP4.</p>
         <div class="field slider"><label for="volume">Master</label><output id="level"></output>
-          <input type="range" min="0" max="100" value="${sandLevel * 100}" id="volume" title="Preview and MP4 volume"></div>
+          <input type="range" min="0" max="100" value="${sandLevel * 100}" id="volume"></div>
         ${channels
           .map(
             (key) => `<div class="field slider"><label for="${key}-volume">${labels[key]}</label><output id="${key}-level"></output>
@@ -18,13 +17,14 @@ export const soundPanel = `
           .join('')}
       </div>
       <details id="recordings" class="group">
-        <summary>Local recordings</summary>
-        <p class="note">Use a short, steady sound for each action. Files stay in this tab and are mixed into MP4 exports.</p>
+        <summary>Your recordings</summary>
+        <p class="note">Used in the preview and the MP4 until you close the tab.</p>
         ${channels
           .map(
-            (key) => `<div class="recording"><label for="${key}-clip">${labels[key]}</label>
-          <input type="file" id="${key}-clip" accept="audio/*">
-          <button id="${key}-reset" class="link" hidden>Restore synthesized sound</button></div>`,
+            (key) => `<div class="field recording"><span>${labels[key]}</span>
+          <input type="file" id="${key}-clip" accept="audio/*" aria-label="${labels[key]} recording" hidden>
+          <button id="${key}-pick" class="bordered" title="Use a short, steady sound"></button>
+          <button id="${key}-reset" class="icon" title="Back to the built-in sound" aria-label="Back to the built-in ${labels[key].toLowerCase()} sound" hidden><i data-lucide="rotate-ccw"></i></button></div>`,
           )
           .join('')}
       </details>

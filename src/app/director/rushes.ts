@@ -100,7 +100,7 @@ export async function shootRushes(
   try {
     for (const [i, moment] of moments(film).entries()) {
       if (signal.aborted) throw Error('Cancelled.')
-      photo.report('Rendering rushes for the director · ' + (i + 1) + '…')
+      photo.report('Rendering frame ' + (i + 1) + '…')
       playback.draw(playback.timing?.sourceAt(moment.time) ?? moment.time / art.duration, false, undefined, moment.time)
       const shot = cuts.findLast(c => c.start <= playback.position)?.name ?? ''
       const frame: Frame = { ...moment, n: i + 1, shot }

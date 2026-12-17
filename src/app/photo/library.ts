@@ -117,10 +117,6 @@ export function photoLibrary(open: (file: File, trace: boolean, photo: PhotoReco
   }
   for (const button of views.querySelectorAll<HTMLButtonElement>('button'))
     button.onclick = () => show(button.dataset.view as 'library' | 'find')
-  document.getElementById('find-photos')!.onclick = () => {
-    show('find')
-    document.getElementById('source-query')!.focus()
-  }
 
   // One tile per photo: the picture, its Sand fit and what became of it.
   function tile(photo: PhotoRecord) {

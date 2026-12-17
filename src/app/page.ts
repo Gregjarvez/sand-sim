@@ -1,9 +1,9 @@
 import {
   createIcons,
-  AudioLines, Camera, Check, ChevronDown, ChevronLeft, ChevronRight, Circle, Clapperboard, Copy, Download,
-  Image, ImageUp, Keyboard, LampDesk, LayoutGrid, Maximize, Minimize, Minus, Moon, Pause, PencilLine, PenTool,
-  Play, Plus, Redo2, Repeat2, RotateCcw, Rows3, Scan, ScanSearch, Search, SkipBack, Sparkles, StickyNote, Sun,
-  Undo2, Video, Volume2, VolumeX, X,
+  AudioLines, Camera, Check, ChevronDown, ChevronLeft, ChevronRight, Clapperboard, Copy, Download, Image,
+  ImagePlus, ImageUp, Keyboard, LampDesk, LayoutGrid, Maximize, Minimize, Minus, Moon, Pause, PenTool,
+  PencilLine, Play, Plus, Redo2, Repeat2, RotateCcw, Scan, ScanEye, ScanSearch, Search, SkipBack, SkipForward,
+  Sparkles, StickyNote, Sun, Trash2, Undo2, Video, Volume2, VolumeX, X,
 } from 'lucide'
 import { reviewDialog } from '../review/markup.ts'
 import { storyboardPage } from '../storyboard/storyboardPanel.ts'
@@ -32,11 +32,11 @@ export function mountPage() {
   document.body.className = 'art'
   document.body.innerHTML = `${appBar}
 <main inert>${filmPreview}
-  <aside class="kit" aria-label="Lightbox settings">
-    <button id="widen" aria-pressed="false" title="Widen settings (W)" aria-label="Widen settings">
+  <aside class="kit" aria-label="Inspector">
+    <button id="widen" aria-pressed="false" title="Widen Inspector (W)" aria-label="Widen Inspector">
       <i data-lucide="chevron-left"></i><i data-lucide="chevron-right"></i>
     </button>
-    <div class="tabs" role="tablist" aria-label="Inspector">
+    <div class="tabs" role="tablist" aria-label="Inspector tabs">
       ${tabButtons}
     </div>
     <div class="panels">${drawPanel}${photoPanel}${stagePanel}${cameraPanel}${soundPanel}
@@ -46,10 +46,10 @@ export function mountPage() {
 <div id="status" role="status" aria-live="polite"></div>`
   createIcons({
     icons: {
-      AudioLines, Camera, Check, ChevronDown, ChevronLeft, ChevronRight, Circle, Clapperboard, Copy,
-      Download, Image, ImageUp, Keyboard, LampDesk, LayoutGrid, Maximize, Minimize, Minus, Moon, Pause,
-      PencilLine, PenTool, Play, Plus, Redo2, Repeat2, RotateCcw, Rows3, Scan, ScanSearch, Search,
-      SkipBack, Sparkles, StickyNote, Sun, Undo2, Video, Volume2, VolumeX, X,
+      AudioLines, Camera, Check, ChevronDown, ChevronLeft, ChevronRight, Clapperboard, Copy, Download, Image,
+      ImagePlus, ImageUp, Keyboard, LampDesk, LayoutGrid, Maximize, Minimize, Minus, Moon, Pause, PenTool,
+      PencilLine, Play, Plus, Redo2, Repeat2, RotateCcw, Scan, ScanEye, ScanSearch, Search, SkipBack,
+      SkipForward, Sparkles, StickyNote, Sun, Trash2, Undo2, Video, Volume2, VolumeX, X,
     },
   })
   foldSections()

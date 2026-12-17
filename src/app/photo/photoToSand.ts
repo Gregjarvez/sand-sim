@@ -1,12 +1,14 @@
+import { Brush, Sparkles } from 'lucide'
 import { studioModels } from '../../ai/client.ts'
 import type { Answer } from '../../ai/contract.ts'
 import { keepPip, respectPalette } from '../../ai/direction.ts'
-import { modelPicker } from '../../ui/modelMenus.ts'
+import { modelPicker, providerName } from '../../ui/modelMenus.ts'
 import type { Axis } from '../../camera/camera.ts'
 import type { Guidance } from '../../photo/guidance.ts'
 import { cols, rows } from '../../photo/photo.ts'
 import type { PhotoPalette } from '../../photo/region.ts'
 import type { Stroke } from '../../sand/sand.ts'
+import { relabel } from '../../ui/icons.ts'
 import { button, get, input, select, showPercent } from '../dom.ts'
 import type { Editor, PhotoToSand } from '../editor.ts'
 import { drawPhoto } from './drawPhoto.ts'
@@ -66,28 +68,23 @@ export function photoToSand(
   function showSand() {
     art.copyDrawing(result)
     upright(result, shownResult, along())
+    get('sand-figure').hidden = false
   }
 
   // What the selected method does, and who it talks to.
   function describe() {
     const director = method.value === 'director'
-    const performing = method.value === 'performance'
     append.hidden = director || !drawing.bare || !drawing.strokes.length
     const continuing = !append.hidden
-    convert.textContent = director ? 'Generate drawing & story' : continuing ? 'Replace drawing' : 'Create drawing'
+    relabel(convert, director ? Sparkles : Brush, director ? 'Generate drawing' : continuing ? 'Replace drawing' : 'Create drawing')
     convert.classList.toggle('primary', !continuing)
     convert.classList.toggle('bordered', continuing)
     append.classList.toggle('primary', continuing)
     get('image-method').textContent =
-      (director
-        ? 'Sends the photo, your direction and scene settings to ' + provider.selectedOptions[0].text + ' to plan the drawing and camera.'
-        : performing
-          ? 'Works on this device. The arm spreads the Stage sand, carves light and rolls the grains into new shapes.'
-          : method.value === 'ai'
-            ? 'Finds the subject and contours on this device.'
-            : 'Matches light and shade on this device.') + (continuing
-          ? ' Transform keeps the film and reshapes its sand. Replace starts over. You can undo either choice.'
-          : ' Replaces the drawing in one undoable step.')
+      (director ? 'Sends the photo, direction and scene settings to ' + providerName() + '.' : 'Stays on this computer.') +
+      (continuing ? '' : ' Replaces the drawing. Undo brings it back.')
+    get('review-ask').hidden = !director || !drawing.strokes.length
+    get('review-sends').textContent = 'Sends film frames, the photo and settings to ' + providerName() + '.'
   }
   const fit = (target: HTMLCanvasElement, lie: Axis) =>
     fitPhoto(image!, target, { trim: setting('crop'), along: lie === 'along', classic: method.value === 'classic' })
@@ -113,6 +110,7 @@ export function photoToSand(
     made = undefined
     result.getContext('2d')!.clearRect(0, 0, result.width, result.height)
     shownResult.getContext('2d')!.clearRect(0, 0, shownResult.width, shownResult.height)
+    get('sand-figure').hidden = true
     report('')
   }
 
@@ -197,7 +195,7 @@ export function photoToSand(
   button('close-image').onclick = close
   button('cancel-image').onclick = () => {
     job.end()
-    report('Cancelled. Your drawing is unchanged.')
+    report('Cancelled')
   }
   button('next-photo').onclick = () => {
     if (editor.pen.pointer !== undefined) return

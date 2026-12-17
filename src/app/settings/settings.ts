@@ -161,7 +161,7 @@ export function filmSettings(
           }),
         )
       } catch {
-        say('Film settings are available for this session only.')
+        say('Could not save the film settings. They last until you close the tab.')
       }
     },
   }

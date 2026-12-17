@@ -1,5 +1,7 @@
 import { reorient, type Axis } from '../../camera/camera.ts'
 import { fits, formats, fullFormat, orientations, type Format, type Orientation } from '../../camera/delivery.ts'
+import { choice } from '../../ui/choice.ts'
+import { diagram } from '../../ui/diagrams.ts'
 import { button, filmCanvas, get, pressed, select, toggle } from '../dom.ts'
 import type { Editor, Frame } from '../editor.ts'
 
@@ -39,7 +41,6 @@ export function filmFrame(
     overlay.querySelector('.portrait-guides')!.toggleAttribute('hidden', landscape)
     overlay.querySelector('.landscape-guides')!.toggleAttribute('hidden', !landscape)
     get('format-chip').textContent = (landscape ? '16:9' : '9:16') + ` · ${w} × ${h}`
-    button('guides').title = landscape ? 'YouTube player areas and crops (G)' : 'Safe zones and crops (G)'
     // Keep the chosen format when it can be cut from this frame.
     choose(format())
   }
@@ -71,6 +72,14 @@ export function filmFrame(
     if (settled) editor.settings.apply('drawing-axis')
   }
 
+  choice(select('orientation'), { art: { portrait: diagram('portrait'), landscape: diagram('landscape') } })
+  choice(select('drawing-axis'), {
+    art: { across: diagram('across'), along: diagram('along') },
+    tips: {
+      across: 'The drawing stands across the tray',
+      along: 'The drawing lies along the tray, filmed from its end. Best for a tall subject in 9:16',
+    },
+  })
   show()
   select('orientation').onchange = () => orient(select('orientation').value as Orientation)
   select('drawing-axis').onchange = () => lay(select('drawing-axis').value as Axis)

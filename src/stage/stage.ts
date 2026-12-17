@@ -34,7 +34,7 @@ export const artifacts = {
   candle: 'Beeswax candle',
   foliage: 'Olive sprig',
   tea: 'Steaming tea',
-  none: 'No extra object',
+  none: 'None',
 } as const
 export type Artifact = keyof typeof artifacts
 

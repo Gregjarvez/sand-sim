@@ -265,7 +265,7 @@ test('Claude with CLI default chooses the sand and Mica dials its light in befor
   await expect(page.locator('#material')).toHaveValue('garnet')
   await expect(page.locator('#light-hue')).toHaveValue('350')
   await expect(page.locator('#light-cue')).toHaveValue('opening')
-  await expect(page.locator('#cue-note')).toContainText('Before drawing, the arm turns')
+  await expect(page.getByRole('radio', { name: 'At start' })).toBeChecked()
 })
 
 test('an optional AI accent picks out the red detail and leaves the shadows in River sand', async ({ page }) => {
@@ -331,7 +331,7 @@ test('the director reviews rendered rushes of its plan and its revision applies 
   expect(requests).toHaveLength(1)
   await page.locator('#review-cut').click()
   await expect(page.locator('#image-review')).toBeVisible({ timeout: 40000 })
-  await expect(page.locator('#image-report')).toContainText('The director proposes a revision')
+  await expect(page.locator('#image-report')).toContainText('A revision is proposed')
   expect(requests.map(r => r.attachment)).toEqual(['photo', 'review'])
   const review = requests[1]
   expect(review.history).toEqual([])
@@ -366,7 +366,7 @@ test('the director reviews rendered rushes of its plan and its revision applies 
   await page.locator('#review-cut').click()
   await expect(page.locator('#review-verdict')).toHaveText('Keep', { timeout: 40000 })
   await expect(page.locator('#review-actions')).toBeHidden()
-  await expect(page.locator('#image-report')).toContainText('would keep this cut')
+  await expect(page.locator('#image-report')).toContainText('Keep this film as it is')
   expect(requests).toHaveLength(3)
 })
 

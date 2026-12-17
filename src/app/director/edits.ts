@@ -23,7 +23,7 @@ export function prepareEdits(
   if (answer.shots.some(s => s.acting?.length || (s.pip && s.pip !== 'auto')) &&
     (['machine', 'scout', 'mechanism'] as const).some(id =>
       (changes[id] ?? scene.controls[id].value) !== (id === 'mechanism' ? 'pivot' : 'true')))
-    throw Error('Mica reactions need the visible pivot arm and Scout enabled under Machine.')
+    throw Error('Turn on Mica and the pivot arm in Stage → Machine first.')
   const layered = !!answer.artist || drawing.bare
   const marks = drawMarks(answer.marks, layered)
   const manual = Object.keys(changes).some(id => id.startsWith('view-'))
@@ -71,9 +71,9 @@ export function applyRevision(
   if (editor.exporter.running || photo.job.running || pen.inking || pen.pointer !== undefined)
     throw Error('Finish editing or exporting first.')
   if (strokes !== drawing.strokes || story !== drawing.story || score.samples !== art.score.samples)
-    throw Error('The drawing or story changed. Ask the director to review this cut again.')
+    throw Error('The film has changed. Run Director review again.')
   if (JSON.stringify(context) !== JSON.stringify(studioScene(editor)))
-    throw Error('Scene settings changed. Ask the director to review this cut again.')
+    throw Error('The settings have changed. Run Director review again.')
   const { changes } = prepareEdits(editor, answer, context, choices.axis)
   playback.stop()
   editor.arm.inspect(false)
@@ -82,5 +82,5 @@ export function applyRevision(
   settings.apply('camera')
   if (photo.drawn && playback.position === 1) photo.showSand()
   if (answer.shots.length && !directStory(editor, answer))
-    throw Error('Settings applied. No matching camera interval. Undo is available.')
+    throw Error('Settings applied, but no shots matched. Undo brings the old settings back.')
 }

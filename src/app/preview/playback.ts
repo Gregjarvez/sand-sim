@@ -27,6 +27,7 @@ export function filmPlayback(
   let timedScout = false
 
   const duration = () => art.duration
+  const isEmpty = () => !drawing.strokes.length && !art.lead
   const runtime = () => timing?.seconds ?? duration()
   const screenTime = (at: number) => timing?.screenAt(at) ?? at * duration()
 
@@ -73,9 +74,10 @@ export function filmPlayback(
     arm.readOut()
     editor.shots.show()
     editor.scenes.show()
-    bar.value = String(timing?.retimed ? playhead / runtime() : position)
+    const empty = isEmpty()
+    bar.value = String(empty ? 0 : timing?.retimed ? playhead / runtime() : position)
     updateRange(bar)
-    get('clock').textContent = formatTime(playhead) + ' / ' + formatTime(runtime())
+    get('clock').textContent = empty ? '0.0s / 0.0s' : formatTime(playhead) + ' / ' + formatTime(runtime())
     get('runtime').textContent = 'MP4 · ' + formatTime(runtime()) + (timing ? ' · Story timing' : ' at natural speed')
     if (editor.exporter.open) editor.exporter.summarize()
   }
@@ -84,7 +86,7 @@ export function filmPlayback(
     editor.sound.stop()
     cancelAnimationFrame(frame)
     frame = 0
-    playLabel(position === 1 ? 'Replay' : 'Play')
+    playLabel(position === 1 && !isEmpty() ? 'Replay' : 'Play')
   }
 
   function play() {
@@ -164,7 +166,7 @@ export function filmPlayback(
       settling = requestAnimationFrame(step)
     },
     refresh() {
-      const empty = !drawing.strokes.length && !art.lead
+      const empty = isEmpty()
       for (const id of ['rewind', 'replay', 'listen', 'export']) button(id).disabled = empty
       bar.disabled = empty
       button('loop').disabled = !drawing.strokes.length

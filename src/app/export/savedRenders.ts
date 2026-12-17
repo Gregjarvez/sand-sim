@@ -1,12 +1,11 @@
+import { Download, Trash2, type IconNode } from 'lucide'
 import { formatBytes } from '../../camera/delivery.ts'
 import { canSaveRenders, deleteAllRenders, deleteRender, listRenders, renderFile, type Render } from '../../export/renders.ts'
+import { iconButton } from '../../ui/icons.ts'
 import { button, download, get, say } from '../dom.ts'
 
-function action(label: string, run: () => Promise<unknown>, failure: string) {
-  const control = document.createElement('button')
-  control.type = 'button'
-  control.className = 'link ' + label.toLowerCase()
-  control.textContent = label
+function action(node: IconNode, label: string, run: () => Promise<unknown>, failure: string) {
+  const control = iconButton(node, label)
   control.onclick = async () => {
     control.disabled = true
     try {
@@ -45,8 +44,8 @@ export async function showRenders() {
       row.append(
         name,
         meta,
-        action('Download', async () => download(await renderFile(render), render.name), 'Could not read the saved render.'),
-        action('Delete', () => deleteRender(render).then(showRenders), 'Could not delete the saved render.'),
+        action(Download, 'Download ' + render.name, async () => download(await renderFile(render), render.name), 'Could not read this film. Export it again.'),
+        action(Trash2, 'Delete ' + render.name, () => deleteRender(render).then(showRenders), 'Could not delete this film. Try again.'),
       )
       return row
     }),
@@ -66,7 +65,7 @@ export function savedRenders() {
       await deleteAllRenders()
     } catch (error) {
       console.error('Could not delete saved renders', error)
-      say('Could not delete the saved renders.')
+      say('Could not delete the films. Try again.')
     }
     control.disabled = false
     await showRenders()

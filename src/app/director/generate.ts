@@ -27,7 +27,7 @@ export async function generateDrawing(
   photo.report(
     select('image-provider').selectedOptions[0].text +
     (plan.model ? ' · ' + photo.modelLabel(plan.provider, plan.model) : '') +
-    ' is planning the drawing and performance…',
+    ' is planning…',
   )
   try {
     const proposal = await requestStudio({
@@ -49,8 +49,8 @@ export async function generateDrawing(
     if (!job.is(running)) return
     if (strokes !== drawing.strokes || story !== drawing.story || exporter.running || pen.pointer !== undefined ||
       JSON.stringify(scene) !== JSON.stringify(studioScene(editor)))
-      throw Error('The scene changed. Generate again when ready.')
-    if (!proposal.artist) throw Error('The provider returned no drawing plan.')
+      throw Error('The scene changed, so nothing was drawn. Generate again.')
+    if (!proposal.artist) throw Error('No drawing came back. Try again.')
     const answer = automaticStory(respectPalette(proposal, scene.photoPalette, scene.userChoseSand), scene.cameraAvailable)
     answer.changes = dialFirst(keepPip(answer.changes, scene.controls), scene.controls)
     job.end()

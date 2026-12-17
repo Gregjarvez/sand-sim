@@ -173,7 +173,7 @@ test('a revision directs Mica on the existing opening shot and leaves the cuts e
   await expect(reaction).toHaveValue('nod')
   await expect(page.locator('#marker-pause')).toHaveValue('0.8')
   await expect(page.locator('#marker-gaze')).toHaveValue('scan')
-  await page.getByText('Mica performance').click()
+  await page.getByText('Mica beats').click()
   await page.locator('#marker-beat').selectOption('1')
   await expect(page.locator('#marker-gaze')).toHaveValue('camera')
   await page.locator('#marker-gesture').selectOption('wiggle')

@@ -1,7 +1,7 @@
 /* The export dialog and the saved renders. */
 .art .formats {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 8px;
   margin: 0;
   padding: 0 20px;
@@ -28,7 +28,7 @@
   align-content: start;
   gap: 8px;
   margin: 0;
-  padding: 12px 12px 11px;
+  padding: 11px 10px 10px;
   color: var(--soft);
   background: var(--raised);
   border: 1px solid var(--line);
@@ -193,20 +193,24 @@
   font: 10.5px var(--mono);
   color: var(--muted);
 }
-.art #renders-list .delete:hover,
+#renders-list .icon {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  min-height: 0;
+  padding: 0;
+}
+#renders-list .icon svg {
+  width: 14px;
+  height: 14px;
+}
+.art #renders-list .icon:last-child:hover,
 .art #renders-clear:hover {
   color: var(--danger);
 }
 
 @media (max-width: 760px) {
   .art .formats {
-    grid-template-columns: 1fr;
-  }
-  .art .format-option {
-    grid-template-columns: 44px 1fr;
-    align-items: center;
-  }
-  .art .format-option em {
-    margin-top: 2px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }

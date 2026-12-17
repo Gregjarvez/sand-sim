@@ -4,11 +4,13 @@ import type { Editor, Workspace } from '../editor.ts'
 export function theme(light: boolean) {
   document.body.dataset.look = light ? 'light' : 'dark'
   toggle('theme', light)
-  button('theme').title = light ? 'Switch to dark theme' : 'Switch to light theme'
+  const label = light ? 'Switch to dark theme' : 'Switch to light theme'
+  button('theme').title = label
+  button('theme').setAttribute('aria-label', label)
 }
 
 // How the page is laid out around the film: its theme, the film on its own
-// and the wide settings sheet.
+// and the wide Inspector.
 export function workspace(editor: Pick<Editor, 'settings' | 'pen' | 'playback'>): Workspace {
   button('theme').onclick = () => {
     theme(!pressed('theme'))
@@ -22,17 +24,19 @@ export function workspace(editor: Pick<Editor, 'settings' | 'pen' | 'playback'>)
     widen(false)
     const focus = document.body.classList.toggle('film-only')
     toggle('focus', focus)
-    button('focus').title = focus ? 'Show settings (Esc)' : 'Film only (F)'
+    const label = focus ? 'Show Inspector' : 'Film only'
+    button('focus').title = `${label} (${focus ? 'Esc' : 'F'})`
+    button('focus').setAttribute('aria-label', label)
   }
   function widen(wide: boolean) {
     document.body.classList.toggle('kit-wide', wide)
     toggle('widen', wide)
-    const label = wide ? 'Narrow settings' : 'Widen settings'
+    const label = wide ? 'Narrow Inspector' : 'Widen Inspector'
     button('widen').title = `${label} (${wide ? 'Esc' : 'W'})`
     button('widen').setAttribute('aria-label', label)
   }
   button('widen').onclick = () => widen(!pressed('widen'))
-  // The wide settings sheet floats over the stage; touching the stage folds it back
+  // The wide Inspector floats over the stage; touching the stage folds it back
   // without also drawing, seeking or orbiting underneath.
   document.querySelector('.film')!.addEventListener(
     'pointerdown',

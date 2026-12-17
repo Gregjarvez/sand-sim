@@ -1,6 +1,8 @@
+import { FileAudio } from 'lucide'
 import { sampleRate } from '../../audio/track.ts'
 import { channels, defaultMix, type Recordings } from '../../soundtrack/foley.ts'
 import { FilmMonitor } from '../../soundtrack/monitor.ts'
+import { relabel } from '../../ui/icons.ts'
 import { button, get, input, pressed, say, select, toggle, updateRange } from '../dom.ts'
 import type { Editor, Sound } from '../editor.ts'
 
@@ -51,26 +53,30 @@ export function soundMixer(editor: Pick<Editor, 'art' | 'settings' | 'playback'>
   for (const key of channels) {
     const picker = input(key + '-clip')
     const reset = button(key + '-reset')
-    function setClip(clip?: Float32Array) {
+    const pick = button(key + '-pick')
+    pick.onclick = () => picker.click()
+    function setClip(clip?: Float32Array, name = 'Choose file') {
+      relabel(pick, FileAudio, name)
       recordings = { ...recordings, [key]: clip }
       preview.useRecordings(recordings)
       reset.hidden = !clip
       if (!clip) picker.value = ''
       if (editor.playback.playing) sync(editor.playback.playhead)
     }
+    relabel(pick, FileAudio, 'Choose file')
     reset.onclick = () => setClip()
     picker.onchange = async () => {
       const file = picker.files?.[0]
       if (!file) return
-      picker.disabled = reset.disabled = true
+      pick.disabled = reset.disabled = true
       try {
-        setClip(await readRecording(file))
+        setClip(await readRecording(file), file.name)
         say('')
       } catch {
         setClip()
-        say('Could not read the recording. Using synthesized sound.')
+        say('Could not read that recording, so the built-in sound stays. Try a WAV or MP3.')
       } finally {
-        picker.disabled = reset.disabled = false
+        pick.disabled = reset.disabled = false
       }
     }
   }
@@ -78,7 +84,7 @@ export function soundMixer(editor: Pick<Editor, 'art' | 'settings' | 'playback'>
   function unavailable() {
     preview.stop()
     toggle('listen', false)
-    say('Could not play the sound preview.')
+    say('Sound preview stopped. Press M to try again.')
   }
   function sync(offset: number) {
     if (pressed('listen')) {

@@ -66,7 +66,7 @@ async function reviewCut(editor: Parts) {
     const session = studioSession(editor)
     const chosen = chosenModel()
     photo.report(select('image-provider').selectedOptions[0].text +
-      (chosen.model ? ' · ' + photo.modelLabel(chosen.provider, chosen.model) : '') + ' is reviewing the rushes…')
+      (chosen.model ? ' · ' + photo.modelLabel(chosen.provider, chosen.model) : '') + ' is reviewing…')
     const answer = await requestStudio({
       ...chosen,
       question: 'Review the rendered rushes of this film and decide whether to keep it or revise the story and Mica. ' +
@@ -82,10 +82,10 @@ async function reviewCut(editor: Parts) {
     }, request.signal)
     if (!job.is(running)) return
     showReview(editor, answer, rushes, session)
-    photo.report(get('review-actions').hidden ? 'The director would keep this cut.' : 'The director proposes a revision below.')
+    photo.report(get('review-actions').hidden ? 'Keep this film as it is.' : 'A revision is proposed below.')
   } catch (error) {
     if (!job.is(running)) return
-    photo.report(request.signal.aborted ? 'Review cancelled.' : 'Review unavailable: ' + (error as Error).message)
+    photo.report(request.signal.aborted ? 'Cancelled' : 'Review failed: ' + (error as Error).message)
   } finally {
     if (job.is(running)) job.end()
   }
@@ -110,7 +110,7 @@ function showReview(editor: Parts, answer: Review, rushes: Rushes, session: Stud
       get('review-changes').replaceChildren()
       get('review-verdict').textContent = 'Revised'
       editor.tabs.show('photo')
-      editor.photo.report('Revision applied. You can undo it or ask the director to check again.')
+      editor.photo.report('Revision applied. Undo brings the old cut back.')
     } catch (error) {
       editor.photo.report((error as Error).message)
     }
@@ -125,6 +125,6 @@ export function filmReviews(editor: Parts) {
   button('review-dismiss').onclick = () => {
     get('review-actions').hidden = true
     get('review-changes').replaceChildren()
-    editor.photo.report('Kept the current cut.')
+    editor.photo.report('Kept as is')
   }
 }

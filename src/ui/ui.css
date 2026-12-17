@@ -6,7 +6,7 @@
   flex: none;
   stroke-width: 1.5;
 }
-.diagram.wide {
+.diagram.long {
   width: 38px;
   height: 23px;
 }
@@ -83,7 +83,7 @@
   grid-auto-columns: auto;
   grid-template-columns: repeat(5, minmax(0, 1fr));
 }
-.art .options .diagram.wide {
+.art .options .diagram.long {
   width: 38px;
   height: 23px;
 }

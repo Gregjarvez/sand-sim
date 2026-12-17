@@ -6,10 +6,10 @@ import { width } from '../sand/sand.ts'
 // diffuser. Every change is a soft Gaussian pool or the level of the whole
 // table, eased over seconds, so nothing ever traces the drawing's outlines.
 export const sources = {
-  off: 'Even light',
-  glass: 'Under-glass glow',
-  lamp: 'Mica’s work lamp',
-  both: 'Glow and lamp',
+  off: 'Off',
+  glass: 'Under glass',
+  lamp: 'Lamp',
+  both: 'Both',
 } as const
 export type GlowSource = keyof typeof sources
 export type GlowSettings = {

@@ -1,5 +1,6 @@
-import type { GlowSource } from '../../replay/glow.ts'
 import { backlight, diffuser } from '../../sand/backlight.ts'
+import { choice } from '../../ui/choice.ts'
+import { diagram } from '../../ui/diagrams.ts'
 import { button, get, input, select, showPercent, updateRange } from '../dom.ts'
 import type { Choices, Editor, LightControls } from '../editor.ts'
 
@@ -21,32 +22,11 @@ export function showLamp(choices: Choices) {
   }
 }
 
-const hasRobot = () => input('machine').checked && select('mechanism').value === 'pivot'
-
+// Strength and size only mean something once the light is on.
 function showGlow() {
-  const source = select('glow-source').value as GlowSource
-  for (const id of ['glow-strength', 'glow-pool']) input(id).disabled = source === 'off'
-  get('glow-note').textContent = source === 'off'
-    ? 'The table lights evenly, as it always has.'
-    : (hasRobot() ? 'Mica turns the GLOW knob' : 'The GLOW knob turns') +
-      ' as the drawing starts and again at the reveal. ' +
-      (source === 'lamp' ? 'A warm lamp lights the sand being drawn.'
-        : 'A soft pool follows the work, the subject brightens at the reveal and the table eases back at the end.')
-}
-
-function showCue() {
-  const robot = hasRobot()
-  const cue = select('light-cue').value
-  get('cue-note').textContent =
-    cue === 'opening'
-      ? robot
-        ? 'The film opens in warm white. Before drawing, the arm turns the colour and tint knobs to this light.'
-        : 'The film opens in warm white. The knobs turn to this light on their own as the drawing begins.'
-      : cue === 'reveal'
-        ? robot
-          ? 'The film opens in warm white. After the drawing the arm turns the colour and tint knobs to this light.'
-          : 'The film opens in warm white. After the drawing the knobs turn to this light on their own.'
-        : 'The knobs on the lightbox hold this colour for the whole film.'
+  const off = select('glow-source').value === 'off'
+  get('glow-controls').hidden = off
+  for (const id of ['glow-strength', 'glow-pool']) input(id).disabled = off
 }
 
 // The table light's dial, and the local light under and over the glass.
@@ -108,10 +88,28 @@ export function tableLight(
     settings.save()
   }
 
-  function explain() {
-    showCue()
-    showGlow()
+  choice(select('light-cue'), {
+    tips: {
+      none: 'This light for the whole film',
+      opening: 'Opens in warm white. The knobs turn to this light before drawing',
+      reveal: 'Opens in warm white. The knobs turn to this light after drawing',
+    },
+  })
+  choice(select('glow-source'), {
+    layout: 'stack',
+    art: { off: diagram('off'), glass: diagram('glass'), lamp: diagram('lamp'), both: diagram('both') },
+    tips: {
+      off: 'The table lights evenly',
+      glass: 'A soft pool under the glass follows the work',
+      lamp: 'A warm lamp lights the sand being drawn',
+      both: 'The pool and the lamp together',
+    },
+  })
+  showGlow()
+  return {
+    show() {
+      showLamp(choices)
+      showGlow()
+    },
   }
-  explain()
-  return { show: () => showLamp(choices), explain }
 }

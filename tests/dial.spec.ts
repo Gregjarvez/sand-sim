@@ -12,7 +12,7 @@ test('the arm dials the table light in at the reveal and the film replays it exa
     el.dispatchEvent(new Event('change'))
   })
   await page.locator('#light-cue').selectOption('reveal')
-  await expect(page.locator('#cue-note')).toContainText('arm turns the colour and tint knobs')
+  await expect(page.getByRole('radio', { name: 'At reveal' })).toBeChecked()
   await expect(page.locator('#runtime')).not.toHaveText(runtime!)
   const hash = () =>
     page.locator('.paper canvas').evaluate((canvas: HTMLCanvasElement) => {
@@ -46,7 +46,7 @@ test('the arm can dial the table light in before it draws', async ({ page }) => 
   const runtime = await page.locator('#runtime').textContent()
   await tab(page, 'stage')
   await page.locator('#light-cue').selectOption('opening')
-  await expect(page.locator('#cue-note')).toContainText('Before drawing, the arm turns the colour and tint knobs')
+  await expect(page.getByRole('radio', { name: 'At start' })).toBeChecked()
   await expect(page.locator('#runtime')).not.toHaveText(runtime!)
   // The colour knob turns early in the film, before the arm holds its first tool.
   let turning: number | undefined

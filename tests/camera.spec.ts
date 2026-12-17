@@ -419,7 +419,7 @@ test('a slow Mica portrait carries its edited timing into the MP4 with sound', a
   await expect(page.locator('#runtime')).toContainText('18.2s')
   await speed.selectOption('0.5')
   await expect(page.locator('#runtime')).toContainText('18.7s')
-  await page.getByText('Mica performance').click()
+  await page.getByText('Mica beats').click()
   await page.locator('#beat-add').click()
   await page.locator('#marker-pause').fill('0.75')
   await page.locator('#marker-pause').press('Tab')

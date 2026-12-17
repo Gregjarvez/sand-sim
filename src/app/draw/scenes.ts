@@ -53,9 +53,6 @@ export function filmScenes(
       get('next-scene').hidden = !layered
       button('finish-scene').hidden = !layered || scenes.at(-1)?.end === drawing.strokes.length - 1
       button('finish-scene').textContent = 'Finish scene ' + (scenes.length + 1)
-      get('scene-note').textContent = scenes.length
-        ? 'Draw a path or transform this tray with a photo to add a scene.'
-        : 'Keep this drawing as the first scene. Continue with Draw a path or transform it with a photo.'
     },
   }
 }

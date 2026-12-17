@@ -1,8 +1,11 @@
+import { ArrowDown, ArrowUp } from 'lucide'
 import { materials } from '../../sand/material.ts'
 import { ease, type Elbow } from '../../robot/pivot.ts'
 import { tools } from '../../tools/changer.ts'
 import { scale } from '../../tools/film.ts'
 import { stroke as quillStroke } from '../../tools/quill.ts'
+import { choice } from '../../ui/choice.ts'
+import { relabel } from '../../ui/icons.ts'
 import { button, get, input, inspectorPanels, pressed, reducedMotion, select, toggle, updateRange } from '../dom.ts'
 import type { Arm, Editor } from '../editor.ts'
 import { unfold } from '../shell/folds.ts'
@@ -15,6 +18,7 @@ export function drawingArm(
   const { art, drawing, choices, settings } = editor
   const sides = document.querySelectorAll<HTMLButtonElement>('[data-side]')
   let inspecting = false
+  choice(select('mechanism'))
   let lift = 0, liftFrame = 0
 
   function show() {
@@ -53,7 +57,7 @@ export function drawingArm(
     cancelAnimationFrame(liftFrame)
     lift = 0
     toggle('lift', false)
-    button('lift').textContent = 'Lift tip'
+    relabel(button('lift'), ArrowUp, 'Lift tip')
   }
   function inspect(on: boolean) {
     const { playback, tabs } = editor
@@ -112,7 +116,7 @@ export function drawingArm(
     const from = lift,
       to = pressed('lift') ? 0 : 1
     toggle('lift', !!to)
-    button('lift').textContent = to ? 'Lower tip' : 'Lift tip'
+    relabel(button('lift'), to ? ArrowDown : ArrowUp, to ? 'Lower tip' : 'Lift tip')
     const start = performance.now()
     function animate(now: number) {
       const f = reducedMotion.matches ? 1 : ease(now, start, start + 340)
@@ -131,12 +135,11 @@ export function drawingArm(
     show,
     readOut() {
       const { pivot } = art
-      const { position } = editor.playback
       if (inspecting && pivot) {
         const { base, joint, z, extension } = pivot
         get('compression').textContent = extension === undefined
-          ? 'Spring travel ' + (pivot.compression / scale).toFixed(1) + ' mm'
-          : 'Quill retraction ' + ((quillStroke - extension) / scale).toFixed(1) + ' mm · Gate ' + Math.round(100 * pivot.gate) + '%'
+          ? 'Spring ' + (pivot.compression / scale).toFixed(1) + ' mm'
+          : 'Quill ' + ((quillStroke - extension) / scale).toFixed(1) + ' mm · Gate ' + Math.round(100 * pivot.gate) + '%'
         get('read1').textContent = Math.round(90 + (base * 180) / Math.PI) + '° base'
         get('read2').textContent = Math.round((Math.abs(joint) * 180) / Math.PI) + '° joint'
         get('read3').textContent = Math.round(z / scale) + (extension === undefined ? ' mm lift' : ' mm gap')
@@ -148,7 +151,6 @@ export function drawingArm(
       const current = art.loading ? materials[art.loading] : held
       get('attachment').textContent = state ? (state.phase ? state.phase + ' · ' : '') + current : ''
       get('exchange-row').hidden = !art.exchanges.length || !pivot || editor.pen.inking
-      button('exchange').textContent = position === 1 || position === 0 ? 'Watch pickup' : 'Next change'
     },
     refresh() {
       const { strokes, bare } = drawing
@@ -157,6 +159,7 @@ export function drawingArm(
       get('feed-control').hidden = !art.lead
       button('inspect-pour').hidden = !art.lead && !(bare && strokes.some((s) => s.action === 'pour'))
       if (empty && inspecting) inspect(false)
+      button('inspect').hidden = select('mechanism').value !== 'pivot'
       button('lift').hidden = !strokes.length
       button('inspect').disabled =
         empty ||

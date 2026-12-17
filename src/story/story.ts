@@ -24,10 +24,10 @@ export const angles = [
 export type Angle = (typeof angles)[number]
 // How the operator carries the camera through the film.
 export const moves = {
-  still: 'Locked off',
+  still: 'Still',
   handheld: 'Handheld',
-  push: 'Slow push in',
-  arc: 'Slow arc',
+  push: 'Push in',
+  arc: 'Arc',
 } as const
 export type Move = keyof typeof moves
 

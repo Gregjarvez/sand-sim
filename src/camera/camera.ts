@@ -54,7 +54,7 @@ export const landscapeViews = {
 // near side. Along: its top runs to the tray's left end, filmed from the
 // right end, so a tall subject fills a vertical film.
 export type Axis = 'across' | 'along'
-export const axes = { across: 'Across the tray', along: 'Along the tray' } as const satisfies Record<Axis, string>
+export const axes = { across: 'Across', along: 'Along' } as const satisfies Record<Axis, string>
 // The camera's orbit for a drawing laid along the tray.
 export const turn = (axis: Axis = 'across') => (axis === 'along' ? 90 : 0)
 

@@ -2,18 +2,18 @@
 // across, by its own camera. The feed and square formats are centre crops
 // of the film's picture, so the camera and drawing never change between them.
 export const orientations = {
-  portrait: { name: 'Vertical 9:16', width: 1080, height: 1920 },
-  landscape: { name: 'Landscape 16:9', width: 1920, height: 1080 },
+  portrait: { name: '9:16', width: 1080, height: 1920 },
+  landscape: { name: '16:9', width: 1920, height: 1080 },
 } as const
 export type Orientation = keyof typeof orientations
 
 // Each format belongs to one orientation, except square, which is cut from
 // either. The first format of an orientation is its full picture.
 export const formats = {
-  vertical: { name: 'Vertical 9:16', width: 1080, height: 1920, platforms: 'TikTok · Reels · Shorts', from: 'portrait' },
-  landscape: { name: 'Landscape 16:9', width: 1920, height: 1080, platforms: 'YouTube · desktop, TV and embeds', from: 'landscape' },
-  feed: { name: 'Feed 4:5', width: 1080, height: 1350, platforms: 'Instagram and Facebook feed · centre crop', from: 'portrait' },
-  square: { name: 'Square 1:1', width: 1080, height: 1080, platforms: 'Square posts · centre crop', from: 'either' },
+  vertical: { name: '9:16', width: 1080, height: 1920, platforms: 'TikTok · Reels · Shorts', from: 'portrait' },
+  landscape: { name: '16:9', width: 1920, height: 1080, platforms: 'YouTube', from: 'landscape' },
+  feed: { name: '4:5', width: 1080, height: 1350, platforms: 'Feed · cropped', from: 'portrait' },
+  square: { name: '1:1', width: 1080, height: 1080, platforms: 'Square · cropped', from: 'either' },
 } as const
 export type Format = keyof typeof formats
 
@@ -35,18 +35,18 @@ export function orientationOf(format: Format, current: Orientation): Orientation
 export const qualities = {
   final: { name: '1080p · 60 fps', scale: 1, fps: 60 },
   standard: { name: '1080p · 30 fps', scale: 1, fps: 30 },
-  uhd: { name: '4K · 2160p · 60 fps', scale: 2, fps: 60 },
-  uhd30: { name: '4K · 2160p · 30 fps', scale: 2, fps: 30 },
+  uhd: { name: '4K · 60 fps', scale: 2, fps: 60 },
+  uhd30: { name: '4K · 30 fps', scale: 2, fps: 30 },
   draft: { name: '720p · 30 fps · draft', scale: 2 / 3, fps: 30 },
 } as const
 export type Quality = keyof typeof qualities
 
 export const timelapse = {
-  1: 'Natural time',
-  2: 'Time-lapse 2×',
-  4: 'Time-lapse 4×',
-  8: 'Time-lapse 8×',
-  12: 'Time-lapse 12×',
+  1: '1×',
+  2: '2×',
+  4: '4×',
+  8: '8×',
+  12: '12×',
 } as const
 
 const even = (n: number) => 2 * Math.round(n / 2)
