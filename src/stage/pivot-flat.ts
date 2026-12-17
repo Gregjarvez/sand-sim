@@ -1,7 +1,8 @@
 import { dock, slots } from '../tools/changer.ts'
-import { hopperReach, wheelOffset } from '../tools/dispenser.ts'
+import { wheelOffset } from '../tools/dispenser.ts'
 import { shoulder, type Pivot } from '../robot/pivot.ts'
 import { left, top } from '../tools/film.ts'
+import { hopperAt } from '../robot/hopper.ts'
 const C = {
   wood: '#281b09',
   brass: '#c99c62',
@@ -115,11 +116,13 @@ export function flatArm(c: CanvasRenderingContext2D, p: Pivot) {
   disk(p.x, y, 20, C.steel)
   disk(p.x, y, 17)
   disk(p.x, y, 9, C.black)
-  const hopper = p.x + (p.head === 'wheel' ? hopperReach : -hopperReach)
-  bar(p.x, y, hopper, y, 18, C.graphite)
-  bar(p.x, y, hopper, y, 7, C.copper)
-  disk(hopper, y, 38)
-  disk(hopper, y, 32, C.wood)
+  const tank = hopperAt(p, p.head)
+  const hopper = tank.x,
+    across = y + tank.y - p.y - (p.head === 'wheel' ? 0 : 17)
+  bar(p.x, y, hopper, across, 18, C.graphite)
+  bar(p.x, y, hopper, across, 7, C.copper)
+  disk(hopper, across, 38)
+  disk(hopper, across, 32, C.wood)
   if (p.head === 'wheel') {
     const x = p.x + wheelOffset
     hub(x, y, 32, -p.rotor)

@@ -17,7 +17,7 @@ import {
 import type { Material } from '../sand/material.ts'
 import { blade, reach, travel, type Rig } from '../robot/machine.ts'
 import { height, width } from '../sand/sand.ts'
-import { texture } from './model.ts'
+import { texture, railFace } from './model.ts'
 import { sandMaps } from './supply.ts'
 import { left, railWidth, top } from './wood.ts'
 
@@ -69,7 +69,7 @@ export function machine() {
   for (const y of sides) {
     rod(group, steel, 6.5, span, 'x')(middle, y, railZ)
     for (let x = travel.left - 86; x <= travel.right + 90; x += (span - 28) / 6) {
-      box(group, brass, 26, 30, railZ - 37, x, y, (railZ + 39) / 2 - 1)
+      box(group, brass, 26, 28, railZ - railFace + 1, x, y, (railZ + railFace - 1) / 2)
     }
     for (const x of [travel.left - 100, travel.right + 100]) rod(group, brass, 11, 9, 'x')(x, y, railZ)
   }
@@ -106,15 +106,16 @@ export function machine() {
   box(bridge, anodised, 66, 66, 78, 0, near - 12, beam.bottom + 34)
   rod(bridge, brass, 15, 9, 'z')(0, near - 12, beam.bottom + 78)
   rod(bridge, steel, 4, 16, 'z')(0, near - 12, beam.bottom + 84)
+  // The motor takes its power from the truck, so no cable drags across
+  // whatever lies in front of the tray.
   const lead = new CatmullRomCurve3([
-    new Vector3(22, near - 46, beam.bottom + 40),
-    new Vector3(70, near - 110, beam.bottom + 20),
-    new Vector3(120, near - 190, 70),
-    new Vector3(150, near - 330, 9),
-    new Vector3(220, near - 520, 6),
-    new Vector3(240, near - 900, 6),
+    new Vector3(28, near - 30, beam.bottom + 40),
+    new Vector3(52, near - 46, beam.bottom + 10),
+    new Vector3(58, near - 28, 140),
+    new Vector3(50, near + 30, 88),
+    new Vector3(34, sides[1] - 8, railZ + 16),
   ])
-  add(bridge, new Mesh(new TubeGeometry(lead, 60, 5, 10), rubber), 0, 0, 0)
+  const cable = add(bridge, new Mesh(new TubeGeometry(lead, 60, 5, 10), rubber), 0, 0, 0)
 
   // The carriage wraps the beam. An arm on the left carries the blade
   // and one on the right carries the dipper.
@@ -177,6 +178,9 @@ export function machine() {
   sand.color.setScalar(0.9)
   const load = add(dipper, new Mesh(new CircleGeometry(1, 40), sand), 0, 0, 0)
   load.castShadow = false
+
+  // Name the moving parts for the collision check.
+  for (const [name, part] of Object.entries({ rails: group, bridge, cable, carriage, blade: tool, dipper })) part.name = name
 
   let previous: Material | undefined
   // Held is the share of a full dipper still on board, from 0 to 1.

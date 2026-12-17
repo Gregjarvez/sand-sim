@@ -72,12 +72,12 @@ export function windowView() {
   const map = texture(surface(1, 1).canvas)
   const glass = new Mesh(geometry, new MeshBasicMaterial({ map, toneMapped: false }))
   glass.rotation.x = Math.PI / 2
-  glass.position.set(frameWidth / 2, 65, 1525)
+  // Behind the farthest reach of the arm's elbow.
+  glass.position.set(frameWidth / 2, 480, 1525)
   group.add(glass)
   function update(setting: Setting) {
     glass.visible = setting !== 'studio'
     if (!glass.visible) return
-    glass.position.y = setting === 'morning' ? 480 : 65
     map.image = outside(setting === 'rain')
     map.needsUpdate = true
   }

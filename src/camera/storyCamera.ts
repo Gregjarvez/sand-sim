@@ -1,10 +1,10 @@
 import { gate, type View } from './camera.ts'
 import type { Orientation } from './delivery.ts'
-import { hopperReach } from '../tools/dispenser.ts'
 import { scale } from '../tools/film.ts'
 import { clamp, ease, mix, shoulder, visorZ, type Clock, type PivotPath } from '../robot/pivot.ts'
 import { height, width } from '../sand/sand.ts'
 import { followsStory, type Cue } from '../story/story.ts'
+import { hopperAt } from '../robot/hopper.ts'
 
 const cm = 10 * scale
 const hz = 6
@@ -110,10 +110,9 @@ export function storyCamera(
   const low = orientation === 'portrait' ? 35 : 30
   const detailLow = orientation === 'portrait' ? 33 : 28
   const cruise = pivot ? 71 : 78
-  const wheel = path.head === 'wheel'
   // Heroic three-quarter orbit during close-ups, angled away from the hopper so
   // the nozzle, active sand grains and Mica's visor read cleanly in silhouette.
-  const detailOrbit = pivot ? (wheel ? -12 : 12) : 9
+  const detailOrbit = pivot ? (poses[0].joint < 0 ? 12 : -12) : 9
   const portraitLift = orientation === 'portrait' ? -0.1 : 0
   const keys = Array.from(attention, (weight, i) => {
     const t = i * step
@@ -152,7 +151,8 @@ export function storyCamera(
       const rise = Math.max(0, p.z + (p.extension ?? 0) - 42)
       const head = path.scout ? visorZ(p, 22) + 52 : 218 + rise
       include(bounds, p.x, p.y, head, 80)
-      include(bounds, p.x + (wheel ? hopperReach : -hopperReach), p.y + (wheel ? 0 : 17), 246 + rise, 48)
+      const tank = hopperAt(p, path.head)
+      include(bounds, tank.x, tank.y, 246 + rise, 48)
     }
     // Opening frames Mica closely over the glowing glass edge for an immediate hook.
     const opening = fit(bounds, false, portraitLift)
