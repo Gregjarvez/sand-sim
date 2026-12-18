@@ -3,7 +3,7 @@ export const filmPreview = `
   <section class="film" aria-label="Film preview">
     <div class="stagebar">
       <button class="format" id="format-chip" title="Vertical or landscape (O)">9:16 · 1080 × 1920</button>
-      <span id="solver" class="chip">Settling sand…</span>
+      <span id="solver" class="chip" data-busy="true">Settling sand…</span>
       <span id="mode" class="mode" hidden></span>
       <div class="spacer"></div>
       <div class="toolgroup" role="group" aria-label="Preview">
@@ -18,6 +18,10 @@ export const filmPreview = `
     <div class="paper">
       <div class="frame">
         <canvas width="1080" height="1920" tabindex="0" aria-label="Draw on the illuminated glass"></canvas>
+        <div id="preview-loading" role="status" aria-live="polite">
+          <span class="spinner" aria-hidden="true"></span>
+          <span id="preview-loading-text">Preparing preview…</span>
+        </div>
         <svg id="overlay" viewBox="0 0 1080 1920" preserveAspectRatio="none" aria-hidden="true" hidden>
           <g class="portrait-guides">
             <g class="zone"><rect x="0" y="0" width="1080" height="190"/><text x="540" y="118">Top bar</text></g>

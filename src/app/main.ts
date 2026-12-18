@@ -128,6 +128,7 @@ function showMeasured() {
   playback.draw(playback.position, !!editor.guide.image && !playback.playing)
   if (playback.playing) sound.sync(playback.playhead)
   else playback.stop()
+  delete get('solver').dataset.busy
   editor.refresh()
   store.keepMeasurements(0)
 }
@@ -138,6 +139,7 @@ editor.refresh()
 // The storyboard can open as soon as the editor is wired up, before the
 // initial 3D frame finishes compiling shaders and painting.
 button('storyboard-open').disabled = false
+get('preview-loading-text').textContent = 'Rendering preview…'
 const autoplay = !restored && !reducedMotion.matches
 art.configure(editor.settings.read())
 let painted = false
@@ -148,6 +150,8 @@ function paintFirst() {
   else art.reset(drawing.strokes, 'replace', drawing.bare)
   editor.playback.draw(autoplay ? 0 : editor.camera.preview())
   editor.playback.stop()
+  get('preview-loading').hidden = true
+  if (!art.measuring) delete get('solver').dataset.busy
   editor.refresh()
   ready = true
   mainArea().inert = false

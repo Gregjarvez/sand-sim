@@ -36,6 +36,10 @@
   height: 5px;
   box-shadow: none;
 }
+.stagebar .chip[data-busy='true']::before {
+  background: var(--accent);
+  animation: pulse 1.2s ease-in-out infinite;
+}
 .stagebar button {
   font-size: 12px;
   color: var(--soft);
@@ -147,6 +151,41 @@
 #drop span {
   font-size: 12px;
   color: #c4c1bb;
+}
+#preview-loading {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 10px;
+  padding: 20px;
+  color: var(--soft);
+  font-size: 12.5px;
+  letter-spacing: 0.01em;
+  background: radial-gradient(circle at 50% 45%, var(--pool), var(--stage) 75%);
+  pointer-events: none;
+}
+#preview-loading[hidden] {
+  display: none;
+}
+#preview-loading .spinner {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 2px solid var(--line-strong);
+  border-top-color: var(--accent);
+  animation: spin 0.8s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #preview-loading .spinner {
+    animation: pulse 1.6s ease-in-out infinite;
+  }
 }
 @keyframes pulse {
   50% {
