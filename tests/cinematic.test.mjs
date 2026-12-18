@@ -31,6 +31,29 @@ function plan(strokes, { pour = false, elbow = 'right', head = 'sleeve' } = {}) 
   return { path, clock, take }
 }
 
+test('Story opens square to the tray, whichever way the elbow starts', () => {
+  const motion = gestures(pattern(firstDrawing))
+  const clock = timeline(motion, false, true, 1, schedule(motion.samples, 'sleeve', pourHeight))
+  for (const elbow of ['right', 'left']) {
+    const path = pivotPath(motion.samples, clock, { head: 'sleeve', elbow, clearance: 14 })
+    for (const orientation of ['landscape', 'portrait']) {
+      const at = framing(path, clock, 'story', elbow, 'still', clock.duration, 'pivot', undefined, orientation)
+      assert.ok(at.shots[0].continuous)
+      // The low opening look at the machine: a few degrees of yaw here
+      // tilts the whole table in the picture.
+      assert.ok(at(0).tilt < 40)
+      assert.equal(at(0).orbit, 0)
+      // So do a wide shot and the start of Draw and reveal.
+      const story = { markers: [{ name: 'Wide', start: 0 }, { name: 'Reveal', start: 0.8 }] }
+      const wide = framing(path, clock, 'story', elbow, 'still', clock.duration, 'pivot', story, orientation)
+      assert.equal(wide(0.4).orbit, 0)
+      const film = framing(path, clock, 'film', elbow, 'still', clock.duration, 'pivot', undefined, orientation)
+      assert.equal(film(0).orbit, 0)
+      assert.ok(Math.abs(film(0.5).orbit) > 8)
+    }
+  }
+})
+
 test('Story holds the detail steady between Mica portraits and settles after the bow', () => {
   const motion = gestures(pattern(firstDrawing))
   const clock = timeline(motion, false, true, 1, schedule(motion.samples, 'sleeve', pourHeight))

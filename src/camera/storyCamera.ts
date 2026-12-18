@@ -122,7 +122,9 @@ export function storyCamera(
     const baseTilt = mix(cruise, art.tilt, closing)
     const attentiveTilt = mix(baseTilt, low, Math.max(weight, context * 0.35))
     const tilt = mix(attentiveTilt, detailLow, focus)
-    const orbit = art.orbit + detailOrbit * Math.max(focus, weight * 0.35)
+    // Only a close-up turns. A low look at Mica or the opening stays square
+    // to the tray: a few degrees of yaw there reads as a crooked camera.
+    const orbit = art.orbit + detailOrbit * focus
     const stop = mix(art.stop, pivot && path.scout ? 4.8 : 4.2, Math.max(focus, weight * 0.55))
     const aimZ = pivot ? mix(art.z, 3.2, focus) : art.z
     const { empty, include, fit } = frame(art, orientation, tilt, orbit, aimZ)

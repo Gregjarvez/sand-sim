@@ -145,10 +145,12 @@ function trackingTake(
       ? 65
       : mix(mix(mix(52, wide, opening), close ? 104 : 159, reveal), mix(154, 85, pickup), preparing), orientation)
     const tilt = follow ? 47 : mix(mix(mix(39, 58, opening), 82, reveal), mix(54, 41, pickup), preparing)
-    // A drawing laid along the tray is filmed from its right end.
+    // A drawing laid along the tray is filmed from its right end. The
+    // opening and the pour face the tray square, then come round to the
+    // working angle as the drawing gets under way.
     const orbit = turn(axis) + (follow
       ? -12
-      : bend * mix(mix(mix(close ? -24 : -16, close ? -17 : -11, opening), 0, reveal), -13, preparing))
+      : bend * mix(mix(mix(0, close ? -17 : -11, opening), 0, reveal), 0, preparing))
     const offset = pourOnly ? 0 : 2.3 * opening * (1 - reveal) * bend
     const raw: View = {
       ...views.crane,
