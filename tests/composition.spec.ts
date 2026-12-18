@@ -100,3 +100,30 @@ test('compound gestures undo together, replay on reload and keep the dedicated n
   expect(await saved()).toEqual(leaves)
 })
 
+
+test('a storyboard film from the last visit waits behind its button until it is opened', async ({ page }) => {
+  await page.goto('/?physics=2d')
+  await tab(page, 'camera')
+  await page.locator('#camera').selectOption('flat')
+  await tab(page, 'draw')
+  await page.locator('#bloom').click()
+  // Bloom, labelled as a film from the storyboard library.
+  await page.evaluate(() => {
+    const film = JSON.parse(localStorage.getItem('sand-lightbox.2')!)
+    film[0] = { ...film[0], recipe: undefined, composition: 'Blooms', board: 'blooms' }
+    localStorage.setItem('sand-lightbox.2', JSON.stringify(film))
+  })
+  const kept = () => page.evaluate(() => [localStorage.getItem('sand-lightbox.2'), localStorage.getItem('sand-lightbox.shelf')])
+  const last = page.locator('#last-film')
+  await page.reload()
+  await expect(page.locator('main')).not.toHaveAttribute('inert')
+  await expect(page.locator('#drawing-name')).toHaveText('Bloom')
+  await expect(last).toBeVisible()
+  expect(await kept()).toEqual([null, '{"overflow":"shelf"}'])
+  await last.click()
+  await expect(page.locator('#drawing-name')).toHaveText('Blooms')
+  await expect(last).toBeHidden()
+  expect(await kept()).toEqual(['{"overflow":"shelf"}', null])
+  await page.reload()
+  await expect(last).toBeVisible()
+})
