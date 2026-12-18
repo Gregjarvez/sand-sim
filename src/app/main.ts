@@ -1,6 +1,8 @@
 import { firstDrawing, pattern } from '../drawing/patterns.ts'
 import { replay } from '../replay/replay.ts'
 import { loadScenery } from '../stage/scenery.ts'
+import { loadWood } from '../stage/wood.ts'
+import type { Setting } from '../tools/film.ts'
 import './styles.css'
 import { shotList } from './camera/shots.ts'
 import { filmCamera } from './camera/view.ts'
@@ -50,9 +52,12 @@ select('artifact').value = editor.choices.artifact
 editor.settings = filmSettings(editor)
 
 // Show the page before the player prepares its sand, which takes a moment.
-// The rooms can load meanwhile. A hidden tab paints no frames, so go on
-// without one there.
-void loadScenery()
+// Load only the active room, timber and any saved drawing alongside startup.
+// A hidden tab paints no frames, so go on without one there.
+const initialSetting: Setting | false = editor.choices.view ? (select('setting').value as Setting) : false
+void loadWood()
+if (initialSetting !== false) void loadScenery(initialSetting)
+const restoredJob = restoreDrawing(drawing, (strokes) => editor.history.replace({ strokes }))
 await new Promise<void>(resolve => {
   requestAnimationFrame(() => setTimeout(resolve))
   setTimeout(resolve, 60)
@@ -70,10 +75,10 @@ const art = editor.art = await replay(filmCanvas(), 0, flat ? '2d' : 'auto', (er
     showSolver(art)
     editor.playback.draw(editor.playback.position, !!editor.guide.image && !editor.playback.playing)
   }
-})
+}, initialSetting)
 showSolver(art)
 art.configure(editor.settings.read())
-const { restored, rehearsals } = await restoreDrawing(drawing, (strokes) => editor.history.replace({ strokes }))
+const { restored, rehearsals } = await restoredJob
 
 // 3. The features. Each one owns its controls and its part of the editor.
 editor.store = drawingStore(editor)
@@ -129,17 +134,26 @@ function showMeasured() {
 
 // 4. The first picture. A first visit plays the example drawing.
 editor.tool.show(drawing.recipe)
+editor.refresh()
+// The storyboard can open as soon as the editor is wired up, before the
+// initial 3D frame finishes compiling shaders and painting.
+button('storyboard-open').disabled = false
 const autoplay = !restored && !reducedMotion.matches
 art.configure(editor.settings.read())
-if (restored) art.reopen(drawing.strokes, drawing.bare, rehearsals, showMeasured)
-else art.reset(drawing.strokes, 'replace', drawing.bare)
-editor.playback.draw(autoplay ? 0 : editor.camera.preview())
-editor.playback.stop()
-editor.refresh()
-ready = true
-mainArea().inert = false
-// The storyboard opens once the page can take input.
-button('storyboard-open').disabled = false
-setTimeout(examples.paint)
-if (autoplay) editor.playback.play()
-else if (art.measuring) say('Timing the film. Export is ready in a moment.')
+let painted = false
+function paintFirst() {
+  if (painted) return
+  painted = true
+  if (restored) art.reopen(drawing.strokes, drawing.bare, rehearsals, showMeasured)
+  else art.reset(drawing.strokes, 'replace', drawing.bare)
+  editor.playback.draw(autoplay ? 0 : editor.camera.preview())
+  editor.playback.stop()
+  editor.refresh()
+  ready = true
+  mainArea().inert = false
+  setTimeout(examples.paint)
+  if (autoplay && !location.hash.startsWith('#storyboard')) editor.playback.play()
+  else if (art.measuring) say('Timing the film. Export is ready in a moment.')
+}
+requestAnimationFrame(() => setTimeout(paintFirst))
+setTimeout(paintFirst, 60)

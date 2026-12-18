@@ -97,14 +97,20 @@ export function sourceFinder(actions: ImportActions) {
     keyHint.hidden = any
   }
 
-  void fetch('/api/sources/banks')
-    .then((response) => (response.ok ? (response.json() as Promise<BankStatus>) : undefined))
-    .then((status) => {
-      if (!status) return
-      keys = { pixabay: !!status.pixabay, unsplash: !!status.unsplash }
-      applyKeys()
-    })
-    .catch(() => {})
+  let banksLoaded = false
+  function loadBanks() {
+    if (banksLoaded) return
+    banksLoaded = true
+    void fetch('/api/sources/banks')
+      .then((response) => (response.ok ? (response.json() as Promise<BankStatus>) : undefined))
+      .then((status) => {
+        if (!status) return
+        keys = { pixabay: !!status.pixabay, unsplash: !!status.unsplash }
+        applyKeys()
+      })
+      .catch(() => {})
+  }
+  document.querySelector('#photo-views button[data-view="find"]')?.addEventListener('click', loadBanks, { once: true })
 
   // Drawings come from Pixabay alone, so the bank is fixed while they are on.
   function setStyle(next: ImageStyle) {

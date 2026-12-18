@@ -89,8 +89,8 @@ export const looks: Record<Setting, Look> = {
 
 const settings: Setting[] = ['morning', 'rain', 'studio']
 type Files = { probe: ReturnType<HDRLoader['parse']>; backplate: HTMLImageElement; desk: HTMLImageElement[] }
-let files: Partial<Record<Setting, Files>> | undefined
-let loading: Promise<boolean> | undefined
+const files: Partial<Record<Setting, Files>> = {}
+const pending = new Map<Setting, Promise<boolean>>()
 
 async function image(url: string) {
   const picture = new Image()
@@ -100,35 +100,38 @@ async function image(url: string) {
   return picture
 }
 
-// Fetch and decode every room once per page. Preview and export share it.
-// Resolves false when the files are missing, and the set keeps its own
-// painted room.
-export function loadScenery() {
-  loading ??= (async () => {
+function loadRoom(setting: Setting): Promise<boolean> {
+  const existing = pending.get(setting)
+  if (existing) return existing
+  const job = (async () => {
     try {
       const base = import.meta.env.BASE_URL + 'lightbox/scenes/'
       const loader = new HDRLoader()
-      const rooms = await Promise.all(
-        settings.map(async (setting): Promise<[Setting, Files]> => {
-          const [buffer, backplate, ...desk] = await Promise.all([
-            fetch(base + setting + '.hdr').then((r) => {
-              if (!r.ok) throw Error('Missing light probe')
-              return r.arrayBuffer()
-            }),
-            image(base + setting + '.jpg'),
-            ...['diffuse', 'normal', 'rough'].map((map) => image(`${base}${setting}-desk-${map}.jpg`)),
-          ])
-          return [setting, { probe: loader.parse(buffer), backplate, desk }]
+      const [buffer, backplate, ...desk] = await Promise.all([
+        fetch(base + setting + '.hdr').then((r) => {
+          if (!r.ok) throw Error('Missing light probe')
+          return r.arrayBuffer()
         }),
-      )
-      files = Object.fromEntries(rooms)
+        image(base + setting + '.jpg'),
+        ...['diffuse', 'normal', 'rough'].map((map) => image(`${base}${setting}-desk-${map}.jpg`)),
+      ])
+      files[setting] = { probe: loader.parse(buffer), backplate, desk }
       return true
     } catch {
-      files = undefined
+      delete files[setting]
       return false
     }
   })()
-  return loading
+  pending.set(setting, job)
+  return job
+}
+
+// Fetch and decode a room once per page (or all rooms when none is named).
+// Preview and export share the decoded files. Resolves false when files are
+// missing, and the set keeps its own painted room.
+export function loadScenery(setting?: Setting): Promise<boolean> {
+  if (setting) return loadRoom(setting)
+  return Promise.all(settings.map(loadRoom)).then((results) => results.every(Boolean))
 }
 
 export type Room = NonNullable<ReturnType<ReturnType<typeof rooms>['get']>>

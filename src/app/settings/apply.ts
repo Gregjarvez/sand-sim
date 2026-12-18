@@ -1,5 +1,7 @@
+import { loadScenery } from '../../stage/scenery.ts'
 import { contactMap } from '../../story/cut.ts'
 import { openingShots, type Marker } from '../../story/story.ts'
+import type { Setting } from '../../tools/film.ts'
 import { button, input, select } from '../dom.ts'
 import type { Editor } from '../editor.ts'
 
@@ -40,6 +42,13 @@ export function applySetting(
     }
   }
   playback.draw(playback.position, playback.position === 1)
+  if ((control === 'setting' || control === 'camera') && settings.read().view) {
+    const chosen = select('setting').value as Setting
+    void loadScenery(chosen).then((ok) => {
+      if (ok && select('setting').value === chosen && settings.read().view)
+        playback.draw(playback.position, playback.position === 1)
+    })
+  }
   editor.refresh()
   if (!resume || button('replay').disabled) {
     playback.stop()
