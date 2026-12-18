@@ -4,17 +4,25 @@ import { sceneDescription, scenePass, type FrameAnswer, type FrameQuestion } fro
 
 // The local bridge is authoritative. Static builds and offline sessions
 // neither upload frames nor need a TypeSafe credential.
+let jevStatusInFlight: Promise<boolean> | undefined
 export async function automaticJev(signal?: AbortSignal) {
   if (!['localhost', '127.0.0.1', '[::1]'].includes(location.hostname) || location.protocol !== 'http:') return false
-  try {
-    const timeout = AbortSignal.timeout(2000)
-    const response = await fetch('/api/studio/jev/status', {
-      headers: { 'X-Sand-Studio': 'chat' }, signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
-    })
-    return response.ok && (await response.json()).automatic === true
-  } catch {
-    return false
+  if (signal) {
+    try {
+      const response = await fetch('/api/studio/jev/status', {
+        headers: { 'X-Sand-Studio': 'chat' }, signal: AbortSignal.any([signal, AbortSignal.timeout(2000)]),
+      })
+      return response.ok && (await response.json()).automatic === true
+    } catch {
+      return false
+    }
   }
+  return (jevStatusInFlight ??= fetch('/api/studio/jev/status', {
+    headers: { 'X-Sand-Studio': 'chat' }, signal: AbortSignal.timeout(2000),
+  })
+    .then(async (response) => response.ok && (await response.json()).automatic === true)
+    .catch(() => false)
+    .finally(() => { jevStatusInFlight = undefined }))
 }
 
 // Reopening the same cut or resuming a rehearsal should not bill twice.

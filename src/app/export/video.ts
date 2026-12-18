@@ -47,7 +47,7 @@ export function videoRender(
     }
     const out = direct ? undefined : target.getContext('2d', { alpha: false })!
     if (out) out.imageSmoothingQuality = 'high'
-    const player = await replay(full, seconds * fps, backend)
+    const player = await replay(full, seconds * fps, backend, undefined, setup.view ? (setup.setting ?? 'morning') : false)
     player.configure(setup)
     player.reset(strokes, 'replace', bare)
     return {

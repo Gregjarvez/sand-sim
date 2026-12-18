@@ -26,6 +26,7 @@ import { fallingSand } from '../tools/stream.ts'
 import { travel, viewsFor, type Axis, type View } from '../camera/camera.ts'
 import { createSet } from '../stage/set.ts'
 import { loadScenery } from '../stage/scenery.ts'
+import { loadWood } from '../stage/wood.ts'
 import { defaults, ease, gateCloseTime, pivotPath, pourHeight, type Elbow, type Pivot } from '../robot/pivot.ts'
 import { act, type Acting } from '../robot/acting.ts'
 import { perform, scoutPerformance } from '../robot/scout.ts'
@@ -83,12 +84,15 @@ export async function replay(
   filmFrames = 0,
   mode: Bed['backend'] | 'auto' = 'auto',
   fallback?: (error: Error) => void,
+  initialSetting?: Setting | false,
 ) {
   const c = canvas.getContext('2d', { alpha: false })!
-  // The photographed rooms load alongside the sand. The 3D set is built
-  // on first use and needs them ready to render the same frame each time.
-  const rooms = loadScenery()
-  const supply = supplyForFilm()
+  // The photographed room and timber load alongside the sand. The 3D set is
+  // built on first use and needs them ready to render the same frame each time.
+  const wood = loadWood()
+  const rooms = initialSetting === false ? Promise.resolve(true) : loadScenery(initialSetting)
+  let supply: ReturnType<typeof supplyForFilm> | undefined
+  const getSupply = () => (supply ??= supplyForFilm())
   let falling: ReturnType<typeof fallingSand> | undefined
   let settings: FilmSettings = { material: 'river', pour: true, artifact: 'candle' }
   let strokes: Stroke[] = []
@@ -172,7 +176,7 @@ export async function replay(
       recover(error instanceof Error ? error : Error('Unable to start WebGPU'))
     }
   }
-  await rooms
+  await Promise.all([wood, rooms])
   // Each renderer is only built for a frame that needs it.
   let stage: ReturnType<typeof createStage> | undefined
   let set: ReturnType<typeof createSet> | undefined
@@ -394,7 +398,7 @@ export async function replay(
     const { duration, firstContact, lead } = film
     const time = progress * duration
     const range =
-      time < lead ? supply.at(film.pourTime(time), usesPivot(settings) && settings.head === 'wheel') : undefined
+      time < lead ? getSupply().at(film.pourTime(time), usesPivot(settings) && settings.head === 'wheel') : undefined
     const contactTime = settling === undefined ? time - firstContact : (motion.samples.at(-1)?.t ?? 0) + settling
     // The knobs set the lamp. Before a dialled reveal the table is warm white.
     const markers = settings.tracking === 'story' && !preview.drawing && !preview.inspect
@@ -536,7 +540,7 @@ export async function replay(
         airborne,
         rig: visible && !armLayout ? drive(film.pose, time) : undefined,
         // The reservoir drains at the actual rate of release.
-        held: range ? scooped(time) * (1 - supply.counts[range.last] / supply.counts.at(-1)!) : inventory?.held ?? 0,
+        held: range ? scooped(time) * (1 - getSupply().counts[range.last] / getSupply().counts.at(-1)!) : inventory?.held ?? 0,
       })
       c.restore()
       return
@@ -674,7 +678,7 @@ export async function replay(
     },
     get score() {
       const wheel = usesPivot(settings) && settings.head === 'wheel'
-      const score = film.score(settings.material, (t) => supply.prelude(t, wheel))
+      const score = film.score(settings.material, (t) => getSupply().prelude(t, wheel))
       score.bare = bare
       score.metered = wheel
       if (settings.machine && (usesPivot(settings) || settings.view)) score.axes = axes

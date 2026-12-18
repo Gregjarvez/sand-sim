@@ -70,9 +70,17 @@ function minerals() {
     result.putImageData(layer, 0, 0)
     return result.canvas
   }
-  return Object.fromEntries(layerOrder.map(k => [k, image(...pigment[k])])) as Record<Material, HTMLCanvasElement>
+  return (kind: Material) => image(...pigment[kind])
 }
-export const sandMaps = minerals()
+let mapBuilder: ((kind: Material) => HTMLCanvasElement) | undefined
+const cachedMaps: Partial<Record<Material, HTMLCanvasElement>> = {}
+export const sandMaps = new Proxy(cachedMaps as Record<Material, HTMLCanvasElement>, {
+  get(target, prop) {
+    if (typeof prop !== 'string' || !layerOrder.includes(prop as Material)) return undefined
+    const kind = prop as Material
+    return (target[kind] ??= (mapBuilder ??= minerals())(kind))
+  },
+})
 export const grainTone = {
   river: '#ffcb7b', quartz: '#ffeacf', basalt: '#828494',
   ivory: '#ffe9ab', marble: '#fffefa', desert: '#f39854', coral: '#ffa997', garnet: '#c85349',

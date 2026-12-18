@@ -11,6 +11,8 @@ for (const backend of ['WebGL2', 'Canvas']) {
     await page.goto('/stage-test')
     const result = await page.evaluate(async (backend) => {
       const path = '/src/'
+      const { loadWood }: typeof import('../src/stage/wood.ts') = await import(path + 'stage/wood.ts')
+      await loadWood()
       const { createStage, artifacts, left, top }: typeof import('../src/stage/stage.ts') = await import(
         path + 'stage/stage.ts'
       )

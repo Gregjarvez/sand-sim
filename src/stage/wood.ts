@@ -5,8 +5,15 @@ export { frameHeight, frameWidth, left, top }
 export const railWidth = 51
 
 export const walnut = new Image()
-walnut.src = import.meta.env.BASE_URL + 'lightbox/walnut.png'
-await walnut.decode()
+let woodReady: Promise<void> | undefined
+export function loadWood() {
+  if (!woodReady) {
+    walnut.decoding = 'async'
+    walnut.src = import.meta.env.BASE_URL + 'lightbox/walnut.png'
+    woodReady = walnut.decode()
+  }
+  return woodReady
+}
 
 // Cut individual lengths of bare timber from the photograph. Keep the grain
 // along the length of each piece, even where the mitres expose the end.
@@ -73,7 +80,8 @@ function lumber(w: number, h: number) {
   return c.canvas
 }
 const board = { length: 1052, width: 304 }
-const stock = lumber(board.length, board.width)
+let stock: HTMLCanvasElement | undefined
+const timberStock = () => (stock ??= lumber(board.length, board.width))
 
 // Boards for any part of the table, in table pixels. Each run takes a
 // different part of the timber, chosen by its row alone, so a close plate
@@ -100,7 +108,7 @@ export function planks(x0: number, y0: number, w: number, h: number, scale = 1) 
       c.save()
       c.translate(k * board.length - shift + (mirror ? board.length : 0), y + (flip < 0 ? board.width : 0))
       c.scale(mirror ? -1 : 1, flip)
-      c.drawImage(stock, 0, 0)
+      c.drawImage(timberStock(), 0, 0)
       c.restore()
     }
     c.restore()
@@ -132,9 +140,20 @@ function boards() {
   return c.canvas
 }
 
+let cachedBoards: HTMLCanvasElement | undefined
+let cachedRails: HTMLCanvasElement[] | undefined
 export const timber = {
-  boards: boards(),
-  rails: [rail(80, 228, 886, 30), rail(970, 264, 30, 1030), rail(80, 1302, 892, 31), rail(49, 264, 30, 1030)],
+  get boards() {
+    return (cachedBoards ??= boards())
+  },
+  get rails() {
+    return (cachedRails ??= [
+      rail(80, 228, 886, 30),
+      rail(970, 264, 30, 1030),
+      rail(80, 1302, 892, 31),
+      rail(49, 264, 30, 1030),
+    ])
+  },
 }
 
 // Each rail starts at the inside corner of the pane and runs clockwise.

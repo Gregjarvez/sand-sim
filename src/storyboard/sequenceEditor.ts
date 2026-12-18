@@ -139,7 +139,7 @@ export function sequenceEditor(apply: (marks: Stroke[], title: string, still?: H
     get('sends').textContent = 'Sends your idea and references to ' + name + '.'
     get('jev').textContent = ' Jev sends each sand preview to TypeSafe, and flagged ones to ' + name + ', which may redraw a scene once. May use credits.'
   })
-  void automaticJev(AbortSignal.timeout(3000)).then(on => { get('jev').hidden = !on })
+  void automaticJev().then(on => { get('jev').hidden = !on })
   let count = 0
   let pending: AbortController | undefined
   let proposal: { strokes: Stroke[]; title: string } | undefined
