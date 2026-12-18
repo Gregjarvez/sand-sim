@@ -2,11 +2,29 @@ import { artist, techniqueWidths, type ArtistOptions, type TechniqueName } from 
 import { curve } from './curve.ts'
 import { height, width, type Point, type Stroke } from '../sand/sand.ts'
 
+const signatures = {
+  pinwheel: ['cast', { speed: 2, pressure: [0.12, 0.45, 0.42, 0.28, 0.05] }],
+  fanCast: ['cast', { speed: 1.95, pressure: [0.17, 0.44, 0.41, 0.35, 0.12] }],
+  curtain: ['dust', { speed: 1.55, pressure: [0.38, 0.6, 0.57, 0.45] }],
+  crescent: ['curl', { skew: 0.64, speed: 1.35 }],
+  scoop: ['gather', { lip: false, skew: 0, speed: 1.35, pressure: [0.34, 0.97, 1, 0.99] }],
+  peel: ['sweep', { lip: true, speed: 1.6, pressure: [0.69, 0.98, 1, 0.97, 0.6] }],
+  lyre: ['comb', { speed: 1.28, pressure: [0.3, 0.99, 1, 0.54] }],
+  ripple: ['comb', { speed: 1.4, pressure: [0.3, 0.95, 1, 0.7, 0.3] }],
+  twist: ['comb', { speed: 1.2, pressure: [0.9, 1, 0.98], angle: [0, 1.1, 2.5, 3.7] }],
+} satisfies Record<string, [TechniqueName, ArtistOptions]>
+
 const base = { fan: 'pluck', ripples: 'pluck', frond: 'whip' } as const
-export const gestureWidths = { ...techniqueWidths, fan: 22, ripples: 14, frond: 32 }
+export const gestureWidths = { ...techniqueWidths,
+  pinwheel: 200, fanCast: 180, curtain: 90, crescent: 96, scoop: 160, peel: 100, lyre: 80, ripple: 68, twist: 86,
+  fan: 22, ripples: 14, frond: 32 }
 export type GestureName = keyof typeof gestureWidths
 
 export function guideStroke(kind: GestureName, points: Point[], radius: number, options?: ArtistOptions) {
+  if (Object.hasOwn(signatures, kind)) {
+    const [technique, preset] = signatures[kind as keyof typeof signatures]
+    return artist(technique, points, radius, { ...preset, ...options })
+  }
   const name: TechniqueName = kind in base ? base[kind as keyof typeof base] : kind as TechniqueName
   return artist(name, points, radius, options)
 }

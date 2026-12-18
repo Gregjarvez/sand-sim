@@ -209,7 +209,7 @@ export function storyboard(lightbox: Lightbox) {
     open.id = key
     open.board = { title: saved.title, idea: saved.idea, scenes: saved.scenes, notes: saved.notes }
     open.chat = saved.chat
-    method.value = saved.method
+    method.value = saved.method === 'fidelity' ? 'orbit' : saved.method
     artist.value = pictureModel(saved.imageProvider)
     pace.value = String(sceneLengths.includes(saved.pace ?? 0) ? saved.pace : defaultSceneLength)
     open.film = drawn

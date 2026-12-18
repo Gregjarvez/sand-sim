@@ -8,7 +8,7 @@ export const defaultSceneLength = 90
 export const lengthOptions = sceneLengths.map(s =>
   `<option value="${s}"${s === defaultSceneLength ? ' selected' : ''}>${s < 120 ? s + ' s' : s / 60 + ' min'}</option>`).join('')
 
-export const sandEngines = { classic: 'Classic', fidelity: 'Fidelity', orbit: 'Mica Orbit', local: 'Local AI', director: 'AI Director' }
+export const sandEngines = { classic: 'Classic', orbit: 'Mica Orbit', local: 'Local AI', director: 'AI Director' }
 
 // A scene is a frame of the film plus its place on the canvas. Film order is
 // the order of the list. Positions only lay the cards out.
@@ -206,9 +206,11 @@ export function savedDrawing(key?: string) {
   if (!Array.isArray(parts)) return ''
   const timed = ['shaded', 'gather', 'carved'].includes(parts[0])
   const engine = parts[timed ? 2 : 0]
-  if (typeof engine !== 'string' || !Object.hasOwn(sandEngines, engine)) return ''
+  // Retired engines can still identify an existing film.
+  const labels = { ...sandEngines, fidelity: 'Fidelity' }
+  if (typeof engine !== 'string' || !Object.hasOwn(labels, engine)) return ''
   const pace = timed && sceneLengths.includes(parts[1]) ? ' · ' + parts[1] + ' s per scene' : ''
-  return 'Saved film · ' + sandEngines[engine as keyof typeof sandEngines] + pace
+  return 'Saved film · ' + labels[engine as keyof typeof labels] + pace
 }
 
 // The board as the AI reads it.
