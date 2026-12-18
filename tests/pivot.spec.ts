@@ -176,7 +176,9 @@ test('exporting from a lifted inspection produces the selected film camera and t
   expect(Math.abs(movie.duration - runtime)).toBeLessThan(0.1)
   const actual = await snapshot('#decoded')
   const diff = (ref: number[]) => actual.reduce((d, v, i) => d + Math.abs(ref[i] - v), 0) / actual.length
-  expect(diff(film)).toBeLessThan(5)
+  // A 4× close-up moves a lot between frames, so allow for encoding. The
+  // lifted inspection view differs far more.
+  expect(diff(film)).toBeLessThan(7)
   expect(diff(film)).toBeLessThan(0.25 * diff(close))
 })
 

@@ -40,13 +40,31 @@ function sample(path: PivotPath, t: number) {
   return { x, y: p.y, z: p.z, r: p.r, active: working(p), hitX: outlet(hit, wheel), hitY: hit.y,
     wrist, elbow, cap, tip }
 }
-function target(points: Spot[]) {
-  const xs = points.flatMap(p => [p.x, p.hitX]),
-    ys = points.flatMap(p => [p.y, p.hitY])
-  return centre((Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2)
+// The fastest a close-up pans, in centimetres per screen second.
+export const glide = 7
+function smooth(values: number[], radius: number) {
+  const sums = [0]
+  for (const value of values) sums.push(sums.at(-1)! + value)
+  return values.map((_, i) => {
+    const a = Math.max(0, i - radius), b = Math.min(values.length, i + radius + 1)
+    return (sums[b] - sums[a]) / (b - a)
+  })
 }
-// A single safe distance for an entire exposure. Protect the stream, the
-// glass it lands on, the tool collar and the newly uncovered edge.
+// Follow the work, not each stroke. Average the nozzle and the grains it
+// drops over about two seconds, and slow the pan until it glides.
+function track(points: Spot[], frame: number) {
+  const xs = points.map(p => centre((p.x + p.hitX) / 2, 0).x),
+    ys = points.map(p => centre(0, (p.y + p.hitY) / 2).y)
+  let radius = Math.round(0.9 / frame)
+  for (;;) {
+    const x = smooth(smooth(xs, radius), radius), y = smooth(smooth(ys, radius), radius)
+    const fast = x.some((v, i) => i && Math.hypot(v - x[i - 1], y[i] - y[i - 1]) > glide * frame)
+    if (!fast || radius >= points.length) return x.map((v, i) => ({ x: v, y: y[i] }))
+    radius = Math.ceil(radius * 1.4)
+  }
+}
+// The distance that keeps the stream, the glass it lands on, the tool
+// collar and the newly uncovered edge in the frame.
 function fit(v: View, p: Spot, orientation: Orientation) {
   const pad = clamp(p.r / cm, 1.1, 4.5)
   return Math.max(
@@ -54,6 +72,8 @@ function fit(v: View, p: Spot, orientation: Orientation) {
     required(v, p.x, p.y, p.z + 52, 0.92, orientation),
   )
 }
+// A close-up that glides with the work at one height, angle and distance.
+// Back to back with another close-up, it looks from a clearly new side.
 export function workView(
   path: PivotPath,
   kind: Work,
@@ -61,17 +81,25 @@ export function workView(
   to: number,
   orientation: Orientation,
   spin: number,
+  rate = 1,
+  avoid?: number,
 ) {
   const wheel = path.head === 'wheel'
-  // A re-timed marker can span the entire film. Bound its sampling cost.
-  const n = Math.min(1800, Math.max(1, Math.ceil((to - from) * fps)))
-  const step = Math.max(1 / fps, (to - from) / n)
+  // Sample at screen cadence. A re-timed marker can span the entire
+  // film, so bound the cost.
+  const n = Math.min(1800, Math.max(1, Math.ceil((to - from) * rate * fps)))
+  const step = (to - from) / n
   const points = Array.from({ length: n + 1 }, (_, i) => sample(path, Math.min(to, from + i * step)))
   const lock = kind === 'Tool lock',
     pour = kind === 'Deposit' || kind === 'Fine line'
-  const centrePoint = target(points)
-  const live = points.filter(p => p.active)
-  const work = live.length ? live : points
+  const centres = track(points, Math.max(step * rate, 1 / fps))
+  // Frame most of a fine line, and let a broad sweep pass through the
+  // frame, as a hand does under a close lens.
+  const share = kind === 'Tool lock' ? 1 : kind === 'Deposit' || kind === 'Cleanup' ? 0.45 : 0.8
+  // Judge each angle on a bounded set of moments where the tool works.
+  const live = points.flatMap((p, i) => p.active ? [i] : [])
+  const chosen = live.length ? live : points.map((_, i) => i)
+  const work = chosen.filter((_, k) => k % Math.ceil(chosen.length / 160) === 0)
   const z = lock ? 3.4 : pour ? (wheel ? 2.5 : 1.3) : 0.9
   const camera = new PerspectiveCamera()
   const sight = new Ray(camera.position)
@@ -83,12 +111,12 @@ export function workView(
         yaw = (orbit * Math.PI) / 180
       const c = Math.cos(yaw),
         s = Math.sin(yaw)
-      const v = { ...views.crane, ...centrePoint, tilt, orbit, z, stop: lock ? 8 : 6.3, distance: 25 }
-      for (const p of points) v.distance = Math.max(v.distance, fit(v, p, orientation))
+      const v = { ...views.crane, ...centres[0], tilt, orbit, z, stop: lock ? 8 : 6.3, distance: 25 }
+      const fits = chosen.map(i => fit({ ...v, ...centres[i] }, points[i], orientation)).sort((a, b) => a - b)
+      v.distance = Math.max(v.distance, fits[Math.floor(share * (fits.length - 1))])
       // Orthogonal views separate the fresh trail from the cylinder. Look
       // across travel, avoid reversing screen direction, keep the lens on
       // the exposed side of the wrist. Check sight lines over the near rim.
-      aim(camera, v, orientation)
       let side = 0,
         total = 0,
         reversed = 0,
@@ -96,8 +124,9 @@ export function workView(
         split = 0,
         projection = 0
       for (let i = 0; i < work.length; i++) {
-        const p = work[i],
-          q = work[Math.max(0, i - 1)]
+        const p = points[work[i]],
+          q = points[work[Math.max(0, i - 1)]]
+        aim(camera, { ...v, ...centres[work[i]] }, orientation)
         const dx = p.x - q.x,
           dy = p.y - q.y
         const length = Math.hypot(dx, dy)
@@ -143,7 +172,9 @@ export function workView(
       const visibility = pour ? Math.cos(pitch) : lock ? 1 : Math.sin(pitch)
       const direction = (side - 1.5 * reversed) / Math.max(1, total)
       const preference = Number(wheel ? azimuth < 0 : azimuth > 0)
+      const turn = avoid === undefined ? 180 : Math.abs(((orbit - avoid + 540) % 360) - 180)
       const score =
+        -Number(turn < 30) +
         0.3 * visibility +
         0.17 * size +
         (0.3 * projection) / work.length +
@@ -153,5 +184,10 @@ export function workView(
       candidates.push({ v, score, blocked })
     }
   const clear = candidates.filter(x => !x.blocked)
-  return (clear.length ? clear : candidates).sort((a, b) => b.score - a.score)[0].v
+  const { v } = (clear.length ? clear : candidates).sort((a, b) => b.score - a.score)[0]
+  return Object.assign((t: number) => {
+    const u = clamp((t - from) / (to - from || 1)) * n
+    const i = Math.min(n - 1, Math.floor(u)), a = centres[i], b = centres[Math.min(n, i + 1)]
+    return { ...v, x: a.x + (b.x - a.x) * (u - i), y: a.y + (b.y - a.y) * (u - i) }
+  }, { orbit: v.orbit })
 }

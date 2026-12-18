@@ -36,15 +36,19 @@ test('the three-tool crescent opens onto the whole silhouette, then the stars ge
   for (const orientation of ['landscape', 'portrait']) {
     const { take, time, camera, reveals: [cue] } = film(orientation)
     const open = time.screenAt(cue.outline)
-    assert.ok(open > 9 && open < 10.5)
+    // Travel and the stream keep their real pace, so the outline shows later.
+    assert.ok(open > 12.5 && open < 14.5)
     assert.ok(time.screenAt(cue.detail) > 14)
     assert.deepEqual(camera(cue.outline), take(cue.outline))
     const midway = time.sourceAt(open + 0.53)
     const view = camera(midway)
     assert.notDeepEqual(view, take(midway))
     for (const t of [1.06, 1.94]) assert.deepEqual(camera(time.sourceAt(open + t)), take(1))
-    const fine = time.sourceAt(open + 2.1)
-    assert.equal(take.shots.find(s => s.end > fine).insert, 'Fine line')
+    // The fine nozzle is fetched at its real pace, then the stars cut in.
+    const stars = take.shots.find(s => s.name === 'Detail' && time.screenAt(s.start) >= open + 1.94)
+    assert.equal(stars.insert, 'Fine line')
+    assert.ok(time.screenAt(stars.start) - open < 5)
+    const fine = (stars.start + stars.end) / 2
     assert.deepEqual(camera(fine), take(fine))
     for (const s of take.shots.filter(s => s.name === 'Mica' || s.insert === 'Tool lock')) {
       const p = (s.start + s.end) / 2
@@ -55,7 +59,7 @@ test('the three-tool crescent opens onto the whole silhouette, then the stars ge
   }
 })
 
-test('the single sweep opens onto the stars in time for the second outline and preserves the reaction', () => {
+test('the single sweep opens onto the silhouette, returns to the stars and preserves the reaction', () => {
   const film = rehearse(crescent())
   for (const orientation of ['landscape', 'portrait']) {
     const { take, time, camera, reveals: [cue], clock, samples } = film(orientation)
@@ -65,7 +69,10 @@ test('the single sweep opens onto the stars in time for the second outline and p
     assert.ok(glint < cue.detail)
     assert.deepEqual(camera(cue.outline), take(cue.outline))
     assert.notDeepEqual(camera(star), take(star))
-    assert.deepEqual(camera(glint), take(1))
+    // Once the silhouette has been read, the close-up of the stars returns.
+    assert.ok(camera.outlines[0].to < time.screenAt(glint))
+    assert.equal(take.shots.find(s => s.end > glint).insert, 'Fine line')
+    assert.deepEqual(camera(glint), take(glint))
     assert.ok(camera.outlines[0].to <= time.screenAt(smile.start))
     assert.deepEqual(camera(smile.start), take(smile.start))
     assert.deepEqual(camera(1), take(1))
@@ -128,7 +135,9 @@ test('the linked performance keeps close tool work visible through the automatic
     }
     if (camera(shot.start).distance <= 60) tight += length
   }
-  assert.ok(seconds / time.seconds >= 0.25 && seconds / time.seconds < 0.4)
+  // Most of the work is seen close, with the drawing in between and the
+  // beds laid on the whole drawing.
+  assert.ok(seconds / time.seconds >= 0.4 && seconds / time.seconds < 0.75)
   assert.ok(tight > 0.7 * seconds)
   for (const s of take.shots.filter(s => (s.name === 'Reveal' && s.end < 1) || s.name === 'Mica')) {
     const p = (s.start + s.end) / 2

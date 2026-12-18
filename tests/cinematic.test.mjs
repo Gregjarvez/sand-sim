@@ -60,21 +60,23 @@ test('Story holds the detail steady between Mica portraits and settles after the
   const path = pivotPath(motion.samples, clock, { head: 'sleeve', scout: true, elbow: 'right', clearance: 14 })
   for (const orientation of ['landscape', 'portrait']) {
     const at = framing(path, clock, 'story', 'right', 'still', clock.duration, 'pivot', undefined, orientation)
-    assert.deepEqual(at.shots.map(s => s.insert ?? s.name), ['Mica wakes', 'Tool lock', 'Artwork', 'Carve', 'Mica smiles', 'Reveal'])
-    const [, , art, detail, smile, reveal] = at.shots
+    // Two close-ups of the carving cut from one side to the other.
+    assert.deepEqual(at.shots.map(s => s.insert ?? s.name), ['Mica wakes', 'Tool lock', 'Artwork', 'Carve', 'Carve', 'Mica smiles', 'Reveal'])
+    const [, , art, detail, second, smile, reveal] = at.shots
     assert.ok(smile.start < path.approval / clock.duration && reveal.start > path.approval / clock.duration)
     const middle = at((art.start + art.end) / 2)
     const detailMid = at((detail.start + detail.end) / 2)
     assert.ok(at(0).tilt <= 40 && middle.tilt > at(0).tilt + 8)
     assert.ok(at(detail.start).distance < middle.distance * 0.92)
-    assert.deepEqual(at(detail.start), detailMid)
+    for (const key of ['distance', 'tilt', 'orbit', 'stop']) assert.equal(at(detail.start)[key], detailMid[key])
+    assert.ok(Math.abs(at(second.start).orbit - detailMid.orbit) >= 30)
     assert.ok(detailMid.stop < middle.stop)
     assert.ok(Math.abs(detailMid.orbit - middle.orbit) > 3)
     assert.ok(at(path.approval / clock.duration).tilt < 55)
     assert.ok(at(1).tilt >= 78)
     assert.deepEqual(at(0.99), at(1))
     const camera = new PerspectiveCamera()
-    let prev = at(0), prevShot = at.shots[0]
+    let prev = at(0), prevShot = at.shots[0], close = 0, shown = 0
     for (let i = 0; i <= clock.duration * 60; i++) {
       const t = i / 60, f = t / clock.duration, v = at(f)
       const shot = at.shots.find(s => f < s.end || s.end === 1)
@@ -90,9 +92,16 @@ test('Story holds the detail steady between Mica portraits and settles after the
       const p = path.pose(t)
       aim(camera, v, orientation)
       const inside = (x, y, z) => inFrame(camera, x, y, z).every(n => n > 0.02 && n < 0.98)
+      if (shot.name === 'Detail') {
+        close++
+        shown += inside(p.x, p.y, 0)
+        continue
+      }
       assert.ok(inside(p.x, p.y, 0))
       if (shot.continuous) assert.ok(inside(p.x, p.y, visorZ(p, 22)))
     }
+    // The stylus may slip past the edge of a close-up now and then.
+    assert.ok(shown > 0.75 * close)
     assert.deepEqual(at((art.start + art.end) / 2), middle)
   }
 })
@@ -344,8 +353,11 @@ test('a directed push or arc plays out over its own shot and keeps the drawing i
 })
 
 test('the Story camera resumes after a directed insert instead of locking off', () => {
+  // Land the insert early in the longest view of the whole drawing.
+  const art = directed([]).auto.shots.filter(s => s.name === 'Artwork').sort((a, b) => b.end - b.start - a.end + a.start)[0]
+  const filmTime = art.start + (art.end - art.start) * 0.1
   for (const blend of ['0', '0.8']) {
-    const { auto, take, seconds } = directed([{ at: 30, seconds: 3, angle: 'Detail', blend }])
+    const { auto, take, seconds } = directed([{ filmTime, seconds: 3, angle: 'Detail', blend }])
     const index = take.shots.findIndex(s => s.name === 'Detail' && s.move)
     const resumed = take.shots[index + 1]
     assert.equal(resumed.name, 'Artwork')

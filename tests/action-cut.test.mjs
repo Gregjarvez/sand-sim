@@ -17,7 +17,7 @@ import { flight } from '../src/tools/quill.ts'
 import { scoutPerformance } from '../src/robot/scout.ts'
 import { readStory } from '../src/story/story.ts'
 import { valley } from '../src/drawing/examples/valley.ts'
-import { workView } from '../src/camera/workCamera.ts'
+import { glide, workView } from '../src/camera/workCamera.ts'
 import { automaticStory, directShots } from '../src/ai/direction.ts'
 
 function scene(draw, head) {
@@ -55,18 +55,18 @@ test('Crescent preserves both five-point outlines from the original three-tool d
   assert.ok(stars[1].radius < stars[0].radius)
 })
 
-test('The three-tool study cuts on the lock, stream, suction and fine nozzle with room for Mica', () => {
+test('The three-tool study cuts on the lock, stream and fine nozzle with room for Mica', () => {
   const { clock, film, path } = scene(threeTools, 'sleeve')
   const take = film('landscape')
   const inserts = take.shots.filter(s => s.insert)
+  // The suction pass is too brief to read up close.
   assert.deepEqual(inserts.map(s => s.insert), [
-    'Mica wakes', 'Tool lock', 'Deposit', 'Mica looks', 'Cleanup', 'Fine line', 'Mica smiles',
+    'Mica wakes', 'Tool lock', 'Deposit', 'Mica looks', 'Fine line', 'Mica smiles',
   ])
-  const [, lock, deposit, , cleanup, line, smile] = inserts
+  const [, lock, deposit, , line, smile] = inserts
   const click = clock.toolPlan.exchanges[0].stops.find(s => s.phase === 'Lock').t / clock.duration
   assert.ok(lock.start < click && lock.end > click)
   assert.ok(take(deposit.start).tilt <= 25 && take(line.start).tilt <= 32)
-  assert.ok(take(cleanup.start).tilt >= 40)
   assert.equal(line.end, smile.start)
   const happy = path.approval + 0.46
   assert.ok(happy > smile.start * clock.duration && happy < smile.end * clock.duration)
@@ -82,7 +82,7 @@ test('The three-tool study cuts on the lock, stream, suction and fine nozzle wit
   assert.equal(readStory({ markers: [{ start: 0, name: 'Detail', insert: 'Mica wakes' }] }).markers, undefined)
 })
 
-test('at 60 fps, portraits keep both eyes in frame and work shots protect the outlet and falling grains', () => {
+test('at 60 fps, portraits keep both eyes in frame and close-ups glide with the outlet and falling grains', () => {
   const camera = new PerspectiveCamera()
   for (const draw of [crescent, threeTools, bloom, valley]) for (const head of ['sleeve', 'wheel']) {
     const { film, clock, path } = scene(draw, head)
@@ -94,7 +94,7 @@ test('at 60 fps, portraits keep both eyes in frame and work shots protect the ou
       for (const shot of take.shots) {
         if (!shot.insert) continue
         const view = take(shot.start)
-        let worked = false
+        let worked = 0, seen = 0, previous
         for (let frame = 0; frame < (shot.end - shot.start) * clock.duration * 60; frame++) {
           const progress = shot.start + frame / (60 * clock.duration)
           if (progress >= shot.end) break
@@ -110,14 +110,24 @@ test('at 60 fps, portraits keep both eyes in frame and work shots protect the ou
             assert.ok(face.x - face.width * 0.6 > 0.05 && face.x + face.width * 0.6 < 0.95)
             assert.ok(face.y - face.width * camera.aspect * 0.58 > 0.05)
           } else {
-            assert.deepEqual(current, view)
+            // One height, angle and lens, and a pan no faster than a glide.
+            for (const key of ['distance', 'tilt', 'orbit', 'lens', 'z', 'stop']) assert.equal(current[key], view[key])
+            if (previous) assert.ok(Math.hypot(current.x - previous.x, current.y - previous.y) * 60 <= glide + 1e-6)
+            previous = current
             const inside = (p, z) => inFrame(camera, outlet(p), p.y, z)?.every(v => v > 0 && v < 1)
-            assert.ok(inside(p, p.z))
-            if (last.flow) assert.ok(inside(last, 0))
-            worked ||= active
+            if (shot.insert === 'Tool lock') assert.ok(inside(p, p.z))
+            if (active) {
+              worked++
+              if (inside(p, p.z) && (!last.flow || inside(last, 0))) seen++
+            }
           }
         }
-        if (shot.name === 'Detail') assert.ok(worked && !shot.acting)
+        if (shot.name === 'Detail') {
+          assert.ok(worked && !shot.acting)
+          // A fine nozzle stays in the close-up. A broad sweep passes through it.
+          const broad = shot.insert === 'Deposit' || shot.insert === 'Cleanup'
+          assert.ok(seen / worked >= (broad ? 0.3 : 0.7), `${shot.insert} shows the work ${seen} of ${worked} frames`)
+        }
       }
     }
   }
@@ -153,7 +163,7 @@ test('automatic generation keeps performance and lighting while explicit Studio 
   assert.ok(side && !side.insert && readStory({ markers }).markers)
 })
 
-test('pulsed nozzle work gets distinct close-ups on either side of a long dry traverse', () => {
+test('pulsed nozzle work is covered up close on either side of a long dry pause, not across it', () => {
   const exchanges = [
     { end: 0, stops: [], to: { attachment: 'micro' } },
     { start: 36, end: 40, from: { parkedAt: 37 }, to: { attachment: 'precision' } },
@@ -164,22 +174,23 @@ test('pulsed nozzle work gets distinct close-ups on either side of a long dry tr
   const path = { spindle, lastContact: 46 }
   const cut = actionCut(base, path, clock, 1, () => 0, 0)
   const details = cut.filter(s => s.insert === 'Fine line')
-  assert.ok(details.length >= 3)
-  assert.ok(details[0].start * 50 < 12 && details.at(-1).start * 50 > 23)
-  let end = -Infinity
+  assert.ok(details[0].start * 50 < 1 && details.at(-1).start * 50 > 23)
+  let covered = 0
   for (const s of details) {
-    const start = s.start * 50
-    assert.ok(start - end >= 2.9)
-    end = cut[cut.indexOf(s) + 1].start * 50
-    assert.ok(end <= 12.2 || (start >= 23.9 && end <= 36.2))
+    const start = s.start * 50, end = cut[cut.indexOf(s) + 1].start * 50
+    assert.ok(end - start >= 2)
+    // The last close-up may watch the tool lift until the parked hold.
+    assert.ok(end <= 12.2 || (start >= 23.8 && end <= 37))
+    covered += end - start
   }
+  assert.ok(covered > 0.75 * 24)
   assert.ok(cut.includes(base[1]))
 })
 
 test('the elbow stays out of the centre of a low view as the nozzle turns at the far edge', () => {
   const pose = t => ({ ...hinges(Math.max(0, Math.abs(t - 0.5) * 1500 - 215), 150, 'right'),
     z: 21, flow: 1, nozzle: 1, r: 8 })
-  const view = workView({ head: 'sleeve', pose, spindle: pose }, 'Fine line', 0, 1, 'landscape', 0)
+  const view = workView({ head: 'sleeve', pose, spindle: pose }, 'Fine line', 0, 1, 'landscape', 0)(0.5)
   const camera = aim(new PerspectiveCamera(), view, 'landscape')
   const p = pose(0.5)
   const elbow = inFrame(camera, p.ex, p.ey, 180)
@@ -205,4 +216,41 @@ test('a linked film can cut to short bursts on an orbit without lingering on the
     assert.ok(end <= base[1].start)
   }
   assert.ok(cut.includes(base[1]))
+})
+
+test('a long drawing stays close to the work and comes back to the whole picture', () => {
+  const { clock, path } = scene(valley, 'wheel')
+  // The time each tool spends on the glass between changes.
+  const { exchanges } = clock.toolPlan
+  const passes = exchanges.flatMap((e, i) => e.to ? [[clock.firstContact + e.end,
+    exchanges[i + 1] ? clock.firstContact + exchanges[i + 1].start : path.lastContact]] : [])
+  for (const speed of [1, 2]) {
+    const seconds = clock.duration / speed
+    const take = framing(path, clock, 'story', 'right', 'still', seconds, 'pivot', undefined, 'landscape')
+    const size = v => v.distance / v.lens
+    const whole = size(take(1))
+    const overlap = (a, b) => passes.reduce((sum, [c, d]) => sum + Math.max(0, Math.min(b, d) - Math.max(a, c)), 0)
+    const first = clock.firstContact / clock.duration, last = path.lastContact / clock.duration
+    let close = 0, seen = first
+    const widths = [], gaps = []
+    for (const shot of take.shots) {
+      if (shot.end <= first || shot.start >= last) continue
+      const length = (shot.end - shot.start) * seconds
+      if (shot.name === 'Detail') {
+        assert.ok(length >= 1.2)
+        close += overlap(shot.start * clock.duration, shot.end * clock.duration)
+        widths.push(size(take((shot.start + shot.end) / 2)) / whole)
+      } else if ((shot.name === 'Artwork' || shot.name === 'Reveal') && length >= 2.4) {
+        gaps.push((shot.start - seen) * seconds)
+        seen = shot.end
+      }
+    }
+    gaps.push((last - seen) * seconds)
+    widths.sort((a, b) => a - b)
+    // Most of the work is seen up close, a close-up is a third of the
+    // whole view, and the drawing comes back at least every half minute.
+    assert.ok(close / passes.reduce((sum, [a, b]) => sum + b - a, 0) > 0.6)
+    assert.ok(widths[widths.length >> 1] < 0.4)
+    assert.ok(Math.max(...gaps) < 30)
+  }
 })
