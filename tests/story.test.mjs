@@ -15,20 +15,23 @@ import { storyRhythm } from '../src/story/rhythm.ts'
 import { sandChange } from '../src/story/sandChange.ts'
 import { storyTime } from '../src/story/storyTime.ts'
 
-test('The three-tool study keeps the same work inserts without Mica and holds wide through subsequent swaps', () => {
+test('The three-tool study keeps its work inserts without Mica and holds wide through subsequent swaps', () => {
   const motion = gestures(threeTools())
   const rack = schedule(motion.samples, 'wheel', pourHeight)
   const clock = timeline(motion, false, true, 1, rack)
   const path = pivotPath(motion.samples, clock, { head: 'wheel', elbow: 'right', clearance: 14 })
   const take = framing(path, clock, 'story', 'right', 'still', clock.duration)
-  assert.deepEqual(take.shots.flatMap(s => s.insert ?? []), ['Tool lock', 'Deposit', 'Cleanup', 'Fine line'])
+  // The suction pass is too brief to read up close.
+  assert.deepEqual(take.shots.flatMap(s => s.insert ?? []), ['Tool lock', 'Deposit', 'Fine line'])
   assert.equal(take.shots.at(-1).name, 'Reveal')
   const camera = new PerspectiveCamera()
   for (const event of rack.exchanges.filter(e => e.from && e.to)) {
     for (const stop of event.stops) {
       const at = (clock.firstContact + stop.t) / clock.duration
       const view = take(at), prev = take(at - 1e-6)
-      assert.ok(Math.abs(view.distance - prev.distance) < 0.01)
+      // Only a close-up of the work may cut in, as the tool lowers onto it.
+      const opens = take.shots.some(s => s.name === 'Detail' && Math.abs(s.start - at) < 1e-9)
+      assert.ok(opens ? stop.phase === 'Lower' : Math.abs(view.distance - prev.distance) < 0.01)
       aim(camera, view)
       assert.ok(inFrame(camera, stop.x + stop.nozzle * wheelOffset, stop.y, stop.z).every(c => c > 0 && c < 1))
     }
@@ -114,7 +117,7 @@ test('Mica corrects the approach in air and stays in frame as the petals acceler
   const edit = storyTime(take.generated, clock.duration, true, rhythm.pace)
   assert.deepEqual(readStory({ markers: take.generated }).markers, take.generated)
   assert.equal(edit.holds, false)
-  assert.ok(Math.abs(edit.seconds - 18.18) < 0.2)
+  assert.ok(Math.abs(edit.seconds - 22.45) < 0.2)
   const screen = t => edit.screenAt(t / clock.duration)
   assert.ok(screen(10) - screen(8) < screen(5) - screen(3))
   assert.ok(!direct(plain, clock, clock.duration, true).some(m => m.acting))
@@ -177,27 +180,26 @@ test('Mica and the hopper have separate silhouettes in automatic close-ups on bo
   }
 })
 
-test('time-lapse retains Mica’s spaced holds after the stream clears', () => {
+test('a half-speed time-lapse covers the work up close and stays repeatable', () => {
   const motion = gestures(Array.from({ length: 90 }, (_, i) => ({
     action: 'pour', tool: 'finger', radius: 8, points: [[i % 2 ? 300 : 810, 350 + i]],
   })))
   const rack = schedule(motion.samples, 'sleeve', pourHeight)
   const clock = timeline(motion, false, true, 1, rack)
   const path = pivotPath(motion.samples, clock, { head: 'sleeve', scout: true, elbow: 'right', clearance: 14 })
-  const cuts = direct(path, clock, clock.duration / 2, true)
-  assert.deepEqual(direct(path, clock, clock.duration / 2, true), cuts)
+  const seconds = clock.duration / 2
+  const cuts = direct(path, clock, seconds, true)
+  assert.deepEqual(direct(path, clock, seconds, true), cuts)
   assert.deepEqual(readStory({ markers: cuts }).markers, cuts)
-  const edit = storyTime(cuts, clock.duration)
-  const pauses = edit.beats.slice(1, -1)
-  assert.ok(pauses.length >= 4)
-  assert.ok(new Set(pauses.map(e => e.beat.reaction)).size >= 3)
-  for (const { from, beat } of pauses) {
-    const time = edit.sourceAt(from) * clock.duration
-    assert.ok(path.rests.some(t => Math.abs(t - time) < 1e-6))
-    assert.equal(path.pose(time).gate, 0)
-    assert.equal(edit.sourceAt(from), edit.sourceAt(from + beat.pause * 0.9))
-    assert.ok(beat.pause >= 0.8)
+  let close = 0
+  for (const [i, m] of cuts.entries()) {
+    if (m.name !== 'Detail') continue
+    const length = ((cuts[i + 1]?.start ?? 1) - m.start) * seconds
+    assert.ok(length >= 1.2)
+    close += length
   }
+  assert.ok(close / ((path.lastContact - clock.firstContact) / clock.duration * seconds) > 0.6)
+  assert.ok(cuts.some(m => m.insert === 'Mica smiles'))
 })
 
 test('removal tools get more close coverage than pours on the same path', () => {
@@ -256,8 +258,8 @@ test('rack coverage follows the film orientation and respects an edited tool cut
   const landscape = film('landscape')
   assert.equal(shot(landscape).name, 'Tool')
   assert.equal(shot(landscape).tool, 'ball')
-  const cut = shot(landscape).start
-  assert.ok(Math.abs(landscape(cut).distance - landscape(cut - 1e-6).distance) < 0.01)
+  // The rack cuts in straight from the close-up of the first pass.
+  assert.equal(landscape.shots[landscape.shots.indexOf(shot(landscape)) - 1].name, 'Detail')
   const markers = landscape.generated.map(m => m.name === 'Tool' ? { ...m, blend: 0 } : m)
   const edited = film('portrait', { markers })
   assert.equal(shot(edited).name, 'Tool')
@@ -316,11 +318,14 @@ test('The three-tool study follows visible sand, keeps the reveal and lets Mica 
   const rhythm = storyRhythm(scan, path, clock, take.shots)
   const edit = storyTime(take.generated, clock.duration, true, rhythm.pace)
   assert.ok(!edit.holds && edit.retimed)
-  assert.ok(Math.abs(edit.seconds - 20.21) < 0.35)
+  assert.ok(Math.abs(edit.seconds - 26.16) < 0.35)
   const shot = label => take.shots.find(s => (s.insert ?? s.name) === label)
   const stretch = s => (edit.screenAt(s.end) - edit.screenAt(s.start)) / ((s.end - s.start) * clock.duration)
-  assert.ok(stretch(shot('Tool')) < 0.6)
-  for (const name of ['Cleanup', 'Fine line']) assert.ok(stretch(shot(name)) > 1)
+  // A tool change plays at its real pace, neither hurried nor dwelt on.
+  assert.ok(Math.abs(stretch(shot('Tool')) - 1) < 0.05)
+  assert.ok(stretch(shot('Fine line')) > 1)
+  // The hand is never hurried while it touches the sand.
+  assert.ok(stretch(shot('Deposit')) >= 1 - 1e-9)
   assert.ok(Math.abs(stretch(shot('Reveal')) - 1) < 1e-10)
   for (let i = 0; i <= 1000; i++) {
     const p = i / 1000

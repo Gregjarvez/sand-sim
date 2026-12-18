@@ -332,9 +332,9 @@ export function direct(
   } else work(lead ? firstContact : 0, path.lifted)
   add(path.lifted, 'Reveal')
 
-  // At time-lapse speeds the short physical exchanges no longer have
-  // enough screen time. Use the longer, merged passages below instead.
-  if (pivot && rate >= 0.55 && transfers[0]?.stops.some(s => s.phase === 'Lock') && !clock.toolPlan?.bridge) {
+  // Cover the work on the pivot arm with close-ups, also in a time-lapse
+  // of up to five times. A faster one stays on the drawing as it emerges.
+  if (pivot && rate >= 0.2 && transfers[0]?.stops.some(s => s.phase === 'Lock') && !clock.toolPlan?.bridge) {
     const cut = actionCut(markers, path, clock, rate, p => {
       if (!attention) return 0
       const tile = Math.floor(clamp(p.y / height, 0, 0.999) * rows) * columns +

@@ -46,7 +46,7 @@ test('a passage can be cut out, put back and undone by itself on the timeline', 
   await page.locator('#tab-camera').click()
   const clips = page.locator('.lane.camera .clip'), scars = page.locator('.lane.camera .scar')
   const runtime = async () => Number((await page.locator('#clock').textContent())!.split(' / ')[1].replace('s', ''))
-  await expect(clips).toHaveCount(6)
+  await expect(clips).toHaveCount(7)
   const whole = await runtime()
   // Cut twice and leave the piece between out of the film.
   await page.locator('#position').fill('0.3')

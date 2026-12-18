@@ -27,7 +27,10 @@ export function revealCamera(take: Take, arm: PivotPath, clock: Clock, rhythm: R
   const timing = storyTime(shots, duration, arm.scout, rhythm.pace)!
   const { screenAt, sourceAt } = timing
   const linked = hasChapters(shots)
-  const short = !linked && timing.seconds < 55
+  // A short film without close-ups of its own stays close between them.
+  // A cut that covers the work keeps its views of the whole drawing.
+  const covered = shots.some(s => s.name === 'Detail' && s.insert)
+  const short = !linked && !covered && timing.seconds < 55
   const final = shots.at(-1)!
   // Preserve explicit angles, marker moves, reframing and performance holds.
   // A change to a fader or lamp alone leaves the automatic camera intact.
@@ -63,7 +66,8 @@ export function revealCamera(take: Take, arm: PivotPath, clock: Clock, rhythm: R
         const count = Math.max(1, Math.ceil((s.end - s.start) * duration / 2.1))
         const time = (i: number) => mix(s.start, s.end, i / count) * duration
         const kind = s.tool === 'diffuser' ? 'Deposit' : s.tool === 'suction' ? 'Cleanup' : 'Carve'
-        frames = Array.from({ length: count }, (_, i) => workView(arm, kind, time(i), time(i + 1), orientation, turn(axis)))
+        frames = Array.from({ length: count }, (_, i) =>
+          workView(arm, kind, time(i), time(i + 1), orientation, turn(axis))((time(i) + time(i + 1)) / 2))
       }
       close.set(s, frames)
     }

@@ -328,6 +328,7 @@ test('loss of the tray device mid-pour preserves the take and resumes on the sam
   const final = await sample(page)
   await page.goto('/?physics=2d')
   await expect(page.locator('#solver')).toContainText('2D')
+  await expect(page.locator('#preview-loading')).toBeHidden()
   expect(await sample(page)).toEqual(final)
   await page.locator('#position').fill('0.39')
   expect(await sample(page)).toEqual(fallback)

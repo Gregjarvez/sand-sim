@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 
 // Blind review samples distinct shots and reveals.
-const crescentFrames = 9
+const crescentFrames = 8
 
 async function openReview(page: Page, film: 'crescent') {
   await page.goto('/?physics=2d')

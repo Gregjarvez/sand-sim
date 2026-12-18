@@ -420,6 +420,8 @@ export function cinematicTake(
   const continuous = mode === 'story' && shots.some(followsStory)
     ? storyCamera(path, clock, seconds, shots, artwork, box, orientation, pivot) : undefined
   let performance: ReturnType<typeof scoutPerformance> | undefined
+  // The angle of the close-up just before, when it cuts straight to the next.
+  let previous: { end: number; orbit: number } | undefined
   const cameras = shots.map(shot => {
     const { name, start, end, move: movement, tool, zoom, stop, orbit } = shot
     const own = motionOf(shot)
@@ -444,8 +446,10 @@ export function cinematicTake(
         camera = p => carry(followFace(p * duration), own ?? still, p)
       } else camera = continuous ?? artworkAt
     } else if (pivot && shot.insert && isWork(shot.insert)) {
-      const fixed = workView(path, shot.insert, a, b, orientation, spin)
-      camera = p => carry(fixed, own ?? still, p)
+      const follow = workView(path, shot.insert, a, b, orientation, spin, rate,
+        previous?.end === start ? previous.orbit : undefined)
+      previous = { end, orbit: follow.orbit }
+      camera = p => carry(follow(p * duration), own ?? still, p)
     } else if (mode === 'story' && clock.lead && (name === 'Pickup' || name === 'Pour')) {
       camera = compose(name === 'Pickup' ? 'pickup' : 'pour', a, b, motion)
     } else if (name === 'Pour' && opening) camera = pourTake(clock, motion.move, seconds, opening, orientation)

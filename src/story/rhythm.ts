@@ -1,4 +1,4 @@
-import { hasChapters } from './actionCut.ts'
+import { hasChapters, preparation, preparing } from './actionCut.ts'
 import { clamp, ease, mix, type Clock, type PivotPath } from '../robot/pivot.ts'
 import type { SandChange } from './sandChange.ts'
 import type { Scout } from '../robot/scout.ts'
@@ -66,6 +66,7 @@ export function storyRhythm(scan: SandChange, path: PivotPath, clock: Clock, sho
   const final = scan.amount.findLastIndex(value => value > 50)
   const last = final < 0 ? path.lastContact : final * dt
   const starts = samples.filter(p => p.start).map(p => firstContact + p.t - 0.18)
+  const beds = preparation(path, clock)
   let start = 0, index = 0
   let interest = 0.78, focus = 0, joy = 0
   const follow = (x: number, y: number, rise: number, fall: number) =>
@@ -94,13 +95,15 @@ export function storyRhythm(scan: SandChange, path: PivotPath, clock: Clock, sho
     focus = follow(focus, concentrating * (1 - done), 0.14, 0.76)
     joy = follow(joy, done * (1 - ease(t, approval + 0.75, approval + 1.7)), 0.28, 0.67)
 
-    // Linger on new edges and cleared glass. Accelerate through travel and
-    // repeated curves, easing back down before the last stroke.
+    // Linger on new edges and cleared glass. Only a bed being laid, seen
+    // on the whole drawing, plays faster than life. Travel, tool changes
+    // and the hand on the sand keep their real pace.
     let speed = 1
     if (adaptive && t >= firstContact && name !== 'Reveal') {
       if (name === 'Mica') speed = wake ? 0.83 : 0.94
       else if (lock) speed = 0.89
-      else if (!work && !detail) speed = 2.65 - 1.17 * anticipation - 0.76 * ready
+      else if (!detail && beds.some(b => t >= b.begin && t < b.finish)) speed = preparing
+      else if (!work && !detail) speed = 1
       else {
         const tactile = insert === 'Cleanup' || insert === 'Fine line'
         speed = clamp(2.08 - 1.82 * change - (tactile ? 0.49 : 0) - 0.48 * pulse(t, last - 0.2, 0.4), 0.53, 2.1)
@@ -112,6 +115,8 @@ export function storyRhythm(scan: SandChange, path: PivotPath, clock: Clock, sho
           const length = (shots[index].end - shots[index].start) * duration
           speed = Math.min(speed, clamp(length / 1.85, 0.53, 1.35))
         }
+        // Linger, but never hurry the hand while it touches the sand.
+        speed = Math.min(speed, 1)
       }
     }
     return { speed, interest, focus, joy, jolt, ready }
