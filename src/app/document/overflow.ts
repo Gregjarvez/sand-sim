@@ -21,8 +21,11 @@ async function open<T>(mode: IDBTransactionMode, work: (store: IDBObjectStore) =
     db.close()
   }
 }
-export const keepOpen = (drawing: unknown) => open('readwrite', store => store.put(drawing, 'drawing'))
-export const readOpen = () => open<unknown>('readonly', store => store.get('drawing'))
+// A long film set aside on opening keeps its slot, so the next long film
+// is written to the other one. 'shelf' holds a film moved from localStorage.
+export type Slot = 'drawing' | 'open' | 'shelf'
+export const keepOpen = (drawing: unknown, slot: Slot = 'drawing') => open('readwrite', store => store.put(drawing, slot))
+export const readOpen = (slot: Slot = 'drawing') => open<unknown>('readonly', store => store.get(slot))
 
 // What the sand of the last few films looked like over time. Each record
 // names the film and the machine it was measured with, so it stays apart from

@@ -16,6 +16,9 @@ export const drawPanel = `
         <button class="wide" id="ink" aria-pressed="false">
           <i data-lucide="pencil-line"></i><span>Draw</span>
         </button>
+        <button class="wide quiet" id="last-film" title="Open the film from your last visit" hidden>
+          <i data-lucide="history"></i><span>Last film</span>
+        </button>
         <div id="next-scene" class="row" hidden>
           <button id="finish-scene" class="wide" hidden>Finish scene</button>
           <button id="next-photo" class="wide"><i data-lucide="image-plus"></i>Next photo</button>

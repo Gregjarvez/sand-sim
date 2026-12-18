@@ -121,7 +121,7 @@ test('plan with AI, make the pictures, draw them in sand and find the film again
   await expect(page.locator('#scene-list button')).toHaveCount(2)
 })
 
-test('a film too large for localStorage survives a reload', async ({ page }) => {
+test('a film too large for localStorage survives a reload behind its button', async ({ page }) => {
   await page.goto('/?physics=2d')
   const images = await signs(page, true)
   await storyboard(page)
@@ -134,6 +134,9 @@ test('a film too large for localStorage survives a reload', async ({ page }) => 
   await expect(page.locator('#saved')).toHaveText('Saved')
   expect(await page.evaluate(() => localStorage.getItem('sand-lightbox.2'))).toBe('{"overflow":true}')
   await page.reload()
+  // The page opens on a light drawing and the film waits to be chosen.
+  await expect(page.locator('#drawing-name')).toHaveText('Bloom')
+  await page.locator('#last-film').click()
   await expect(page.locator('#drawing-name')).toHaveText('Many marks')
   await expect(page.locator('#scene-list button')).toHaveCount(6)
   // A small drawing goes back to localStorage.

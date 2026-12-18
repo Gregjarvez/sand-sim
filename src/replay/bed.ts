@@ -27,8 +27,17 @@ export type Bed = {
   field: Float32Array
   load(samples: Samples, edit: Edit): void
   seek(time: number, frame?: PourFrame, material?: Material, backlight?: Backlight, glow?: GlowField): void
+  // Lay the sand up to a time in short slices and give the page a turn
+  // between them, so a long film opens without freezing it. A seek to that
+  // time afterwards only paints. Stops early when the marks are replaced.
+  catchUp(time: number, report?: (done: number) => void): Promise<void>
   dispose(): void
 }
+
+// A slice of work long enough to be efficient and short enough that the
+// page still answers input while a long film is laid.
+const sliceTime = 24
+const nextTurn = () => new Promise<void>(resolve => setTimeout(resolve))
 
 export function flatBed(bare = false): Bed {
   const { seed, motion } = supplyForFilm()
@@ -43,6 +52,15 @@ export function flatBed(bare = false): Bed {
   const arrives = (i: number) => landed[i]?.at ?? samples[i].t
   let previousTime = -Infinity
   let count = 0
+  // Apply the next contact as it looks at a time.
+  function lay(time: number) {
+    const s = samples[count++]
+    const prev = s.start ? s : samples[count - 2]
+    if (lumps[count - 1].length) clumps.pieces.push(...lumps[count - 1].map(p => ({ ...p })))
+    else if (clumps.pieces.length) clumps.disturb(s)
+    const impact = landed[count - 1]
+    applyContact(bed, s, prev, impact && time - impact.at < runTime ? impact : undefined)
+  }
   return {
     backend: '2d',
     pieces: shown,
@@ -90,14 +108,7 @@ export function flatBed(bare = false): Bed {
       previousTime = time
       if (frame) motion(frame, field)
       bed.deposit(frame?.landed, frame && field)
-      while (count < samples.length && arrives(count) <= time) {
-        const s = samples[count++]
-        const prev = s.start ? s : samples[count - 2]
-        if (lumps[count - 1].length) clumps.pieces.push(...lumps[count - 1].map(p => ({ ...p })))
-        else if (clumps.pieces.length) clumps.disturb(s)
-        const impact = landed[count - 1]
-        applyContact(bed, s, prev, impact && time - impact.at < runTime ? impact : undefined)
-      }
+      while (count < samples.length && arrives(count) <= time) lay(time)
       shown.length = 0
       for (const p of clumps.pieces) shown.push(inFlight(p, time)!)
       for (let i = count; i < samples.length && arrives(i) - fallTime < time; i++)
@@ -106,6 +117,23 @@ export function flatBed(bare = false): Bed {
           if (falling) shown.push(falling)
         }
       bed.paint(material, backlight, time, glow)
+    },
+    async catchUp(time, report) {
+      const marks = samples
+      // Going back is left to seek, which starts the bed again.
+      if (count && arrives(count - 1) > time) return
+      let target = count
+      while (target < samples.length && arrives(target) <= time) target++
+      const from = count
+      let slice = performance.now()
+      while (count < target) {
+        lay(time)
+        if (performance.now() - slice < sliceTime) continue
+        report?.((count - from) / (target - from))
+        await nextTurn()
+        if (samples !== marks) return
+        slice = performance.now()
+      }
     },
     dispose: bed.dispose,
   }
@@ -198,6 +226,45 @@ export async function physicalBed(onFailure: (error: Error) => void, cache: bool
         glass.paint(frame?.landed, material, backlight, glow)
         scatter()
         dirty = false
+      },
+      async catchUp(time, report) {
+        const marks = plan
+        const { steps, times, rests } = marks
+        // Going back is left to seek, which resumes from a checkpoint.
+        if (count && times[count - 1] > time) return
+        let target = count
+        while (target < steps.length && times[target] <= time) target++
+        const from = count
+        let rest = 0
+        // Encoding every solve of a long film at once blocks the page for
+        // minutes and queues more GPU work than the device can hold. Send a
+        // slice at a time, with at most one slice waiting on the GPU.
+        let queued: Promise<undefined> | undefined
+        let slice = performance.now()
+        while (count < target) {
+          const end = Math.min(target, count + 128)
+          if (tray.history) {
+            while (rest < rests.length && rests[rest] <= count) rest++
+            for (; rest < rests.length && rests[rest] <= end; rest++) {
+              tray.advance(steps, count, rests[rest])
+              tray.history.record(rests[rest])
+              count = rests[rest]
+            }
+          }
+          tray.advance(steps, count, end)
+          count = end
+          dirty = true
+          const waiting = queued
+          queued = device.queue.onSubmittedWorkDone()
+          if (waiting) await waiting
+          if (performance.now() - slice >= sliceTime) {
+            report?.((count - from) / (target - from))
+            await nextTurn()
+            slice = performance.now()
+          }
+          if (failure || disposed || plan !== marks) return
+        }
+        await queued
       },
       dispose() {
         disposed = true

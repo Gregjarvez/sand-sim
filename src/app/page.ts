@@ -1,6 +1,6 @@
 import {
   createIcons,
-  AudioLines, Camera, Check, ChevronDown, ChevronLeft, ChevronRight, Clapperboard, Copy, Download, EyeOff, Grid3x3, Image,
+  AudioLines, Camera, Check, ChevronDown, ChevronLeft, ChevronRight, Clapperboard, Copy, Download, EyeOff, Grid3x3, History, Image,
   ImagePlus, ImageUp, Keyboard, LampDesk, LayoutGrid, Maximize, Merge, Minimize, Minus, Moon, Pause, PenTool,
   PencilLine, Play, Plus, Redo2, Repeat2, RotateCcw, ScanEye, ScanSearch, Scissors, Search, SkipBack, SkipForward,
   Sparkles, StickyNote, Sun, Trash2, Undo2, Video, Volume2, VolumeX, X,
@@ -47,7 +47,7 @@ export function mountPage() {
 <div id="status" role="status" aria-live="polite"></div>`
   createIcons({
     icons: {
-      AudioLines, Camera, Check, ChevronDown, ChevronLeft, ChevronRight, Clapperboard, Copy, Download, EyeOff, Grid3x3, Image,
+      AudioLines, Camera, Check, ChevronDown, ChevronLeft, ChevronRight, Clapperboard, Copy, Download, EyeOff, Grid3x3, History, Image,
       ImagePlus, ImageUp, Keyboard, LampDesk, LayoutGrid, Maximize, Merge, Minimize, Minus, Moon, Pause, PenTool,
       PencilLine, Play, Plus, Redo2, Repeat2, RotateCcw, ScanEye, ScanSearch, Scissors, Search, SkipBack,
       SkipForward, Sparkles, StickyNote, Sun, Trash2, Undo2, Video, Volume2, VolumeX, X,

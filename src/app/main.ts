@@ -8,7 +8,8 @@ import { shotList } from './camera/shots.ts'
 import { filmCamera } from './camera/view.ts'
 import { aiDirector } from './director/director.ts'
 import { drawingHistory } from './document/history.ts'
-import { drawingStore, restoreDrawing } from './document/store.ts'
+import { lastFilm } from './document/shelf.ts'
+import { drawingStore, restoreDrawing, shelved } from './document/store.ts'
 import { showTitle } from './document/title.ts'
 import { button, filmCanvas, get, mainArea, reducedMotion, say, select } from './dom.ts'
 import { compositions } from './draw/compositions.ts'
@@ -53,6 +54,7 @@ editor.settings = filmSettings(editor)
 
 // Show the page before the player prepares its sand, which takes a moment.
 // Load only the active room, timber and any saved drawing alongside startup.
+// A long film from the last visit is set aside unread, behind its button.
 // A hidden tab paints no frames, so go on without one there.
 const initialSetting: Setting | false = editor.choices.view ? (select('setting').value as Setting) : false
 void loadWood()
@@ -107,6 +109,7 @@ const examples = exampleDrawings(editor)
 editor.library = compositions(editor)
 keyboardShortcuts(editor)
 dialogs(editor)
+lastFilm(editor, showMeasured)
 
 editor.refresh = () => {
   editor.history.refresh()
@@ -133,22 +136,28 @@ function showMeasured() {
   store.keepMeasurements(0)
 }
 
-// 4. The first picture. A first visit plays the example drawing.
+// 4. The first picture. A first visit plays the example drawing. With a
+// film on the shelf, the example waits for the user.
 editor.tool.show(drawing.recipe)
 editor.refresh()
 // The storyboard can open as soon as the editor is wired up, before the
 // initial 3D frame finishes compiling shaders and painting.
 button('storyboard-open').disabled = false
-get('preview-loading-text').textContent = 'Rendering preview…'
-const autoplay = !restored && !reducedMotion.matches
+const autoplay = !restored && !shelved() && !reducedMotion.matches
 art.configure(editor.settings.read())
 let painted = false
-function paintFirst() {
+async function paintFirst() {
   if (painted) return
   painted = true
   if (restored) art.reopen(drawing.strokes, drawing.bare, rehearsals, showMeasured)
   else art.reset(drawing.strokes, 'replace', drawing.bare)
-  editor.playback.draw(autoplay ? 0 : editor.camera.preview())
+  // A reopened film shows its finished picture, so all of its sand is laid
+  // first. Do that in slices and say how far it has come.
+  const first = autoplay ? 0 : editor.camera.preview()
+  const text = get('preview-loading-text')
+  text.textContent = 'Settling sand…'
+  await art.settle(first, (done) => { text.textContent = `Settling sand… ${Math.floor(done * 100)}%` })
+  editor.playback.draw(first)
   editor.playback.stop()
   get('preview-loading').hidden = true
   if (!art.measuring) delete get('solver').dataset.busy
@@ -159,5 +168,5 @@ function paintFirst() {
   if (autoplay && !location.hash.startsWith('#storyboard')) editor.playback.play()
   else if (art.measuring) say('Timing the film. Export is ready in a moment.')
 }
-requestAnimationFrame(() => setTimeout(paintFirst))
-setTimeout(paintFirst, 60)
+requestAnimationFrame(() => setTimeout(() => void paintFirst()))
+setTimeout(() => void paintFirst(), 60)

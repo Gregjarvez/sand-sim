@@ -596,6 +596,11 @@ export async function replay(
   return {
     reset,
     reopen,
+    // Lay the sand of a moment without freezing the page. The finished
+    // picture of a long film is hundreds of thousands of solver steps.
+    settle(progress: number, report?: (done: number) => void) {
+      return activeBed().catchUp(progress * film.duration - film.firstContact, report)
+    },
     // The sand of a reopened film is still being measured, so its length on
     // screen is not final.
     get measuring() { return !!giveUp },
