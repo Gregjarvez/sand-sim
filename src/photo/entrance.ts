@@ -13,7 +13,7 @@ type Bed = ReturnType<typeof grains>
 type Reading = {
   fit: number; detail: number; continuity: number; kept: number; burst: number; duration: number
 }
-export type SceneHand = Pick<HandOptions, 'contrast' | 'seconds' | 'regions' | 'marks' | 'before'> & {
+export type SceneHand = Pick<HandOptions, 'orbit' | 'fidelity' | 'contrast' | 'seconds' | 'regions' | 'marks' | 'before'> & {
   entrance: Entrance
   subject?: Subject
 }
@@ -164,24 +164,30 @@ function measure(bed: Bed, before: Float32Array, target: Float32Array, mask: Uin
 // of the settled scene, then advance the real tray only by the winning marks.
 export function planEntrance(pixels: Uint8ClampedArray, options: SceneHand, guidance: Guidance | undefined, bed: Bed): Route {
   const { entrance, subject } = options
+  const continuous = options.orbit || options.fidelity
   // A cleared patch has to be drawn again even when its source pixels
   // are unchanged. Only an uninterrupted bed can use the alignment.
   const cleared = entrance === 'clear' || entrance === 'isolate'
   // A storyboard can lift excess shading from the last scene. Simple
   // shapes still travel on the blade with their original grains.
   const drawing = prepareHand(pixels, cleared ? { ...options, before: undefined } : options, guidance, 'storyboard')
-  if (entrance !== 'auto' || !bed.count) {
-    const previous = entrance === 'isolate' ? clearTray(subject ?? { x: 50, y: 50, radius: 15 }) : []
-    const { strokes } = drawHand(drawing, { ...options, previous, clear: entrance === 'clear' }, bed)
-    return { entrance: entrance === 'auto' ? 'carry' : entrance, hand: previous.concat(strokes) }
-  }
   // An entirely white card asks for bare glass, including at the rim.
-  if (!options.marks?.length && drawing.luma.every(t => t === 1)) {
+  if ((continuous || entrance === 'auto') && bed.count && !options.marks?.length && drawing.luma.every(t => t === 1)) {
     const hand = clearTray(undefined, 110, 6)
     play(bed, hand)
     return { entrance: 'clear', hand }
   }
 
+  if (continuous || entrance !== 'auto' || !bed.count) {
+    const previous = entrance === 'isolate' ? clearTray(subject ?? { x: 50, y: 50, radius: 15 }) : []
+    const { strokes } = drawHand(drawing, { ...options, previous, clear: entrance === 'clear' }, bed)
+    const hand = previous.concat(strokes)
+    // Even a repeated card needs a last contact to carry its title and hold.
+    // A closed suction tip leaves both the grains and their random state alone.
+    if (continuous && !hand.length)
+      hand.push({ action: 'lift', tool: 'finger', pressure: 0, radius: 4, points: [[width / 2, 0]] })
+    return { entrance: entrance === 'auto' ? 'carry' : entrance, hand }
+  }
   // For a local edit the unaltered surroundings are part of the drawing.
   // Only consider reworking the whole field when a substantial area changes.
   const { changed } = drawing

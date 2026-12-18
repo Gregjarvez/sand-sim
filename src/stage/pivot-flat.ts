@@ -1,6 +1,7 @@
 import { dock, slots } from '../tools/changer.ts'
 import { wheelOffset } from '../tools/dispenser.ts'
 import { shoulder, type Pivot } from '../robot/pivot.ts'
+import { tineSpacing, tineRadius } from '../sand/tips.ts'
 import { left, top } from '../tools/film.ts'
 import { hopperAt } from '../robot/hopper.ts'
 const C = {
@@ -109,6 +110,20 @@ export function flatArm(c: CanvasRenderingContext2D, p: Pivot) {
   c.shadowColor = '#100604aa'
   c.shadowOffsetX = 4 + z / 7
   c.shadowOffsetY = 11 + z / 5
+  const mounted = p.changer?.mounted
+  if (mounted === 'blade' || mounted === 'rake') {
+    c.save()
+    c.translate(p.x, y)
+    c.rotate(p.heading + pi / 2)
+    const down = Math.max(0, Math.min(1, 1 - z / 46))
+    const span = 20 + down * ((mounted === 'blade' ? Math.min(140, p.r) : tineSpacing(p.r)) - 20)
+    bar(-span, 0, span, 0, 13, C.black)
+    bar(-span, 0, span, 0, 8, C.brass)
+    if (mounted === 'rake') {
+      for (const i of [-1, 0, 1]) disk(i * span, 0, Math.max(3, tineRadius(p.r)), C.steel)
+    } else bar(-span, 5, span, 5, 3, p.edge === 'lip' ? C.steel : C.wood)
+    c.restore()
+  }
   disk(p.x, y, 37, C.black)
   c.restore()
   disk(p.x, y, 33)
@@ -131,6 +146,16 @@ export function flatArm(c: CanvasRenderingContext2D, p: Pivot) {
     disk(p.x, y, 33 * p.nozzle)
     disk(p.x, y, 21 * p.nozzle, C.wood)
     bar(p.x - 21 + p.gate * 18, y, p.x + 7 + p.gate * 18, y, 8, C.steel)
+  }
+  if (mounted === 'diffuser') {
+    c.save()
+    c.translate(p.x, y)
+    c.rotate(-(p.dose ?? 0) / 5400)
+    for (let i = 0; i < 6; i++) {
+      bar(21, -5, 30, 7, 4, i ? C.copper : C.cream)
+      c.rotate(pi / 3)
+    }
+    c.restore()
   }
   const face = p.scout
   if (face) {

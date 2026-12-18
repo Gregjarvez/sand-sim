@@ -19,6 +19,8 @@ async function loadDrawing(page: Page, flat = false) {
   }, line)
   await page.goto('/' + (flat ? '?physics=2d' : ''))
   await expect(page.locator('#solver')).toContainText(flat ? '2D' : '3D')
+  // The solver is selected before the first settled frame has been painted.
+  await expect(page.locator('#preview-loading')).toBeHidden()
 }
 
 async function sample(page: Page) {

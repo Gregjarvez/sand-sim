@@ -27,7 +27,7 @@ export function hasChapters(markers: Marker[]) {
   return markers.some((s, i) => s.name === 'Reveal' && i < markers.length - 1)
 }
 
-function detail(tool: Tool): Work {
+export function detail(tool: Tool): Work {
   if (tool === 'suction') return 'Cleanup'
   if (tool === 'diffuser' || tool === 'gravel') return 'Deposit'
   if (tool === 'precision' || tool === 'micro') return 'Fine line'
@@ -60,9 +60,9 @@ function passage(
     : { lead: 0.16, tail: 0.24, frames: 33, lengthWeight: 0.42, spreadWeight: 0.026 }
   const minimum = Math.min(count, frames)
   const threshold = insert === 'Fine line' ? 0.2 : 0.38
-  function strongest(start: number, end: number) {
+  function strongest(start: number, end: number, brief = false) {
     let best: { merit: number; from: number; to: number } | undefined
-    for (let i = start; i < end; i += 3) {
+    for (let i = start; i < end; i += brief ? 1 : 3) {
       const from = begin + i / hz - lead
       if (from < earliest || !samples[i].active) continue
       let work = 0,
@@ -71,7 +71,7 @@ function passage(
         right = -Infinity,
         top = Infinity,
         bottom = -Infinity
-      for (let j = i; j < Math.min(count, i + 96); j++) {
+      for (let j = i; j < Math.min(count, i + (brief ? 30 : 96)); j++) {
         const p = samples[j]
         work += Number(p.active)
         interest += p.focus
@@ -80,10 +80,11 @@ function passage(
         top = Math.min(top, p.y)
         bottom = Math.max(bottom, p.y)
         const n = j - i + 1
-        if (n < minimum || !p.active) continue
+        if (n < (brief ? 8 : minimum) || !p.active) continue
         // A fine nozzle makes clusters of dots. Require visible flow and
         // bound both ends by contact, even when the gate pulses between them.
-        if (work / n < 0.54 && !(linked && work >= 9 && work / n >= threshold)) continue
+        if (brief && (work < 6 || work / n < 0.5)) continue
+        if (!brief && work / n < 0.54 && !(linked && work >= 9 && work / n >= threshold)) continue
         const spread = Math.hypot(right - left, bottom - top) / (10 * scale)
         const landed = !samples[i - 1]?.active
         const settled = !samples[j + 1]?.active
@@ -106,7 +107,10 @@ function passage(
   const windows = linked ? Math.max(1, Math.round(count / (30 * 6))) : 1
   const cuts: Cut[] = []
   for (let w = 0; w < windows; w++) {
-    const best = strongest(Math.floor(count * w / windows), Math.floor(count * (w + 1) / windows))
+    const start = Math.floor(count * w / windows), end = Math.floor(count * (w + 1) / windows)
+    // A variable-flow orbit can cross unchanged sand with its valve shut.
+    // Try a shorter burst bounded by real contacts before staying wide.
+    const best = strongest(start, end) ?? (linked && strongest(start, end, true))
     if (best) {
       cuts.push({ insert, from: best.from, to: best.to, tool })
       earliest = best.to + 3 / rate

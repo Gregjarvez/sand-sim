@@ -1,4 +1,5 @@
 import { bladeThickness } from '../engine/blade.ts'
+import { fidelity } from './fidelity.ts'
 import { tones } from './tone.ts'
 import { gestures } from '../tools/gesture.ts'
 import { applyContact, type grains } from '../sand/grains.ts'
@@ -27,6 +28,8 @@ export { blur, depthOf } from './shapeField.ts'
 const hands = 0.7
 
 export type HandOptions = {
+  orbit?: boolean
+  fidelity?: boolean
   contrast: number
   seconds: number
   // Where the director wants the detail, and marks drawn last.
@@ -65,7 +68,7 @@ export function prepareHand(pixels: Uint8ClampedArray, options: HandOptions, gui
   // A shaded illustration has detail on both sides of the silhouette
   // threshold. A simpler image can also need the old shadows lifted.
   // Leave the special white-card entrances to the storyboard.
-  const shaded = mode === 'storyboard' && (hasShading(luma, loose) ||
+  const shaded = options.fidelity || mode === 'storyboard' && (options.orbit || hasShading(luma, loose) ||
     (prior && luma.some(v => v < 1) && hasShading(prior)))
   const threshold = shaded ? 0.035 : 0.09
   const changed = prior && tidy(Uint8Array.from(prior, (a, i) => Number(Math.abs(a - luma[i]) > threshold)), 6)
@@ -139,6 +142,10 @@ export function drawHand(drawing: ReturnType<typeof prepareHand>, options: HandO
   const carried = bed.count > 0 && !options.clear
   const changed = carried ? drawing.changed : undefined
   if (changed && !changed.some(Boolean)) return finish()
+  if (options.fidelity) {
+    apply(fidelity(luma, bed, options.seconds, options.contrast))
+    return finish()
+  }
   if (drawing.shaded) {
     shade(drawing, options, carried, sandAt, apply)
     return finish()

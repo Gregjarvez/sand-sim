@@ -1,3 +1,4 @@
+import { orbits } from './orbit.ts'
 import { artist } from '../drawing/artist.ts'
 import { details, order } from './details.ts'
 import { gestures } from '../tools/gesture.ts'
@@ -151,18 +152,20 @@ export function shade(drawing: Drawing, options: HandOptions, carried: boolean,
   const change = prior && blur(luma.map((v, i) => (v - prior[i]) ** 2), 8).map(v => Math.sqrt(Math.max(0, v)))
   const touched = change && blur(change, Math.round(pitch / 2))
   const active = (i: number) => !touched || touched[i] > 0.032 || !!drawing.changed?.[i]
+  const paths = options.orbit ? orbits : sweeps
   function lay(from = 0, to = 1) {
     const onGlass = blur(sandAt, Math.round(pitch / 7))
-    apply(sweeps(pitch, false, i => active(i) ? target[i] - onGlass[i] : 0, from, to))
+    apply(paths(pitch, false, i => active(i) ? target[i] - onGlass[i] : 0, from, to))
   }
   if (carried) {
     // The blade can move a silhouette intact. For an illustration it
     // leaves opaque ridges in the next subject. Restore the local lift
     // before pouring, retaining the old ground where the pictures agree.
-    const gap = Math.min(110, 2 * pitch)
+    const gap = options.orbit ? pitch : Math.min(110, 2 * pitch)
     const available = blur(sandAt, Math.round(gap / 8))
     const lift = (i: number) => {
       if (!active(i) || available[i] < 0.04) return 0
+      if (options.orbit) return 1 - target[i] / available[i]
       // Keep more of the ground when the next shadow needs extra sand.
       const rework = touched ? clamp(5.5 * (touched[i] - 0.065)) * clamp(available[i] / (target[i] + 0.04)) : 1
       return 1 - target[i] * (1 - 0.9 * rework) / available[i]
@@ -174,7 +177,7 @@ export function shade(drawing: Drawing, options: HandOptions, carried: boolean,
     let from = 0
     for (let stage = 1; stage <= stages; stage++) {
       const to = stage === stages ? 1 : stage / stages - gap / height
-      apply(sweeps(gap, true, lift, (stage - 1) / stages, stage / stages))
+      apply(paths(gap, true, lift, (stage - 1) / stages, stage / stages))
       lay(from, to)
       from = to
     }

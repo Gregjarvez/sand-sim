@@ -1,4 +1,4 @@
-import { actionCut, inserts } from './actionCut.ts'
+import { actionCut, detail, hasChapters, inserts, working as toolWorking } from './actionCut.ts'
 import { validBeats, type Beat } from '../robot/acting.ts'
 import { reactions, type Reaction } from '../robot/scout.ts'
 import { pours, tools, type Exchange, type Tool } from '../tools/changer.ts'
@@ -155,10 +155,11 @@ function details(
   earliest: number,
   restSeconds: number,
   multiTool = false,
+  linked = false,
 ) {
   const seconds = (end - start) * rate
   const fast = rate < 0.55
-  if (seconds < (fast && multiTool ? 7 : 10)) return []
+  if (seconds < (linked ? 4 : fast && multiTool ? 7 : 10)) return []
   const count = Math.round(seconds * 4)
   const step = seconds / count
   const time = (i: number) => i === count ? end : start + ((end - start) * i) / count
@@ -173,7 +174,7 @@ function details(
       x: p.x / width,
       y: p.y / height,
       focus,
-      contact: Number(!!(p.pressure || p.flow)),
+      contact: Number(linked ? toolWorking(p) : !!(p.pressure || p.flow)),
       changing: Number(!!p.changer?.phase),
     }
   })
@@ -200,8 +201,8 @@ function details(
   const maxSpread = fast && multiTool ? 1.18 : multiTool ? 0.88 : fast ? 0.92 : 0.78
   const spreadWeight = fast && multiTool ? 0.35 : multiTool && !attention ? 0.65 : fast ? 0.65 : 1
   const minWork = fast && multiTool ? 0.35 : multiTool && !attention ? 0.55 : 0.65
-  const edge = fast && multiTool ? 1.8 : attention ? 2.5 : 4
-  const tail = fast && multiTool ? 1.8 : 4
+  const edge = linked ? 1 : fast && multiTool ? 1.8 : attention ? 2.5 : 4
+  const tail = linked ? 1 : fast && multiTool ? 1.8 : 4
   for (let i = 0; i < count; i++) {
     if (i * step < edge || time(i) < earliest) continue
     const previous = best[i - rest]
@@ -227,12 +228,12 @@ function details(
       // Leave a clean return to the picture before another event.
       // A last detail can cut directly to the finished artwork.
       const finish = j === count && end === path.lifted
-      if (length < 2.2 || (!finish && (count - j) * step < tail)) continue
+      if (length < (linked ? 0.85 : 2.2) || (!finish && (count - j) * step < tail)) continue
       const n = (j - i) * 3
       const subject = focus / n, working = contact / n, swap = changing / n
       const spread = Math.hypot(x1 - x0, y1 - y0)
-      if (working < minWork || spread > maxSpread || (!fast && swap > 0.25)) continue
-      const target = variation % 2 ? 2.25 : removing ? 3.25 : 2.35
+      if (working < minWork || spread > maxSpread || (linked && swap > 0) || (!fast && swap > 0.25)) continue
+      const target = linked ? 1.1 : variation % 2 ? 2.25 : removing ? 3.25 : 2.35
       // On multi-tool drawings without a photo attention map, reward active nozzle
       // craft so tactile close-ups intersperse naturally between full-canvas views.
       const craft = attention ? 6 * (subject - 0.45) : multiTool ? (fast ? 0.9 : 0.72) : 0
@@ -346,9 +347,11 @@ export function direct(
     return cut
   }
 
-  // Score Detail close-ups across each merged Artwork stretch (rather than
-  // per short tool pass) so multi-tool drawings intersperse engaging nozzle shots.
-  const restSeconds = restBetween(seconds)
+  // In a time-lapse a full chapter can be shorter than the usual rest.
+  // Pick a compact stretch of contact and slow only that insert so the
+  // viewer can see the tool without fitting several orbits in one frame.
+  const linked = pivot && rate < 0.55 && hasChapters(markers)
+  const restSeconds = linked ? 6 : restBetween(seconds)
   let nextDetail = 0
   const expanded: Marker[] = []
   for (let i = 0; i < markers.length; i++) {
@@ -360,10 +363,17 @@ export function direct(
     const removing = !!marker.tool && !pours(marker.tool)
     // Skip very short multi-tool holds (e.g. quick study exercises) so they stay unbroken.
     if (transfers.length > 1 && !marker.tool && (end - start) * rate < 13.5 && markers.length <= 3) continue
-    for (const insert of details(path, start, end, rate, attention, variation, removing, nextDetail, restSeconds, transfers.length > 1)) {
+    for (const insert of details(path, start, end, rate, attention, variation, removing, nextDetail, restSeconds, transfers.length > 1, linked)) {
       const from = insert.from / duration
       if (expanded.at(-1)?.start === from) expanded.pop()
-      expanded.push({ start: from, name: 'Detail', tool: marker.tool })
+      // Merged Artwork stretches may span several attachments. Use the
+      // working lens only when one tool owns the entire exposure.
+      const exchange = linked && transfers.findLast(e => firstContact + e.end <= insert.from)
+      const tool = exchange && exchange.to && !transfers.some(e =>
+        firstContact + e.start < insert.to && firstContact + e.end > insert.from)
+        ? exchange.to.attachment : undefined
+      expanded.push({ start: from, name: 'Detail', tool: tool ?? marker.tool,
+        ...(linked && { speed: 0.5 }), ...(tool && { insert: detail(tool) }) })
       if (insert.to < end) expanded.push({ start: insert.to / duration, name: 'Artwork', tool: marker.tool })
       nextDetail = insert.to + restSeconds / rate
     }

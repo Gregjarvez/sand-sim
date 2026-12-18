@@ -8,7 +8,7 @@ export const defaultSceneLength = 90
 export const lengthOptions = sceneLengths.map(s =>
   `<option value="${s}"${s === defaultSceneLength ? ' selected' : ''}>${s < 120 ? s + ' s' : s / 60 + ' min'}</option>`).join('')
 
-export const sandEngines = { classic: 'Classic', local: 'Local AI', director: 'AI Director' }
+export const sandEngines = { classic: 'Classic', fidelity: 'Fidelity', orbit: 'Mica Orbit', local: 'Local AI', director: 'AI Director' }
 
 // A scene is a frame of the film plus its place on the canvas. Film order is
 // the order of the list. Positions only lay the cards out.
