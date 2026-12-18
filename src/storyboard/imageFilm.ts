@@ -51,7 +51,7 @@ export function fitFrame(frame: Frame, w = aiCols, h = aiRows) {
 }
 
 export type Rehearsal = {
-  method: 'classic' | 'local' | 'director'
+  method: 'classic' | 'fidelity' | 'orbit' | 'local' | 'director'
   brief: string
   // An explicit recheck must never replace a saved film with a partial review.
   recheck?: boolean
@@ -89,7 +89,7 @@ function reveal(canvas: HTMLCanvasElement) {
 export async function planFilm(title: string, frames: Frame[], job: Rehearsal, signal: AbortSignal) {
   const worker = new Worker(new URL('../photo/photo.worker.ts', import.meta.url), { type: 'module' })
   const proof = riverProof()
-  const ai = job.method !== 'classic'
+  const ai = job.method === 'local' || job.method === 'director'
   const model = chosenModel()
   async function rehearse(request: SceneRequest) {
     signal.throwIfAborted()
@@ -156,6 +156,8 @@ export async function planFilm(title: string, frames: Frame[], job: Rehearsal, s
       const artist = plan?.artist
       const pixels = source.getContext('2d')!.getImageData(0, 0, source.width, source.height).data
       const hand: SceneHand = {
+        fidelity: job.method === 'fidelity',
+        orbit: job.method === 'orbit',
         entrance: index ? frame.entrance ?? 'auto' : 'carry', subject: frame.subject,
         marks: plan ? job.directions.get(index)?.marks : undefined,
         regions: artist?.regions, contrast: (artist?.contrast ?? 110) / 100, seconds: job.length,

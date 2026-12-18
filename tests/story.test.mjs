@@ -358,3 +358,23 @@ test('manual speed and a hold can interrupt a ramp without moving adjacent sourc
   assert.equal(storyTime([{ start: 0, name: 'Detail' }], 4), undefined)
   assert.equal(readStory({ markers: [{ start: 0, name: 'Detail', adaptive: 'yes' }] }).markers, undefined)
 })
+
+test('time-lapse gives short storyboard chapters their own detail shots and preserves reveals', () => {
+  const event = t => ({
+    start: t, end: t + 1, cleared: t, to: { attachment: 'precision' },
+    from: t ? { parkedAt: t, hold: 3 } : undefined,
+    stops: [{ t }, { t }, { t }],
+  })
+  const clock = { duration: 240, firstContact: 0, lead: 0, toolPlan: { exchanges: [event(0), event(80), event(160)] } }
+  const path = { lifted: 237, spindle: t => ({ x: 650 + Math.cos(t) * 70, y: 300, nozzle: 1, flow: 1 }) }
+  const shots = direct(path, clock, 20, true)
+  assert.deepEqual(readStory({ markers: shots }).markers, shots)
+  assert.deepEqual(shots.filter(s => s.name === 'Reveal').map(s => s.start * 240), [80, 160, 237])
+  for (const start of [0, 80, 160]) {
+    const i = shots.findIndex(s => s.name === 'Detail' && s.start * 240 >= start && s.start * 240 < start + 80)
+    assert.ok(i >= 0)
+    assert.ok(shots[i + 1].start * 240 < start + 80)
+    assert.equal(shots[i].insert, 'Fine line')
+    assert.ok((shots[i + 1].start - shots[i].start) * 20 / shots[i].speed >= 1.7)
+  }
+})

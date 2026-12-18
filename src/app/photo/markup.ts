@@ -28,6 +28,7 @@ export const photoPanel = `
         <div class="field"><label for="image-mode">Method</label>
           <select id="image-mode">
             <option value="director">AI Director</option>
+            <option value="fidelity">Fidelity</option>
             <option value="performance">Sand performance</option>
             <option value="ai">Local AI</option>
             <option value="classic">Classic</option>

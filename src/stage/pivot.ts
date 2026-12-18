@@ -685,6 +685,9 @@ export function pivotArm() {
   drum(pad, 0, 0, 3.5, 1, 7, wool, 0.97, 56)
   drum(pad, 0, 0, 8, 0.9, 2, brass, 0.88, 56)
   // A spout whose mouth opens with the mark. Only its lower rim moves.
+  // The diffuser's fluted collar opens with the bell. Drive its rotation
+  // from dispensed sand so paused frames and scrubbing stay in sync.
+  const flutes = new T.Group()
   const mouths = new Map<Tool, { rest: number; open(r: number): void }>()
   function spout(parent: T.Group, z: number, h: number, top: number, rest: number, mat: T.Material) {
     const cone = mesh(parent, new T.CylinderGeometry(top, 2, h, 40).rotateX(pi / 2), mat, 0, 0, z + h / 2)
@@ -776,10 +779,14 @@ export function pivotArm() {
     ring(part, 0, 0, 24, 18, 1.4, pours(tool) ? copper : ceramic)
     if (tool === 'stylus') part.add(nib)
     else if (tool === 'ball') part.add(marble)
-    else if (tool === 'rake') part.add(rake)
+    else if (tool === 'rake') {
+      part.add(rake)
+      for (const offset of [-7, 0, 7]) drum(part, offset, -18, 26, 1.4, 6, copper)
+    }
     else if (tool === 'blade' || tool === 'brush') {
       box(part, 0, 0, 20, 48, 11, 9, brass, 2)
       if (tool === 'blade') {
+        for (const side of [-1, 1]) rod(part, 0, -5.6, 17, side * 19, -5.6, 22, 1.2, copper)
         lip.add(box(part, 0, 0, 8, 47, 1.4, 16, steel, 0.5))
         part.add(lip, felt, pad)
       } else {
@@ -812,6 +819,14 @@ export function pivotArm() {
     } else {
       const r = tool === 'micro' ? 2 : tool === 'precision' ? 5 : tool === 'gravel' ? 11 : 19
       mouths.set(tool, spout(part, 3, 21, 13, r, tool === 'micro' ? steel : brass))
+      if (tool === 'diffuser') {
+        part.add(flutes)
+        for (let i = 0; i < 6; i++) {
+          const vane = group(flutes)
+          vane.rotation.z = i * pi / 3
+          rod(vane, 16, -5, 9, 18, 7, 4, 1.4, i === 0 ? ceramic : copper)
+        }
+      }
       const carrier = group(part)
       carrier.rotation.z = actuator.rotation.z
       const shutter = group(carrier)
@@ -916,6 +931,9 @@ export function pivotArm() {
     tuft.scale.set(0.5 * (left + right), Math.max(3, depth), 1)
     // Open over the glass. A mouth stays drawn in above the rack and the dishes.
     const open = lock * clamp((p.y + 100) / 80)
+    const bell = tool === 'diffuser' ? mix(19, Math.min(mouthRadius('diffuser', p.r), Math.max(2, free - 1)), open) : 19
+    flutes.rotation.z = tool === 'diffuser' ? (p.dose ?? 0) / 5400 : 0
+    flutes.scale.set(bell / 19, bell / 19, 1)
     for (const [name, mouth] of mouths) mouth.open(name !== tool ? mouth.rest
       : mix(mouth.rest, Math.min(mouthRadius(name as Nozzle, p.r), Math.max(2, free - 1)), open))
     for (const [name, gate] of gates) gate.scale.x = gate.scale.y = name === 'precision' && name === tool ? mix(1, Math.max(1, mouthRadius(name, p.r) / 6.5), open) : 1

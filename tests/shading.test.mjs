@@ -122,3 +122,29 @@ test('even a reversal of light and shade builds the new scene before the old one
   assert.ok(least > 0.4 * Math.min(initial, played.count), 'there must be no near-empty frame')
   assert.deepEqual(played.coverage, bed.coverage)
 })
+
+test('Mica Orbit carries a shared patch through a local change and replays the same grains', () => {
+  const bed = tray(), played = tray()
+  const before = picture(false), after = picture(true)
+  const options = { ...settings, orbit: true, entrance: 'auto' }
+  const first = planEntrance(before, options, undefined, bed)
+  const arc = first.hand.find(s => s.action === 'pour' && s.points.length > 100)
+  assert.ok(arc)
+  const distances = arc.points.map(([x, y]) => Math.hypot((x - width / 2) / width, (y - height / 2) / height))
+  assert.ok(Math.max(...distances) - Math.min(...distances) < 0.001)
+  replay(played, first.hand)
+  const previous = mass(bed, 460, 100)
+  const next = planEntrance(after, { ...options, before }, undefined, bed)
+  assert.equal(next.entrance, 'carry')
+  assert.ok(next.hand.some(s => s.action === 'lift'))
+  assert.ok(mass(bed, 460, 100) < previous / 2)
+  for (let row = 0; row < height; row++) {
+    const i = row * width
+    assert.deepEqual(bed.coverage.subarray(i, i + 400), played.coverage.subarray(i, i + 400))
+  }
+  replay(played, next.hand)
+  const repeat = planEntrance(after, { ...options, before: after }, undefined, bed)
+  assert.ok(repeat.hand.length)
+  replay(played, repeat.hand)
+  assert.deepEqual(bed.settledSeed(), played.settledSeed())
+})

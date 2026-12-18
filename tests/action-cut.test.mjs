@@ -187,3 +187,22 @@ test('the elbow stays out of the centre of a low view as the nozzle turns at the
   assert.ok(inFrame(camera, p.x, p.y, p.z).every(v => v > 0 && v < 1))
   assert.ok(view.distance < 50)
 })
+
+test('a linked film can cut to short bursts on an orbit without lingering on the closed nozzle', () => {
+  const exchanges = [
+    { end: 0, stops: [], to: { attachment: 'diffuser' } },
+    { start: 24, end: 28, from: { parkedAt: 25 }, to: { attachment: 'precision' } },
+  ]
+  const base = [{ start: 0, name: 'Artwork' }, { start: 0.625, name: 'Reveal' }, { start: 0.7, name: 'Artwork' }]
+  const clock = { firstContact: 0, duration: 40, toolPlan: { exchanges } }
+  const spindle = t => ({ x: 600 + 180 * Math.cos(3 * t), y: 400, nozzle: 1, flow: t < 24 && t % 2 < 0.32 })
+  const cut = actionCut(base, { spindle, lastContact: 39 }, clock, 1, () => 0, 0)
+  const close = cut.filter(s => s.insert === 'Deposit')
+  assert.ok(close.length >= 3)
+  for (const s of close) {
+    const end = cut[cut.indexOf(s) + 1].start
+    assert.ok(spindle((s.start + end) * 20).flow)
+    assert.ok(end <= base[1].start)
+  }
+  assert.ok(cut.includes(base[1]))
+})
