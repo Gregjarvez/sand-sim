@@ -427,10 +427,10 @@ test('a drawn film is cut on its board, saved beside its sand and shared with th
   await expect(page.locator('.lane.scenes .sc')).toHaveCount(1)
 })
 
-for (const engine of ['orbit', 'fidelity']) test(engine + ' draws a local film through the worker and reopens its saved scenes', async ({ page }) => {
+test('Mica Orbit draws a local film through the worker and reopens its saved scenes', async ({ page }) => {
   await open(page, 2)
   await page.locator('#board-tab-film').click()
-  await page.locator('#board-method').selectOption(engine)
+  await page.locator('#board-method').selectOption('orbit')
   await page.locator('#board-pace').selectOption('30')
   await saved(page)
   await next(page).click()
@@ -439,8 +439,25 @@ for (const engine of ['orbit', 'fidelity']) test(engine + ' draws a local film t
   await page.locator('#scenes-board').click()
   await page.reload()
   await expect(next(page)).toHaveText('Open film')
-  await expect(page.locator('#board-method')).toHaveValue(engine)
+  await expect(page.locator('#board-method')).toHaveValue('orbit')
   await expect(page.locator('.scene .in-sand')).toHaveCount(2)
   await next(page).click()
+  await expect(page.locator('#scene-list button')).toHaveCount(2)
+
+  // Simulate a pre-Orbit selection and film key without changing the recorded strokes.
+  await page.locator('#scenes-board').click()
+  await page.route('**/api/compositions/*/{board,film}', async route => {
+    if (route.request().method() !== 'GET') return route.continue()
+    const response = await route.fetch()
+    const data = await response.json()
+    if (route.request().url().endsWith('/board')) data.method = 'fidelity'
+    else data.key = data.key.replace('"orbit"', '"fidelity"')
+    await route.fulfill({ response, json: data })
+  })
+  await page.reload()
+  await expect(page.locator('#board-saved-drawing')).toContainText('Fidelity')
+  await expect(page.locator('#board-method')).toHaveValue('orbit')
+  await page.locator('#board-open-film').click()
+  await expect(page.locator('#storyboard')).toBeHidden()
   await expect(page.locator('#scene-list button')).toHaveCount(2)
 })

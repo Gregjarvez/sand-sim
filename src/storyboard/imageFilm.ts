@@ -51,7 +51,7 @@ export function fitFrame(frame: Frame, w = aiCols, h = aiRows) {
 }
 
 export type Rehearsal = {
-  method: 'classic' | 'fidelity' | 'orbit' | 'local' | 'director'
+  method: 'classic' | 'orbit' | 'local' | 'director'
   brief: string
   // An explicit recheck must never replace a saved film with a partial review.
   recheck?: boolean
@@ -156,7 +156,6 @@ export async function planFilm(title: string, frames: Frame[], job: Rehearsal, s
       const artist = plan?.artist
       const pixels = source.getContext('2d')!.getImageData(0, 0, source.width, source.height).data
       const hand: SceneHand = {
-        fidelity: job.method === 'fidelity',
         orbit: job.method === 'orbit',
         entrance: index ? frame.entrance ?? 'auto' : 'carry', subject: frame.subject,
         marks: plan ? job.directions.get(index)?.marks : undefined,

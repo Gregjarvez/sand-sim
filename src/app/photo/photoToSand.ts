@@ -81,7 +81,7 @@ export function photoToSand(
     convert.classList.toggle('bordered', continuing)
     append.classList.toggle('primary', continuing)
     get('image-method').textContent =
-      (method.value === 'fidelity' ? 'Mica tests diffuser, blade and rake moves locally to match the picture.' :
+      (method.value === 'orbit' ? 'Mica draws locally in expanding curves, lifting and adding sand as needed.' :
         director ? 'Sends the photo, direction and scene settings to ' + providerName() + '.' : 'Stays on this computer.') +
       (continuing ? '' : ' Replaces the drawing. Undo brings it back.')
     get('review-ask').hidden = !director || !drawing.strokes.length
@@ -94,7 +94,7 @@ export function photoToSand(
     guidance = undefined
     get('image-analysis').hidden = true
     const director = method.value === 'director'
-    const performing = (method.value === 'performance' || method.value === 'fidelity')
+    const performing = method.value === 'orbit'
     get('image-performance').hidden = !performing
     get('image-sands').hidden = performing
     palette.querySelector<HTMLOptionElement>('[value=auto]')!.disabled = !director
@@ -220,7 +220,7 @@ export function photoToSand(
     get image() { return image },
     get plan() { return plan },
     get drawn() { return !!made && made === drawing.strokes },
-    get palette() { return ((method.value === 'performance' || method.value === 'fidelity') ? 'mono' : palette.value) as PhotoPalette },
+    get palette() { return (method.value === 'orbit' ? 'mono' : palette.value) as PhotoPalette },
     get brief() { return direction.value.trim() },
     modelLabel: models.label,
     aspect: () => image ? image.naturalWidth / Math.max(1, image.naturalHeight) : 1,

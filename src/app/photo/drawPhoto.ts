@@ -79,10 +79,9 @@ export function drawPhoto(
       texture: setting('texture'),
       relief: setting('relief'),
     }
-    const fidelity = method === 'fidelity' && !proposal
-    const performing = fidelity || method === 'performance' && !proposal
+    const performing = method === 'orbit' && !proposal
     const ai = method !== 'classic' && !performing
-    const methodName = fidelity ? 'Fidelity' : performing ? 'Sand performance' : proposal?.artist ? 'AI Director' : ai ? 'Local AI' : 'Classic'
+    const methodName = performing ? 'Mica Orbit' : proposal?.artist ? 'AI Director' : ai ? 'Local AI' : 'Classic'
     // A plan that lays the drawing on the other axis is drawn from the photo
     // fitted that way. The axis itself changes with the rest of the plan.
     const lie = (edits?.changes['drawing-axis'] as Axis | undefined) ?? choices.axis
@@ -161,7 +160,7 @@ export function drawPhoto(
     }
     if (performing) {
       const hand = {
-        fidelity,
+        orbit: true,
         seconds: Number(select('image-pace').value), contrast: 1.1,
         previous: options.previous, before: append ? performed.get(current) : undefined,
       }

@@ -80,19 +80,15 @@ export function boardFilm(
     source.hidden = !source.textContent
     older.title = source.textContent || 'The board has changed since this film'
     get('board-add').disabled = get('board-import').disabled = scenes.length >= sceneLimit
-    const fidelity = method.value === 'fidelity'
     const orbit = method.value === 'orbit'
     get('board-method-note').textContent = method.value === 'director'
       ? 'Sends the brief, images and sand previews to ' + providerName() + '.'
-      : fidelity ? 'Mica tests diffuser, blade and rake moves against each picture. Auto keeps the sand. Use Clear for a very different scene.'
       : orbit ? 'Mica draws in expanding curves. Auto keeps the sand in place and reworks the areas that change.'
         : jev ? 'Drawn on this computer.' : 'Stays on this computer.'
     get('board-jev').textContent = 'Jev sends each sand preview and description to TypeSafe, and flagged ones to ' + providerName() + ', which may redraw a scene once. May use credits.'
     const count = Math.max(1, scenes.length)
     const minutes = Math.max(1, Math.round(((count + 0.5) * Number(pace.value) + 12 * count + 10) / 60))
-    get('board-pace-note').textContent = fidelity
-      ? 'Longer scenes allow more moves. Clearing and holds take extra time.'
-      : orbit
+    get('board-pace-note').textContent = orbit
       ? 'Longer scenes add finer curves. Allow extra time for lifts and tool changes, or export as a time-lapse.'
       : 'About ' + minutes + ' min in all'
   }

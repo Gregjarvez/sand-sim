@@ -117,6 +117,7 @@ test('the saved film identifies its own engine and pace across planner versions'
   const previous = key.replace('"shaded"', '"gather"')
   assert.notEqual(key, previous)
   assert.equal(savedDrawing(previous), 'Saved film · Classic · 90 s per scene')
+  assert.equal(savedDrawing('["shaded",90,"fidelity","",[]]'), 'Saved film · Fidelity · 90 s per scene')
   assert.equal(savedDrawing(key), savedDrawing(previous))
   assert.equal(savedDrawing('["carved",30,"director","",[]]'), 'Saved film · AI Director · 30 s per scene')
   assert.equal(savedDrawing('["local","",[]]'), 'Saved film · Local AI')

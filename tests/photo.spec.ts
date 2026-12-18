@@ -206,15 +206,15 @@ test('a second photo develops the existing tray and leaves the first scene undoa
   expect(await saved()).toEqual(first)
 })
 
-test('Fidelity saves a local photo performance that can be replayed without the photo', async ({ page }) => {
+test('Mica Orbit saves a local photo performance that can be replayed without the photo', async ({ page }) => {
   await page.goto('/?physics=2d')
   await tab(page, 'camera')
   await page.locator('#camera').selectOption('flat')
   await loadLines(page)
-  await page.locator('#image-mode').selectOption('fidelity')
+  await page.locator('#image-mode').selectOption('orbit')
   await page.locator('#image-pace').selectOption('30')
   await page.locator('#convert-image').click()
-  await expect(page.locator('#image-report')).toContainText(/Fidelity .*strokes/, { timeout: 30000 })
+  await expect(page.locator('#image-report')).toContainText(/Mica Orbit .*strokes/, { timeout: 30000 })
   await expect(page.locator('#saved')).toHaveText('Saved')
   const strokes = await page.evaluate(() => JSON.parse(localStorage.getItem('sand-lightbox.2')!).strokes)
   expect(strokes[0].action).toBe('pour')

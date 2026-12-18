@@ -13,6 +13,15 @@ import { sandSwatches } from '../stage/sandSwatches.ts'
 // What to draw, and what it becomes.
 const tips: Partial<Record<GestureName | '', string>> = {
   '': 'The line you draw',
+  pinwheel: 'Spiral out to fling a fading cast',
+  fanCast: 'Throw a broad fan across the glass',
+  curtain: 'Lay a steady ribbon of sand',
+  crescent: 'Curve the blade to bank one side',
+  scoop: 'Gather sand and push it forward',
+  peel: 'Clear a strip with the blade lip',
+  lyre: 'Comb a trail that builds in pressure',
+  ripple: 'Trace waves with three fading grooves',
+  twist: 'Turn the rake through the stroke',
   fan: 'Pull from root to tip: five fanned highlights',
   ripples: 'Draw down: strokes cross the path on both sides',
   frond: 'Trace a stem: paired leaves along it',
@@ -37,7 +46,7 @@ const tips: Partial<Record<GestureName | '', string>> = {
 
 function listGestures(menu: HTMLSelectElement) {
   for (const name of Object.keys(gestureWidths) as GestureName[]) {
-    const option = new Option(name[0].toUpperCase() + name.slice(1), name)
+    const option = new Option(name[0].toUpperCase() + name.slice(1).replace('Cast', ' cast'), name)
     const mark = guideStroke(name, [], 1)
     option.dataset.pour = String(mark.action === 'pour')
     if (mark.grip) option.dataset.grip = mark.grip
