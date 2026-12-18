@@ -29,7 +29,9 @@ const compositions = {
   side: { tilt: 27, z: 3, distance: 56, stop: 6.3, angles: [42, 58] },
   arm: { tilt: 29, z: 5, distance: 70, stop: 5.6, angles: [39, 55, 68] },
   detail: { tilt: 18, z: 4, distance: 40, stop: 4, angles: [12, 32, 52, 64] },
-  context: { tilt: 50, z: 2, distance: 82, stop: 8, angles: [12] },
+  // A wide shot shows the whole table square on. A slight angle only
+  // makes the tray look crooked.
+  context: { tilt: 50, z: 2, distance: 82, stop: 8, angles: [0] },
 }
 // Keep the focus near the grains as the camera moves with the nozzle.
 const closeUp = { tilt: 30, distance: 28, lens: 50, stop: 5, z: 0.4, roll: 0 }
